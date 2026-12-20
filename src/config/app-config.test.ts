@@ -47,6 +47,17 @@ describe('ストア公開の設定', () => {
   });
 });
 
+describe('App Store のスクリーンショット', () => {
+  const root = join(__dirname, '../..');
+
+  it('登録した画像が実在する', () => {
+    for (const paths of Object.values(storeJson.apple.info.ja.screenshots)) {
+      expect(paths).toHaveLength(5);
+      for (const path of paths) expect(existsSync(join(root, path))).toBe(true);
+    }
+  });
+});
+
 describe('eas.json', () => {
   it('build と submit の production がある', () => {
     expect(easJson.build.production.autoIncrement).toBe(true);

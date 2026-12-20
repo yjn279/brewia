@@ -38,4 +38,4 @@ LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
 
 - アイコン `assets/icon.png`（1024×1024、透過なし、sRGB）とスプラッシュ `assets/splash.png`（明るい表示）・`assets/splash-dark.png`（暗い表示）は、タイマーを表す円弧と、しずくを 1 つにまとめた図形です。アイコンは銅色の地に白、スプラッシュは透過の地に銅色（暗い表示では明るい銅色）で描いています。スプラッシュの背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。
 - プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML で、`wrangler.jsonc` の設定で Cloudflare Workers が `site/` を配信します。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。アプリの動作（端末内だけに保存、通信なし）に合わせて書いており、動作を変えたら一緒に直します。
-- App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。スクリーンショットは含みません。
+- App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。スクリーンショットは `store/apple/screenshot/ja/` に画面サイズごと（`APP_IPHONE_67` は 1320×2868、`APP_IPHONE_61` は 1206×2622）に 5 枚ずつ置き、`store.config.json` の `screenshots` に登録しています。
