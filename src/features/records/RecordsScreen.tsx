@@ -64,7 +64,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
                 <AppText variant="caption" tone="textMuted">{date}</AppText>
                 <AppText variant="caption" tone="textMuted">{summary}</AppText>
               </View>
-              <View style={{ alignItems: 'center', gap: theme.space.sm }}>
+              <View style={{ alignItems: 'flex-end', gap: theme.space.sm }}>
                 <TasteGlyph value={brew.taste} />
                 <AppText variant="caption" tone={brew.taste === null ? 'warning' : 'textMuted'}>{taste}</AppText>
               </View>

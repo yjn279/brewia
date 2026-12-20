@@ -99,7 +99,7 @@ export function TasteGlyph({ value }: { value: TasteValue | null }) {
             const selected = sameTaste(value, tasteFromCell(row, column));
             return <View key={column} style={{
               width: theme.size.glyphDot, height: theme.size.glyphDot, borderRadius: theme.radius.full,
-              backgroundColor: selected ? theme.colors.accent : theme.colors.divider,
+              backgroundColor: selected ? theme.colors.accent : theme.colors.faint,
             }} />;
           })}
         </View>

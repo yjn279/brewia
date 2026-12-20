@@ -8,6 +8,8 @@ const lightColors = {
   textMuted: '#6B5D52',
   border: '#8F7E70',
   divider: '#E6DED4',
+  // faint は一覧の小さな図の、選ばれていない点。
+  faint: '#DDD3C7',
   accent: '#97541F',
   primary: '#97541F',
   onPrimary: '#FFFAF4',
@@ -27,6 +29,8 @@ const darkColors: ThemeColors = {
   textMuted: '#B6A799',
   border: '#7F6F62',
   divider: '#2E2620',
+  // faint は一覧の小さな図の、選ばれていない点。
+  faint: '#4A3E35',
   accent: '#D9A574',
   primary: '#D9A574',
   onPrimary: '#1A120C',
