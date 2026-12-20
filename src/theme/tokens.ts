@@ -58,7 +58,7 @@ const shared = {
   space,
   radius,
   typography,
-  size: { touch: 44, control: 52, largeControl: 72, multiline: 120, tasteCell: 44, marker: 12 },
+  size: { touch: 44, control: 52, largeControl: 72, multiline: 120, tasteCell: 44, marker: 12, icon: 24 },
   borderWidth: { regular: 1, selected: 2 },
   opacity: { pressed: 0.7, resting: 1 },
   layout: { stackFontScale: 1.4 },

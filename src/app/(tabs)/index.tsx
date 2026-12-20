@@ -1,9 +1,9 @@
-import { Text, View } from 'react-native';
+import { Screen, ScreenHeader } from '@/components';
 
 export default function TimerScreen() {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>タイマー</Text>
-    </View>
+    <Screen edges={['top', 'left', 'right']}>
+      <ScreenHeader title="タイマー" />
+    </Screen>
   );
 }

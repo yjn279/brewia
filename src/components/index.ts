@@ -1,5 +1,6 @@
 export { AppText, type AppTextProps } from './AppText';
 export { Screen, type ScreenProps } from './Screen';
+export { ScreenHeader } from './ScreenHeader';
 export { Button, type ButtonProps } from './Button';
 export { TextField, type TextFieldProps } from './TextField';
 export { SelectField, type SelectFieldProps, type SelectOption } from './SelectField';

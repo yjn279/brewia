@@ -4,6 +4,10 @@ import easJson from '../../eas.json';
 describe('app.json', () => {
   const { expo } = appJson;
 
+  it('開発サーバーが生成するルートの型に依存しない', () => {
+    expect(expo).not.toHaveProperty('experiments.typedRoutes');
+  });
+
   it('識別情報が揃っている', () => {
     expect(expo.name).toBe('Brewia');
     expect(expo.slug).toBe('brewia');
