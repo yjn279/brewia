@@ -8,7 +8,7 @@ import { latestBrew } from '@/logic/defaults';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
 import { addLap, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
-import { finishTimer, readTimer } from './storage';
+import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
   const [state, setState] = useState<TimerState>({ status: 'loading' });
@@ -116,7 +116,7 @@ export function useTimer() {
     update({ ...value, endedAt });
     enqueue(async () => {
       await finishTimer(db, value.session, endedAt);
-      setNotice('抽出を保存しました。');
+      setNotice(SAVED_NOTICE);
       haptic('impact');
       // 保存完了後の読み込み失敗では、再度終了できないようにする。
       setLoadFailed(true);

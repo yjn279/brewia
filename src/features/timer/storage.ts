@@ -1,6 +1,8 @@
 import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
 import { completedBrew, savedSessionBrew, type TimerSnapshot } from './model';
 
+export const SAVED_NOTICE = '抽出を保存しました。';
+
 export type TimerStorage = {
   listBeans: () => Promise<Bean[]>;
   listBrews: () => Promise<Brew[]>;
@@ -18,7 +20,7 @@ export async function readTimer(storage: TimerStorage): Promise<{ snapshot: Time
   if (session && savedSessionBrew(brews, session)) {
     await storage.clearTimerSession();
     session = null;
-    notice = '抽出を保存しました。';
+    notice = SAVED_NOTICE;
   } else if (session && !beans.some((bean) => bean.id === session?.beanId)) {
     await storage.clearTimerSession();
     session = null;

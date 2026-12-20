@@ -15,13 +15,14 @@ export type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+// primary は塗り、secondary は強調色の輪郭、quiet は文字だけ、destructive は危険色の輪郭。
 export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled = false, accessibilityLabel = label, accessibilityHint, haptic, style }: ButtonProps) {
   const theme = useTheme();
-  const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; tone: TextTone }> = {
-    primary: { backgroundColor: theme.colors.accent, tone: 'onAccent' },
-    secondary: { backgroundColor: theme.colors.surfaceMuted, tone: 'text' },
-    quiet: { backgroundColor: theme.colors.background, tone: 'accent' },
-    destructive: { backgroundColor: theme.colors.danger, tone: 'onDanger' },
+  const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; borderColor: string; tone: TextTone }> = {
+    primary: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary, tone: 'onPrimary' },
+    secondary: { backgroundColor: theme.colors.surface, borderColor: theme.colors.accent, tone: 'accent' },
+    quiet: { backgroundColor: 'transparent', borderColor: 'transparent', tone: 'accent' },
+    destructive: { backgroundColor: 'transparent', borderColor: theme.colors.danger, tone: 'danger' },
   };
   const appearance = appearances[variant];
   return (
@@ -39,16 +40,18 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
       }}
       style={({ pressed }) => [{
         minHeight: size === 'large' ? theme.size.largeControl : theme.size.control,
-        borderRadius: size === 'large' ? theme.radius.lg : theme.radius.md,
+        borderRadius: theme.radius.full,
+        borderWidth: theme.borderWidth.regular,
         paddingHorizontal: theme.space.lg,
         paddingVertical: theme.space.md,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: disabled ? theme.colors.disabledSurface : appearance.backgroundColor,
+        backgroundColor: disabled && variant === 'primary' ? theme.colors.disabledSurface : appearance.backgroundColor,
+        borderColor: disabled && variant !== 'quiet' ? theme.colors.disabledSurface : appearance.borderColor,
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       }, style]}
     >
-      <AppText variant={size === 'large' ? 'heading' : 'label'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
+      <AppText variant={size === 'large' ? 'button' : 'label'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
     </Pressable>
   );
 }

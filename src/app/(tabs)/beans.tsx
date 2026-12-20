@@ -33,7 +33,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   }, []));
 
   return (
-    <Screen edges={['top', 'left', 'right']} contentStyle={state.status === 'ready' && state.beans.length === 0 ? { justifyContent: 'space-between' } : undefined} footer={state.status === 'ready' && state.beans.length > 0 ? <Button label="豆を登録" onPress={register} /> : undefined}>
+    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && state.beans.length > 0 ? <Button label="豆を登録" onPress={register} /> : undefined}>
       <ScreenHeader title="豆" />
       {state.status === 'loading' && <AppText tone="textMuted">読み込み中…</AppText>}
       {state.status === 'error' && <>
@@ -41,11 +41,11 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.beans.length === 0 ? (
-        <EmptyState title="いつもの豆を登録" description="名前とロースターを入れるだけ。豆ごとに、一杯ずつ記録を残せます。" action={{ label: '豆を登録', onPress: register }} />
+        <EmptyState title="いつもの豆を登録" description={'名前とロースターを入れるだけ。\n豆ごとに、一杯ずつ記録を残せます。'} action={{ label: '豆を登録', onPress: register }} />
       ) : (
         <View>
           {state.beans.map((bean) => (
-            <ListRow key={bean.id} title={bean.name} description={bean.roaster} detail="編集" accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+            <ListRow key={bean.id} title={bean.name} description={bean.roaster} chevron accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
           ))}
         </View>
       ))}

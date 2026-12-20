@@ -1,5 +1,5 @@
 import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
-import { conditionsForm, describeConditions, validateConditions } from './conditions';
+import { conditionFacts, conditionsForm, validateConditions } from './conditions';
 
 const initial = () => conditionsForm(APP_DEFAULT_CONDITIONS);
 
@@ -37,8 +37,10 @@ describe('抽出条件の入力', () => {
     expect(validateConditions({ ...form, pours: form.pours.slice(1) })).toMatchObject({ valid: true, conditions: { pours: [{ time: 30, water: 250 }] } });
     expect(validateConditions({ ...form, pours: [] })).toMatchObject({ valid: true, conditions: { pours: [] } });
   });
-  it('表示の単位と未設定を明示する', () => {
-    expect(describeConditions(APP_DEFAULT_CONDITIONS)).toBe('豆 15 g ／ 湯 250 g ／ 挽き目 未設定 ／ 湯温 未設定');
-    expect(describeConditions({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 })).toContain('挽き目 0 ／ 湯温 92 ℃');
+  it('表示の単位と未設定を明示し、挽き目 0 を未設定と区別する', () => {
+    expect(conditionFacts(APP_DEFAULT_CONDITIONS)).toEqual([
+      { label: '豆', value: '15 g' }, { label: '湯', value: '250 g' }, { label: '挽き目', value: '—' }, { label: '湯温', value: '—' },
+    ]);
+    expect(conditionFacts({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ label: '挽き目', value: '0' }, { label: '湯温', value: '92 ℃' }]);
   });
 });

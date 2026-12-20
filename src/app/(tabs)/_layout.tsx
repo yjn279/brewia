@@ -7,12 +7,12 @@ import { useTheme } from '@/theme';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// 高さを固定せず、端末の文字サイズに合わせて伸びる。
+// ラベルは 1 行に収め、文字の拡大には規則の上限を設ける。
 function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarProps) {
   const theme = useTheme();
   return (
     <View style={{
-      flexDirection: 'row', backgroundColor: theme.colors.surface,
+      flexDirection: 'row', backgroundColor: theme.colors.background,
       borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.divider,
       paddingTop: theme.space.sm, paddingBottom: Math.max(insets.bottom, theme.space.sm),
       paddingLeft: insets.left, paddingRight: insets.right,
@@ -35,14 +35,14 @@ function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarPr
             onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
             style={({ pressed }) => ({
               flex: 1, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-              paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs, gap: theme.space.xs,
+              paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs, gap: theme.space.xxs,
               opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
             })}
           >
             <View accessible={false} accessibilityElementsHidden>
               {options.tabBarIcon?.({ focused: selected, color, size: theme.size.icon })}
             </View>
-            <AppText variant="caption" tone={selected ? 'accent' : 'textMuted'} style={{ textAlign: 'center', fontWeight: selected ? theme.typography.label.fontWeight : theme.typography.caption.fontWeight }}>
+            <AppText variant="tab" tone={selected ? 'accent' : 'textMuted'} numberOfLines={1} style={{ textAlign: 'center' }}>
               {options.title}
             </AppText>
           </Pressable>

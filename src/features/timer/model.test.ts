@@ -1,7 +1,7 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
 import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
 import { elapsedSeconds } from '@/logic/timer';
-import { addLap, applySuggestion, completedBrew, prepareTimer, restoreTimer, savedSessionBrew, timerSuggestion } from './model';
+import { addLap, applySuggestion, completedBrew, prepareTimer, restoreTimer, savedSessionBrew, suggestionLines, timerSuggestion } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -78,5 +78,28 @@ describe('タイマー画面の状態', () => {
   it('保存済みの計測は、豆と開始時刻の両方で識別する', () => {
     expect(savedSessionBrew([brew(1, 1)], session)).toBeUndefined();
     expect(savedSessionBrew([brew(1, 2)], session)?.id).toBe(1);
+  });
+  it('提案の理由を、変える内容と根拠の行に分ける', () => {
+    const state = prepareTimer(beans, [brew(1, 1, { grind: 5, waterTemp: 93, taste: { strength: 1, bias: 1 } })], beans[0]);
+    const suggestion = timerSuggestion(state);
+    if (!suggestion) throw new Error('提案がありません');
+    expect(suggestionLines(suggestion.reason)).toEqual([
+      { basis: '前回は濃かった', change: '湯量を 10 g 増やします', manual: false },
+      { basis: '前回は苦味が強かった', change: '挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます', manual: false },
+    ]);
+    expect(suggestionLines('前回はちょうどよかったため、この条件を続けます')).toEqual([{ basis: '前回はちょうどよかった', change: 'この条件を続けます', manual: false }]);
+    expect(suggestionLines('これまでの記録から、湯量を 20 g 減らします。前回は酸味が強かったため、挽き目を 1 目盛り細かくしてください。')).toEqual([
+      { basis: 'これまでの記録から', change: '湯量を 20 g 減らします', manual: false },
+      { basis: '前回は酸味が強かった', change: '挽き目を 1 目盛り細かくしてください', manual: true },
+    ]);
+  });
+  it('挽き目が未設定なら、挽き目の提案は自分で変える行になる', () => {
+    const state = prepareTimer(beans, [brew(1, 1, { taste: { strength: 1, bias: -1 } })], beans[0]);
+    const suggestion = timerSuggestion(state);
+    if (!suggestion) throw new Error('提案がありません');
+    expect(suggestionLines(suggestion.reason).map((line) => line.manual)).toEqual([false, true]);
+  });
+  it('想定外の形の理由は黙って表示しない', () => {
+    expect(() => suggestionLines('湯量を増やします。')).toThrow('想定と違います');
   });
 });

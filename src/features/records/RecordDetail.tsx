@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { AppText, Button, ConditionsEditor, ListRow, Screen, ScreenHeader, SectionHeading, TastePad, TextField } from '@/components';
-import { describeConditions } from '@/components/conditions';
+import { AppText, Button, ConditionFacts, ConditionsEditor, ListRow, Screen, ScreenHeader, SectionHeading, TastePad, TextField } from '@/components';
 import { clearBrewTaste, deleteBrew, setBrewTaste, updateBrew } from '@/db';
 import type { Taste } from '@/domain/types';
 import { formatClock } from '@/logic/timer';
@@ -95,41 +94,51 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
     ], { userInterfaceStyle: theme.scheme });
   }
 
+  const card = { gap: theme.space.md, padding: theme.space.lg, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface };
   return (
     <Screen footer={form !== null ? <Button label={operation === 'conditions' ? '保存中…' : '条件とメモを保存'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
       <Stack.Screen options={{ gestureEnabled: !busy && form === null }} />
-      <ScreenHeader title={bean.name} back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
-      <AppText variant="caption" tone="textMuted">{entry.date}</AppText>
-      <View style={{ gap: theme.space.md }}>
-        <TastePad value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
-        {(operation === 'taste' || notice) && <AppText variant="caption" tone="accent" accessibilityLiveRegion="polite">{operation === 'taste' ? '味わいを保存中…' : notice}</AppText>}
+      <View style={{ gap: theme.space.xs }}>
+        <ScreenHeader title={bean.name} back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
+        <AppText variant="caption" tone="textMuted">{entry.date}・{bean.roaster}</AppText>
       </View>
-      <View style={{ gap: theme.space.md, paddingTop: theme.space.xl, borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.divider }}>
+      <View style={card}>
+        <SectionHeading title="味わい" />
+        <TastePad value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
+        {(operation === 'taste' || notice) && <AppText variant="caption" tone="accent" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">{operation === 'taste' ? '味わいを保存中…' : notice}</AppText>}
+      </View>
+      <View style={{ gap: theme.space.sm }}>
         <SectionHeading title="抽出の時間" />
         <ListRow title="総抽出時間" detail={formatClock(brew.durationSec)} />
+      </View>
+      <View style={{ gap: theme.space.sm }}>
         <SectionHeading title="ラップ" description={brew.laps.length === 0 ? 'この抽出にはラップの記録がありません。' : '湯量は注ぎ始めからの合計です。'} />
         <View>
           {brew.laps.map((lap) => <ListRow key={lap.number} title={`${lap.number} 投目`} description={describeLap(lap)} />)}
         </View>
       </View>
-      <View style={{ gap: theme.space.lg, paddingTop: theme.space.lg }}>
-        <SectionHeading title="条件とメモ" />
-        {form === null ? <>
-          <AppText tone="textMuted">{bean.roaster}</AppText>
-          <AppText>{describeConditions(brew)}</AppText>
+      {form === null ? <>
+        <View style={{ gap: theme.space.md }}>
+          <SectionHeading title="条件とメモ" />
+          <View style={card}>
+            <ConditionFacts conditions={brew} />
+          </View>
+        </View>
+        <View style={{ gap: theme.space.sm }}>
           <SectionHeading title="注湯の手順" description={brew.pours.length === 0 ? '手順は設定されていません。' : undefined} />
           {brew.pours.length > 0 && <View>{brew.pours.map((pour, index) => <ListRow key={index} title={`${index + 1} 投目`} description={describePour(pour)} />)}</View>}
+        </View>
+        <View style={{ gap: theme.space.sm }}>
           <SectionHeading title="メモ" />
           <AppText tone={brew.notes ? 'text' : 'textMuted'}>{brew.notes || 'メモはありません。'}</AppText>
-          <Button label="条件とメモを編集" variant="quiet" disabled={busy} onPress={() => setForm(recordForm(brew))} />
-        </> : <>
-          <ConditionsEditor form={form.conditions} onChange={(conditions) => setForm({ ...form, conditions })} disabled={busy} />
-          <TextField label="メモ（任意）" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline editable={!busy} />
-          <Button label="条件とメモの変更を破棄" variant="quiet" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
-        </>}
-      </View>
-      {form === null && <View style={{ paddingTop: theme.space.xl }}>
-        <Button label={operation === 'delete' ? '削除中…' : 'この抽出の記録を削除'} variant="quiet" disabled={busy} onPress={confirmDelete} />
+        </View>
+        <Button label="条件とメモを編集" variant="secondary" disabled={busy} onPress={() => setForm(recordForm(brew))} />
+        <Button label={operation === 'delete' ? '削除中…' : 'この抽出の記録を削除'} variant="destructive" disabled={busy} onPress={confirmDelete} />
+      </> : <View style={{ gap: theme.space.lg }}>
+        <SectionHeading title="条件とメモ" />
+        <ConditionsEditor form={form.conditions} onChange={(conditions) => setForm({ ...form, conditions })} disabled={busy} />
+        <TextField label="メモ（任意）" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline editable={!busy} />
+        <Button label="条件とメモの変更を破棄" variant="quiet" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
       </View>}
     </Screen>
   );

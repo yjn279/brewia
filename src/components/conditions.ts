@@ -60,10 +60,14 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
 }
 
-export function describeConditions(conditions: BrewConditions): string {
+export type ConditionFact = { label: string; value: string };
+
+// 抽出条件を「項目名と値」の組で並べる。未設定は「—」で示す。
+export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
   return [
-    `豆 ${conditions.beanWeight} g`, `湯 ${conditions.waterWeight} g`,
-    conditions.grind === null ? '挽き目 未設定' : `挽き目 ${conditions.grind}`,
-    conditions.waterTemp === null ? '湯温 未設定' : `湯温 ${conditions.waterTemp} ℃`,
-  ].join(' ／ ');
+    { label: '豆', value: `${conditions.beanWeight} g` },
+    { label: '湯', value: `${conditions.waterWeight} g` },
+    { label: '挽き目', value: conditions.grind === null ? '—' : String(conditions.grind) },
+    { label: '湯温', value: conditions.waterTemp === null ? '—' : `${conditions.waterTemp} ℃` },
+  ];
 }

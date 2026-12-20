@@ -23,16 +23,17 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
       [colors.text, colors.background], [colors.textMuted, colors.background],
       [colors.text, colors.surface], [colors.textMuted, colors.surface],
       [colors.text, colors.surfaceMuted], [colors.textMuted, colors.surfaceMuted],
-      [colors.accent, colors.background], [colors.accent, colors.accentSurface],
-      [colors.text, colors.accentSurface], [colors.onAccent, colors.accent],
+      [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface],
+      [colors.text, colors.accentSurface], [colors.onPrimary, colors.primary],
       [colors.danger, colors.background], [colors.onDanger, colors.danger],
       [colors.warning, colors.warningSurface], [colors.disabledText, colors.disabledSurface],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('入力欄とパッドの輪郭を背景から識別できる', () => {
+  it('入力欄とパッドの輪郭、主ボタンの面を背景から識別できる', () => {
     expect(contrast(colors.border, colors.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
   });
 });

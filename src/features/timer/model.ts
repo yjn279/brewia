@@ -46,6 +46,21 @@ export function timerSuggestion(state: ReadyState) {
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([state.bean.id, source?.id, suggestion]) };
 }
 
+// manual は、条件に反映できず利用者が自分で変える内容（「〜してください」で終わる文）。
+export type SuggestionLine = { change: string; basis: string; manual: boolean };
+
+const REASON_SENTENCE = /^(前回は.+?)ため、(.+)$|^(これまでの記録から)、(.+)$/;
+
+// 提案の理由の文を「何を変えるか」と「その根拠」の組に分ける。文の形は suggestNext が決める。
+export function suggestionLines(reason: string): SuggestionLine[] {
+  return reason.split('。').filter((sentence) => sentence !== '').map((sentence) => {
+    const match = REASON_SENTENCE.exec(sentence);
+    if (!match) throw new Error(`提案の理由の文の形が想定と違います: ${sentence}`);
+    const change = match[2] ?? match[4];
+    return { basis: match[1] ?? match[3], change, manual: change.endsWith('してください') };
+  });
+}
+
 export function applySuggestion(state: ReadyState): ReadyState {
   const suggestion = timerSuggestion(state);
   if (!suggestion || suggestion.kind === 'keep' || suggestion.key === state.appliedSuggestionKey) return state;
