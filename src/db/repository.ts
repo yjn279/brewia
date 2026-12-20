@@ -3,11 +3,15 @@ import type {
   Bean,
   BeanInput,
   Brew,
+  BrewConditions,
   BrewEdit,
+  GuestTaste,
   NewBrew,
+  Pour,
   Taste,
   TimerSession,
 } from '../domain/types';
+import { assertPours } from '../logic/pours';
 import type { Db } from './db';
 
 type BeanRow = {
@@ -28,18 +32,18 @@ type BeanRow = {
 
 type BrewRow = {
   id: number
-  bean_id: number
+  bean_id: number | null
   started_at: number
   duration_sec: number
-  bean_weight: number
-  water_weight: number
+  bean_weight: number | null
+  water_weight: number | null
   grind: number | null
   water_temp: number | null
   pours: string
-  laps: string
   notes: string
   taste_strength: number | null
   taste_bias: number | null
+  guests: string
 }
 
 function toBean(row: BeanRow): Bean {
@@ -70,13 +74,13 @@ function toBrew(row: BrewRow): Brew {
     waterWeight: row.water_weight,
     grind: row.grind,
     waterTemp: row.water_temp,
-    pours: JSON.parse(row.pours),
-    laps: JSON.parse(row.laps),
+    pours: JSON.parse(row.pours) as Pour[],
     notes: row.notes,
     taste:
       row.taste_strength === null || row.taste_bias === null
         ? null
         : { strength: row.taste_strength, bias: row.taste_bias },
+    guests: JSON.parse(row.guests) as GuestTaste[],
   };
 }
 
@@ -96,9 +100,9 @@ function assertBeanInput(input: BeanInput): void {
   }
 }
 
-function assertConditions(c: BrewEdit | NewBrew): void {
-  if (!(c.beanWeight > 0)) throw new Error('Bean weight must be positive');
-  if (!(c.waterWeight > 0)) throw new Error('Water weight must be positive');
+function assertConditions(c: BrewConditions): void {
+  if (c.beanWeight !== null && !(c.beanWeight > 0)) throw new Error('Bean weight must be positive');
+  if (c.waterWeight !== null && !(c.waterWeight > 0)) throw new Error('Water weight must be positive');
 }
 
 function assertTaste(taste: Taste): void {
@@ -106,6 +110,17 @@ function assertTaste(taste: Taste): void {
     if (!Number.isInteger(value) || value < -1 || value > 1) {
       throw new Error('Taste values must be integers from -1 to 1');
     }
+  }
+}
+
+function assertGuests(guests: GuestTaste[]): void {
+  const names = new Set<string>();
+  for (const guest of guests) {
+    const name = guest.name.trim();
+    if (name === '') throw new Error('Guest name is required');
+    if (names.has(name)) throw new Error(`Guest name is duplicated: ${name}`);
+    names.add(name);
+    assertTaste(guest.taste);
   }
 }
 
@@ -134,6 +149,19 @@ export function createRepository(db: Db) {
     const brew = await getBrew(id);
     if (!brew) throw new Error(`Brew not found: ${id}`);
     return brew;
+  }
+
+  async function saveTimerSession(session: TimerSession): Promise<void> {
+    await db.run(
+      `INSERT INTO timer_session (id, data) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
+      [JSON.stringify(session)],
+    );
+  }
+
+  async function loadTimerSession(): Promise<TimerSession | null> {
+    const rows = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
+    return rows[0] ? (JSON.parse(rows[0].data) as TimerSession) : null;
   }
 
   const beanParams = (input: BeanInput) => [
@@ -182,8 +210,13 @@ export function createRepository(db: Db) {
       return requireBean(id);
     },
 
-    /** 豆と、その豆の抽出をすべて削除する。 */
+    /** 豆を削除する。その豆の抽出と計測中の状態は豆なしになって残る。 */
     async deleteBean(id: number): Promise<void> {
+      // 先に計測中の状態を豆なしにする。豆の削除が失敗しても、残った豆を指さないだけで済む
+      await db.run(
+        `UPDATE timer_session SET data = json_set(data, '$.beanId', NULL) WHERE json_extract(data, '$.beanId') = ?`,
+        [id],
+      );
       const { changes } = await db.run('DELETE FROM beans WHERE id = ?', [id]);
       assertChanged(changes, 'Bean', id);
     },
@@ -195,24 +228,16 @@ export function createRepository(db: Db) {
       return rows.map(toBrew);
     },
 
-    /** 指定した豆の抽出。開始の新しい順。 */
-    async listBrewsByBean(beanId: number): Promise<Brew[]> {
-      const rows = await db.all<BrewRow>(
-        'SELECT * FROM brews WHERE bean_id = ? ORDER BY started_at DESC, id DESC',
-        [beanId],
-      );
-      return rows.map(toBrew);
-    },
-
     /** 見つからなければ null。 */
     getBrew,
 
-    /** 味わいは未記録（null）で作られる。 */
+    /** 自分の味わいは未記録（null）、ゲストの味わいは空で作られる。 */
     async createBrew(input: NewBrew): Promise<Brew> {
       assertConditions(input);
+      assertPours(input.pours, input.waterWeight);
       const { lastInsertId } = await db.run(
-        `INSERT INTO brews (bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, laps, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO brews (bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           input.beanId,
           input.startedAt,
@@ -222,25 +247,33 @@ export function createRepository(db: Db) {
           input.grind,
           input.waterTemp,
           JSON.stringify(input.pours),
-          JSON.stringify(input.laps),
           input.notes,
         ],
       );
       return requireBrew(lastInsertId);
     },
 
-    /** 条件とメモを置き換える。 */
+    /** 豆・条件・投目・メモ・自分とゲストの味わいを 1 回で置き換える。ゲストの名前は前後の空白を除いて保存する。 */
     async updateBrew(id: number, edit: BrewEdit): Promise<Brew> {
       assertConditions(edit);
+      assertPours(edit.pours, edit.waterWeight);
+      if (edit.taste !== null) assertTaste(edit.taste);
+      assertGuests(edit.guests);
+      const guests = edit.guests.map((guest) => ({ name: guest.name.trim(), taste: { strength: guest.taste.strength, bias: guest.taste.bias } }));
       const { changes } = await db.run(
-        `UPDATE brews SET bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ? WHERE id = ?`,
+        `UPDATE brews SET bean_id = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ?,
+           taste_strength = ?, taste_bias = ?, guests = ? WHERE id = ?`,
         [
+          edit.beanId,
           edit.beanWeight,
           edit.waterWeight,
           edit.grind,
           edit.waterTemp,
           JSON.stringify(edit.pours),
           edit.notes,
+          edit.taste?.strength ?? null,
+          edit.taste?.bias ?? null,
+          JSON.stringify(guests),
           id,
         ],
       );
@@ -248,7 +281,7 @@ export function createRepository(db: Db) {
       return requireBrew(id);
     },
 
-    /** 味わいを記録（上書き）する。2 軸は同時に保存される。 */
+    /** 自分の味わいを記録（上書き）する。2 軸は同時に保存される。 */
     async setBrewTaste(id: number, taste: Taste): Promise<Brew> {
       assertTaste(taste);
       const { changes } = await db.run(
@@ -259,7 +292,7 @@ export function createRepository(db: Db) {
       return requireBrew(id);
     },
 
-    /** 味わいを消して未記録に戻す。 */
+    /** 自分の味わいを消して未記録に戻す。 */
     async clearBrewTaste(id: number): Promise<Brew> {
       const { changes } = await db.run(
         'UPDATE brews SET taste_strength = NULL, taste_bias = NULL WHERE id = ?',
@@ -274,20 +307,20 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Brew', id);
     },
 
-    // 計測中の状態（常に 1 件）
-    async saveTimerSession(session: TimerSession): Promise<void> {
-      await db.run(
-        `INSERT INTO timer_session (id, data) VALUES (1, ?)
-         ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
-        [JSON.stringify(session)],
+    /** これまでの抽出に出てきたゲストの名前。最近の抽出の順で、重なりなし。 */
+    async listGuestNames(): Promise<string[]> {
+      const rows = await db.all<{ guests: string }>(
+        `SELECT guests FROM brews WHERE guests <> '[]' ORDER BY started_at DESC, id DESC`,
       );
+      const names = rows.flatMap((row) => (JSON.parse(row.guests) as GuestTaste[]).map((guest) => guest.name));
+      return [...new Set(names)];
     },
 
+    // 計測中の状態（常に 1 件）
+    saveTimerSession,
+
     /** 計測中でなければ null。 */
-    async loadTimerSession(): Promise<TimerSession | null> {
-      const rows = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
-      return rows[0] ? (JSON.parse(rows[0].data) as TimerSession) : null;
-    },
+    loadTimerSession,
 
     async clearTimerSession(): Promise<void> {
       await db.run('DELETE FROM timer_session');

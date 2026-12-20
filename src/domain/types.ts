@@ -22,23 +22,23 @@ export type Bean = BeanInput & {
   updatedAt: number
 }
 
-/** 注湯の手順の 1 段。経過秒 time で、累計湯量 water（g）に達する。 */
-export type PourStep = { time: number; water: number }
-
-/** 抽出条件。挽き目と湯温は未設定なら null。 */
+/** 抽出条件。どの項目も未入力なら null。豆量・湯量は値があれば 0 より大きい。 */
 export type BrewConditions = {
   /** 豆量（g） */
-  beanWeight: number
+  beanWeight: number | null
   /** 湯量（g） */
-  waterWeight: number
+  waterWeight: number | null
   grind: number | null
   /** 湯温（℃） */
   waterTemp: number | null
-  pours: PourStep[]
 }
 
-/** ラップ 1 件。number は何投目か、seconds は開始からの経過秒。water は累計湯量（不明なら null）。 */
-export type Lap = { number: number; seconds: number; water: number | null }
+/**
+ * 投目 1 件。実際に注いだ記録。
+ * start は注ぎ始め、end は注ぎ終わり（未記録は null）で、どちらも開始からの経過秒（0 以上の整数）。
+ * water は注ぎ終えた時点の累計湯量（g、未入力は null）。
+ */
+export type Pour = { start: number; end: number | null; water: number | null }
 
 /**
  * 味わい。2 軸は同時に記録する。0 は「ちょうどいい」であり、未記録（Brew.taste が null）とは別。
@@ -46,27 +46,39 @@ export type Lap = { number: number; seconds: number; water: number | null }
  */
 export type Taste = { strength: number; bias: number }
 
+/** 一緒に飲んだ人の味わい。名前は抽出の中で重ならず、味わいは必ず持つ。 */
+export type GuestTaste = { name: string; taste: Taste }
+
 export type NewBrew = BrewConditions & {
-  beanId: number
+  /** 豆なしは null */
+  beanId: number | null
   /** 開始時刻（エポックミリ秒） */
   startedAt: number
   /** 総抽出時間（秒）= 終了時刻と開始時刻の差 */
   durationSec: number
-  laps: Lap[]
+  pours: Pour[]
   notes: string
 }
 
+/** 抽出の記録。taste は自分の味わい（未記録は null）。 */
 export type Brew = NewBrew & {
   id: number
   taste: Taste | null
+  guests: GuestTaste[]
 }
 
-/** 記録の詳細で修正できる条件とメモ。 */
-export type BrewEdit = BrewConditions & { notes: string }
+/** 記録の画面で書き換えられる内容。開始時刻と総抽出時間は変えない。 */
+export type BrewEdit = BrewConditions & {
+  beanId: number | null
+  pours: Pour[]
+  notes: string
+  taste: Taste | null
+  guests: GuestTaste[]
+}
 
 /** 計測中の状態。経過時間は常に現在時刻 − startedAt から求める。 */
 export type TimerSession = BrewConditions & {
-  beanId: number
+  beanId: number | null
   startedAt: number
-  laps: Lap[]
+  pours: Pour[]
 }

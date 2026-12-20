@@ -1,5 +1,5 @@
 import type { Brew, BrewConditions, Taste } from '@/domain/types';
-import { latestBrew } from './defaults';
+import { brewsOfBean, latestBrew } from './defaults';
 
 /**
  * 提案の数値。すべてここに集める。
@@ -95,13 +95,13 @@ const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
 /** 味わいを記録した抽出。当てはめに使う。 */
 type TastedBrew = Brew & { taste: Taste };
 
-/** 濃さの軸で変える湯量の差（g）。当てはめが使えなければ null。 */
-function fitWaterDelta(tasted: TastedBrew[], latest: Brew, strength: number): number | null {
-  const fit = fitLine(tasted.map((b) => ({ x: b.waterWeight / b.beanWeight, y: b.taste.strength })));
+/** 濃さの軸で変える湯量の差（g）。当てはめが使えなければ null。点には豆量と湯量が入っている記録だけを使う。 */
+function fitWaterDelta(tasted: TastedBrew[], beanWeight: number, waterWeight: number, strength: number): number | null {
+  const fit = fitLine(tasted.flatMap((b) => (b.beanWeight === null || b.waterWeight === null ? [] : [{ x: b.waterWeight / b.beanWeight, y: b.taste.strength }])));
   // 湯が増える（比が上がる）ほど薄くなるので、傾きは負になるはず
   if (!fit || fit.slope > -SUGGEST.minSlope) return null;
-  const targetWater = Math.round((-fit.intercept / fit.slope) * latest.beanWeight);
-  const delta = clamp(targetWater - latest.waterWeight, SUGGEST.maxWaterChange);
+  const targetWater = Math.round((-fit.intercept / fit.slope) * beanWeight);
+  const delta = clamp(targetWater - waterWeight, SUGGEST.maxWaterChange);
   // 濃い → 湯を増やす、薄い → 減らす。逆向きなら不安定
   return delta !== 0 && sign(delta) === sign(strength) ? delta : null;
 }
@@ -127,19 +127,23 @@ function strengthPart(
   tasted: TastedBrew[],
 ): SuggestedChange | null {
   if (taste.strength === 0) return null;
-  const fitDelta = fitWaterDelta(tasted, latest, taste.strength);
-  const basis = fitDelta === null ? `前回は${taste.strength > 0 ? '濃かった' : '薄かった'}` : FITTED_BASIS;
+  const { beanWeight, waterWeight } = latest;
+  const more = taste.strength > 0;
+  const fewBasis = `前回は${more ? '濃かった' : '薄かった'}`;
+  // 湯量が未入力なら、向きと量を示して手元で合わせてもらう
+  if (waterWeight === null) {
+    const delta = sign(taste.strength) * SUGGEST.waterStep;
+    return { change: `湯量を ${SUGGEST.waterStep} g ${more ? '増やして' : '減らして'}ください`, basis: fewBasis, applied: false, moves: [move('waterWeight', delta, false)] };
+  }
+  const fitDelta = beanWeight === null ? null : fitWaterDelta(tasted, beanWeight, waterWeight, taste.strength);
+  const basis = fitDelta === null ? fewBasis : FITTED_BASIS;
   const delta = fitDelta ?? sign(taste.strength) * SUGGEST.waterStep;
-  const water = latest.waterWeight + delta;
+  const water = waterWeight + delta;
   // 湯を減らして豆より少なくなるときは、豆量を言葉で促す
-  if (water <= latest.beanWeight) {
+  if (beanWeight !== null && water <= beanWeight) {
     return { change: '豆量を増やしてください', basis, applied: false, moves: [{ field: 'beanWeight', direction: 'up', amount: null, applied: false, blocked: false }] };
   }
   conditions.waterWeight = water;
-  conditions.pours = latest.pours.map((p) => ({
-    ...p,
-    water: Math.round((p.water * water) / latest.waterWeight),
-  }));
   return { change: `湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`, basis, applied: true, moves: [move('waterWeight', delta, true)] };
 }
 
@@ -181,11 +185,12 @@ function biasPart(
 }
 
 /**
- * 選んだ豆の記録から、次の一杯の条件を提案する。他の豆の記録は使わない。
+ * 選んだ豆の記録から、次の一杯の条件を提案する。他の豆の記録は使わない。豆なし（null）は豆なしの抽出だけを使う。
+ * 味わいは自分の味わいだけを使い、ゲストの味わいは使わない。
  * 最新の抽出の味わいが未記録、または抽出がなければ null（提案なし）。
  */
-export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion | null {
-  const own = brews.filter((b) => b.beanId === beanId);
+export function suggestNext(brews: readonly Brew[], beanId: number | null): Suggestion | null {
+  const own = brewsOfBean(brews, beanId);
   const latest = latestBrew(own);
   if (!latest?.taste) return null;
   const taste = latest.taste;
@@ -195,7 +200,6 @@ export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion 
     waterWeight: latest.waterWeight,
     grind: latest.grind,
     waterTemp: latest.waterTemp,
-    pours: latest.pours.map((p) => ({ ...p })),
   };
   if (taste.strength === 0 && taste.bias === 0) {
     return {

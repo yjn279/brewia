@@ -8,7 +8,7 @@ import { clearBrewTaste, deleteBrew, setBrewTaste, updateBrew } from '@/db';
 import type { Taste } from '@/domain/types';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
-import { recordEntry, spokenLap, spokenPour, recordForm, validateRecordForm, type RecordEntry, type RecordForm } from './model';
+import { recordEntry, spokenPour, recordForm, validateRecordForm, type RecordEntry, type RecordForm } from './model';
 
 export function RecordDetail({ initial }: { initial: RecordEntry }) {
   const theme = useTheme();
@@ -50,7 +50,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
 
   async function saveConditions() {
     if (busyRef.current || form === null) return;
-    const result = validateRecordForm(form);
+    const result = validateRecordForm(brew, form);
     if (!result.valid) {
       Alert.alert('入力を確認してください', Object.values(result.errors).join('\n'), [{ text: '確認する' }]);
       return;
@@ -89,7 +89,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
 
   function confirmDelete() {
     if (busyRef.current) return;
-    Alert.alert('この抽出の記録を削除しますか？', `${entry.spokenDate}の「${bean.name}」の記録を削除します。元に戻すことはできません。`, [
+    Alert.alert('この抽出の記録を削除しますか？', `${entry.spokenDate}の${bean ? `「${bean.name}」の` : ''}記録を削除します。元に戻すことはできません。`, [
       { text: 'キャンセル', style: 'cancel' },
       { text: '削除する', style: 'destructive', onPress: () => { void remove(); } },
     ], { userInterfaceStyle: theme.scheme });
@@ -102,7 +102,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
       <Stack.Screen options={{ gestureEnabled: !busy && !editing }} />
       <View style={{ gap: theme.space.xs }}>
         <ScreenHeader
-          title={bean.name}
+          title={bean?.name ?? '—'}
           back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }}
           actions={editing
             ? <IconButton icon="close" label="編集を取り消す" tone="textMuted" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
@@ -116,10 +116,10 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
         <Icon name="duration" />
         <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
       </View>
-      {brew.laps.length > 0 && (
+      {brew.pours.length > 0 && (
         <View style={group}>
           <Icon name="laps" size="small" />
-          {brew.laps.map((lap) => <StepLine key={lap.number} number={lap.number} seconds={lap.seconds} water={lap.water} tone="text" label={`${lap.number} 投目`} value={spokenLap(lap)} />)}
+          {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} seconds={pour.start} water={pour.water} tone="text" label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
         </View>
       )}
       {editing ? <>
@@ -128,12 +128,6 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
         <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} style={{ alignSelf: 'center' }} />
       </> : <>
         <ConditionFacts conditions={brew} />
-        {brew.pours.length > 0 && (
-          <View style={group}>
-            <Icon name="pours" size="small" />
-            {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} seconds={pour.time} water={pour.water} tone="text" label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
-          </View>
-        )}
         {brew.notes !== '' && <AppText accessibilityLabel={`メモ、${brew.notes}`}>{brew.notes}</AppText>}
       </>}
     </Screen>

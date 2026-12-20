@@ -21,10 +21,6 @@ export async function readTimer(storage: TimerStorage): Promise<{ snapshot: Time
     await storage.clearTimerSession();
     session = null;
     notice = SAVED_NOTICE;
-  } else if (session && !beans.some((bean) => bean.id === session?.beanId)) {
-    await storage.clearTimerSession();
-    session = null;
-    notice = '計測中の豆が削除されたため、計測を終了しました。抽出は保存されていません。';
   }
   return { snapshot: { beans, brews, session }, notice };
 }

@@ -64,13 +64,12 @@ export function ConditionFacts({ conditions, deltas, onPress, disabled = false }
   if (!onPress) {
     return <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="抽出条件" accessibilityValue={{ text: spokenConditions(conditions) }}>{row}</View>;
   }
-  const pours = conditions.pours.length;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel="抽出条件"
-      accessibilityValue={{ text: pours > 0 ? `${spokenConditions(conditions)}、注湯の手順 ${pours} 回` : spokenConditions(conditions) }}
+      accessibilityValue={{ text: spokenConditions(conditions) }}
       accessibilityHint="条件を調整します"
       accessibilityState={{ disabled }}
       disabled={disabled}
@@ -78,13 +77,7 @@ export function ConditionFacts({ conditions, deltas, onPress, disabled = false }
       style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })}
     >
       {row}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.touch }}>
-        {pours > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-            <Icon name="pours" size="small" />
-            <AppText variant="number" tone="textMuted">{pours}</AppText>
-          </View>
-        )}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: theme.size.touch }}>
         <Icon name="adjust" tone={disabled ? 'disabledText' : 'accent'} />
       </View>
     </Pressable>

@@ -18,6 +18,7 @@ export const updateBrew = (...a: Parameters<Repository['updateBrew']>) => repo()
 export const setBrewTaste = (...a: Parameters<Repository['setBrewTaste']>) => repo().then((r) => r.setBrewTaste(...a));
 export const clearBrewTaste = (id: number) => repo().then((r) => r.clearBrewTaste(id));
 export const deleteBrew = (id: number) => repo().then((r) => r.deleteBrew(id));
+export const listGuestNames = () => repo().then((r) => r.listGuestNames());
 
 export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']>) => repo().then((r) => r.saveTimerSession(...a));
 export const loadTimerSession = () => repo().then((r) => r.loadTimerSession());

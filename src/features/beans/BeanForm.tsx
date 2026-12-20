@@ -68,7 +68,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
     Keyboard.dismiss();
     Alert.alert(
       'この豆を削除しますか？',
-      `「${bean.name}」と、この豆の抽出の記録もすべて削除されます。元に戻すことはできません。`,
+      `「${bean.name}」を削除します。この豆の抽出の記録は豆なしで残ります。元に戻すことはできません。`,
       [
         { text: 'キャンセル', style: 'cancel' },
         { text: '削除する', style: 'destructive', onPress: () => { void remove(); } },

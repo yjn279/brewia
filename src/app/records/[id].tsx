@@ -24,8 +24,8 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
           if (active) setState({ status: 'error', message: 'この記録は見つかりません。記録の一覧に戻って確認してください。' });
           return;
         }
-        const bean = await getBean(brew.beanId);
-        if (!bean) throw new Error('抽出に対応する豆が見つかりません。');
+        const bean = brew.beanId === null ? null : await getBean(brew.beanId);
+        if (brew.beanId !== null && bean === null) throw new Error('抽出に対応する豆が見つかりません。');
         const entry = recordEntry(brew, bean);
         if (active) setState({ status: 'ready', entry });
       } catch (cause) {

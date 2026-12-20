@@ -1,10 +1,11 @@
-import type { Bean, Brew, BrewEdit, Lap, PourStep } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, Pour } from '@/domain/types';
 import { conditionsForm, validateConditions, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
 import { describeTaste } from '@/components/taste';
+import { pourIssue } from '@/logic/pours';
 import { formatClock } from '@/logic/timer';
 
-// date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は味わいの言い表し。
-export type RecordEntry = { brew: Brew; bean: Bean; date: string; spokenDate: string; summary: string; taste: string };
+// bean は豆なしなら null。date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
+export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; spokenDate: string; summary: string; taste: string };
 
 // 記録した時刻を端末の現地時刻で示す。今年なら年を省き「12/20 15:48」、年が違えば「2025/12/20 15:48」。
 function brewDates(timestamp: number, now: number): { date: string; spokenDate: string } {
@@ -24,32 +25,39 @@ function brewDates(timestamp: number, now: number): { date: string; spokenDate: 
   };
 }
 
+const spokenWeight = (label: string, value: number | null) => `${label} ${value === null ? '未設定' : `${value} g`}`;
+
 function spokenBrew(brew: Brew): string {
-  return `豆 ${brew.beanWeight} g、湯 ${brew.waterWeight} g、${formatClock(brew.durationSec)}`;
+  return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${formatClock(brew.durationSec)}`;
 }
 
-// ラップの読み上げの値。画面には番号・時刻・湯量だけを並べる。
-export function spokenLap(lap: Lap): string {
-  return `${formatClock(lap.seconds)}${lap.water === null ? '' : `、累計 ${lap.water} g`}`;
+// 投目の読み上げの値。「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。
+export function spokenPour(pour: Pour): string {
+  const span = `${formatClock(pour.start)} から${pour.end === null ? '' : ` ${formatClock(pour.end)}`}`;
+  return `${span}${pour.water === null ? '' : `、累計 ${pour.water} g`}`;
 }
 
-// 注湯の手順の読み上げの値。
-export function spokenPour(pour: PourStep): string {
-  return `${formatClock(pour.time)} で累計 ${pour.water} g`;
-}
-
-export function recordEntry(brew: Brew, bean: Bean, now: number = Date.now()): RecordEntry {
-  if (brew.beanId !== bean.id) throw new Error('抽出に対応する豆が正しくありません。');
+export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.now()): RecordEntry {
+  if (brew.beanId !== (bean?.id ?? null)) throw new Error('抽出に対応する豆が正しくありません。');
   return { brew, bean, ...brewDates(brew.startedAt, now), summary: spokenBrew(brew), taste: describeTaste(brew.taste) };
 }
 
 export function recordEntries(brews: readonly Brew[], beans: readonly Bean[], now: number = Date.now()): RecordEntry[] {
   const beansById = new Map(beans.map((bean) => [bean.id, bean]));
   return [...brews].sort((first, second) => second.startedAt - first.startedAt || second.id - first.id).map((brew) => {
+    if (brew.beanId === null) return recordEntry(brew, null, now);
     const bean = beansById.get(brew.beanId);
     if (!bean) throw new Error('抽出に対応する豆が見つかりません。');
     return recordEntry(brew, bean, now);
   });
+}
+
+// 記録の書き換えの元になる、いま保存されている内容。
+export function brewEdit(brew: Brew): BrewEdit {
+  return {
+    beanId: brew.beanId, beanWeight: brew.beanWeight, waterWeight: brew.waterWeight, grind: brew.grind, waterTemp: brew.waterTemp,
+    pours: brew.pours, notes: brew.notes, taste: brew.taste, guests: brew.guests,
+  };
 }
 
 export function parseRecordId(value: string | string[] | undefined): number {
@@ -60,13 +68,18 @@ export function parseRecordId(value: string | string[] | undefined): number {
 }
 
 export type RecordForm = { conditions: ConditionsForm; notes: string };
-type RecordFormResult = { valid: true; edit: BrewEdit } | { valid: false; errors: ConditionsErrors };
+type RecordErrors = ConditionsErrors & { pours?: string };
+type RecordFormResult = { valid: true; edit: BrewEdit } | { valid: false; errors: RecordErrors };
 
 export function recordForm(brew: Brew): RecordForm {
   return { conditions: conditionsForm(brew), notes: brew.notes };
 }
 
-export function validateRecordForm(form: RecordForm): RecordFormResult {
+// 条件とメモを書き換えた内容にする。投目の累計湯量は新しい湯量以下でなければならない。
+export function validateRecordForm(brew: Brew, form: RecordForm): RecordFormResult {
   const result = validateConditions(form.conditions);
-  return result.valid ? { valid: true, edit: { ...result.conditions, notes: form.notes } } : result;
+  if (!result.valid) return result;
+  const issue = pourIssue(brew.pours, result.conditions.waterWeight);
+  if (issue) return { valid: false, errors: { pours: issue.message } };
+  return { valid: true, edit: { ...brewEdit(brew), ...result.conditions, notes: form.notes } };
 }

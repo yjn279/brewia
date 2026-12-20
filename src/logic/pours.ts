@@ -1,0 +1,75 @@
+import type { Pour } from '@/domain/types';
+import { durationSeconds, elapsedSeconds } from './timer';
+
+/** 投目の並びの誤り。index は誤りのある投目（0 始まり）。 */
+export type PourIssue = { index: number; message: string }
+
+const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
+
+/**
+ * 投目の並びを検査し、最初の誤りを返す。誤りがなければ null。
+ * 注ぎ始めは 0 以上の整数で減らない。注ぎ終わりは注ぎ始め以上。
+ * 累計湯量は 0 より大きく、値のあるものどうしで減らず、湯量が入っていればそれ以下。
+ * 経過秒は秒未満を切り捨てるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
+ */
+export function pourIssue(pours: readonly Pour[], waterWeight: number | null): PourIssue | null {
+  let lastStart = 0;
+  let lastWater: number | null = null;
+  for (const [index, pour] of pours.entries()) {
+    const n = index + 1;
+    if (!isSeconds(pour.start) || pour.start < lastStart) {
+      return { index, message: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
+    }
+    if (pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
+      return { index, message: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
+    }
+    if (pour.water !== null) {
+      if (!(Number.isFinite(pour.water) && pour.water > 0)) {
+        return { index, message: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
+      }
+      if (lastWater !== null && pour.water < lastWater) {
+        return { index, message: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
+      }
+      if (waterWeight !== null && pour.water > waterWeight) {
+        return { index, message: `${n} 投目の累計湯量を、湯量以下にしてください。` };
+      }
+      lastWater = pour.water;
+    }
+    lastStart = pour.start;
+  }
+  return null;
+}
+
+/** 誤りがあれば、その内容で例外にする。 */
+export function assertPours(pours: readonly Pour[], waterWeight: number | null): void {
+  const issue = pourIssue(pours, waterWeight);
+  if (issue) throw new RangeError(issue.message);
+}
+
+/** 投目のボタンが次に記録するもの。number は何投目か（1 始まり）。 */
+export type PourStep = { number: number; phase: 'start' | 'end' }
+
+/** 注いでいる投目（最後の投目の注ぎ終わりが未記録）があればその注ぎ終わり、なければ次の投目の注ぎ始め。 */
+export function nextPourStep(pours: readonly Pour[]): PourStep {
+  const last = pours.at(-1);
+  return last && last.end === null ? { number: pours.length, phase: 'end' } : { number: pours.length + 1, phase: 'start' };
+}
+
+/** 計測の開始で記録する 1 投目の注ぎ始め。 */
+export const FIRST_POUR: Readonly<Pour> = { start: 0, end: null, water: null };
+
+/** 投目のボタンを押した時刻 now を、nextPourStep の示すところに記録した並びを返す。元の並びは変えない。 */
+export function advancePours(pours: readonly Pour[], startedAt: number, now: number): Pour[] {
+  const seconds = elapsedSeconds(startedAt, now);
+  const step = nextPourStep(pours);
+  if (step.phase === 'start') return [...pours, { start: seconds, end: null, water: null }];
+  return pours.map((pour, index) => (index === pours.length - 1 ? { ...pour, end: seconds } : pour));
+}
+
+/** 終了の時刻で、注いでいる投目の注ぎ終わりを記録した並びを返す。注ぎ終わりは総抽出時間と同じ秒になる。 */
+export function closePours(pours: readonly Pour[], startedAt: number, endedAt: number): Pour[] {
+  const last = pours.at(-1);
+  if (!last || last.end !== null) return [...pours];
+  const end = durationSeconds(startedAt, endedAt);
+  return [...pours.slice(0, -1), { ...last, end }];
+}

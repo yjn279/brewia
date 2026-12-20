@@ -3,6 +3,7 @@ import { AppState, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { AppText, Badge, ConditionFacts, StepLine } from '@/components';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
+import { spokenPour } from '@/features/records/model';
 import { useTheme } from '@/theme';
 import { ClockFace } from './ClockFace';
 import type { RunningState } from './model';
@@ -43,24 +44,18 @@ function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | nu
 export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
   const theme = useTheme();
   const { session, endedAt } = state;
-  const nextPour = session.pours[session.laps.length];
-  const nextNumber = session.laps.length + 1;
   return (
     <View style={{ gap: theme.space.xl }}>
       {endedAt === null && <KeepAwake report={report} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
         <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
-        <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.name}</AppText>
+        {state.bean && <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.name}</AppText>}
       </View>
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
       <View>
-        {nextPour && endedAt === null && (
-          <StepLine number={nextNumber} seconds={nextPour.time} water={nextPour.water} tone="accent"
-            label={`次は ${nextNumber} 投目`} value={`${formatClock(nextPour.time)} で累計 ${nextPour.water} g まで`} />
-        )}
-        {[...session.laps].reverse().map((lap) => (
-          <StepLine key={lap.number} number={lap.number} seconds={lap.seconds} water={lap.water} tone="text"
-            label={`${lap.number} 投目`} value={`${formatClock(lap.seconds)}${lap.water === null ? '' : `、累計 ${lap.water} g`}`} />
+        {session.pours.map((pour, index) => ({ pour, number: index + 1 })).reverse().map(({ pour, number }) => (
+          <StepLine key={number} number={number} seconds={pour.start} water={pour.water} tone={pour.end === null ? 'accent' : 'text'}
+            label={`${number} 投目`} value={spokenPour(pour)} />
         ))}
       </View>
       <ConditionFacts conditions={session} />

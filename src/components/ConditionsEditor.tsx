@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { FieldMark } from './ConditionFacts';
-import { Icon, IconButton } from './Icon';
+import { Icon } from './Icon';
 import { TextField } from './TextField';
 import { formatClock } from '@/logic/timer';
 import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
@@ -14,7 +14,7 @@ const fields: { field: ConditionField; label: string; unit?: string; inputMode: 
   { field: 'waterTemp', label: '湯温、度', unit: '℃', inputMode: 'decimal' },
 ];
 
-// 番号の丸。注湯の手順とラップで「何投目」を示す。
+// 番号の丸。「何投目」を示す。
 export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; tone?: 'textMuted' | 'accent' }) {
   const theme = useTheme();
   return (
@@ -27,7 +27,7 @@ export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; t
   );
 }
 
-// 注湯の手順とラップの 1 行。番号の丸・経過時刻・累計湯量を並べ、言葉は読み上げに持たせる。
+// 投目の 1 行。番号の丸・注ぎ始めの時刻・累計湯量を並べ、言葉は読み上げに持たせる。
 export function StepLine({ number, seconds, water, tone, label, value }: { number: number; seconds: number; water: number | null; tone: 'text' | 'accent'; label: string; value: string }) {
   const theme = useTheme();
   return (
@@ -62,57 +62,30 @@ function GrindScale() {
   );
 }
 
-// 抽出条件の入力。項目はアイコンと欄の中の単位で示し、注湯の手順は 1 行 1 段で、番号・経過秒・累計湯量を並べる。
+// 抽出条件の入力。項目はアイコンと欄の中の単位で示す。空欄は未入力。
 export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {
   const theme = useTheme();
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
-  // 空欄の手順は未入力として欄の輪郭だけで示し、入力した値の誤りは文でも示す。
-  const pourMissing = !result.valid && result.pourMissing;
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
-  const changePour = (index: number, key: 'time' | 'water', value: string) => onChange({ ...form, pours: form.pours.map((pour, position) => position === index ? { ...pour, [key]: value } : pour) });
   return (
-    <View style={{ gap: theme.space.xxl }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>
-        {fields.map(({ field, label, unit, inputMode }) => (
-          <View key={field} style={[half, { gap: theme.space.sm }]}>
-            <TextField
-              label={label}
-              mark={<View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>}
-              value={form[field]}
-              onChangeText={(value) => onChange({ ...form, [field]: value })}
-              unit={unit}
-              inputMode={inputMode}
-              editable={!disabled}
-              error={errors[field]}
-              placeholder="—"
-            />
-            {field === 'grind' && <GrindScale />}
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: theme.space.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="pours" /></View>
-          <IconButton icon="add" label="手順を追加" disabled={disabled} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>
+      {fields.map(({ field, label, unit, inputMode }) => (
+        <View key={field} style={[half, { gap: theme.space.sm }]}>
+          <TextField
+            label={label}
+            mark={<View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>}
+            value={form[field]}
+            onChangeText={(value) => onChange({ ...form, [field]: value })}
+            unit={unit}
+            inputMode={inputMode}
+            editable={!disabled}
+            error={errors[field]}
+            placeholder="—"
+          />
+          {field === 'grind' && <GrindScale />}
         </View>
-        {form.pours.map((pour, index) => {
-          const number = index + 1;
-          return (
-            <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
-              <OrdinalBadge number={number} />
-              <View style={{ flex: 1 }}>
-                <TextField label={`${number} 投目の経過秒`} mark={null} value={pour.time} onChangeText={(value) => changePour(index, 'time', value)} unit="秒" inputMode="numeric" editable={!disabled} placeholder="—" missing={pourMissing && pour.time.trim() === ''} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <TextField label={`${number} 投目の累計湯量、グラム`} mark={null} value={pour.water} onChangeText={(value) => changePour(index, 'water', value)} unit="g" inputMode="decimal" editable={!disabled} placeholder="—" missing={pourMissing && pour.water.trim() === ''} />
-              </View>
-              <IconButton icon="remove" label={`${number} 投目の手順を削除`} tone="textMuted" disabled={disabled} onPress={() => onChange({ ...form, pours: form.pours.filter((_, position) => position !== index) })} />
-            </View>
-          );
-        })}
-        {errors.pours && !pourMissing && <AppText variant="caption" tone="danger" accessibilityRole="alert">{errors.pours}</AppText>}
-      </View>
+      ))}
     </View>
   );
 }

@@ -4,11 +4,11 @@ import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
 import type { Taste, TimerSession } from '@/domain/types';
-import { latestBrew } from '@/logic/defaults';
+import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
 import { describeTaste } from '@/components/taste';
-import { addLap, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
+import { advanceSession, applySuggestion, prepareTimer, previousBrew, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -68,12 +68,13 @@ export function useTimer() {
     if (pending.current || value.status !== 'ready') return;
     update({ ...value, form });
   };
+  // id が null なら豆なし。
   const selectBean = (id: string | null) => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const bean = value.beans.find((candidate) => String(candidate.id) === id);
-    if (!bean) throw new Error('選択した豆が見つかりません。');
-    if (bean.id === value.bean.id) return;
+    const bean = id === null ? null : value.beans.find((candidate) => String(candidate.id) === id);
+    if (bean === undefined) throw new Error('選択した豆が見つかりません。');
+    if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
     update(prepareTimer(value.beans, value.brews, bean));
     setError(null);
     setNotice(null);
@@ -89,7 +90,8 @@ export function useTimer() {
     if (pending.current || loadFailed || value.status !== 'ready') return;
     const result = validateConditions(value.form);
     if (!result.valid) { setError('抽出条件の入力を確認してください。'); return; }
-    const session: TimerSession = { ...result.conditions, beanId: value.bean.id, startedAt: Date.now(), laps: [] };
+    // 開始は 1 投目の注ぎ始めを兼ねる。
+    const session: TimerSession = { ...result.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null });
@@ -97,16 +99,16 @@ export function useTimer() {
       haptic('impact');
     }, '計測の開始を保存できませんでした。もう一度開始してください。');
   };
-  const lap = () => {
+  const pour = () => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'running' || value.endedAt !== null) return;
     const now = Date.now();
     enqueue(async () => {
-      const session = addLap(value.session, now);
+      const session = advanceSession(value.session, now);
       await db.saveTimerSession(session);
       update({ ...value, session });
       haptic('selection');
-    }, 'ラップを保存できませんでした。時刻を確認して、もう一度押してください。');
+    }, '投目を保存できませんでした。時刻を確認して、もう一度押してください。');
   };
   const finish = () => {
     const value = current.current;
@@ -130,7 +132,7 @@ export function useTimer() {
   const saveTaste = (taste: Taste) => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
-    const brew = latestBrew(value.brews.filter((candidate) => candidate.beanId === value.bean.id));
+    const brew = previousBrew(value);
     if (!brew || brew.taste !== null) return;
     enqueue(async () => {
       const saved = await db.setBrewTaste(brew.id, taste);
@@ -141,5 +143,5 @@ export function useTimer() {
     }, '味わいを保存できませんでした。もう一度図をタップしてください。');
   };
 
-  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, lap, finish, saveTaste, report };
+  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, pour, finish, saveTaste, report };
 }

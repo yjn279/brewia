@@ -1,23 +1,27 @@
-import type { Brew } from '@/domain/types';
-import { APP_DEFAULT_CONDITIONS, defaultConditions, latestBrew } from './defaults';
+import type { Bean, Brew } from '@/domain/types';
+import { defaultBeanId, defaultConditions, EMPTY_CONDITIONS, latestBrew } from './defaults';
 
-function brew(id: number, beanId: number, startedAt: number, over: Partial<Brew> = {}): Brew {
+function brew(id: number, beanId: number | null, startedAt: number, over: Partial<Brew> = {}): Brew {
   return {
     id,
     beanId,
     startedAt,
     durationSec: 150,
-    laps: [],
+    pours: [],
     notes: '',
     taste: null,
+    guests: [],
     beanWeight: 18,
     waterWeight: 300,
     grind: 5,
     waterTemp: 92,
-    pours: [{ time: 0, water: 60 }],
     ...over,
   };
 }
+
+const bean = (id: number, createdAt: number): Bean => ({
+  id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt, updatedAt: createdAt,
+});
 
 describe('defaultConditions', () => {
   it('1. 選んだ豆の前回の抽出を使う（他の豆が新しくても）', () => {
@@ -28,29 +32,40 @@ describe('defaultConditions', () => {
     ];
     expect(defaultConditions(brews, 1).waterWeight).toBe(290);
   });
-  it('2. その豆が初めてなら直近の抽出（他の豆）を使う', () => {
-    const brews = [brew(1, 1, 100, { waterWeight: 280 }), brew(2, 2, 200, { waterWeight: 270 })];
+  it('2. その豆が初めてなら直近の抽出（豆を問わない）を使う', () => {
+    const brews = [brew(1, 1, 100, { waterWeight: 280 }), brew(2, null, 200, { waterWeight: 270 })];
     expect(defaultConditions(brews, 3).waterWeight).toBe(270);
   });
-  it('3. 記録が 1 件もなければアプリ既定値', () => {
-    expect(defaultConditions([], 1)).toEqual({
-      beanWeight: 15,
-      waterWeight: 250,
-      grind: null,
-      waterTemp: null,
-      pours: [],
-    });
+  it('3. 記録が 1 件もなければすべて未入力（アプリの既定値はない）', () => {
+    expect(defaultConditions([], 1)).toEqual({ beanWeight: null, waterWeight: null, grind: null, waterTemp: null });
+    expect(defaultConditions([], null)).toEqual(EMPTY_CONDITIONS);
   });
-  it('抽出の条件だけを複製して返す（元を変更しても影響しない）', () => {
-    const b = brew(1, 1, 100);
-    const c = defaultConditions([b], 1);
-    expect(Object.keys(c).sort()).toEqual(['beanWeight', 'grind', 'pours', 'waterTemp', 'waterWeight']);
-    c.pours[0].water = 1;
-    expect(b.pours[0].water).toBe(60);
-    expect(APP_DEFAULT_CONDITIONS.pours).toEqual([]);
+  it('豆なしの選択でも同じ順: 豆なしの前回 → 直近 → 未入力', () => {
+    const brews = [brew(1, null, 100, { waterWeight: 240 }), brew(2, 1, 200, { waterWeight: 260 })];
+    expect(defaultConditions(brews, null).waterWeight).toBe(240);
+    expect(defaultConditions([brew(2, 1, 200, { waterWeight: 260 })], null).waterWeight).toBe(260);
+  });
+  it('前回の未入力はそのまま引き継ぐ', () => {
+    expect(defaultConditions([brew(1, 1, 100, { beanWeight: null, waterWeight: null })], 1)).toEqual({ beanWeight: null, waterWeight: null, grind: 5, waterTemp: 92 });
+  });
+  it('抽出の条件だけを返す', () => {
+    expect(Object.keys(defaultConditions([brew(1, 1, 100)], 1)).sort()).toEqual(['beanWeight', 'grind', 'waterTemp', 'waterWeight']);
   });
   it('latestBrew は開始時刻が最も新しいもの。空なら undefined', () => {
     expect(latestBrew([brew(1, 1, 5), brew(2, 1, 9), brew(3, 1, 7)])?.id).toBe(2);
     expect(latestBrew([])).toBeUndefined();
+  });
+});
+
+describe('defaultBeanId', () => {
+  it('1. 直近の抽出の豆（豆なしもありうる）', () => {
+    expect(defaultBeanId([bean(1, 1), bean(2, 2)], [brew(1, 1, 200), brew(2, 2, 100)])).toBe(1);
+    expect(defaultBeanId([bean(1, 1)], [brew(1, null, 200), brew(2, 1, 100)])).toBeNull();
+  });
+  it('2. 抽出がなければ最も新しく登録した豆', () => {
+    expect(defaultBeanId([bean(1, 5), bean(2, 9), bean(3, 7)], [])).toBe(2);
+  });
+  it('3. 豆もなければ豆なし', () => {
+    expect(defaultBeanId([], [])).toBeNull();
   });
 });
