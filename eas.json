@@ -1,11 +1,6 @@
 {
   "cli": {
-    "appVersionSource": "remote"
-  },
-  "build": {
-    "production": {
-      "autoIncrement": true
-    }
+    "appVersionSource": "local"
   },
   "submit": {
     "production": {

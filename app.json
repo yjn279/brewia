@@ -11,6 +11,7 @@
     "owner": "yjn279",
     "ios": {
       "bundleIdentifier": "com.yjn279.brewia",
+      "buildNumber": "2",
       "appleTeamId": "54NL57R2BY",
       "supportsTablet": false,
       "config": {
