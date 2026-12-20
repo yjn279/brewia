@@ -124,15 +124,17 @@ const shared = {
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.6, resting: 1 },
   // 味わいの図の丸の動き。ばねは Animated.spring の stiffness・damping・mass。
-  // tasteFollow は押している間に指を追うばね（減衰比 約 0.8）。速く動かしても指から大きく遅れない。
-  // tasteSnap は離したときの吸い付きと、ふくらみ・伸びの戻り（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
+  // tasteFollow は引きずっている間に指を追うばね（減衰比 約 0.8）。速く動かしても指から大きく遅れない。
+  // tasteSnap は押した位置・離した位置への吸い付きと、ふくらみ・伸びの戻り（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
   // tastePress は押している間のふくらみの倍率。tasteStretch は指の速さ（pt/ms）あたりの動く向きへの伸びで、tasteStretchMax が上限。
+  // tasteDragStart は、丸が押した位置を離れて指を追い始める指の移動量（pt）。
   motion: {
     tasteFollow: { stiffness: 2000, damping: 70, mass: 1 },
     tasteSnap: { stiffness: 300, damping: 19, mass: 1 },
     tastePress: 1.15,
     tasteStretch: 0.25,
     tasteStretchMax: 0.3,
+    tasteDragStart: 6,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積み、buttonStackFontScale 以上では横に並べたボタンを縦に積む。
   layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, halfBasis: '40%' },
