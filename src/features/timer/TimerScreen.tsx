@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, Loading, OptionSheet, Screen, TasteGlyph, TastePad } from '@/components';
+import { router } from 'expo-router';
+import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, Loading, OptionSheet, Screen, TasteGlyph } from '@/components';
+import { describeTaste } from '@/components/taste';
 import type { Brew } from '@/domain/types';
 import { nextPourStep } from '@/logic/pours';
 import { useTheme } from '@/theme';
@@ -63,22 +65,44 @@ function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Time
   );
 }
 
-// 前回の味わいの小さな図が提案の理由になる。続けるときは続ける印、変えるときは反映のボタンを添える。
-function Suggestion({ suggestion, applied, previous, disabled, onApply }: {
-  suggestion: NonNullable<ReturnType<typeof timerSuggestion>>; applied: boolean; previous: Brew; disabled: boolean; onApply: () => void;
+// 前回の抽出の自分の味わいの小さな図。提案の理由になり、押すとその抽出の記録の画面が開く。
+function PreviousTaste({ previous, disabled }: { previous: Brew; disabled: boolean }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLanguage="ja-JP"
+      accessibilityLabel="前回の味わい"
+      accessibilityValue={{ text: describeTaste(previous.taste) }}
+      accessibilityHint="記録を開きます"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => router.push({ pathname: '/records/[id]', params: { id: previous.id } })}
+      style={({ pressed }) => ({
+        minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
+        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+      })}
+    >
+      <TasteGlyph value={previous.taste} />
+    </Pressable>
+  );
+}
+
+// 提案。続けるときは続ける印、変えるときは反映のボタンを添える。
+function Suggestion({ suggestion, applied, disabled, onApply }: {
+  suggestion: NonNullable<ReturnType<typeof timerSuggestion>>; applied: boolean; disabled: boolean; onApply: () => void;
 }) {
   const theme = useTheme();
   const keep = suggestion.kind === 'keep';
   const applicable = !keep && suggestion.changes.some((change) => change.applied);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
+    <>
       <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spokenSuggestion(suggestion, applied) }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
-        <TasteGlyph value={previous.taste} />
+        style={{ minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}>
         {keep && <Icon name="keep" tone="accent" />}
       </View>
       {applicable && !applied && <Button label="反映" accessibilityLabel="提案を反映" variant="secondary" disabled={disabled} onPress={onApply} />}
-    </View>
+    </>
   );
 }
 
@@ -103,10 +127,12 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
           ? <ConditionFacts conditions={validated.conditions} deltas={suggestion ? suggestionDeltas(suggestion, applied) : undefined} onPress={() => setEditing(true)} disabled={disabled} />
           : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
       </View>
-      {previous?.taste === null && (
-        <TastePad label="前回の味わい" compact value={null} disabled={disabled} onChange={(taste) => { if (taste !== null) timer.saveTaste(taste); }} />
+      {previous && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
+          <PreviousTaste previous={previous} disabled={disabled} />
+          {suggestion && <Suggestion suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
+        </View>
       )}
-      {suggestion && previous && <Suggestion suggestion={suggestion} applied={applied} previous={previous} disabled={disabled} onApply={timer.apply} />}
       <Sheet open={editing} onClose={() => { Keyboard.dismiss(); setEditing(false); }}>
         <ConditionsEditor form={state.form} onChange={timer.edit} disabled={disabled} />
       </Sheet>

@@ -3,7 +3,7 @@ import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, IconButton, Screen, ScreenHeader, StepLine, TastePad, TextField } from '@/components';
-import { describeTaste } from '@/components/taste';
+import { sameTaste } from '@/components/taste';
 import { clearBrewTaste, deleteBrew, setBrewTaste, updateBrew } from '@/db';
 import type { Taste } from '@/domain/types';
 import { formatClock } from '@/logic/timer';
@@ -14,34 +14,38 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
   const theme = useTheme();
   const [entry, setEntry] = useState(initial);
   const [form, setForm] = useState<RecordForm | null>(null);
+  // taste は図で選んでいる味わい。「確定」で保存する。
+  const [taste, setTaste] = useState<Taste | null>(initial.brew.taste);
   const [operation, setOperation] = useState<'taste' | 'conditions' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const { brew, bean } = entry;
   const goToList = () => router.dismissTo('/(tabs)/records');
+  const tasteChanged = !sameTaste(taste, brew.taste);
 
   function back() {
     if (busyRef.current) return;
-    if (form === null) { goToList(); return; }
+    if (form === null && !tasteChanged) { goToList(); return; }
     Keyboard.dismiss();
-    Alert.alert('編集中の内容を破棄しますか？', '条件とメモの変更は保存されません。味わいの記録には影響しません。', [
-      { text: '編集を続ける', style: 'cancel' },
+    Alert.alert('変更を破棄しますか？', undefined, [
+      { text: '続ける', style: 'cancel' },
       { text: '破棄して戻る', style: 'destructive', onPress: goToList },
     ], { userInterfaceStyle: theme.scheme });
   }
 
-  async function saveTaste(taste: Taste | null) {
-    if (busyRef.current) return;
+  async function confirmTaste() {
+    if (busyRef.current || !tasteChanged) return;
     busyRef.current = true;
     setOperation('taste');
     try {
       const saved = taste === null ? await clearBrewTaste(brew.id) : await setBrewTaste(brew.id, taste);
       setEntry(recordEntry(saved, bean));
-      Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-      AccessibilityInfo.announceForAccessibility(taste === null ? '味わいを未記録に戻しました' : `味わいを記録しました、${describeTaste(taste)}`);
+      setTaste(saved.taste);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+      AccessibilityInfo.announceForAccessibility('保存しました');
     } catch (cause) {
       console.error('味わいを保存できませんでした。', cause);
-      Alert.alert('味わいを保存できませんでした', 'もう一度図をタップするか、未記録に戻す操作をしてください。', [{ text: '閉じる' }]);
+      Alert.alert('保存できませんでした', '選んだ味わいはそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
     } finally {
       busyRef.current = false;
       setOperation(null);
@@ -99,7 +103,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
   const group = { gap: theme.space.sm };
   return (
     <Screen footer={editing ? <Button label="保存" busy={operation === 'conditions'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
-      <Stack.Screen options={{ gestureEnabled: !busy && !editing }} />
+      <Stack.Screen options={{ gestureEnabled: !busy && !editing && !tasteChanged }} />
       <View style={{ gap: theme.space.xs }}>
         <ScreenHeader
           title={bean?.name ?? '—'}
@@ -110,7 +114,10 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
         />
         <AppText variant="caption" tone="textMuted" accessibilityLabel={entry.spokenDate} style={{ fontVariant: ['tabular-nums'] }}>{entry.date}</AppText>
       </View>
-      <TastePad label="味わい" clearable value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
+      <View style={{ gap: theme.space.sm }}>
+        <TastePad label="味わい" clearable value={taste} saved={brew.taste} onChange={setTaste} disabled={busy} />
+        <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'taste'} disabled={busy || !tasteChanged} onPress={() => { void confirmTaste(); }} />
+      </View>
       <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: formatClock(brew.durationSec) }}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
         <Icon name="duration" />

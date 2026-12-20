@@ -3,12 +3,11 @@ import { AccessibilityInfo, AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
-import type { Taste, TimerSession } from '@/domain/types';
+import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
-import { describeTaste } from '@/components/taste';
-import { advanceSession, applySuggestion, prepareTimer, previousBrew, restoreTimer, type TimerState } from './model';
+import { advanceSession, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -129,19 +128,5 @@ export function useTimer() {
       setLoadFailed(false);
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  const saveTaste = (taste: Taste) => {
-    const value = current.current;
-    if (pending.current || loadFailed || value.status !== 'ready') return;
-    const brew = previousBrew(value);
-    if (!brew || brew.taste !== null) return;
-    enqueue(async () => {
-      const saved = await db.setBrewTaste(brew.id, taste);
-      update({ ...value, brews: value.brews.map((candidate) => candidate.id === saved.id ? saved : candidate) });
-      setNotice(null);
-      haptic('selection');
-      AccessibilityInfo.announceForAccessibility(`前回の味わい、${describeTaste(taste)}を記録しました`);
-    }, '味わいを保存できませんでした。もう一度図をタップしてください。');
-  };
-
-  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, pour, finish, saveTaste, report };
+  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, pour, finish, report };
 }

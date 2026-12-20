@@ -115,14 +115,25 @@ const shared = {
   typography,
   maxFontScale,
   // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径。
-  // tastePad は味わいの図の一辺の上限（compact はタイマー画面に置く小さめの図）、tasteCell は 1 マスの押せる大きさの下限。
+  // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。
   // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
   size: {
     touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
-    tastePad: 264, tastePadCompact: 216, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
+    tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
   },
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.6, resting: 1 },
+  // 味わいの図の丸の動き。ばねは Animated.spring の stiffness・damping・mass。
+  // tasteFollow は押している間に指を追うばね（減衰比 約 0.8）。速く動かしても指から大きく遅れない。
+  // tasteSnap は離したときの吸い付きと、ふくらみ・伸びの戻り（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
+  // tastePress は押している間のふくらみの倍率。tasteStretch は指の速さ（pt/ms）あたりの動く向きへの伸びで、tasteStretchMax が上限。
+  motion: {
+    tasteFollow: { stiffness: 2000, damping: 70, mass: 1 },
+    tasteSnap: { stiffness: 300, damping: 19, mass: 1 },
+    tastePress: 1.15,
+    tasteStretch: 0.25,
+    tasteStretchMax: 0.3,
+  },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積み、buttonStackFontScale 以上では横に並べたボタンを縦に積む。
   layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, halfBasis: '40%' },
 } as const;
