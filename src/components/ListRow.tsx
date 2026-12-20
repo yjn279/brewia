@@ -20,7 +20,8 @@ type ListRowProps = {
 export function ListRow({ title, description, detail, onPress, chevron = false, disabled = false, checked, accessibilityLabel, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale >= theme.layout.stackFontScale;
+  // 選ぶ一覧の行は積まず、チェックの印を右に置いたまま名前を折り返す。
+  const stacked = fontScale >= theme.layout.stackFontScale && checked === undefined;
   const content = (
     <>
       <View style={{ flex: stacked ? undefined : 1, gap: theme.space.xs }}>

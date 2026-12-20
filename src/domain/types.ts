@@ -82,3 +82,9 @@ export type TimerSession = BrewConditions & {
   startedAt: number
   pours: Pour[]
 }
+
+/**
+ * 入力の誤りの理由。text は画面に 1 行で出す短い語句（句点なし）で、どの欄の誤りかは欄の輪郭が示す。
+ * spoken は読み上げで告げる全文。
+ */
+export type InputIssue = { text: string; spoken: string }

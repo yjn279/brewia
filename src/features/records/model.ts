@@ -1,4 +1,5 @@
-import type { Bean, Brew, BrewEdit, GuestTaste, Pour, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, GuestTaste, InputIssue, Pour, Taste } from '@/domain/types';
+import type { PourIssue } from '@/logic/pours';
 import { conditionsForm, pourWatersForm, validateConditions, validatePourWaters, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
@@ -76,7 +77,7 @@ export type GuestDraft = { name: string; taste: Taste | null };
 export type RecordDraft = {
   beanId: number | null; conditions: ConditionsForm; waters: string[]; notes: string; taste: Taste | null; guests: GuestDraft[];
 };
-export type RecordErrors = { conditions: ConditionsErrors; pour: { index: number; message: string } | null; guests: string | null };
+export type RecordErrors = { conditions: ConditionsErrors; pour: PourIssue | null; guests: string | null };
 // changed は保存済みの内容からの書き換えがあるか。edit は誤りがなければ保存する内容、誤りがあれば null。
 export type RecordCheck = { changed: boolean; edit: BrewEdit | null; errors: RecordErrors };
 
@@ -99,10 +100,10 @@ const sameList = (first: readonly string[], second: readonly string[]) =>
   first.length === second.length && first.every((value, index) => value === second[index]);
 
 // 足そうとしているゲストの名前の誤り。空か、同じ抽出にすでにいる名前なら理由を返す。
-export function guestNameIssue(guests: readonly GuestDraft[], name: string): string | null {
+export function guestNameIssue(guests: readonly GuestDraft[], name: string): InputIssue | null {
   const trimmed = name.trim();
-  if (trimmed === '') return '名前を入力してください。';
-  if (guests.some((guest) => guest.name.trim() === trimmed)) return `「${trimmed}」はすでに飲んだ人にいます。`;
+  if (trimmed === '') return { text: '未入力', spoken: '名前を入力してください。' };
+  if (guests.some((guest) => guest.name.trim() === trimmed)) return { text: '追加済み', spoken: `「${trimmed}」はすでに飲んだ人にいます。` };
   return null;
 }
 
@@ -127,7 +128,7 @@ export function checkRecord(brew: Brew, draft: RecordDraft): RecordCheck {
     if (poursTouched) {
       const result = validatePourWaters(brew.pours, draft.waters, conditions.conditions.waterWeight);
       if (result.valid) pours = result.pours;
-      else errors.pour = { index: result.index, message: result.error };
+      else errors.pour = result.issue;
     }
   }
   if (!conditions.valid || errors.pour !== null || errors.guests !== null) return { changed, edit: null, errors };

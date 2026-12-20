@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
+import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useScreenFocus } from './Screen';
@@ -13,8 +14,8 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   onChangeText: (value: string) => void;
   // unit は欄の中の右に出す単位。
   unit?: string;
-  // error は入力した値の誤り。輪郭を危険色にし、読み上げで告げる。errorText が false なら欄の下に文を出さない（呼び出し元がまとめて出す）。
-  error?: string;
+  // error は入力した値の誤り。輪郭を危険色にし、読み上げで全文を告げ、欄の下に短い語句を 1 行出す。errorText が false なら語句を出さない（呼び出し元が出す）。
+  error?: InputIssue;
   errorText?: boolean;
   // missing は埋める必要のある空欄。輪郭を強調色にして示す。
   missing?: boolean;
@@ -51,7 +52,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
           editable={editable}
           accessibilityLanguage="ja-JP"
           accessibilityLabel={accessibilityLabel}
-          accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error}`].filter(Boolean).join('。')}
+          accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
           accessibilityState={{ disabled: !editable }}
           allowFontScaling
           maxFontSizeMultiplier={0}
@@ -77,7 +78,12 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
         />
         {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
       </View>
-      {error && errorText && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
+      {error && errorText && <IssueText issue={error} />}
     </View>
   );
+}
+
+// 入力の誤りの理由。画面には短い語句を 1 行で出し、読み上げは全文にする。
+export function IssueText({ issue }: { issue: InputIssue }) {
+  return <AppText variant="caption" tone="danger" accessibilityRole="alert" accessibilityLabel={issue.spoken} numberOfLines={1}>{issue.text}</AppText>;
 }

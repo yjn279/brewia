@@ -19,13 +19,16 @@ describe('抽出条件の入力', () => {
     });
   });
   it.each(['0', '-1', 'NaN', 'Infinity', '1e3', '0x10', '1,000', '1.2.3', '9'.repeat(400)])('豆量と湯量の誤った入力を拒否する: %s', (value) => {
-    expect(validateConditions({ ...empty(), beanWeight: value, waterWeight: value })).toMatchObject({ valid: false, errors: { beanWeight: expect.any(String), waterWeight: expect.any(String) } });
+    expect(validateConditions({ ...empty(), beanWeight: value, waterWeight: value })).toMatchObject({ valid: false, errors: {
+      beanWeight: { text: '0 より大きい数', spoken: '豆量は 0 より大きい数で入力してください。' },
+      waterWeight: { text: '0 より大きい数', spoken: '湯量は 0 より大きい数で入力してください。' },
+    } });
   });
   it.each(['-1', 'NaN', 'abc'])('挽き目の誤った入力を拒否する: %s', (grind) => {
-    expect(validateConditions({ ...empty(), grind })).toMatchObject({ valid: false, errors: { grind: expect.any(String) } });
+    expect(validateConditions({ ...empty(), grind })).toMatchObject({ valid: false, errors: { grind: { text: '0 以上の数', spoken: '挽き目は 0 以上の数で入力してください。' } } });
   });
   it.each(['0', '100.1', 'NaN'])('湯温の範囲を検証する: %s', (waterTemp) => {
-    expect(validateConditions({ ...empty(), waterTemp })).toMatchObject({ valid: false, errors: { waterTemp: expect.any(String) } });
+    expect(validateConditions({ ...empty(), waterTemp })).toMatchObject({ valid: false, errors: { waterTemp: { text: '1〜100 ℃', spoken: '湯温は 1〜100 ℃ で入力してください。' } } });
   });
   it('表示の単位と未入力を明示し、挽き目 0 を未入力と区別する', () => {
     expect(conditionFacts(filled)).toEqual([
@@ -53,12 +56,28 @@ describe('投目の累計湯量の入力', () => {
     expect(validatePourWaters(pours, ['50', '300'], null)).toMatchObject({ valid: true });
   });
   it.each([
-    ['0 以下', ['0', ''], 250, 0],
-    ['数でない', ['50', 'abc'], 250, 1],
-    ['前の投目より少ない', ['100', '90'], 250, 1],
-    ['湯量より多い', ['50', '260'], 250, 1],
-  ] as const)('%s累計湯量は、その投目の誤りになる', (_, waters, waterWeight, index) => {
-    expect(validatePourWaters(pours, waters, waterWeight)).toMatchObject({ valid: false, index, error: expect.stringContaining(`${index + 1} 投目の累計湯量`) });
+    ['0 以下', ['0', ''], 250, 0, '0 より大きい数', '1 投目の累計湯量は 0 より大きい数で入力してください。'],
+    ['数でない', ['50', 'abc'], 250, 1, '0 より大きい数', '2 投目の累計湯量は 0 より大きい数で入力してください。'],
+    ['前の投目より少ない', ['100', '90'], 250, 1, '前の投目以上', '2 投目の累計湯量を、前の投目の累計湯量以上にしてください。'],
+    ['湯量より多い', ['50', '260'], 250, 1, '湯量以下', '2 投目の累計湯量を、湯量以下にしてください。'],
+  ] as const)('%s累計湯量は、その投目の誤りになる', (_, waters, waterWeight, index, text, spoken) => {
+    expect(validatePourWaters(pours, waters, waterWeight)).toEqual({ valid: false, issue: { index, text, spoken } });
+  });
+  it('画面に出す語句は句点のない 10 字以内で、読み上げは全文', () => {
+    const conditions = validateConditions({ beanWeight: '0', waterWeight: '0', grind: '-1', waterTemp: '0' });
+    const issues = [
+      ...(conditions.valid ? [] : Object.values(conditions.errors)),
+      ...[['0', ''], ['100', '90'], ['50', '260']].map((waters) => {
+        const result = validatePourWaters(pours, waters, 250);
+        if (result.valid) throw new Error('誤りのはずの入力が通りました。');
+        return result.issue;
+      }),
+    ];
+    expect(issues).toHaveLength(7);
+    for (const { text, spoken } of issues) {
+      expect(text).toMatch(/^[^。]{1,10}$/);
+      expect(spoken).toMatch(/。$/);
+    }
   });
   it('欄の数が投目と合わなければ例外', () => {
     expect(() => validatePourWaters(pours, ['50'], 250)).toThrow();

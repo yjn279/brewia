@@ -115,7 +115,7 @@ describe('記録の画面の検査', () => {
   });
   it('条件の誤りは欄ごとに返し、保存しない', () => {
     expect(check({ conditions: { ...draft.conditions, beanWeight: '0', waterTemp: '101' } })).toMatchObject({
-      changed: true, edit: null, errors: { conditions: { beanWeight: expect.any(String), waterTemp: expect.any(String) } },
+      changed: true, edit: null, errors: { conditions: { beanWeight: { text: '0 より大きい数', spoken: '豆量は 0 より大きい数で入力してください。' }, waterTemp: { text: '1〜100 ℃', spoken: '湯温は 1〜100 ℃ で入力してください。' } } },
     });
   });
   it.each<[string, Partial<RecordDraft>, number]>([
@@ -125,7 +125,7 @@ describe('記録の画面の検査', () => {
     ['湯量より多い', { waters: ['50', '260'] }, 1],
     ['湯量を減らして累計湯量を下回る', { conditions: { ...draft.conditions, waterWeight: '200' } }, 1],
   ])('投目の累計湯量の誤り（%s）を、その投目の位置で返す', (_, change, index) => {
-    expect(check(change)).toMatchObject({ edit: null, errors: { pour: { index, message: expect.any(String) } } });
+    expect(check(change)).toMatchObject({ edit: null, errors: { pour: { index, text: expect.any(String), spoken: expect.stringContaining(`${index + 1} 投目の累計湯量`) } } });
   });
   it('移した記録の投目が並びの規則を満たさなくても、投目と湯量を変えなければ保存できる', () => {
     const migrated = { ...brew, pours: [{ start: 0, end: null, water: 300 }, { start: 20, end: null, water: 100 }] };
@@ -139,8 +139,8 @@ describe('記録の画面の検査', () => {
   });
   it('足そうとしている名前は、空と、すでにいる名前を拒否する', () => {
     expect(guestNameIssue(draft.guests, 'ゲストB')).toBeNull();
-    expect(guestNameIssue(draft.guests, '  ')).toEqual(expect.any(String));
-    expect(guestNameIssue(draft.guests, ' ゲストA ')).toEqual(expect.any(String));
+    expect(guestNameIssue(draft.guests, '  ')).toEqual({ text: '未入力', spoken: '名前を入力してください。' });
+    expect(guestNameIssue(draft.guests, ' ゲストA ')).toEqual({ text: '追加済み', spoken: '「ゲストA」はすでに飲んだ人にいます。' });
   });
 });
 

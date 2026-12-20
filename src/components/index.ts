@@ -3,7 +3,7 @@ export { Screen } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
 export { Button } from './Button';
 export { Icon, IconButton, Loading } from './Icon';
-export { TextField } from './TextField';
+export { IssueText, TextField } from './TextField';
 export { OptionSheet, SelectField } from './SelectField';
 export { ListRow } from './ListRow';
 export { EmptyState, Badge } from './Notice';

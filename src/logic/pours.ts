@@ -1,8 +1,8 @@
-import type { Pour } from '@/domain/types';
+import type { InputIssue, Pour } from '@/domain/types';
 import { durationSeconds, elapsedSeconds } from './timer';
 
 /** 投目の並びの誤り。index は誤りのある投目（0 始まり）。 */
-export type PourIssue = { index: number; message: string }
+export type PourIssue = InputIssue & { index: number }
 
 const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -18,20 +18,20 @@ export function pourIssue(pours: readonly Pour[], waterWeight: number | null): P
   for (const [index, pour] of pours.entries()) {
     const n = index + 1;
     if (!isSeconds(pour.start) || pour.start < lastStart) {
-      return { index, message: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
+      return { index, text: '注ぎ始めの誤り', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
     }
     if (pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
-      return { index, message: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
+      return { index, text: '注ぎ終わりの誤り', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
     }
     if (pour.water !== null) {
       if (!(Number.isFinite(pour.water) && pour.water > 0)) {
-        return { index, message: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
+        return { index, text: '0 より大きい数', spoken: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
       }
       if (lastWater !== null && pour.water < lastWater) {
-        return { index, message: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
+        return { index, text: '前の投目以上', spoken: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
       }
       if (waterWeight !== null && pour.water > waterWeight) {
-        return { index, message: `${n} 投目の累計湯量を、湯量以下にしてください。` };
+        return { index, text: '湯量以下', spoken: `${n} 投目の累計湯量を、湯量以下にしてください。` };
       }
       lastWater = pour.water;
     }
@@ -43,7 +43,7 @@ export function pourIssue(pours: readonly Pour[], waterWeight: number | null): P
 /** 誤りがあれば、その内容で例外にする。 */
 export function assertPours(pours: readonly Pour[], waterWeight: number | null): void {
   const issue = pourIssue(pours, waterWeight);
-  if (issue) throw new RangeError(issue.message);
+  if (issue) throw new RangeError(issue.spoken);
 }
 
 /** 投目のボタンが次に記録するもの。number は何投目か（1 始まり）。 */

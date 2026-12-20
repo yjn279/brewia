@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, Screen, StepLine, TastePad, TextField } from '@/components';
+import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Brew, Taste } from '@/domain/types';
@@ -145,7 +145,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
       {brew.pours.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
           {brew.pours.map((pour, index) => {
-            const error = check.errors.pour?.index === index ? check.errors.pour.message : undefined;
+            const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
             return (
               <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
                 field={
@@ -155,7 +155,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
                 } />
             );
           })}
-          {check.errors.pour && <AppText variant="caption" tone="danger" accessibilityRole="alert" numberOfLines={1}>{check.errors.pour.message}</AppText>}
+          {check.errors.pour && <IssueText issue={check.errors.pour} />}
         </View>
       )}
       <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
