@@ -2,12 +2,12 @@ import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 're
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
 
-type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'regular' | 'large' };
+type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'field' | 'regular' | 'large' };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
 export function Icon({ name, tone = 'textMuted', size = 'regular' }: IconProps) {
   const theme = useTheme();
-  const sizes = { small: theme.size.iconSmall, regular: theme.size.icon, large: theme.size.iconLarge };
+  const sizes = { small: theme.size.iconSmall, field: theme.size.iconField, regular: theme.size.icon, large: theme.size.iconLarge };
   return <SymbolView name={theme.icons[name]} tintColor={theme.colors[tone]} size={sizes[size]} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
 }
 

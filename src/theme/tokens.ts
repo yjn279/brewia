@@ -76,13 +76,13 @@ const maxFontScale: Record<TypographyName, number> = {
 };
 
 // 意味とアイコン（SF Symbols）の対応。1 つの意味には全画面で同じ 1 つを使う。
-// 挽き目には一義に伝わる記号がないので、アイコンを持たず 1 語で示す。
 const icons = {
   timer: 'timer',
   records: 'cup.and.saucer',
   beans: 'leaf',
   beanWeight: 'leaf',
   waterWeight: 'drop',
+  grind: 'dial.medium',
   waterTemp: 'thermometer.medium',
   duration: 'stopwatch',
   pours: 'list.number',
@@ -114,11 +114,11 @@ const shared = {
   radius,
   typography,
   maxFontScale,
-  // icon は操作と項目のアイコン、iconSmall は数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径。
+  // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径。
   // tastePad は味わいの図の一辺の上限（compact はタイマー画面に置く小さめの図）、tasteCell は 1 マスの押せる大きさの下限。
   // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
   size: {
-    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, iconSmall: 15, iconLarge: 56, badge: 28,
+    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
     tastePad: 264, tastePadCompact: 216, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
   },
   borderWidth: { none: 0, regular: 1 },

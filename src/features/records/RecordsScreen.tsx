@@ -7,12 +7,12 @@ import { useTheme, type IconName } from '@/theme';
 import { listBeans, listBrews } from '@/db';
 import { recordEntries, type RecordEntry } from './model';
 
-// 一覧の行の値。項目のアイコンと数字を並べる。
+// 一覧の行の値。項目の印と数字を並べる。
 function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-      <Icon name={icon} size="small" />
+      <Icon name={icon} size="field" tone="text" />
       <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{unit ? `${value} ${unit}` : value}</AppText>
     </View>
   );

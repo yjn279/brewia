@@ -5,27 +5,28 @@ import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { conditionFacts, spokenConditions, type ConditionField } from './conditions';
 
-// 項目の印。挽き目は一義に伝わる記号がないので 1 語で示す。
+// 条件の項目の印。数字の上で意味が取れる大きさと濃さにする。
 export function FieldMark({ field }: { field: ConditionField }) {
-  if (field === 'grind') return <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>挽き目</AppText>;
-  return <Icon name={field} size="small" />;
+  return <Icon name={field} size="field" tone="text" />;
 }
 
 // 提案が示す、項目の数字の動き。
 // pending は反映できる差分、applied は反映済み、manual は条件に入らず手元で合わせる差分、blocked はもう動かせないこと。
+// 反映済みは控えめな色で小さく、それ以外は強調色で一段大きく示す。
 export type Delta = { direction: 'up' | 'down'; amount: number | null; look: 'pending' | 'applied' | 'manual' | 'blocked' };
 
 function DeltaMark({ delta }: { delta: Delta }) {
   const theme = useTheme();
-  const tone = delta.look === 'applied' ? 'textMuted' : 'accent';
+  const applied = delta.look === 'applied';
+  const tone = applied ? 'textMuted' : 'accent';
   const outlined = delta.look === 'manual' || delta.look === 'blocked';
   return (
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: theme.space.xs, paddingHorizontal: theme.space.sm,
       borderRadius: theme.radius.full, borderWidth: theme.borderWidth.regular, borderColor: outlined ? theme.colors.accent : 'transparent',
     }}>
-      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size="small" />
-      {delta.look !== 'blocked' && delta.amount !== null && <AppText variant="overline" tone={tone} style={{ fontVariant: ['tabular-nums'] }}>{delta.amount}</AppText>}
+      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size={applied ? 'small' : 'field'} />
+      {delta.look !== 'blocked' && delta.amount !== null && <AppText variant={applied ? 'overline' : 'label'} tone={tone} style={{ fontVariant: ['tabular-nums'] }}>{delta.amount}</AppText>}
     </View>
   );
 }
