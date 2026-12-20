@@ -16,10 +16,10 @@ export function ConditionFacts({ conditions }: { conditions: BrewConditions }) {
       accessibilityLabel={facts.map(({ label, spokenValue }) => `${label} ${spokenValue}`).join('、')}
       style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}
     >
-      {facts.map(({ label, value, unit }) => (
+      {facts.map(({ label, value, unit, unset }) => (
         <View key={label} style={{ alignItems: 'center', gap: theme.space.xs }}>
           <AppText>
-            <AppText variant="figure" tone={value === '—' ? 'textMuted' : 'text'}>{value}</AppText>
+            <AppText variant="figure" tone={unset ? 'textMuted' : 'text'}>{value}</AppText>
             {unit && <AppText variant="caption" tone="textMuted">{` ${unit}`}</AppText>}
           </AppText>
           <AppText variant="caption" tone="textMuted">{label}</AppText>

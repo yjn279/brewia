@@ -49,20 +49,18 @@ type SuggestedChange = {
   applied: boolean
 }
 
-type Fit = { slope: number; intercept: number; distinct: number }
+type Fit = { slope: number; intercept: number }
 
 /** 最小二乗の直線 y = intercept + slope * x。x が 1 種類しかなければ null。 */
 function fitLine(points: { x: number; y: number }[]): Fit | null {
-  const distinct = new Set(points.map((p) => p.x)).size;
-  if (distinct < SUGGEST.minDistinctConditions) return null;
+  if (new Set(points.map((p) => p.x)).size < SUGGEST.minDistinctConditions) return null;
   const n = points.length;
   const mx = points.reduce((s, p) => s + p.x, 0) / n;
   const my = points.reduce((s, p) => s + p.y, 0) / n;
   const sxx = points.reduce((s, p) => s + (p.x - mx) ** 2, 0);
   const sxy = points.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0);
-  if (sxx === 0) return null;
   const slope = sxy / sxx;
-  return { slope, intercept: my - slope * mx, distinct };
+  return { slope, intercept: my - slope * mx };
 }
 
 const sign = (v: number) => (v > 0 ? 1 : -1);

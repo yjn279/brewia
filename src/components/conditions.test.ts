@@ -47,9 +47,9 @@ describe('抽出条件の入力', () => {
   });
   it('表示の単位と未設定を明示し、挽き目 0 を未設定と区別する', () => {
     expect(conditionFacts(APP_DEFAULT_CONDITIONS)).toEqual([
-      { label: '豆', value: '15', unit: 'g', spokenValue: '15 g' }, { label: '湯', value: '250', unit: 'g', spokenValue: '250 g' },
-      { label: '挽き目', value: '—', unit: null, spokenValue: '未設定' }, { label: '湯温', value: '—', unit: null, spokenValue: '未設定' },
+      { label: '豆', value: '15', unit: 'g', spokenValue: '15 g', unset: false }, { label: '湯', value: '250', unit: 'g', spokenValue: '250 g', unset: false },
+      { label: '挽き目', value: '—', unit: null, spokenValue: '未設定', unset: true }, { label: '湯温', value: '—', unit: null, spokenValue: '未設定', unset: true },
     ]);
-    expect(conditionFacts({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ label: '挽き目', value: '0', unit: null, spokenValue: '0' }, { label: '湯温', value: '92', unit: '℃', spokenValue: '92 ℃' }]);
+    expect(conditionFacts({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ label: '挽き目', value: '0', unit: null, spokenValue: '0', unset: false }, { label: '湯温', value: '92', unit: '℃', spokenValue: '92 ℃', unset: false }]);
   });
 });

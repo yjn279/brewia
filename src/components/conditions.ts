@@ -67,14 +67,14 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
 }
 
-type ConditionFact = { label: string; value: string; unit: string | null; spokenValue: string };
+type ConditionFact = { label: string; value: string; unit: string | null; spokenValue: string; unset: boolean };
 
 const fact = (label: string, value: number | null, unit: string | null = null): ConditionFact =>
   value === null
-    ? { label, value: '—', unit: null, spokenValue: '未設定' }
-    : { label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}` };
+    ? { label, value: '—', unit: null, spokenValue: '未設定', unset: true }
+    : { label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}`, unset: false };
 
-// 抽出条件を「項目名と値」の組で並べる。値は数と単位に分けて持ち、未設定は「—」で出して「未設定」と読み上げる。
+// 抽出条件を「項目名と値」の組で並べる。値は数と単位に分けて持ち、未設定は unset で示して「—」で出し、「未設定」と読み上げる。
 export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
   return [
     fact('豆', conditions.beanWeight, 'g'),

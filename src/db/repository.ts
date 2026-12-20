@@ -124,6 +124,12 @@ export function createRepository(db: Db) {
     return rows[0] ? toBrew(rows[0]) : null;
   }
 
+  async function requireBean(id: number): Promise<Bean> {
+    const bean = await getBean(id);
+    if (!bean) throw new Error(`Bean not found: ${id}`);
+    return bean;
+  }
+
   async function requireBrew(id: number): Promise<Brew> {
     const brew = await getBrew(id);
     if (!brew) throw new Error(`Brew not found: ${id}`);
@@ -162,7 +168,7 @@ export function createRepository(db: Db) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [...beanParams(input), now, now],
       );
-      return (await getBean(lastInsertId))!;
+      return requireBean(lastInsertId);
     },
 
     async updateBean(id: number, input: BeanInput): Promise<Bean> {
@@ -173,7 +179,7 @@ export function createRepository(db: Db) {
         [...beanParams(input), Date.now(), id],
       );
       assertChanged(changes, 'Bean', id);
-      return (await getBean(id))!;
+      return requireBean(id);
     },
 
     /** 豆と、その豆の抽出をすべて削除する。 */
