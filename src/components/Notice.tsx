@@ -6,17 +6,6 @@ import { Button, type ButtonProps } from './Button';
 type NoticeAction = Pick<ButtonProps, 'label' | 'onPress' | 'disabled' | 'haptic' | 'accessibilityLabel'>;
 export type NoticeProps = { title: string; description: string; action: NoticeAction };
 
-export function Callout({ title, description, action }: NoticeProps) {
-  const theme = useTheme();
-  return (
-    <View style={{ backgroundColor: theme.colors.accentSurface, borderRadius: theme.radius.lg, padding: theme.space.xl, gap: theme.space.lg }}>
-      <AppText variant="heading" accessibilityRole="header">{title}</AppText>
-      <AppText>{description}</AppText>
-      <Button {...action} />
-    </View>
-  );
-}
-
 export function EmptyState({ title, description, action }: NoticeProps) {
   const theme = useTheme();
   return (

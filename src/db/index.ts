@@ -14,7 +14,6 @@ export const updateBean = (...a: Parameters<Repository['updateBean']>) => repo()
 export const deleteBean = (id: number) => repo().then((r) => r.deleteBean(id));
 
 export const listBrews = () => repo().then((r) => r.listBrews());
-export const listBrewsByBean = (beanId: number) => repo().then((r) => r.listBrewsByBean(beanId));
 export const getBrew = (id: number) => repo().then((r) => r.getBrew(id));
 export const createBrew = (...a: Parameters<Repository['createBrew']>) => repo().then((r) => r.createBrew(...a));
 export const updateBrew = (...a: Parameters<Repository['updateBrew']>) => repo().then((r) => r.updateBrew(...a));

@@ -33,19 +33,3 @@ LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
 `ios/` は `expo prebuild` が生成する成果物です。コミットしません（`.expo/` も同様です）。
 
 コードの書き方（セミコロンあり、シングルクォート）は `pnpm lint` が確かめます。色・余白・文字の規則は `src/theme/` に集め、画面に直書きしません。
-
-## リリース手順
-
-この手順は、まだ実行して確かめていません。実際に通した後に、コマンドを含めて確定させます。
-
-方針は、本番ビルドを手元の Xcode で作り、App Store Connect の API キーで署名と送信を行うことです。EAS のクラウドビルドは回数に上限があるため使いません。
-
-1. `expo prebuild` で `ios/` を生成する。
-2. `xcodebuild archive` でアーカイブを作る。
-3. `xcodebuild -exportArchive` で配布用の ipa を書き出す。署名と App Store Connect への送信には API キーを使う。
-
-必要なもの:
-
-- Apple Developer Program のチーム
-- App Store Connect の API キー（Key ID、Issuer ID、秘密鍵 `.p8`。`.p8` はコミットしない）
-- App Store Connect に登録したアプリ（bundle ID `com.yjn279.brewia`）

@@ -17,17 +17,6 @@ export function tasteFromCell(row: number, column: number): TasteValue {
   return { strength: AXIS_LIMIT - row, bias: column - AXIS_LIMIT };
 }
 
-// 座標の原点はパッド左上。右端・下端は最後のマスに含める。
-export function tasteFromPoint(x: number, y: number, width: number, height: number): TasteValue {
-  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) {
-    throw new RangeError('座標は正の大きさを持つパッドの内側にしてください。');
-  }
-  return tasteFromCell(
-    Math.min(TASTE_GRID_SIZE - 1, Math.floor((y / height) * TASTE_GRID_SIZE)),
-    Math.min(TASTE_GRID_SIZE - 1, Math.floor((x / width) * TASTE_GRID_SIZE)),
-  );
-}
-
 export function describeTaste(value: TasteValue | null): string {
   if (value === null) return '味わい未記録';
   validateTaste(value);

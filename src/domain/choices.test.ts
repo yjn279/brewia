@@ -1,7 +1,7 @@
 import { COUNTRIES, PROCESSES, ROASTS, countryLabel, isCountryId, roastLabel } from './choices';
 
 describe('choices', () => {
-  it('旧アプリの選択肢の数を保つ', () => {
+  it('生産国 19 種・焙煎度 8 段階・精製方法 5 種を持つ', () => {
     expect(COUNTRIES).toHaveLength(19);
     expect(ROASTS).toHaveLength(8);
     expect(PROCESSES).toHaveLength(5);

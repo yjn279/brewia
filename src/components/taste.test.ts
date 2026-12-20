@@ -1,4 +1,4 @@
-import { describeTaste, tasteFromCell, tasteFromPoint, validateTaste } from './taste';
+import { describeTaste, tasteFromCell, validateTaste } from './taste';
 
 describe('味わいの格子座標', () => {
   it('25 マスで −2〜+2 の組み合わせを重複なく選べる', () => {
@@ -25,30 +25,6 @@ describe('味わいの格子座標', () => {
 
   it.each([[-1, 0], [5, 0], [0, 5], [0, -1], [0.5, 0], [NaN, 0], [0, Infinity]])('無効な格子座標 (%s, %s) を拒否する', (row, column) => {
     expect(() => tasteFromCell(row, column)).toThrow(RangeError);
-  });
-});
-
-describe('パッド内の位置', () => {
-  it('縦横の大きさが異なっても全マスの中央が対応する', () => {
-    for (let row = 0; row < 5; row++) {
-      for (let column = 0; column < 5; column++) {
-        expect(tasteFromPoint(column * 40 + 20, row * 60 + 30, 200, 300)).toEqual(tasteFromCell(row, column));
-      }
-    }
-  });
-
-  it('外周を含み、マスの境界は右・下のマスになる', () => {
-    expect(tasteFromPoint(0, 0, 250, 250)).toEqual({ strength: 2, bias: -2 });
-    expect(tasteFromPoint(250, 250, 250, 250)).toEqual({ strength: -2, bias: 2 });
-    expect(tasteFromPoint(49.99, 49.99, 250, 250)).toEqual({ strength: 2, bias: -2 });
-    expect(tasteFromPoint(50, 50, 250, 250)).toEqual({ strength: 1, bias: -1 });
-  });
-
-  it.each([
-    [-1, 0, 250, 250], [0, -1, 250, 250], [251, 0, 250, 250], [0, 251, 250, 250],
-    [0, 0, 0, 250], [0, 0, 250, -1], [NaN, 0, 250, 250], [0, 0, Infinity, 250],
-  ])('不正な位置・寸法 (%s, %s, %s, %s) を拒否する', (x, y, width, height) => {
-    expect(() => tasteFromPoint(x, y, width, height)).toThrow(RangeError);
   });
 });
 
