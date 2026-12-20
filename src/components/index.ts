@@ -6,6 +6,6 @@ export { TextField } from './TextField';
 export { OptionSheet, SelectField } from './SelectField';
 export { ListRow, SectionHeading } from './ListRow';
 export { EmptyState, Badge } from './Notice';
-export { TastePad } from './TastePad';
+export { TasteGlyph, TastePad } from './TastePad';
 export { ConditionsEditor } from './ConditionsEditor';
 export { ConditionFacts } from './ConditionFacts';

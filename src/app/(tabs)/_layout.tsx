@@ -35,7 +35,7 @@ function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarPr
             onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
             style={({ pressed }) => ({
               flex: 1, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-              paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs, gap: theme.space.xxs,
+              paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs, gap: theme.space.xs,
               opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
             })}
           >

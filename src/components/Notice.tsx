@@ -10,8 +10,8 @@ type NoticeProps = { title: string; description: string; action: NoticeAction };
 export function EmptyState({ title, description, action }: NoticeProps) {
   const theme = useTheme();
   return (
-    <View style={{ flexGrow: 1, justifyContent: 'center', paddingVertical: theme.space.xxl, gap: theme.space.xl }}>
-      <View style={{ gap: theme.space.md }}>
+    <View style={{ flexGrow: 1, justifyContent: 'center', paddingVertical: theme.space.xxl, gap: theme.space.xxl }}>
+      <View style={{ gap: theme.space.lg }}>
         <AppText variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{title}</AppText>
         <AppText tone="textMuted" style={{ textAlign: 'center' }}>{description}</AppText>
       </View>
@@ -20,15 +20,15 @@ export function EmptyState({ title, description, action }: NoticeProps) {
   );
 }
 
-type BadgeProps = { label: string; tone?: 'neutral' | 'accent' | 'warning' };
+type BadgeProps = { label: string; tone: 'accent' | 'warning' };
 
-export function Badge({ label, tone = 'neutral' }: BadgeProps) {
+// 状態の印。面で囲まず、色の点と小さな文字で示す。
+export function Badge({ label, tone }: BadgeProps) {
   const theme = useTheme();
-  const backgrounds = { neutral: theme.colors.surfaceMuted, accent: theme.colors.accentSurface, warning: theme.colors.warningSurface };
-  const foregrounds = { neutral: 'textMuted', accent: 'accent', warning: 'warning' } as const;
   return (
-    <View style={{ alignSelf: 'flex-start', flexShrink: 1, borderRadius: theme.radius.full, backgroundColor: backgrounds[tone], paddingHorizontal: theme.space.md, paddingVertical: theme.space.xs }}>
-      <AppText variant="caption" tone={foregrounds[tone]}>{label}</AppText>
+    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: theme.space.xs }}>
+      <View accessible={false} style={{ width: theme.size.tasteDot, height: theme.size.tasteDot, borderRadius: theme.radius.full, backgroundColor: theme.colors[tone] }} />
+      <AppText variant="overline" tone={tone}>{label}</AppText>
     </View>
   );
 }

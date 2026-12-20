@@ -15,6 +15,7 @@ type ListRowProps = {
   accessibilityHint?: string;
 };
 
+// 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
 export function ListRow({ title, description, detail, onPress, chevron = false, disabled = false, selected, accessibilityLabel, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -22,19 +23,17 @@ export function ListRow({ title, description, detail, onPress, chevron = false, 
   const content = (
     <>
       <View style={{ flex: stacked ? undefined : 1, gap: theme.space.xs }}>
-        <AppText variant="label" tone={disabled ? 'disabledText' : 'text'}>{title}</AppText>
+        <AppText variant={chevron ? 'label' : 'body'} tone={disabled ? 'disabledText' : 'text'}>{title}</AppText>
         {description && <AppText variant="caption" tone="textMuted">{description}</AppText>}
       </View>
       {detail && <AppText variant="number" tone={selected ? 'accent' : 'textMuted'}>{detail}</AppText>}
-      {chevron && !stacked && <SymbolView name="chevron.right" tintColor={theme.colors.textMuted} size={theme.size.chevron} weight="semibold" />}
+      {chevron && !stacked && <SymbolView name="chevron.right" tintColor={theme.colors.border} size={theme.size.chevron} weight="semibold" />}
     </>
   );
   const style = {
     minHeight: theme.size.control,
-    paddingVertical: theme.space.md,
-    gap: theme.space.md,
-    borderBottomWidth: theme.borderWidth.regular,
-    borderBottomColor: theme.colors.divider,
+    paddingVertical: theme.space.sm,
+    gap: theme.space.lg,
     flexDirection: stacked ? 'column' : 'row',
     alignItems: stacked ? 'stretch' : 'center',
   } as const;

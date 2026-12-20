@@ -45,17 +45,16 @@ function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Time
         disabled={disabled}
         onPress={() => setOpen(true)}
         style={({ pressed }) => ({
-          flexDirection: 'row', alignItems: 'center', gap: theme.space.md,
-          minHeight: theme.size.control, paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md,
-          borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface,
+          alignItems: 'center', alignSelf: 'center', maxWidth: '100%', gap: theme.space.xs,
+          minHeight: theme.size.control, paddingHorizontal: theme.space.lg, justifyContent: 'center',
           opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
         })}
       >
-        <View style={{ flex: 1, gap: theme.space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
           <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{state.bean.name}</AppText>
-          <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.roaster}</AppText>
+          <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.accent} size={theme.size.chevron} weight="semibold" />
         </View>
-        <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.accent} size={theme.size.chevron} weight="semibold" />
+        <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.roaster}</AppText>
       </Pressable>
       <OptionSheet
         title="使う豆"
@@ -77,7 +76,7 @@ function Suggestion({ state, timer, disabled }: { state: ReadyState; timer: Time
   const applied = suggestion.key === state.appliedSuggestionKey;
   const { changes } = suggestion;
   return (
-    <View style={{ backgroundColor: theme.colors.accentSurface, padding: theme.space.lg, borderRadius: theme.radius.lg, gap: theme.space.sm }}>
+    <View style={{ backgroundColor: theme.colors.surface, padding: theme.space.lg, borderRadius: theme.radius.md, gap: theme.space.sm }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.sm }}>
         <AppText variant="overline" tone="accent" accessibilityRole="header">{suggestion.kind === 'keep' ? 'この条件を続ける' : '次の一杯に'}</AppText>
         {suggestion.kind === 'adjust' && changes.some((line) => line.applied) && (applied
@@ -85,8 +84,8 @@ function Suggestion({ state, timer, disabled }: { state: ReadyState; timer: Time
           : <Button label="提案を反映" variant="secondary" disabled={disabled} onPress={timer.apply} />)}
       </View>
       {suggestion.kind === 'keep' ? <AppText variant="caption" tone="textMuted">{changes[0].basis}</AppText> : changes.map((line) => (
-        <View key={line.change} style={{ gap: theme.space.xxs }}>
-          <AppText variant="label">{line.change}</AppText>
+        <View key={line.change} style={{ gap: theme.space.xs }}>
+          <AppText>{line.change}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.sm }}>
             <AppText variant="caption" tone="textMuted">{line.basis}</AppText>
             {!line.applied && <Badge label="手元で調整" tone="warning" />}
@@ -114,7 +113,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
         <AppText variant="overline" tone="accent" numberOfLines={1} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite" accessibilityElementsHidden={!saved} importantForAccessibility={saved ? 'auto' : 'no-hide-descendants'}>{saved ? SAVED_NOTICE : '\u00A0'}</AppText>
         <ClockFace text="0:00" label="経過時間 0:00" />
         {validated.valid ? <ConditionFacts conditions={validated.conditions} /> : <AppText tone="danger" style={{ textAlign: 'center' }}>入力内容を確認してください。</AppText>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: theme.space.md }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: theme.space.sm }}>
           {pours > 0 && <AppText variant="caption" tone="textMuted">注湯の手順 {pours} 回</AppText>}
           <Button label="条件を調整" variant="quiet" disabled={disabled} onPress={() => setEditing(true)} style={{ paddingHorizontal: theme.space.sm }} />
         </View>
@@ -122,7 +121,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
       {/* 味わいの記録と提案は、開始の真上に寄せる。 */}
       <View style={{ marginTop: 'auto', gap: theme.space.lg }}>
         {previous?.taste === null && (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.md, padding: theme.space.lg, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.lg, padding: theme.space.lg, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
             <View style={{ flexGrow: 1, flexBasis: theme.layout.halfBasis, gap: theme.space.xs }}>
               <AppText variant="label">前回の味わいは？</AppText>
               <AppText variant="caption" tone="textMuted">{saved ? '飲んだら、1 タップで記録できます。次の一杯の提案が出ます。' : '記録すると、次の一杯の提案が出ます。'}</AppText>
@@ -160,7 +159,7 @@ export default function TimerScreen() {
     }} accessibilityHint="この豆と条件で計測を始めます" />
   );
   const runningControls = state.status === 'running' && (
-    <View style={{ flexDirection: stacked ? 'column-reverse' : 'row', gap: theme.space.md }}>
+    <View style={{ flexDirection: stacked ? 'column-reverse' : 'row', gap: theme.space.sm }}>
       <Button label={state.endedAt === null ? '終了して保存' : '保存を再試行'} variant="secondary" size="large" disabled={disabled} onPress={timer.finish} accessibilityHint="計測を終了し、抽出を記録します" style={stacked ? undefined : { flex: 1 }} />
       <Button label="ラップ" size="large" disabled={disabled || state.endedAt !== null} onPress={timer.lap} accessibilityHint="注いだ回数と経過時間を記録します" style={stacked ? undefined : { flex: 1 }} />
     </View>

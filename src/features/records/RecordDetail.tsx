@@ -94,15 +94,14 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
     ], { userInterfaceStyle: theme.scheme });
   }
 
-  const card = { gap: theme.space.md, padding: theme.space.lg, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface };
   return (
     <Screen footer={form !== null ? <Button label={operation === 'conditions' ? '保存中…' : '条件とメモを保存'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
       <Stack.Screen options={{ gestureEnabled: !busy && form === null }} />
       <View style={{ gap: theme.space.xs }}>
-        <ScreenHeader title={bean.name} back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
+        <ScreenHeader title={bean.name} back={{ text: '記録', label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
         <AppText variant="caption" tone="textMuted">{entry.date}・{bean.roaster}</AppText>
       </View>
-      <View style={card}>
+      <View style={{ gap: theme.space.lg }}>
         <SectionHeading title="味わい" />
         <TastePad value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
         {(operation === 'taste' || notice) && <AppText variant="caption" tone="accent" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">{operation === 'taste' ? '味わいを保存中…' : notice}</AppText>}
@@ -118,11 +117,9 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
         </View>
       </View>
       {form === null ? <>
-        <View style={{ gap: theme.space.md }}>
+        <View style={{ gap: theme.space.lg }}>
           <SectionHeading title="条件とメモ" />
-          <View style={card}>
-            <ConditionFacts conditions={brew} />
-          </View>
+          <ConditionFacts conditions={brew} />
         </View>
         <View style={{ gap: theme.space.sm }}>
           <SectionHeading title="注湯の手順" description={brew.pours.length === 0 ? '手順は設定されていません。' : undefined} />

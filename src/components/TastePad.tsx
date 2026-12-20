@@ -12,21 +12,32 @@ type TastePadProps = {
 
 const indices = Array.from({ length: TASTE_GRID_SIZE }, (_, index) => index);
 
-// 縦が濃さ（上が濃い）、横が味の偏り（左が酸味、右が苦味）。1 タップで両軸が決まる。
+const sameTaste = (value: TasteValue | null, taste: TasteValue) => value?.strength === taste.strength && value.bias === taste.bias;
+
+// 味わいの図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味、右が苦味）。
+// 十字の線が軸、9 つの点が位置、中央の輪が「ちょうどいい」、塗った丸が選んだ位置。1 タップで両軸が決まる。
 export function TastePad({ value, onChange, disabled = false }: TastePadProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const description = describeTaste(value);
-  const sideLabel = (text: string) => <AppText variant="label" tone="textMuted" style={{ textAlign: 'center' }}>{text}</AppText>;
-  const grid = (
-    <View style={{ flex: stacked ? undefined : 1, gap: theme.space.xs }}>
+  const axis = (text: string) => <AppText variant="overline" tone="textMuted" style={{ textAlign: 'center' }}>{text}</AppText>;
+  const line = { position: 'absolute', backgroundColor: theme.colors.divider } as const;
+  const plot = (
+    <View style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
+      <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
+      <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
       {indices.map((row) => (
-        <View key={row} style={{ flexDirection: 'row', gap: theme.space.xs }}>
+        <View key={row} style={{ flex: 1, flexDirection: 'row' }}>
           {indices.map((column) => {
             const taste = tasteFromCell(row, column);
-            const selected = value?.strength === taste.strength && value.bias === taste.bias;
+            const selected = sameTaste(value, taste);
             const center = taste.strength === 0 && taste.bias === 0;
+            const mark = selected
+              ? { width: theme.size.tasteMark, height: theme.size.tasteMark, backgroundColor: disabled ? theme.colors.disabledText : theme.colors.primary }
+              : center
+                ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
+                : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
             return (
               <Pressable
                 key={column}
@@ -38,24 +49,11 @@ export function TastePad({ value, onChange, disabled = false }: TastePadProps) {
                 disabled={disabled}
                 onPress={() => onChange(taste)}
                 style={({ pressed }) => ({
-                  flex: 1,
-                  minHeight: theme.size.tasteCell,
-                  aspectRatio: 1,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: theme.radius.md,
-                  borderWidth: center && !selected ? theme.borderWidth.regular : theme.borderWidth.none,
-                  borderColor: theme.colors.accent,
-                  backgroundColor: selected ? disabled ? theme.colors.disabledText : theme.colors.primary : disabled ? theme.colors.disabledSurface : center ? theme.colors.accentSurface : theme.colors.surfaceMuted,
+                  flex: 1, minWidth: theme.size.tasteCell, minHeight: theme.size.tasteCell, alignItems: 'center', justifyContent: 'center',
                   opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
                 })}
               >
-                {(selected || center) && <View style={{
-                  width: theme.size.marker,
-                  height: theme.size.marker,
-                  borderRadius: theme.radius.full,
-                  backgroundColor: selected ? theme.colors.onPrimary : theme.colors.accent,
-                }} />}
+                <View style={[{ borderRadius: theme.radius.full }, mark]} />
               </Pressable>
             );
           })}
@@ -64,26 +62,48 @@ export function TastePad({ value, onChange, disabled = false }: TastePadProps) {
     </View>
   );
   return (
-    <View style={{ gap: theme.space.md }}>
-      {sideLabel('濃い')}
-      {stacked ? grid : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
-          {sideLabel('酸味')}
-          {grid}
-          {sideLabel('苦味')}
+    <View style={{ gap: theme.space.lg }}>
+      <View style={{ alignItems: 'center', gap: theme.space.sm }}>
+        {axis('濃い')}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', gap: theme.space.sm }}>
+          {!stacked && axis('酸味')}
+          {plot}
+          {!stacked && axis('苦味')}
         </View>
-      )}
-      {sideLabel('薄い')}
-      {stacked && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.sm }}>
-          {sideLabel('← 酸味')}
-          {sideLabel('苦味 →')}
+        {axis('薄い')}
+        {stacked && (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', gap: theme.space.sm }}>
+            {axis('← 酸味')}
+            {axis('苦味 →')}
+          </View>
+        )}
+      </View>
+      <View style={{ alignItems: 'center', gap: theme.space.xs }}>
+        <AppText variant={value === null ? 'body' : 'label'} tone={value === null ? 'textMuted' : 'text'} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite" accessibilityLabel={`現在の選択、${description}`}>
+          {value === null ? 'タップして記録' : description}
+        </AppText>
+        {value !== null && <Button label="味わいを未記録に戻す" variant="quiet" disabled={disabled} onPress={() => onChange(null)} />}
+      </View>
+    </View>
+  );
+}
+
+// 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にする。読み上げは行のラベルが担う。
+export function TasteGlyph({ value }: { value: TasteValue | null }) {
+  const theme = useTheme();
+  return (
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: theme.space.xs }}>
+      {indices.map((row) => (
+        <View key={row} style={{ flexDirection: 'row', gap: theme.space.xs }}>
+          {indices.map((column) => {
+            const selected = sameTaste(value, tasteFromCell(row, column));
+            return <View key={column} style={{
+              width: theme.size.glyphDot, height: theme.size.glyphDot, borderRadius: theme.radius.full,
+              backgroundColor: selected ? theme.colors.accent : theme.colors.divider,
+            }} />;
+          })}
         </View>
-      )}
-      <AppText variant="heading" tone={value === null ? 'textMuted' : 'text'} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite" accessibilityLabel={`現在の選択、${description}`}>
-        {value === null ? 'タップして記録' : description}
-      </AppText>
-      {value !== null && <Button label="味わいを未記録に戻す" variant="quiet" disabled={disabled} onPress={() => onChange(null)} />}
+      ))}
     </View>
   );
 }

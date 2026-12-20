@@ -47,17 +47,20 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
   return (
     <View style={{ gap: theme.space.xl }}>
       {endedAt === null && <KeepAwake report={report} />}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md }}>
+      <View style={{ alignItems: 'center', gap: theme.space.xs }}>
         <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" />
-        <AppText variant="label" tone="textMuted" numberOfLines={1} style={{ flex: 1 }}>{state.bean.name}</AppText>
+        <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.name}</AppText>
       </View>
-      <View style={{ paddingVertical: theme.space.xl }}>
+      <View style={{ paddingVertical: theme.space.lg }}>
         <Clock startedAt={session.startedAt} endedAt={endedAt} />
       </View>
       {nextPour && endedAt === null && (
-        <View style={{ alignItems: 'center', gap: theme.space.xs, padding: theme.space.lg, borderRadius: theme.radius.lg, backgroundColor: theme.colors.accentSurface }}>
+        <View style={{ alignItems: 'center', gap: theme.space.xs }}>
           <AppText variant="overline" tone="accent">次は {session.laps.length + 1} 投目</AppText>
-          <AppText variant="heading" style={{ textAlign: 'center' }}>{formatClock(nextPour.time)} で累計 {nextPour.water} g まで</AppText>
+          <AppText style={{ textAlign: 'center' }}>
+            <AppText variant="figure">{formatClock(nextPour.time)}</AppText>
+            {` で累計 ${nextPour.water} g まで`}
+          </AppText>
         </View>
       )}
       <View style={{ gap: theme.space.sm }}>

@@ -37,7 +37,7 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
     <FocusContext value={setTyping}>
       <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
         {typing && (
-          <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space.md, borderBottomWidth: theme.borderWidth.regular, borderBottomColor: theme.colors.divider }}>
+          <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space.lg, borderBottomWidth: theme.borderWidth.regular, borderBottomColor: theme.colors.divider }}>
             <Button label="キーボードを閉じる" variant="quiet" onPress={Keyboard.dismiss} />
           </View>
         )}
@@ -58,8 +58,8 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
         </ScrollView>
         {footer && (
           <View style={{
-            paddingHorizontal: theme.space.xl, paddingVertical: theme.space.md, gap: theme.space.md, backgroundColor: theme.colors.background,
-            borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.border : theme.colors.background,
+            paddingHorizontal: theme.space.xl, paddingTop: theme.space.sm, paddingBottom: theme.space.lg, gap: theme.space.sm, backgroundColor: theme.colors.background,
+            borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.divider : theme.colors.background,
           }}>{footer}</View>
         )}
       </SafeAreaView>

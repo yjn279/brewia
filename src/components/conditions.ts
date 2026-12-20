@@ -67,17 +67,19 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
 }
 
-type ConditionFact = { label: string; value: string; spokenValue: string };
+type ConditionFact = { label: string; value: string; unit: string | null; spokenValue: string };
 
-const fact = (label: string, value: string | null): ConditionFact =>
-  value === null ? { label, value: '—', spokenValue: '未設定' } : { label, value, spokenValue: value };
+const fact = (label: string, value: number | null, unit: string | null = null): ConditionFact =>
+  value === null
+    ? { label, value: '—', unit: null, spokenValue: '未設定' }
+    : { label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}` };
 
-// 抽出条件を「項目名と値」の組で並べる。値は画面に出す文字（未設定は「—」）と、読み上げる文字（未設定は「未設定」）を持つ。
+// 抽出条件を「項目名と値」の組で並べる。値は数と単位に分けて持ち、未設定は「—」で出して「未設定」と読み上げる。
 export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
   return [
-    fact('豆', `${conditions.beanWeight} g`),
-    fact('湯', `${conditions.waterWeight} g`),
-    fact('挽き目', conditions.grind === null ? null : String(conditions.grind)),
-    fact('湯温', conditions.waterTemp === null ? null : `${conditions.waterTemp} ℃`),
+    fact('豆', conditions.beanWeight, 'g'),
+    fact('湯', conditions.waterWeight, 'g'),
+    fact('挽き目', conditions.grind),
+    fact('湯温', conditions.waterTemp, '℃'),
   ];
 }

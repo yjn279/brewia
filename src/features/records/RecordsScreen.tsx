@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { AppText, Badge, Button, EmptyState, Screen, ScreenHeader } from '@/components';
+import { AppText, Button, EmptyState, Screen, ScreenHeader, TasteGlyph } from '@/components';
 import { listBeans, listBrews } from '@/db';
 import { useTheme } from '@/theme';
 import { recordEntries, type RecordEntry } from './model';
@@ -46,7 +45,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
       {state.status === 'ready' && (state.entries.length === 0 ? (
         <EmptyState title="一杯が、ここに残ります" description={'タイマーで淹れて保存すると、\nここに記録が残ります。\n味わいはあとから 1 タップで。'} action={{ label: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
       ) : (
-        <View>
+        <View style={{ gap: theme.space.sm }}>
           {state.entries.map(({ brew, bean, date, summary, taste }) => (
             <Pressable
               key={brew.id}
@@ -56,20 +55,19 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
               accessibilityHint="抽出の詳細を開き、味わいを記録できます"
               onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
               style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: theme.space.md, paddingVertical: theme.space.lg,
-                borderBottomWidth: theme.borderWidth.regular, borderBottomColor: theme.colors.divider,
+                flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, paddingVertical: theme.space.sm,
                 opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
               })}
             >
               <View style={{ flex: 1, gap: theme.space.xs }}>
-                <AppText variant="caption" tone="textMuted">{date}</AppText>
                 <AppText variant="label" numberOfLines={2}>{bean.name}</AppText>
+                <AppText variant="caption" tone="textMuted">{date}</AppText>
                 <AppText variant="caption" tone="textMuted">{summary}</AppText>
-                <View style={{ paddingTop: theme.space.xs }}>
-                  <Badge label={taste} tone={brew.taste === null ? 'warning' : 'accent'} />
-                </View>
               </View>
-              <SymbolView name="chevron.right" tintColor={theme.colors.textMuted} size={theme.size.chevron} weight="semibold" />
+              <View style={{ alignItems: 'center', gap: theme.space.sm }}>
+                <TasteGlyph value={brew.taste} />
+                <AppText variant="caption" tone={brew.taste === null ? 'warning' : 'textMuted'}>{taste}</AppText>
+              </View>
             </Pressable>
           ))}
         </View>

@@ -27,7 +27,7 @@ export function TextField({ label, value, onChangeText, error, hint, multiline =
   const { fontSize, fontWeight, lineHeight } = theme.typography.body;
   return (
     <View style={{ gap: theme.space.sm }}>
-      <AppText variant="label">{label}</AppText>
+      <AppText variant="overline" tone="textMuted">{label}</AppText>
       <TextInput
         {...props}
         value={value}
@@ -55,7 +55,7 @@ export function TextField({ label, value, onChangeText, error, hint, multiline =
             fontSize, fontWeight, lineHeight: multiline ? lineHeight : undefined,
             minHeight: multiline ? Math.max(theme.size.multiline, contentHeight) : theme.size.control,
             paddingHorizontal: theme.space.lg,
-            paddingVertical: theme.space.md,
+            paddingVertical: theme.space.sm,
             borderRadius: theme.radius.md,
             borderWidth: theme.borderWidth.regular,
             borderColor: error ? theme.colors.danger : focused ? theme.colors.accent : theme.colors.border,

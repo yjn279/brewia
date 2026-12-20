@@ -9,7 +9,7 @@ import { validateConditions, type ConditionsForm } from './conditions';
 
 function Pair({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.md }}>{children}</View>;
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>{children}</View>;
 }
 
 export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {

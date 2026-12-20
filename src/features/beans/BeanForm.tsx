@@ -85,7 +85,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       <Button label={operation === 'save' ? '保存中…' : operation === 'delete' ? '削除中…' : '保存する'} disabled={busy} onPress={() => { void save(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <ScreenHeader title={bean ? '豆の編集' : '豆の登録'} back={{ label: '豆の一覧に戻る', onPress: goToList, disabled: busy }} />
+      <ScreenHeader title={bean ? '豆の編集' : '豆の登録'} back={{ text: '豆', label: '豆の一覧に戻る', onPress: goToList, disabled: busy }} />
       <View style={{ gap: theme.space.lg }}>
         <AppText tone="textMuted">名前とロースターだけで保存できます。</AppText>
         <TextField label="名前（必須）" value={values.name} onChangeText={(value) => change('name', value)} error={errors.name} editable={!busy} />

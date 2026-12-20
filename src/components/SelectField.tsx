@@ -58,7 +58,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
   return (
     <View style={{ gap: theme.space.sm }}>
-      <AppText variant="label">{label}</AppText>
+      <AppText variant="overline" tone="textMuted">{label}</AppText>
       <Pressable
         accessibilityRole="button"
         accessibilityLanguage="ja-JP"
@@ -71,7 +71,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
         style={({ pressed }) => ({
           minHeight: theme.size.control,
           paddingHorizontal: theme.space.lg,
-          paddingVertical: theme.space.md,
+          paddingVertical: theme.space.sm,
           borderRadius: theme.radius.md,
           borderWidth: theme.borderWidth.regular,
           borderColor: error ? theme.colors.danger : theme.colors.border,
@@ -79,11 +79,11 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: theme.space.md,
+          gap: theme.space.sm,
         })}
       >
         <AppText tone={disabled ? 'disabledText' : selected ? 'text' : 'textMuted'} style={{ flex: 1 }}>{selected?.label ?? '未選択'}</AppText>
-        <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.textMuted} size={theme.size.chevron} weight="semibold" />
+        <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.border} size={theme.size.chevron} weight="semibold" />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
       <OptionSheet title={label} open={open} value={value} options={options} allowEmpty={allowEmpty} onClose={() => setOpen(false)} onChoose={(next) => { onChange(next); setOpen(false); }} />

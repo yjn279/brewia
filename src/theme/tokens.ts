@@ -1,82 +1,75 @@
 import type { TextStyle } from 'react-native';
 
-// 明るい表示: 紙のフィルターやミルクのような温かい白を地に、焦げ茶の文字、銅色の強調。
+// 明るい表示: ミルクのような温かい白を地に、エスプレッソの焦げ茶の文字、キャラメルの強調。
 const lightColors = {
-  background: '#F5EFE6',
-  surface: '#FCF8F2',
-  surfaceMuted: '#EBE2D5',
-  text: '#2B1E16',
-  textMuted: '#6A574A',
-  border: '#8C7767',
-  divider: '#E0D4C4',
-  accent: '#94501F',
-  accentSurface: '#F2E2D0',
-  primary: '#94501F',
-  onPrimary: '#FFF8F0',
+  background: '#F7F3EE',
+  surface: '#FFFDFA',
+  text: '#211813',
+  textMuted: '#6B5D52',
+  border: '#8F7E70',
+  divider: '#E6DED4',
+  accent: '#97541F',
+  primary: '#97541F',
+  onPrimary: '#FFFAF4',
   danger: '#A3352B',
-  onDanger: '#FFF8F0',
   warning: '#7A5000',
-  warningSurface: '#F5E6C4',
-  disabledSurface: '#E6DDD1',
-  disabledText: '#66584E',
+  disabledSurface: '#E9E2D9',
+  disabledText: '#675A4F',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
 
-// 暗い表示: エスプレッソの焦げ茶を地に、クレマの色の文字と強調。主ボタンは沈んだ銅色の面にする。
+// 暗い表示: 深い茶黒を地に、クレマの色の文字。強調と主ボタンは明るいキャラメルにし、主ボタンの文字は地の色にする。
 const darkColors: ThemeColors = {
-  background: '#16100C',
-  surface: '#211913',
-  surfaceMuted: '#2D231C',
-  text: '#F2E9DF',
-  textMuted: '#BCAA99',
-  border: '#86715F',
-  divider: '#392D24',
-  accent: '#D9A577',
-  accentSurface: '#3A2819',
-  primary: '#8E5530',
-  onPrimary: '#FBEFE2',
+  background: '#14100D',
+  surface: '#1E1814',
+  text: '#F3ECE4',
+  textMuted: '#B6A799',
+  border: '#7F6F62',
+  divider: '#2E2620',
+  accent: '#D9A574',
+  primary: '#D9A574',
+  onPrimary: '#1A120C',
   danger: '#F0A08F',
-  onDanger: '#2A0F0A',
   warning: '#E3BE74',
-  warningSurface: '#382B17',
-  disabledSurface: '#2A211B',
+  disabledSurface: '#29211C',
   disabledText: '#A39383',
 };
 
-const space = { none: 0, xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-const radius = { md: 14, lg: 22, full: 999 } as const;
+// 余白は 4 の倍数の 5 段階。
+const space = { none: 0, xs: 4, sm: 8, lg: 16, xl: 24, xxl: 32 } as const;
+// 角丸は、面と入力欄の md と、ボタンと印の full の 2 種類。
+const radius = { md: 12, full: 999 } as const;
 
-// iOS の標準書体を使い、数字は等幅にする。
+// iOS の標準書体を使う。大きさは 88・28・17・13・11 の 5 段階、太さは標準（400）と太め（600）の 2 種類。
+// 階層は大きさと余白で作り、太めは名前と操作の文字に絞る。数字は等幅にする。
+const regular = '400';
+const bold = '600';
 const typography = {
-  clock: { fontSize: 96, lineHeight: 104, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: -2 },
-  clockCompact: { fontSize: 72, lineHeight: 80, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: -1.5 },
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
-  heading: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 26, fontWeight: '400' },
-  label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
-  caption: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  overline: { fontSize: 13, lineHeight: 18, fontWeight: '600', letterSpacing: 0.5 },
-  number: { fontSize: 17, lineHeight: 24, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  button: { fontSize: 20, lineHeight: 26, fontWeight: '600' },
-  tab: { fontSize: 11, lineHeight: 14, fontWeight: '500' },
+  clock: { fontSize: 88, lineHeight: 96, fontWeight: regular, fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: bold, letterSpacing: 0.2 },
+  figure: { fontSize: 28, lineHeight: 34, fontWeight: regular, fontVariant: ['tabular-nums'] },
+  body: { fontSize: 17, lineHeight: 24, fontWeight: regular },
+  label: { fontSize: 17, lineHeight: 24, fontWeight: bold },
+  number: { fontSize: 17, lineHeight: 24, fontWeight: regular, fontVariant: ['tabular-nums'] },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: regular },
+  overline: { fontSize: 13, lineHeight: 18, fontWeight: bold, letterSpacing: 0.6 },
+  tab: { fontSize: 11, lineHeight: 14, fontWeight: bold },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
-// 本文は端末の設定に従い、時計・数値・タブ・見出し・ボタンは画面を占めすぎない範囲で止める。
+// 本文は端末の設定に従い、時計・数値・見出し・タブは画面を占めすぎない範囲で止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1.2,
-  clockCompact: 1.2,
   title: 1.5,
-  heading: 0,
+  figure: 1.4,
   body: 0,
   label: 0,
+  number: 2,
   caption: 0,
   overline: 0,
-  number: 2,
-  button: 1.6,
   tab: 1.4,
 };
 
@@ -85,15 +78,19 @@ const shared = {
   radius,
   typography,
   maxFontScale,
-  size: { touch: 44, control: 52, largeControl: 64, multiline: 120, tasteCell: 44, marker: 10, icon: 22, chevron: 14 },
+  // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
+  size: {
+    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, chevron: 13,
+    tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
+  },
   borderWidth: { none: 0, regular: 1 },
-  opacity: { pressed: 0.7, resting: 1 },
-  // compactHeight 未満の画面の高さでは、時計を小さくする。buttonStackFontScale 以上の文字の倍率では、横に並べたボタンを縦に積む。
-  layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, compactHeight: 700, halfBasis: '40%' },
+  opacity: { pressed: 0.6, resting: 1 },
+  // stackFontScale 以上の文字の倍率では行の中身を縦に積み、buttonStackFontScale 以上では横に並べたボタンを縦に積む。
+  layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, halfBasis: '40%' },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onPrimary' | 'danger' | 'onDanger' | 'warning' | 'disabledText';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onPrimary' | 'danger' | 'warning' | 'disabledText';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },
