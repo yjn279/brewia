@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
 import { formatClock } from '@/logic/timer';
+import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
 import { listBeans, listBrews } from '@/db';
 import { recordEntries, type RecordEntry } from './model';
@@ -29,9 +30,9 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
   const theme = useTheme();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
-  useFocusEffect(useCallback(() => {
+  // 読み直しのあいだは、前の一覧を出したままにする。
+  usePageLoad(useCallback(() => {
     let active = true;
-    setState({ status: 'loading' });
     async function load() {
       try {
         const [brews, beans] = await Promise.all([listBrews(), listBeans()]);

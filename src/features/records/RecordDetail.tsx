@@ -20,16 +20,15 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
   const busyRef = useRef(false);
   const busy = operation !== null;
   const { brew, bean } = entry;
-  const goToList = () => router.dismissTo('/(tabs)/records');
   const tasteChanged = !sameTaste(taste, brew.taste);
 
   function back() {
     if (busyRef.current) return;
-    if (form === null && !tasteChanged) { goToList(); return; }
+    if (form === null && !tasteChanged) { router.back(); return; }
     Keyboard.dismiss();
     Alert.alert('変更を破棄しますか？', undefined, [
       { text: '続ける', style: 'cancel' },
-      { text: '破棄して戻る', style: 'destructive', onPress: goToList },
+      { text: '破棄して戻る', style: 'destructive', onPress: () => router.back() },
     ], { userInterfaceStyle: theme.scheme });
   }
 
@@ -88,7 +87,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
       setOperation(null);
       return;
     }
-    goToList();
+    router.back();
   }
 
   function confirmDelete() {
@@ -107,7 +106,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
       <View style={{ gap: theme.space.xs }}>
         <ScreenHeader
           title={bean?.name ?? '—'}
-          back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }}
+          back={{ label: '戻る', onPress: back, disabled: busy }}
           actions={editing
             ? <IconButton icon="close" label="編集を取り消す" tone="textMuted" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
             : <IconButton icon="edit" label="条件とメモを編集" disabled={busy} onPress={() => setForm(recordForm(brew))} />}

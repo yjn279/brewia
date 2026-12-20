@@ -22,7 +22,6 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const savable = canSaveBean(values);
   // 名前とロースターの空欄は保存を押せない見た目で示し、入力した価格の誤りだけを欄に示す。
   const priceError = result.valid ? undefined : result.errors.price;
-  const goToList = () => router.dismissTo('/(tabs)/beans');
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -44,7 +43,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       setOperation(null);
       return;
     }
-    goToList();
+    router.back();
   }
 
   async function remove() {
@@ -60,7 +59,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       setOperation(null);
       return;
     }
-    goToList();
+    router.back();
   }
 
   function confirmDelete() {
@@ -81,7 +80,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
     <Screen footer={<Button label="保存" busy={operation === 'save'} disabled={busy || !savable} onPress={() => { void save(); }} />}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <ScreenHeader
-        back={{ label: '豆の一覧に戻る', onPress: goToList, disabled: busy }}
+        back={{ label: '戻る', onPress: () => router.back(), disabled: busy }}
         actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
       />
       <View style={{ gap: theme.space.lg }}>

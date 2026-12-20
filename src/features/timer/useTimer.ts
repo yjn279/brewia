@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
+import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { advanceSession, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
@@ -54,13 +54,9 @@ export function useTimer() {
     }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
   }, [enqueue, update]);
 
-  useFocusEffect(useCallback(() => {
-    refresh();
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') refresh();
-    });
-    return () => subscription.remove();
-  }, [refresh]));
+  usePageLoad(refresh);
+  // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
+  useHoldPage(state.status === 'running');
 
   const edit = (form: ConditionsForm) => {
     const value = current.current;

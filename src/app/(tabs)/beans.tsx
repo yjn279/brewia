@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { AppText, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenHeader } from '@/components';
+import { usePageLoad } from '@/components/TabPager';
 import { listBeans } from '@/db';
 import type { Bean } from '@/domain/types';
 
@@ -16,9 +17,9 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const register = () => router.push('/beans/new');
 
-  useFocusEffect(useCallback(() => {
+  // 読み直しのあいだは、前の一覧を出したままにする。
+  usePageLoad(useCallback(() => {
     let active = true;
-    setState({ status: 'loading' });
     async function load() {
       try {
         const beans = await listBeans();
