@@ -40,14 +40,40 @@ export type Suggestion = {
   changes: SuggestedChange[]
 }
 
-type SuggestedChange = {
-  /** 変える内容（画面にそのまま出せる日本語） */
+export type SuggestedChange = {
+  /** 変える内容（読み上げに使う日本語） */
   change: string
-  /** その根拠（画面にそのまま出せる日本語） */
+  /** その根拠（読み上げに使う日本語） */
   basis: string
   /** conditions に反映されているか。false は利用者が手元で変える内容 */
   applied: boolean
+  /** 画面が条件の数字の近くに描く、動く項目 */
+  moves: SuggestedMove[]
 }
+
+/** 条件のうち、提案が動かす項目 */
+export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
+
+/**
+ * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
+ * amount は動く量（g・目盛り・℃）で、量を示せないときは null。
+ * applied は conditions に反映されているか。blocked はその向きにもう動かせないこと。
+ */
+export type SuggestedMove = {
+  field: MoveField
+  direction: 'up' | 'down'
+  amount: number | null
+  applied: boolean
+  blocked: boolean
+}
+
+const move = (field: MoveField, delta: number, applied: boolean): SuggestedMove => ({
+  field,
+  direction: delta > 0 ? 'up' : 'down',
+  amount: Math.abs(delta),
+  applied,
+  blocked: false,
+});
 
 type Fit = { slope: number; intercept: number }
 
@@ -106,13 +132,15 @@ function strengthPart(
   const delta = fitDelta ?? sign(taste.strength) * SUGGEST.waterStep;
   const water = latest.waterWeight + delta;
   // 湯を減らして豆より少なくなるときは、豆量を言葉で促す
-  if (water <= latest.beanWeight) return { change: '豆量を増やしてください', basis, applied: false };
+  if (water <= latest.beanWeight) {
+    return { change: '豆量を増やしてください', basis, applied: false, moves: [{ field: 'beanWeight', direction: 'up', amount: null, applied: false, blocked: false }] };
+  }
   conditions.waterWeight = water;
   conditions.pours = latest.pours.map((p) => ({
     ...p,
     water: Math.round((p.water * water) / latest.waterWeight),
   }));
-  return { change: `湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`, basis, applied: true };
+  return { change: `湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`, basis, applied: true, moves: [move('waterWeight', delta, true)] };
 }
 
 function biasPart(
@@ -126,10 +154,14 @@ function biasPart(
   const sour = taste.bias < 0;
   const basis = fitDelta === null ? `前回は${sour ? '酸っぱかった' : '苦かった'}` : FITTED_BASIS;
   const direction = sour ? '細かく' : '粗く';
-  if (latest.grind === null) return { change: `挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`, basis, applied: false };
+  if (latest.grind === null) {
+    return { change: `挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`, basis, applied: false, moves: [move('grind', sign(taste.bias) * SUGGEST.grindStep, false)] };
+  }
   const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep;
   const grind = latest.grind + delta;
-  if (grind < SUGGEST.minGrind) return { change: '挽き目はこれ以上細かくできません', basis, applied: false };
+  if (grind < SUGGEST.minGrind) {
+    return { change: '挽き目はこれ以上細かくできません', basis, applied: false, moves: [{ field: 'grind', direction: 'down', amount: null, applied: false, blocked: true }] };
+  }
   conditions.grind = grind;
   const base = `挽き目を ${Math.abs(delta)} 目盛り${direction}`;
   // 補助の湯温: 酸味 → 上げる、苦味 → 下げる。範囲を外れるときは動かさない
@@ -137,10 +169,15 @@ function biasPart(
     const temp = latest.waterTemp + sign(-taste.bias) * SUGGEST.tempStep;
     if (temp >= SUGGEST.minTemp && temp <= SUGGEST.maxTemp) {
       conditions.waterTemp = temp;
-      return { change: `${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`, basis, applied: true };
+      return {
+        change: `${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`,
+        basis,
+        applied: true,
+        moves: [move('grind', delta, true), move('waterTemp', temp - latest.waterTemp, true)],
+      };
     }
   }
-  return { change: `${base}します`, basis, applied: true };
+  return { change: `${base}します`, basis, applied: true, moves: [move('grind', delta, true)] };
 }
 
 /**
@@ -164,7 +201,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion 
     return {
       kind: 'keep',
       conditions,
-      changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true }],
+      changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] }],
     };
   }
 
