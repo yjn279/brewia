@@ -1,4 +1,4 @@
-import { isCountryId, isProcessId, isRoastId } from '../domain/choices'
+import { isCountryId, isProcessId, isRoastId } from '../domain/choices';
 import type {
   Bean,
   BeanInput,
@@ -7,8 +7,8 @@ import type {
   NewBrew,
   Taste,
   TimerSession,
-} from '../domain/types'
-import type { Db } from './db'
+} from '../domain/types';
+import type { Db } from './db';
 
 type BeanRow = {
   id: number
@@ -57,7 +57,7 @@ function toBean(row: BeanRow): Bean {
     notes: row.notes,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }
+  };
 }
 
 function toBrew(row: BrewRow): Brew {
@@ -77,57 +77,57 @@ function toBrew(row: BrewRow): Brew {
       row.taste_strength === null || row.taste_bias === null
         ? null
         : { strength: row.taste_strength, bias: row.taste_bias },
-  }
+  };
 }
 
 function choose<T extends string>(value: string, guard: (v: string) => v is T): T {
-  if (!guard(value)) throw new Error(`Unknown choice id: ${value}`)
-  return value
+  if (!guard(value)) throw new Error(`Unknown choice id: ${value}`);
+  return value;
 }
 
 function assertBeanInput(input: BeanInput): void {
-  if (input.name.trim() === '') throw new Error('Bean name is required')
-  if (input.roaster.trim() === '') throw new Error('Bean roaster is required')
-  if (input.country !== null) choose(input.country, isCountryId)
-  if (input.process !== null) choose(input.process, isProcessId)
-  if (input.roast !== null) choose(input.roast, isRoastId)
+  if (input.name.trim() === '') throw new Error('Bean name is required');
+  if (input.roaster.trim() === '') throw new Error('Bean roaster is required');
+  if (input.country !== null) choose(input.country, isCountryId);
+  if (input.process !== null) choose(input.process, isProcessId);
+  if (input.roast !== null) choose(input.roast, isRoastId);
   if (input.priceJpy !== null && !(Number.isInteger(input.priceJpy) && input.priceJpy >= 0)) {
-    throw new Error('Bean price must be an integer of 0 or more')
+    throw new Error('Bean price must be an integer of 0 or more');
   }
 }
 
 function assertConditions(c: BrewEdit | NewBrew): void {
-  if (!(c.beanWeight > 0)) throw new Error('Bean weight must be positive')
-  if (!(c.waterWeight > 0)) throw new Error('Water weight must be positive')
+  if (!(c.beanWeight > 0)) throw new Error('Bean weight must be positive');
+  if (!(c.waterWeight > 0)) throw new Error('Water weight must be positive');
 }
 
 function assertTaste(taste: Taste): void {
   for (const value of [taste.strength, taste.bias]) {
     if (!Number.isInteger(value) || value < -2 || value > 2) {
-      throw new Error('Taste values must be integers from -2 to 2')
+      throw new Error('Taste values must be integers from -2 to 2');
     }
   }
 }
 
 function assertChanged(changes: number, what: string, id: number): void {
-  if (changes !== 1) throw new Error(`${what} not found: ${id}`)
+  if (changes !== 1) throw new Error(`${what} not found: ${id}`);
 }
 
 export function createRepository(db: Db) {
   async function getBean(id: number): Promise<Bean | null> {
-    const rows = await db.all<BeanRow>('SELECT * FROM beans WHERE id = ?', [id])
-    return rows[0] ? toBean(rows[0]) : null
+    const rows = await db.all<BeanRow>('SELECT * FROM beans WHERE id = ?', [id]);
+    return rows[0] ? toBean(rows[0]) : null;
   }
 
   async function getBrew(id: number): Promise<Brew | null> {
-    const rows = await db.all<BrewRow>('SELECT * FROM brews WHERE id = ?', [id])
-    return rows[0] ? toBrew(rows[0]) : null
+    const rows = await db.all<BrewRow>('SELECT * FROM brews WHERE id = ?', [id]);
+    return rows[0] ? toBrew(rows[0]) : null;
   }
 
   async function requireBrew(id: number): Promise<Brew> {
-    const brew = await getBrew(id)
-    if (!brew) throw new Error(`Brew not found: ${id}`)
-    return brew
+    const brew = await getBrew(id);
+    if (!brew) throw new Error(`Brew not found: ${id}`);
+    return brew;
   }
 
   const beanParams = (input: BeanInput) => [
@@ -141,52 +141,52 @@ export function createRepository(db: Db) {
     input.roast,
     input.priceJpy,
     input.notes,
-  ]
+  ];
 
   return {
     // 豆
     /** 登録の新しい順。 */
     async listBeans(): Promise<Bean[]> {
-      const rows = await db.all<BeanRow>('SELECT * FROM beans ORDER BY created_at DESC, id DESC')
-      return rows.map(toBean)
+      const rows = await db.all<BeanRow>('SELECT * FROM beans ORDER BY created_at DESC, id DESC');
+      return rows.map(toBean);
     },
 
     /** 見つからなければ null。 */
     getBean,
 
     async createBean(input: BeanInput): Promise<Bean> {
-      assertBeanInput(input)
-      const now = Date.now()
+      assertBeanInput(input);
+      const now = Date.now();
       const { lastInsertId } = await db.run(
         `INSERT INTO beans (name, roaster, country, region, farm, variety, process, roast, price_jpy, notes, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [...beanParams(input), now, now],
-      )
-      return (await getBean(lastInsertId))!
+      );
+      return (await getBean(lastInsertId))!;
     },
 
     async updateBean(id: number, input: BeanInput): Promise<Bean> {
-      assertBeanInput(input)
+      assertBeanInput(input);
       const { changes } = await db.run(
         `UPDATE beans SET name = ?, roaster = ?, country = ?, region = ?, farm = ?, variety = ?,
            process = ?, roast = ?, price_jpy = ?, notes = ?, updated_at = ? WHERE id = ?`,
         [...beanParams(input), Date.now(), id],
-      )
-      assertChanged(changes, 'Bean', id)
-      return (await getBean(id))!
+      );
+      assertChanged(changes, 'Bean', id);
+      return (await getBean(id))!;
     },
 
     /** 豆と、その豆の抽出をすべて削除する。 */
     async deleteBean(id: number): Promise<void> {
-      const { changes } = await db.run('DELETE FROM beans WHERE id = ?', [id])
-      assertChanged(changes, 'Bean', id)
+      const { changes } = await db.run('DELETE FROM beans WHERE id = ?', [id]);
+      assertChanged(changes, 'Bean', id);
     },
 
     // 抽出
     /** 開始の新しい順。 */
     async listBrews(): Promise<Brew[]> {
-      const rows = await db.all<BrewRow>('SELECT * FROM brews ORDER BY started_at DESC, id DESC')
-      return rows.map(toBrew)
+      const rows = await db.all<BrewRow>('SELECT * FROM brews ORDER BY started_at DESC, id DESC');
+      return rows.map(toBrew);
     },
 
     /** 指定した豆の抽出。開始の新しい順。 */
@@ -194,8 +194,8 @@ export function createRepository(db: Db) {
       const rows = await db.all<BrewRow>(
         'SELECT * FROM brews WHERE bean_id = ? ORDER BY started_at DESC, id DESC',
         [beanId],
-      )
-      return rows.map(toBrew)
+      );
+      return rows.map(toBrew);
     },
 
     /** 見つからなければ null。 */
@@ -203,7 +203,7 @@ export function createRepository(db: Db) {
 
     /** 味わいは未記録（null）で作られる。 */
     async createBrew(input: NewBrew): Promise<Brew> {
-      assertConditions(input)
+      assertConditions(input);
       const { lastInsertId } = await db.run(
         `INSERT INTO brews (bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, laps, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -219,13 +219,13 @@ export function createRepository(db: Db) {
           JSON.stringify(input.laps),
           input.notes,
         ],
-      )
-      return requireBrew(lastInsertId)
+      );
+      return requireBrew(lastInsertId);
     },
 
     /** 条件とメモを置き換える。 */
     async updateBrew(id: number, edit: BrewEdit): Promise<Brew> {
-      assertConditions(edit)
+      assertConditions(edit);
       const { changes } = await db.run(
         `UPDATE brews SET bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ? WHERE id = ?`,
         [
@@ -237,20 +237,20 @@ export function createRepository(db: Db) {
           edit.notes,
           id,
         ],
-      )
-      assertChanged(changes, 'Brew', id)
-      return requireBrew(id)
+      );
+      assertChanged(changes, 'Brew', id);
+      return requireBrew(id);
     },
 
     /** 味わいを記録（上書き）する。2 軸は同時に保存される。 */
     async setBrewTaste(id: number, taste: Taste): Promise<Brew> {
-      assertTaste(taste)
+      assertTaste(taste);
       const { changes } = await db.run(
         'UPDATE brews SET taste_strength = ?, taste_bias = ? WHERE id = ?',
         [taste.strength, taste.bias, id],
-      )
-      assertChanged(changes, 'Brew', id)
-      return requireBrew(id)
+      );
+      assertChanged(changes, 'Brew', id);
+      return requireBrew(id);
     },
 
     /** 味わいを消して未記録に戻す。 */
@@ -258,14 +258,14 @@ export function createRepository(db: Db) {
       const { changes } = await db.run(
         'UPDATE brews SET taste_strength = NULL, taste_bias = NULL WHERE id = ?',
         [id],
-      )
-      assertChanged(changes, 'Brew', id)
-      return requireBrew(id)
+      );
+      assertChanged(changes, 'Brew', id);
+      return requireBrew(id);
     },
 
     async deleteBrew(id: number): Promise<void> {
-      const { changes } = await db.run('DELETE FROM brews WHERE id = ?', [id])
-      assertChanged(changes, 'Brew', id)
+      const { changes } = await db.run('DELETE FROM brews WHERE id = ?', [id]);
+      assertChanged(changes, 'Brew', id);
     },
 
     // 計測中の状態（常に 1 件）
@@ -274,19 +274,19 @@ export function createRepository(db: Db) {
         `INSERT INTO timer_session (id, data) VALUES (1, ?)
          ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
         [JSON.stringify(session)],
-      )
+      );
     },
 
     /** 計測中でなければ null。 */
     async loadTimerSession(): Promise<TimerSession | null> {
-      const rows = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1')
-      return rows[0] ? (JSON.parse(rows[0].data) as TimerSession) : null
+      const rows = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
+      return rows[0] ? (JSON.parse(rows[0].data) as TimerSession) : null;
     },
 
     async clearTimerSession(): Promise<void> {
-      await db.run('DELETE FROM timer_session')
+      await db.run('DELETE FROM timer_session');
     },
-  }
+  };
 }
 
 export type Repository = ReturnType<typeof createRepository>

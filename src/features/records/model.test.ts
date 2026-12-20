@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { describeBrew, describeLap, describePour, formatBrewDate, parseRecordId, recordEntries, recordEntry, recordForm, validateRecordForm } from './model';
+import { describeLap, describePour, parseRecordId, recordEntries, recordEntry, recordForm, validateRecordForm } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -14,16 +14,16 @@ const brew: Brew = {
 
 describe('記録の表示', () => {
   it('現地時刻を年から分まで表示する', () => {
-    expect(formatBrewDate(brew.startedAt)).toBe('2026年12月20日 08:05');
-    expect(formatBrewDate(new Date(2027, 0, 1, 0, 0).getTime())).toBe('2027年1月1日 00:00');
-    expect(formatBrewDate(new Date(2024, 1, 29, 23, 59).getTime())).toBe('2024年2月29日 23:59');
+    expect(recordEntry(brew, bean).date).toBe('2026年12月20日 08:05');
+    expect(recordEntry({ ...brew, startedAt: new Date(2027, 0, 1, 0, 0).getTime() }, bean).date).toBe('2027年1月1日 00:00');
+    expect(recordEntry({ ...brew, startedAt: new Date(2024, 1, 29, 23, 59).getTime() }, bean).date).toBe('2024年2月29日 23:59');
   });
   it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])('不正な日時を代替値で表示しない: %s', (timestamp) => {
-    expect(() => formatBrewDate(timestamp)).toThrow(RangeError);
+    expect(() => recordEntry({ ...brew, startedAt: timestamp }, bean)).toThrow(RangeError);
   });
   it('一覧には豆量・湯量・総抽出時間だけをまとめる', () => {
-    expect(describeBrew(brew)).toBe('豆 15.5 g ／ 湯 250 g ／ 3:05');
-    expect(describeBrew({ ...brew, durationSec: 0 })).toBe('豆 15.5 g ／ 湯 250 g ／ 0:00');
+    expect(recordEntry(brew, bean).summary).toBe('豆 15.5 g ／ 湯 250 g ／ 3:05');
+    expect(recordEntry({ ...brew, durationSec: 0 }, bean).summary).toBe('豆 15.5 g ／ 湯 250 g ／ 0:00');
   });
   it('ラップの累計湯量の未記録と 0 を区別する', () => {
     expect(describeLap({ number: 1, seconds: 65, water: null })).toBe('経過 1:05');

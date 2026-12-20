@@ -6,14 +6,14 @@ import { formatClock } from '@/logic/timer';
 export type RecordEntry = { brew: Brew; bean: Bean; date: string; summary: string; taste: string };
 
 // 記録した時刻を端末の現地時刻で表示する。年を省かず、年をまたいでも区別できる。
-export function formatBrewDate(timestamp: number): string {
+function formatBrewDate(timestamp: number): string {
   const date = new Date(timestamp);
   if (!Number.isFinite(date.getTime())) throw new RangeError('抽出の日時が正しくありません。');
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export function describeBrew(brew: Brew): string {
+function describeBrew(brew: Brew): string {
   return `豆 ${brew.beanWeight} g ／ 湯 ${brew.waterWeight} g ／ ${formatClock(brew.durationSec)}`;
 }
 
@@ -47,7 +47,7 @@ export function parseRecordId(value: string | string[] | undefined): number {
 }
 
 export type RecordForm = { conditions: ConditionsForm; notes: string };
-export type RecordFormResult = { valid: true; edit: BrewEdit } | { valid: false; errors: ConditionsErrors };
+type RecordFormResult = { valid: true; edit: BrewEdit } | { valid: false; errors: ConditionsErrors };
 
 export function recordForm(brew: Brew): RecordForm {
   return { conditions: conditionsForm(brew), notes: brew.notes };

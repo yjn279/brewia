@@ -1,4 +1,4 @@
-import type { CountryId, ProcessId, RoastId } from './choices'
+import type { CountryId, ProcessId, RoastId } from './choices';
 
 /** 豆の登録・編集で入力する内容。選択項目と価格の未設定は null。 */
 export type BeanInput = {

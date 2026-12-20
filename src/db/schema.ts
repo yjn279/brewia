@@ -1,4 +1,4 @@
-import type { Db } from './db'
+import type { Db } from './db';
 
 // 起動のたびに呼んでよい（冪等）。外部キー制約は接続ごとの設定なので、ここで有効にする。
 export async function initSchema(db: Db): Promise<void> {
@@ -44,5 +44,5 @@ export async function initSchema(db: Db): Promise<void> {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       data TEXT NOT NULL
     );
-  `)
+  `);
 }

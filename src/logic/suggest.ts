@@ -1,5 +1,5 @@
-import type { Brew, BrewConditions, Taste } from '@/domain/types'
-import { latestBrew } from './defaults'
+import type { Brew, BrewConditions, Taste } from '@/domain/types';
+import { latestBrew } from './defaults';
 
 /**
  * 提案の数値。すべてここに集める。
@@ -29,7 +29,7 @@ export const SUGGEST = {
   /** 湯温の範囲（℃） */
   minTemp: 1,
   maxTemp: 100,
-} as const
+} as const;
 
 export type Suggestion = {
   /** adjust: 条件を変える案 / keep: この条件を続ける */
@@ -44,43 +44,43 @@ type Fit = { slope: number; intercept: number; distinct: number }
 
 /** 最小二乗の直線 y = intercept + slope * x。x が 1 種類しかなければ null。 */
 function fitLine(points: { x: number; y: number }[]): Fit | null {
-  const distinct = new Set(points.map((p) => p.x)).size
-  if (distinct < SUGGEST.minDistinctConditions) return null
-  const n = points.length
-  const mx = points.reduce((s, p) => s + p.x, 0) / n
-  const my = points.reduce((s, p) => s + p.y, 0) / n
-  const sxx = points.reduce((s, p) => s + (p.x - mx) ** 2, 0)
-  const sxy = points.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0)
-  if (sxx === 0) return null
-  const slope = sxy / sxx
-  return { slope, intercept: my - slope * mx, distinct }
+  const distinct = new Set(points.map((p) => p.x)).size;
+  if (distinct < SUGGEST.minDistinctConditions) return null;
+  const n = points.length;
+  const mx = points.reduce((s, p) => s + p.x, 0) / n;
+  const my = points.reduce((s, p) => s + p.y, 0) / n;
+  const sxx = points.reduce((s, p) => s + (p.x - mx) ** 2, 0);
+  const sxy = points.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0);
+  if (sxx === 0) return null;
+  const slope = sxy / sxx;
+  return { slope, intercept: my - slope * mx, distinct };
 }
 
-const sign = (v: number) => (v > 0 ? 1 : -1)
-const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
+const sign = (v: number) => (v > 0 ? 1 : -1);
+const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 
 /** 濃さの軸で変える湯量の差（g）。当てはめが使えなければ null。 */
 function fitWaterDelta(tasted: Brew[], latest: Brew, strength: number): number | null {
-  const fit = fitLine(tasted.map((b) => ({ x: b.waterWeight / b.beanWeight, y: b.taste!.strength })))
+  const fit = fitLine(tasted.map((b) => ({ x: b.waterWeight / b.beanWeight, y: b.taste!.strength })));
   // 湯が増える（比が上がる）ほど薄くなるので、傾きは負になるはず
-  if (!fit || fit.slope > -SUGGEST.minSlope) return null
-  const targetWater = Math.round((-fit.intercept / fit.slope) * latest.beanWeight)
-  const delta = clamp(targetWater - latest.waterWeight, SUGGEST.maxWaterChange)
+  if (!fit || fit.slope > -SUGGEST.minSlope) return null;
+  const targetWater = Math.round((-fit.intercept / fit.slope) * latest.beanWeight);
+  const delta = clamp(targetWater - latest.waterWeight, SUGGEST.maxWaterChange);
   // 濃い → 湯を増やす、薄い → 減らす。逆向きなら不安定
-  return delta !== 0 && sign(delta) === sign(strength) ? delta : null
+  return delta !== 0 && sign(delta) === sign(strength) ? delta : null;
 }
 
 /** 味の偏りの軸で変える挽き目の差（目盛り）。当てはめが使えなければ null。 */
 function fitGrindDelta(tasted: Brew[], latest: Brew, bias: number): number | null {
-  if (latest.grind === null) return null
-  const withGrind = tasted.filter((b) => b.grind !== null)
-  const fit = fitLine(withGrind.map((b) => ({ x: b.grind!, y: b.taste!.bias })))
+  if (latest.grind === null) return null;
+  const withGrind = tasted.filter((b) => b.grind !== null);
+  const fit = fitLine(withGrind.map((b) => ({ x: b.grind!, y: b.taste!.bias })));
   // 数値が大きい（粗い）ほど酸味側（負）になるので、傾きは負になるはず
-  if (!fit || fit.slope > -SUGGEST.minSlope) return null
-  const target = Math.round(-fit.intercept / fit.slope)
-  const delta = clamp(target - latest.grind, SUGGEST.maxGrindChange)
+  if (!fit || fit.slope > -SUGGEST.minSlope) return null;
+  const target = Math.round(-fit.intercept / fit.slope);
+  const delta = clamp(target - latest.grind, SUGGEST.maxGrindChange);
   // 苦味 → 粗く（数値を上げる）、酸味 → 細かく（下げる）。逆向きなら不安定
-  return delta !== 0 && sign(delta) === sign(bias) ? delta : null
+  return delta !== 0 && sign(delta) === sign(bias) ? delta : null;
 }
 
 function strengthPart(
@@ -89,19 +89,19 @@ function strengthPart(
   conditions: BrewConditions,
   tasted: Brew[],
 ): string | null {
-  if (taste.strength === 0) return null
-  const fitDelta = fitWaterDelta(tasted, latest, taste.strength)
-  const lead = fitDelta === null ? `前回は${taste.strength > 0 ? '濃かった' : '薄かった'}ため、` : 'これまでの記録から、'
-  const delta = fitDelta ?? sign(taste.strength) * SUGGEST.waterStep
-  const water = latest.waterWeight + delta
+  if (taste.strength === 0) return null;
+  const fitDelta = fitWaterDelta(tasted, latest, taste.strength);
+  const lead = fitDelta === null ? `前回は${taste.strength > 0 ? '濃かった' : '薄かった'}ため、` : 'これまでの記録から、';
+  const delta = fitDelta ?? sign(taste.strength) * SUGGEST.waterStep;
+  const water = latest.waterWeight + delta;
   // 湯を減らして豆より少なくなるときは、豆量を言葉で促す
-  if (water <= latest.beanWeight) return `${lead}豆量を増やしてください`
-  conditions.waterWeight = water
+  if (water <= latest.beanWeight) return `${lead}豆量を増やしてください`;
+  conditions.waterWeight = water;
   conditions.pours = latest.pours.map((p) => ({
     ...p,
     water: Math.round((p.water * water) / latest.waterWeight),
-  }))
-  return `${lead}湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`
+  }));
+  return `${lead}湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`;
 }
 
 function biasPart(
@@ -110,26 +110,26 @@ function biasPart(
   conditions: BrewConditions,
   tasted: Brew[],
 ): string | null {
-  if (taste.bias === 0) return null
-  const fitDelta = fitGrindDelta(tasted, latest, taste.bias)
-  const sour = taste.bias < 0
-  const lead = fitDelta === null ? `前回は${sour ? '酸味' : '苦味'}が強かったため、` : 'これまでの記録から、'
-  const direction = sour ? '細かく' : '粗く'
-  if (latest.grind === null) return `${lead}挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`
-  const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep
-  const grind = latest.grind + delta
-  if (grind < SUGGEST.minGrind) return `${lead}挽き目はこれ以上細かくできません`
-  conditions.grind = grind
-  const base = `挽き目を ${Math.abs(delta)} 目盛り${direction}`
+  if (taste.bias === 0) return null;
+  const fitDelta = fitGrindDelta(tasted, latest, taste.bias);
+  const sour = taste.bias < 0;
+  const lead = fitDelta === null ? `前回は${sour ? '酸味' : '苦味'}が強かったため、` : 'これまでの記録から、';
+  const direction = sour ? '細かく' : '粗く';
+  if (latest.grind === null) return `${lead}挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`;
+  const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep;
+  const grind = latest.grind + delta;
+  if (grind < SUGGEST.minGrind) return `${lead}挽き目はこれ以上細かくできません`;
+  conditions.grind = grind;
+  const base = `挽き目を ${Math.abs(delta)} 目盛り${direction}`;
   // 補助の湯温: 酸味 → 上げる、苦味 → 下げる。範囲を外れるときは動かさない
   if (latest.waterTemp !== null) {
-    const temp = latest.waterTemp + sign(-taste.bias) * SUGGEST.tempStep
+    const temp = latest.waterTemp + sign(-taste.bias) * SUGGEST.tempStep;
     if (temp >= SUGGEST.minTemp && temp <= SUGGEST.maxTemp) {
-      conditions.waterTemp = temp
-      return `${lead}${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`
+      conditions.waterTemp = temp;
+      return `${lead}${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`;
     }
   }
-  return `${lead}${base}します`
+  return `${lead}${base}します`;
 }
 
 /**
@@ -137,10 +137,10 @@ function biasPart(
  * 最新の抽出の味わいが未記録、または抽出がなければ null（提案なし）。
  */
 export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion | null {
-  const own = brews.filter((b) => b.beanId === beanId)
-  const latest = latestBrew(own)
-  if (!latest?.taste) return null
-  const taste = latest.taste
+  const own = brews.filter((b) => b.beanId === beanId);
+  const latest = latestBrew(own);
+  if (!latest?.taste) return null;
+  const taste = latest.taste;
 
   const conditions: BrewConditions = {
     beanWeight: latest.beanWeight,
@@ -148,15 +148,15 @@ export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion 
     grind: latest.grind,
     waterTemp: latest.waterTemp,
     pours: latest.pours.map((p) => ({ ...p })),
-  }
+  };
   if (taste.strength === 0 && taste.bias === 0) {
-    return { kind: 'keep', conditions, reason: '前回はちょうどよかったため、この条件を続けます' }
+    return { kind: 'keep', conditions, reason: '前回はちょうどよかったため、この条件を続けます' };
   }
 
-  const tasted = own.filter((b) => b.taste !== null)
+  const tasted = own.filter((b) => b.taste !== null);
   const reasons = [
     strengthPart(taste, latest, conditions, tasted),
     biasPart(taste, latest, conditions, tasted),
-  ].filter((r): r is string => r !== null)
-  return { kind: 'adjust', conditions, reason: `${reasons.join('。')}。` }
+  ].filter((r): r is string => r !== null);
+  return { kind: 'adjust', conditions, reason: `${reasons.join('。')}。` };
 }
