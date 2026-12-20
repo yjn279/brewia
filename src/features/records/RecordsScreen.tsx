@@ -1,10 +1,22 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { AppText, Button, EmptyState, Screen, ScreenHeader, TasteGlyph } from '@/components';
+import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
+import { formatClock } from '@/logic/timer';
+import { useTheme, type IconName } from '@/theme';
 import { listBeans, listBrews } from '@/db';
-import { useTheme } from '@/theme';
 import { recordEntries, type RecordEntry } from './model';
+
+// 一覧の行の値。項目のアイコンと数字を並べる。
+function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
+      <Icon name={icon} size="small" />
+      <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{unit ? `${value} ${unit}` : value}</AppText>
+    </View>
+  );
+}
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; entries: RecordEntry[] };
 
@@ -37,7 +49,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
   return (
     <Screen edges={['top', 'left', 'right']}>
       <ScreenHeader title="記録" />
-      {state.status === 'loading' && <AppText tone="textMuted">読み込み中…</AppText>}
+      {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <>
         <AppText tone="danger" accessibilityRole="alert">記録を読み込めませんでした。もう一度読み込んでください。</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
@@ -45,29 +57,32 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
       {state.status === 'ready' && (state.entries.length === 0 ? (
         <EmptyState icon="records" action={{ label: '淹れる', icon: 'timer', accessibilityLabel: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
       ) : (
-        <View style={{ gap: theme.space.sm }}>
-          {state.entries.map(({ brew, bean, date, summary, taste }) => (
+        <View style={{ gap: theme.space.xs }}>
+          {state.entries.map(({ brew, bean, date, spokenDate, summary, taste }) => (
             <Pressable
               key={brew.id}
               accessibilityRole="button"
               accessibilityLanguage="ja-JP"
-              accessibilityLabel={`${date}。${bean.name}。${bean.roaster}。${summary}。${taste}`}
+              accessibilityLabel={`${spokenDate}。${bean.name}。${bean.roaster}。${summary}。${taste}`}
               accessibilityHint="抽出の詳細を開き、味わいを記録できます"
               onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
               style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, paddingVertical: theme.space.sm,
+                flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, paddingVertical: theme.space.sm, minHeight: theme.size.largeControl,
                 opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
               })}
             >
               <View style={{ flex: 1, gap: theme.space.xs }}>
-                <AppText variant="label" numberOfLines={2}>{bean.name}</AppText>
-                <AppText variant="caption" tone="textMuted">{date}</AppText>
-                <AppText variant="caption" tone="textMuted">{summary}</AppText>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm }}>
+                  <AppText variant="label" numberOfLines={1} style={{ flex: 1 }}>{bean.name}</AppText>
+                  <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{date}</AppText>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>
+                  <Stat icon="beanWeight" value={String(brew.beanWeight)} unit="g" />
+                  <Stat icon="waterWeight" value={String(brew.waterWeight)} unit="g" />
+                  <Stat icon="duration" value={formatClock(brew.durationSec)} />
+                </View>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: theme.space.sm }}>
-                <TasteGlyph value={brew.taste} />
-                <AppText variant="caption" tone={brew.taste === null ? 'warning' : 'textMuted'}>{taste}</AppText>
-              </View>
+              <TasteGlyph value={brew.taste} />
             </Pressable>
           ))}
         </View>

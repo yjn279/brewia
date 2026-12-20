@@ -1,19 +1,20 @@
 import { useRef, useState } from 'react';
-import { Alert, Keyboard, View } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { AppText, Button, ConditionFacts, ConditionsEditor, ListRow, Screen, ScreenHeader, SectionHeading, TastePad, TextField } from '@/components';
+import * as Haptics from 'expo-haptics';
+import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, IconButton, Screen, ScreenHeader, StepLine, TastePad, TextField } from '@/components';
+import { describeTaste } from '@/components/taste';
 import { clearBrewTaste, deleteBrew, setBrewTaste, updateBrew } from '@/db';
 import type { Taste } from '@/domain/types';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
-import { describeLap, describePour, recordEntry, recordForm, validateRecordForm, type RecordEntry, type RecordForm } from './model';
+import { recordEntry, spokenLap, spokenPour, recordForm, validateRecordForm, type RecordEntry, type RecordForm } from './model';
 
 export function RecordDetail({ initial }: { initial: RecordEntry }) {
   const theme = useTheme();
   const [entry, setEntry] = useState(initial);
   const [form, setForm] = useState<RecordForm | null>(null);
   const [operation, setOperation] = useState<'taste' | 'conditions' | 'delete' | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const { brew, bean } = entry;
@@ -33,14 +34,14 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
     if (busyRef.current) return;
     busyRef.current = true;
     setOperation('taste');
-    setNotice(null);
     try {
       const saved = taste === null ? await clearBrewTaste(brew.id) : await setBrewTaste(brew.id, taste);
       setEntry(recordEntry(saved, bean));
-      setNotice(taste === null ? '味わいを未記録に戻しました。' : '味わいを保存しました。再タップで修正できます。');
+      Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+      AccessibilityInfo.announceForAccessibility(taste === null ? '味わいを未記録に戻しました' : `味わいを記録しました、${describeTaste(taste)}`);
     } catch (cause) {
       console.error('味わいを保存できませんでした。', cause);
-      Alert.alert('味わいを保存できませんでした', 'もう一度パッドをタップするか、未記録に戻す操作をしてください。', [{ text: '閉じる' }]);
+      Alert.alert('味わいを保存できませんでした', 'もう一度図をタップするか、未記録に戻す操作をしてください。', [{ text: '閉じる' }]);
     } finally {
       busyRef.current = false;
       setOperation(null);
@@ -63,7 +64,7 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
       setForm(null);
     } catch (cause) {
       console.error('条件とメモを保存できませんでした。', cause);
-      Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度「条件とメモを保存」を押してください。', [{ text: '閉じる' }]);
+      Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度「保存」を押してください。', [{ text: '閉じる' }]);
     } finally {
       busyRef.current = false;
       setOperation(null);
@@ -88,55 +89,53 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
 
   function confirmDelete() {
     if (busyRef.current) return;
-    Alert.alert('この抽出の記録を削除しますか？', `${entry.date}の「${bean.name}」の記録を削除します。元に戻すことはできません。`, [
+    Alert.alert('この抽出の記録を削除しますか？', `${entry.spokenDate}の「${bean.name}」の記録を削除します。元に戻すことはできません。`, [
       { text: 'キャンセル', style: 'cancel' },
       { text: '削除する', style: 'destructive', onPress: () => { void remove(); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
+  const editing = form !== null;
+  const group = { gap: theme.space.sm };
   return (
-    <Screen footer={form !== null ? <Button label={operation === 'conditions' ? '保存中…' : '条件とメモを保存'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
-      <Stack.Screen options={{ gestureEnabled: !busy && form === null }} />
+    <Screen footer={editing ? <Button label="保存" busy={operation === 'conditions'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
+      <Stack.Screen options={{ gestureEnabled: !busy && !editing }} />
       <View style={{ gap: theme.space.xs }}>
-        <ScreenHeader title={bean.name} back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
-        <AppText variant="caption" tone="textMuted">{entry.date}・{bean.roaster}</AppText>
+        <ScreenHeader
+          title={bean.name}
+          back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }}
+          actions={editing
+            ? <IconButton icon="close" label="編集を取り消す" tone="textMuted" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
+            : <IconButton icon="edit" label="条件とメモを編集" disabled={busy} onPress={() => setForm(recordForm(brew))} />}
+        />
+        <AppText variant="caption" tone="textMuted" accessibilityLabel={entry.spokenDate} style={{ fontVariant: ['tabular-nums'] }}>{entry.date}</AppText>
       </View>
-      <View style={{ gap: theme.space.lg }}>
-        <SectionHeading title="味わい" />
-        <TastePad label="味わい" clearable value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
-        {(operation === 'taste' || notice) && <AppText variant="caption" tone="accent" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">{operation === 'taste' ? '味わいを保存中…' : notice}</AppText>}
+      <TastePad label="味わい" clearable value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
+      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: formatClock(brew.durationSec) }}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
+        <Icon name="duration" />
+        <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
       </View>
-      <View style={{ gap: theme.space.sm }}>
-        <SectionHeading title="抽出の時間" />
-        <ListRow title="総抽出時間" detail={formatClock(brew.durationSec)} />
-      </View>
-      <View style={{ gap: theme.space.sm }}>
-        <SectionHeading title="ラップ" description={brew.laps.length === 0 ? 'この抽出にはラップの記録がありません。' : '湯量は注ぎ始めからの合計です。'} />
-        <View>
-          {brew.laps.map((lap) => <ListRow key={lap.number} title={`${lap.number} 投目`} description={describeLap(lap)} />)}
+      {brew.laps.length > 0 && (
+        <View style={group}>
+          <Icon name="laps" size="small" />
+          {brew.laps.map((lap) => <StepLine key={lap.number} number={lap.number} seconds={lap.seconds} water={lap.water} tone="text" label={`${lap.number} 投目`} value={spokenLap(lap)} />)}
         </View>
-      </View>
-      {form === null ? <>
-        <View style={{ gap: theme.space.lg }}>
-          <SectionHeading title="条件とメモ" />
-          <ConditionFacts conditions={brew} />
-        </View>
-        <View style={{ gap: theme.space.sm }}>
-          <SectionHeading title="注湯の手順" description={brew.pours.length === 0 ? '手順は設定されていません。' : undefined} />
-          {brew.pours.length > 0 && <View>{brew.pours.map((pour, index) => <ListRow key={index} title={`${index + 1} 投目`} description={describePour(pour)} />)}</View>}
-        </View>
-        <View style={{ gap: theme.space.sm }}>
-          <SectionHeading title="メモ" />
-          <AppText tone={brew.notes ? 'text' : 'textMuted'}>{brew.notes || 'メモはありません。'}</AppText>
-        </View>
-        <Button label="条件とメモを編集" variant="secondary" disabled={busy} onPress={() => setForm(recordForm(brew))} />
-        <Button label={operation === 'delete' ? '削除中…' : 'この抽出の記録を削除'} variant="destructive" disabled={busy} onPress={confirmDelete} />
-      </> : <View style={{ gap: theme.space.lg }}>
-        <SectionHeading title="条件とメモ" />
+      )}
+      {editing ? <>
         <ConditionsEditor form={form.conditions} onChange={(conditions) => setForm({ ...form, conditions })} disabled={busy} />
-        <TextField label="メモ（任意）" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline editable={!busy} />
-        <Button label="条件とメモの変更を破棄" variant="quiet" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
-      </View>}
+        <TextField label="メモ" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline editable={!busy} />
+        <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} style={{ alignSelf: 'center' }} />
+      </> : <>
+        <ConditionFacts conditions={brew} />
+        {brew.pours.length > 0 && (
+          <View style={group}>
+            <Icon name="pours" size="small" />
+            {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} seconds={pour.time} water={pour.water} tone="text" label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
+          </View>
+        )}
+        {brew.notes !== '' && <AppText accessibilityLabel={`メモ、${brew.notes}`}>{brew.notes}</AppText>}
+      </>}
     </Screen>
   );
 }

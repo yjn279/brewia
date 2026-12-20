@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { AppText, Badge, ConditionFacts, OrdinalBadge } from '@/components';
+import { AppText, Badge, ConditionFacts, StepLine } from '@/components';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 import { ClockFace } from './ClockFace';
@@ -40,24 +40,6 @@ function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | nu
   return <ClockFace text={clock.text} caption={endedAt === null ? undefined : '終了時の経過時間'} label={`経過時間 ${clock.text}`} />;
 }
 
-// 計測中の 1 行。番号の丸・経過時刻・累計湯量を並べる。
-function PourLine({ number, seconds, water, tone, label, value }: { number: number; seconds: number; water: number | null; tone: 'text' | 'accent'; label: string; value: string }) {
-  const theme = useTheme();
-  return (
-    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
-      <OrdinalBadge number={number} tone={tone === 'accent' ? 'accent' : 'textMuted'} />
-      <AppText variant="figure" tone={tone} style={{ flex: 1 }}>{formatClock(seconds)}</AppText>
-      {water !== null && (
-        <AppText>
-          <AppText variant="figure" tone={tone}>{water}</AppText>
-          <AppText variant="caption" tone="textMuted"> g</AppText>
-        </AppText>
-      )}
-    </View>
-  );
-}
-
 export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
   const theme = useTheme();
   const { session, endedAt } = state;
@@ -73,11 +55,11 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
       <View>
         {nextPour && endedAt === null && (
-          <PourLine number={nextNumber} seconds={nextPour.time} water={nextPour.water} tone="accent"
+          <StepLine number={nextNumber} seconds={nextPour.time} water={nextPour.water} tone="accent"
             label={`次は ${nextNumber} 投目`} value={`${formatClock(nextPour.time)} で累計 ${nextPour.water} g まで`} />
         )}
         {[...session.laps].reverse().map((lap) => (
-          <PourLine key={lap.number} number={lap.number} seconds={lap.seconds} water={lap.water} tone="text"
+          <StepLine key={lap.number} number={lap.number} seconds={lap.seconds} water={lap.water} tone="text"
             label={`${lap.number} 投目`} value={`${formatClock(lap.seconds)}${lap.water === null ? '' : `、累計 ${lap.water} g`}`} />
         ))}
       </View>

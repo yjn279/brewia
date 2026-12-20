@@ -13,11 +13,13 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   onChangeText: (value: string) => void;
   // unit は欄の中の右に出す単位。
   unit?: string;
-  // error が文なら欄の下に出して読み上げでも告げる。true は輪郭だけで示す。
-  error?: string | true;
+  // error は入力した値の誤り。欄の下に出して読み上げでも告げる。
+  error?: string;
+  // missing は埋める必要のある空欄。輪郭を強調色にして示す。
+  missing?: boolean;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, placeholder = '—', ...props }: TextFieldProps) {
+export function TextField({ label, mark, value, onChangeText, unit, error, missing = false, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -30,14 +32,13 @@ export function TextField({ label, mark, value, onChangeText, unit, error, multi
   }, [focused, reportFocus]);
   // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
   const { fontSize, fontWeight, lineHeight } = theme.typography.body;
-  const message = typeof error === 'string' ? error : undefined;
   return (
     <View style={{ gap: theme.space.sm }}>
       {mark === undefined ? <AppText variant="overline" tone="textMuted">{label}</AppText> : mark}
       <View style={{
         flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center',
         borderRadius: theme.radius.md, borderWidth: theme.borderWidth.regular,
-        borderColor: error ? theme.colors.danger : focused ? theme.colors.accent : theme.colors.border,
+        borderColor: error ? theme.colors.danger : focused || missing ? theme.colors.accent : theme.colors.border,
         backgroundColor: editable ? theme.colors.surface : theme.colors.disabledSurface,
         paddingRight: unit ? theme.space.lg : theme.space.none,
       }}>
@@ -47,10 +48,9 @@ export function TextField({ label, mark, value, onChangeText, unit, error, multi
           onChangeText={onChangeText}
           multiline={multiline}
           editable={editable}
-          placeholder={placeholder}
           accessibilityLanguage="ja-JP"
           accessibilityLabel={accessibilityLabel}
-          accessibilityHint={[accessibilityHint, message && `エラー。${message}`].filter(Boolean).join('。')}
+          accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error}`].filter(Boolean).join('。')}
           accessibilityState={{ disabled: !editable }}
           allowFontScaling
           maxFontSizeMultiplier={0}
@@ -76,7 +76,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, multi
         />
         {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
       </View>
-      {message && <AppText variant="caption" tone="danger" accessibilityRole="alert">{message}</AppText>}
+      {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
     </View>
   );
 }

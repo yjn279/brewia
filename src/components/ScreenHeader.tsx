@@ -17,7 +17,7 @@ type ScreenHeaderProps = {
 // 戻るがなければ、見出しと操作のボタンを 1 行に並べる。
 export function ScreenHeader({ title, back, actions }: ScreenHeaderProps) {
   const theme = useTheme();
-  const heading = title === undefined ? null : <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>{title}</AppText>;
+  const heading = title === undefined ? null : <AppText variant="title" accessibilityRole="header" style={{ flexGrow: 1, flexShrink: 1 }}>{title}</AppText>;
   const actionRow = actions && <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>{actions}</View>;
   if (!back) {
     return (

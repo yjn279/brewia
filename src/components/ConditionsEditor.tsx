@@ -4,6 +4,7 @@ import { AppText } from './AppText';
 import { FieldMark } from './ConditionFacts';
 import { Icon, IconButton } from './Icon';
 import { TextField } from './TextField';
+import { formatClock } from '@/logic/timer';
 import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
 const fields: { field: ConditionField; label: string; unit?: string; inputMode: 'decimal' }[] = [
@@ -22,6 +23,24 @@ export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; t
       borderWidth: theme.borderWidth.regular, borderColor: tone === 'accent' ? theme.colors.accent : theme.colors.border,
     }}>
       <AppText variant="caption" tone={tone}>{number}</AppText>
+    </View>
+  );
+}
+
+// 注湯の手順とラップの 1 行。番号の丸・経過時刻・累計湯量を並べ、言葉は読み上げに持たせる。
+export function StepLine({ number, seconds, water, tone, label, value }: { number: number; seconds: number; water: number | null; tone: 'text' | 'accent'; label: string; value: string }) {
+  const theme = useTheme();
+  return (
+    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
+      <OrdinalBadge number={number} tone={tone === 'accent' ? 'accent' : 'textMuted'} />
+      <AppText variant="figure" tone={tone} style={{ flex: 1 }}>{formatClock(seconds)}</AppText>
+      {water !== null && (
+        <AppText>
+          <AppText variant="figure" tone={tone}>{water}</AppText>
+          <AppText variant="caption" tone="textMuted"> g</AppText>
+        </AppText>
+      )}
     </View>
   );
 }
@@ -66,30 +85,33 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
               inputMode={inputMode}
               editable={!disabled}
               error={errors[field]}
+              placeholder="—"
             />
             {field === 'grind' && <GrindScale />}
           </View>
         ))}
       </View>
       <View style={{ gap: theme.space.lg }}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="pours" /></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="pours" /></View>
+          <IconButton icon="add" label="手順を追加" disabled={disabled} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
+        </View>
         {form.pours.map((pour, index) => {
           const number = index + 1;
           return (
             <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
               <OrdinalBadge number={number} />
               <View style={{ flex: 1 }}>
-                <TextField label={`${number} 投目の経過秒`} mark={null} value={pour.time} onChangeText={(value) => changePour(index, 'time', value)} unit="秒" inputMode="numeric" editable={!disabled} error={pourMissing && pour.time.trim() === '' ? true : undefined} />
+                <TextField label={`${number} 投目の経過秒`} mark={null} value={pour.time} onChangeText={(value) => changePour(index, 'time', value)} unit="秒" inputMode="numeric" editable={!disabled} placeholder="—" missing={pourMissing && pour.time.trim() === ''} />
               </View>
               <View style={{ flex: 1 }}>
-                <TextField label={`${number} 投目の累計湯量、グラム`} mark={null} value={pour.water} onChangeText={(value) => changePour(index, 'water', value)} unit="g" inputMode="decimal" editable={!disabled} error={pourMissing && pour.water.trim() === '' ? true : undefined} />
+                <TextField label={`${number} 投目の累計湯量、グラム`} mark={null} value={pour.water} onChangeText={(value) => changePour(index, 'water', value)} unit="g" inputMode="decimal" editable={!disabled} placeholder="—" missing={pourMissing && pour.water.trim() === ''} />
               </View>
               <IconButton icon="remove" label={`${number} 投目の手順を削除`} tone="textMuted" disabled={disabled} onPress={() => onChange({ ...form, pours: form.pours.filter((_, position) => position !== index) })} />
             </View>
           );
         })}
         {errors.pours && !pourMissing && <AppText variant="caption" tone="danger" accessibilityRole="alert">{errors.pours}</AppText>}
-        <IconButton icon="add" label="手順を追加" disabled={disabled} style={{ alignSelf: 'flex-start' }} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
       </View>
     </View>
   );

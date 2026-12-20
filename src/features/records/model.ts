@@ -3,39 +3,52 @@ import { conditionsForm, validateConditions, type ConditionsErrors, type Conditi
 import { describeTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
 
-export type RecordEntry = { brew: Brew; bean: Bean; date: string; summary: string; taste: string };
+// date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は味わいの言い表し。
+export type RecordEntry = { brew: Brew; bean: Bean; date: string; spokenDate: string; summary: string; taste: string };
 
-// 記録した時刻を端末の現地時刻で表示する。年を省かず、年をまたいでも区別できる。
-function formatBrewDate(timestamp: number): string {
+// 記録した時刻を端末の現地時刻で示す。今年なら年を省き「12/20 15:48」、年が違えば「2025/12/20 15:48」。
+function brewDates(timestamp: number, now: number): { date: string; spokenDate: string } {
   const date = new Date(timestamp);
+  const today = new Date(now);
   if (!Number.isFinite(date.getTime())) throw new RangeError('抽出の日時が正しくありません。');
+  if (!Number.isFinite(today.getTime())) throw new RangeError('現在の日時が正しくありません。');
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const sameYear = year === today.getFullYear();
+  return {
+    date: `${sameYear ? '' : `${year}/`}${month}/${day} ${time}`,
+    spokenDate: `${sameYear ? '' : `${year}年`}${month}月${day}日 ${time}`,
+  };
 }
 
-function describeBrew(brew: Brew): string {
-  return `豆 ${brew.beanWeight} g ／ 湯 ${brew.waterWeight} g ／ ${formatClock(brew.durationSec)}`;
+function spokenBrew(brew: Brew): string {
+  return `豆 ${brew.beanWeight} g、湯 ${brew.waterWeight} g、${formatClock(brew.durationSec)}`;
 }
 
-export function describeLap(lap: Lap): string {
-  return `経過 ${formatClock(lap.seconds)}${lap.water === null ? '' : ` ／ 累計 ${lap.water} g`}`;
+// ラップの読み上げの値。画面には番号・時刻・湯量だけを並べる。
+export function spokenLap(lap: Lap): string {
+  return `${formatClock(lap.seconds)}${lap.water === null ? '' : `、累計 ${lap.water} g`}`;
 }
 
-export function describePour(pour: PourStep): string {
-  return `経過 ${formatClock(pour.time)} で累計 ${pour.water} g`;
+// 注湯の手順の読み上げの値。
+export function spokenPour(pour: PourStep): string {
+  return `${formatClock(pour.time)} で累計 ${pour.water} g`;
 }
 
-export function recordEntry(brew: Brew, bean: Bean): RecordEntry {
+export function recordEntry(brew: Brew, bean: Bean, now: number = Date.now()): RecordEntry {
   if (brew.beanId !== bean.id) throw new Error('抽出に対応する豆が正しくありません。');
-  return { brew, bean, date: formatBrewDate(brew.startedAt), summary: describeBrew(brew), taste: describeTaste(brew.taste) };
+  return { brew, bean, ...brewDates(brew.startedAt, now), summary: spokenBrew(brew), taste: describeTaste(brew.taste) };
 }
 
-export function recordEntries(brews: readonly Brew[], beans: readonly Bean[]): RecordEntry[] {
+export function recordEntries(brews: readonly Brew[], beans: readonly Bean[], now: number = Date.now()): RecordEntry[] {
   const beansById = new Map(beans.map((bean) => [bean.id, bean]));
   return [...brews].sort((first, second) => second.startedAt - first.startedAt || second.id - first.id).map((brew) => {
     const bean = beansById.get(brew.beanId);
     if (!bean) throw new Error('抽出に対応する豆が見つかりません。');
-    return recordEntry(brew, bean);
+    return recordEntry(brew, bean, now);
   });
 }
 
