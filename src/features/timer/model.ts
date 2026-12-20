@@ -1,8 +1,9 @@
 import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
 import { defaultConditions, latestBrew } from '@/logic/defaults';
-import { suggestNext } from '@/logic/suggest';
+import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds, nextLap } from '@/logic/timer';
-import { conditionsForm, type ConditionsForm } from '@/components/conditions';
+import { conditionsForm, type ConditionField, type ConditionsForm } from '@/components/conditions';
+import type { Delta } from '@/components/ConditionFacts';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
 export type ReadyState = {
@@ -44,6 +45,22 @@ export function timerSuggestion(state: ReadyState) {
   const suggestion = suggestNext(state.brews, state.bean.id);
   const source = latestBrew(state.brews.filter((brew) => brew.beanId === state.bean.id));
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([state.bean.id, source?.id, suggestion]) };
+}
+
+// 提案の動く項目を、条件の数字の下に描く差分にする。applied は提案を反映した後か。
+export function suggestionDeltas(suggestion: Suggestion, applied: boolean): Partial<Record<ConditionField, Delta>> {
+  const deltas: Partial<Record<ConditionField, Delta>> = {};
+  for (const move of suggestion.changes.flatMap((change) => change.moves)) {
+    const look = move.blocked ? 'blocked' : !move.applied ? 'manual' : applied ? 'applied' : 'pending';
+    deltas[move.field] = { direction: move.direction, amount: move.amount, look };
+  }
+  return deltas;
+}
+
+// 提案の読み上げ。変更点ごとに「変える内容、根拠」を並べ、反映後は「反映済み」を足す。
+export function spokenSuggestion(suggestion: Suggestion, applied: boolean): string {
+  const lines = suggestion.changes.map(({ change, basis }) => `${change}、${basis}`);
+  return [...lines, ...(applied ? ['反映済み'] : [])].join('。');
 }
 
 export function applySuggestion(state: ReadyState): ReadyState {

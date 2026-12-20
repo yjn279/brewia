@@ -14,14 +14,14 @@ const fields: { field: ConditionField; label: string; unit?: string; inputMode: 
 ];
 
 // 番号の丸。注湯の手順とラップで「何投目」を示す。
-export function OrdinalBadge({ number }: { number: number }) {
+export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; tone?: 'textMuted' | 'accent' }) {
   const theme = useTheme();
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{
       minWidth: theme.size.badge, minHeight: theme.size.badge, borderRadius: theme.radius.full, alignItems: 'center', justifyContent: 'center',
-      borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border,
+      borderWidth: theme.borderWidth.regular, borderColor: tone === 'accent' ? theme.colors.accent : theme.colors.border,
     }}>
-      <AppText variant="caption" tone="textMuted">{number}</AppText>
+      <AppText variant="caption" tone={tone}>{number}</AppText>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
@@ -7,6 +7,7 @@ import type { Taste, TimerSession } from '@/domain/types';
 import { latestBrew } from '@/logic/defaults';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
+import { describeTaste } from '@/components/taste';
 import { addLap, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
@@ -118,6 +119,7 @@ export function useTimer() {
       await finishTimer(db, value.session, endedAt);
       setNotice(SAVED_NOTICE);
       haptic('impact');
+      AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
       // 保存完了後の読み込み失敗では、再度終了できないようにする。
       setLoadFailed(true);
       const { snapshot } = await readTimer(db);
@@ -125,7 +127,7 @@ export function useTimer() {
       setLoadFailed(false);
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  const saveTaste = (taste: Taste, onSaved: () => void) => {
+  const saveTaste = (taste: Taste) => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
     const brew = latestBrew(value.brews.filter((candidate) => candidate.beanId === value.bean.id));
@@ -134,8 +136,9 @@ export function useTimer() {
       const saved = await db.setBrewTaste(brew.id, taste);
       update({ ...value, brews: value.brews.map((candidate) => candidate.id === saved.id ? saved : candidate) });
       setNotice(null);
-      onSaved();
-    }, '味わいを保存できませんでした。もう一度パッドをタップしてください。');
+      haptic('selection');
+      AccessibilityInfo.announceForAccessibility(`前回の味わい、${describeTaste(taste)}を記録しました`);
+    }, '味わいを保存できませんでした。もう一度図をタップしてください。');
   };
 
   return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, lap, finish, saveTaste, report };

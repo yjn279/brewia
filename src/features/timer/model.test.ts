@@ -1,7 +1,7 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
 import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
 import { elapsedSeconds } from '@/logic/timer';
-import { addLap, applySuggestion, completedBrew, prepareTimer, restoreTimer, savedSessionBrew, timerSuggestion } from './model';
+import { addLap, applySuggestion, completedBrew, prepareTimer, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -78,5 +78,39 @@ describe('タイマー画面の状態', () => {
   it('保存済みの計測は、豆と開始時刻の両方で識別する', () => {
     expect(savedSessionBrew([brew(1, 1)], session)).toBeUndefined();
     expect(savedSessionBrew([brew(1, 2)], session)?.id).toBe(1);
+  });
+});
+
+describe('提案の見せ方', () => {
+  const ready = (taste: Brew['taste'], extra: Partial<Brew> = {}) => {
+    const state = restoreTimer({ beans, brews: [brew(1, 1, { taste, grind: 10, waterTemp: 92, ...extra })], session: null });
+    if (state.status !== 'ready') throw new Error('準備の状態になりません');
+    const suggestion = timerSuggestion(state);
+    if (!suggestion) throw new Error('提案がありません');
+    return suggestion;
+  };
+  it('反映できる差分は反映前と反映後で見た目を変える', () => {
+    const suggestion = ready({ strength: 1, bias: -1 });
+    expect(suggestionDeltas(suggestion, false)).toEqual({
+      waterWeight: { direction: 'up', amount: 15, look: 'pending' },
+      grind: { direction: 'down', amount: 1, look: 'pending' },
+      waterTemp: { direction: 'up', amount: 1, look: 'pending' },
+    });
+    expect(suggestionDeltas(suggestion, true).waterWeight).toEqual({ direction: 'up', amount: 15, look: 'applied' });
+  });
+  it('挽き目が未設定なら手元で合わせる差分、動かせなければ不可の印、豆量は向きだけ', () => {
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: null }), true)).toEqual({ grind: { direction: 'down', amount: 1, look: 'manual' } });
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: 0 }), false)).toEqual({ grind: { direction: 'down', amount: null, look: 'blocked' } });
+    expect(suggestionDeltas(ready({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 }), false)).toEqual({ beanWeight: { direction: 'up', amount: null, look: 'manual' } });
+  });
+  it('続けるときは差分がなく、読み上げで続けることを伝える', () => {
+    const suggestion = ready({ strength: 0, bias: 0 });
+    expect(suggestionDeltas(suggestion, false)).toEqual({});
+    expect(spokenSuggestion(suggestion, false)).toBe('この条件を続けます、前回はちょうどよかった');
+  });
+  it('読み上げは変更点の文と根拠を並べ、反映後は反映済みを足す', () => {
+    const suggestion = ready({ strength: 1, bias: 0 });
+    expect(spokenSuggestion(suggestion, false)).toBe('湯量を 15 g 増やします、前回は濃かった');
+    expect(spokenSuggestion(suggestion, true)).toBe('湯量を 15 g 増やします、前回は濃かった。反映済み');
   });
 });
