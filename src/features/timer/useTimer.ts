@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import * as db from '@/db';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
@@ -16,7 +17,6 @@ export function useTimer() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const queue = useRef(Promise.resolve());
   const pending = useRef(0);
   const update = useCallback((next: TimerState) => { current.current = next; setState(next); }, []);
@@ -47,10 +47,8 @@ export function useTimer() {
   const refresh = useCallback(() => {
     enqueue(async () => {
       setLoadFailed(true);
-      const { snapshot, notice: restoredNotice } = await readTimer(db);
-      update(restoreTimer(snapshot, current.current));
+      update(restoreTimer(await readTimer(db), current.current));
       setLoadFailed(false);
-      if (restoredNotice) setNotice(restoredNotice);
     }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
   }, [enqueue, update]);
 
@@ -72,7 +70,6 @@ export function useTimer() {
     if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
     update(prepareTimer(value.beans, value.brews, bean));
     setError(null);
-    setNotice(null);
   };
   const apply = () => {
     const value = current.current;
@@ -90,7 +87,6 @@ export function useTimer() {
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null });
-      setNotice(null);
       haptic('impact');
     }, '計測の開始を保存できませんでした。もう一度開始してください。');
   };
@@ -113,16 +109,16 @@ export function useTimer() {
     catch (cause) { report('終了時刻が開始時刻より前です。端末の日時を確認してください。', cause); return; }
     update({ ...value, endedAt });
     enqueue(async () => {
-      await finishTimer(db, value.session, endedAt);
-      setNotice(SAVED_NOTICE);
+      const brew = await finishTimer(db, value.session, endedAt);
       haptic('impact');
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
+      // 保存した抽出の記録の画面を開き、タイマーは計測前に戻す。保存の印は開いた記録の画面が担う。
+      router.push({ pathname: '/records/[id]', params: { id: brew.id } });
       // 保存完了後の読み込み失敗では、再度終了できないようにする。
       setLoadFailed(true);
-      const { snapshot } = await readTimer(db);
-      update(restoreTimer(snapshot));
+      update(restoreTimer(await readTimer(db)));
       setLoadFailed(false);
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, pour, finish, report };
+  return { state, busy, error, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, report };
 }

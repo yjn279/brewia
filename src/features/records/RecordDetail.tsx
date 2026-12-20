@@ -124,8 +124,8 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
       </View>
       {brew.pours.length > 0 && (
         <View style={group}>
-          <Icon name="laps" size="small" />
-          {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} seconds={pour.start} water={pour.water} tone="text" label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
+          <Icon name="pours" size="small" />
+          {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
         </View>
       )}
       {editing ? <>

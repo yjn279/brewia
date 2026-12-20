@@ -198,6 +198,13 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
     expect(s?.conditions.waterWeight).toBe(25);
     expect(text(s)).toEqual(['前回は薄かった、豆量を増やしてください']);
   });
+  it('豆量が未入力で、湯を減らすと 0 以下になるときは湯量を動かさず、動かせない印にする', () => {
+    for (const waterWeight of [15, 10]) {
+      const s = suggestNext([brew(1, t(-1, 0), { beanWeight: null, waterWeight })], 1);
+      expect(s?.conditions.waterWeight).toBe(waterWeight);
+      expect(s?.changes).toEqual([{ change: '湯量はこれ以上減らせません', basis: '前回は薄かった', applied: false, moves: [{ field: 'waterWeight', direction: 'down', amount: null, applied: false, blocked: true }] }]);
+    }
+  });
 });
 
 describe('当てはめ（条件の異なる記録が 3 件以上）', () => {

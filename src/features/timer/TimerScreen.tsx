@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, Loading, OptionSheet, Screen, TasteGlyph } from '@/components';
@@ -11,7 +11,6 @@ import { validateConditions } from '@/components/conditions';
 import { ClockFace } from './ClockFace';
 import { previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type ReadyState, type RunningState } from './model';
 import { RunningTimer } from './RunningTimer';
-import { SAVED_NOTICE } from './storage';
 import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
@@ -49,7 +48,9 @@ function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Time
           opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
         })}
       >
-        <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{state.bean?.name ?? '—'}</AppText>
+        {state.bean
+          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{state.bean.name}</AppText>
+          : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} />}
         <Icon name="choose" tone="accent" size="small" />
       </Pressable>
       <OptionSheet
@@ -57,7 +58,7 @@ function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Time
         open={open}
         value={state.bean ? String(state.bean.id) : null}
         options={state.beans.map((bean) => ({ value: String(bean.id), label: bean.name, description: bean.roaster }))}
-        allowEmpty
+        emptyLabel="なし"
         onClose={() => setOpen(false)}
         onChoose={(id) => { timer.selectBean(id); setOpen(false); }}
       />
@@ -88,21 +89,24 @@ function PreviousTaste({ previous, disabled }: { previous: Brew; disabled: boole
   );
 }
 
-// 提案。続けるときは続ける印、変えるときは反映のボタンを添える。
-function Suggestion({ suggestion, applied, disabled, onApply }: {
-  suggestion: NonNullable<ReturnType<typeof timerSuggestion>>; applied: boolean; disabled: boolean; onApply: () => void;
+// 前回の味わいと次の一杯。続けるときは続ける印、反映できる変更があれば反映のボタンを添える。
+// 変える量は条件の数字の近くの矢印が示すので、「次の一杯」の読み上げの要素は場所を取らずに行の下に重ねる。
+function NextCup({ previous, suggestion, applied, disabled, onApply }: {
+  previous: Brew; suggestion: ReturnType<typeof timerSuggestion>; applied: boolean; disabled: boolean; onApply: () => void;
 }) {
   const theme = useTheme();
-  const keep = suggestion.kind === 'keep';
-  const applicable = !keep && suggestion.changes.some((change) => change.applied);
+  const keep = suggestion?.kind === 'keep';
+  const applicable = suggestion !== null && !keep && suggestion.changes.some((change) => change.applied);
   return (
-    <>
-      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spokenSuggestion(suggestion, applied) }}
-        style={{ minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}>
-        {keep && <Icon name="keep" tone="accent" />}
-      </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
+      {suggestion && (
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spokenSuggestion(suggestion, applied) }}
+          pointerEvents="none" style={StyleSheet.absoluteFill} />
+      )}
+      <PreviousTaste previous={previous} disabled={disabled} />
+      {keep && <Icon name="keep" tone="accent" />}
       {applicable && !applied && <Button label="反映" accessibilityLabel="提案を反映" variant="secondary" disabled={disabled} onPress={onApply} />}
-    </>
+    </View>
   );
 }
 
@@ -111,28 +115,18 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   const previous = previousBrew(state);
   const validated = validateConditions(state.form);
   const disabled = timer.busy || timer.loadFailed;
-  const saved = timer.notice === SAVED_NOTICE;
   const suggestion = timerSuggestion(state);
   const applied = suggestion !== null && suggestion.key === state.appliedSuggestionKey;
   return (
     <>
       <BeanPicker state={state} timer={timer} disabled={disabled} />
-      <View style={{ gap: theme.space.lg }}>
-        {/* 保存の印の行は常に場所を取り、印の有無で時計が動かないようにする。 */}
-        <View style={{ alignItems: 'center', minHeight: theme.size.icon }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {saved && <Icon name="saved" tone="accent" />}
-        </View>
+      <View style={{ gap: theme.space.xl }}>
         <ClockFace text="0:00" label="経過時間 0:00" />
         {validated.valid
           ? <ConditionFacts conditions={validated.conditions} deltas={suggestion ? suggestionDeltas(suggestion, applied) : undefined} onPress={() => setEditing(true)} disabled={disabled} />
           : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
       </View>
-      {previous && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
-          <PreviousTaste previous={previous} disabled={disabled} />
-          {suggestion && <Suggestion suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
-        </View>
-      )}
+      {previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
       <Sheet open={editing} onClose={() => { Keyboard.dismiss(); setEditing(false); }}>
         <ConditionsEditor form={state.form} onChange={timer.edit} disabled={disabled} />
       </Sheet>
@@ -140,11 +134,14 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   );
 }
 
-// 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
+// 投目のボタン。注ぎ始めは塗りと注ぐ印、注ぎ終わりは輪郭と止める印で、画面をほとんど見ずに見分けられるようにする。
+// 押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。保存の間の押下は useTimer が受け流すので、押せない見た目にはしない。
 function PourButton({ state, disabled, onPress, style }: { state: RunningState; disabled: boolean; onPress: () => void; style?: { flex: number } }) {
   const step = nextPourStep(state.session.pours);
+  const starting = step.phase === 'start';
   return (
-    <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${step.phase === 'start' ? '注ぎ始め' : '注ぎ終わり'}`} size="large"
+    <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
+      icon={starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="pour"
       disabled={disabled || state.endedAt !== null} onPress={onPress} style={style} />
   );
 }
@@ -164,15 +161,16 @@ export default function TimerScreen() {
       timer.start();
     }} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
   );
+  // 投目のボタンを親指の届く右下に大きく置き、「終了」は文字だけの小さなボタンにして離す。
   const runningControls = state.status === 'running' && (
-    <View style={{ flexDirection: stacked ? 'column-reverse' : 'row', gap: theme.space.sm }}>
-      <Button label={state.endedAt === null ? '終了' : '保存を再試行'} accessibilityLabel={state.endedAt === null ? '終了して保存' : '保存を再試行'} variant="secondary" size="large" disabled={disabled} onPress={timer.finish} accessibilityHint="計測を終了し、抽出を記録します" style={stacked ? undefined : { flex: 1 }} />
-      <PourButton state={state} disabled={disabled} onPress={timer.pour} style={stacked ? undefined : { flex: 1 }} />
+    <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: theme.space.lg }}>
+      <Button label={state.endedAt === null ? '終了' : '保存を再試行'} accessibilityLabel={state.endedAt === null ? '終了して保存' : '保存を再試行'} variant="quiet"
+        disabled={loadFailed} onPress={timer.finish} accessibilityHint="計測を終了し、抽出を記録します" />
+      <PourButton state={state} disabled={loadFailed} onPress={timer.pour} style={stacked ? undefined : { flex: 1 }} />
     </View>
   );
   return (
     <Screen edges={['top', 'left', 'right']} footer={startControl || runningControls || undefined} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
-      {timer.notice && !(state.status === 'ready' && timer.notice === SAVED_NOTICE) && <AppText tone="accent" accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>{timer.notice}</AppText>}
       {timer.error && <View style={{ gap: theme.space.sm }}>
         <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />

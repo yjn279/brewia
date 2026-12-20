@@ -143,6 +143,10 @@ function strengthPart(
   if (beanWeight !== null && water <= beanWeight) {
     return { change: '豆量を増やしてください', basis, applied: false, moves: [{ field: 'beanWeight', direction: 'up', amount: null, applied: false, blocked: false }] };
   }
+  // 豆量が未入力で、湯を減らすと 0 以下になるときは動かさない
+  if (water <= 0) {
+    return { change: '湯量はこれ以上減らせません', basis, applied: false, moves: [{ field: 'waterWeight', direction: 'down', amount: null, applied: false, blocked: true }] };
+  }
   conditions.waterWeight = water;
   return { change: `湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`, basis, applied: true, moves: [move('waterWeight', delta, true)] };
 }

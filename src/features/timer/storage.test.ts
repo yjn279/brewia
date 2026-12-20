@@ -21,14 +21,14 @@ describe('計測の保存と復旧', () => {
     const two = advanceSession(one, 31000);
     await repository.saveTimerSession(two);
     const restored = await readTimer(repository);
-    expect(restored.snapshot.session).toEqual(two);
-    expect(restoreTimer(restored.snapshot).status).toBe('running');
+    expect(restored.session).toEqual(two);
+    expect(restoreTimer(restored).status).toBe('running');
     const saved = await finishTimer(repository, two, 151600);
     expect(saved).toMatchObject({ durationSec: 151, pours: [{ start: 0, end: 11, water: null }, { start: 30, end: 151, water: null }], taste: null, guests: [] });
     expect(await repository.loadTimerSession()).toBeNull();
     expect((await repository.listBrews())[0]).toEqual(saved);
     await repository.setBrewTaste(saved.id, { strength: 1, bias: -1 });
-    const state = restoreTimer((await readTimer(repository)).snapshot);
+    const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(timerSuggestion(state)?.kind).toBe('adjust');
   });
@@ -53,9 +53,8 @@ describe('計測の保存と復旧', () => {
     jest.spyOn(repository, 'clearTimerSession').mockRejectedValueOnce(new Error('中断'));
     await expect(finishTimer(repository, session, 10000)).rejects.toThrow('中断');
     const loaded = await readTimer(repository);
-    expect(loaded.notice).toBe('抽出を保存しました。');
-    expect(loaded.snapshot.session).toBeNull();
-    expect(restoreTimer(loaded.snapshot).status).toBe('ready');
+    expect(loaded.session).toBeNull();
+    expect(restoreTimer(loaded).status).toBe('ready');
     expect(await repository.listBrews()).toHaveLength(1);
   });
   it('保存の結果取得が失敗しても、再試行で重複を作らない', async () => {
@@ -72,7 +71,7 @@ describe('計測の保存と復旧', () => {
   it('豆なしで計測し、保存できる', async () => {
     const bare = { ...session, beanId: null, beanWeight: null, waterWeight: null };
     await repository.saveTimerSession(bare);
-    const restored = restoreTimer((await readTimer(repository)).snapshot);
+    const restored = restoreTimer(await readTimer(repository));
     expect(restored).toMatchObject({ status: 'running', bean: null });
     expect(await finishTimer(repository, bare, 30000)).toMatchObject({ beanId: null, beanWeight: null, waterWeight: null, pours: [{ start: 0, end: 29, water: null }] });
   });
@@ -80,9 +79,8 @@ describe('計測の保存と復旧', () => {
     await repository.saveTimerSession(session);
     await repository.deleteBean(session.beanId as number);
     const loaded = await readTimer(repository);
-    expect(loaded.notice).toBeNull();
-    expect(loaded.snapshot.session).toEqual({ ...session, beanId: null });
-    const state = restoreTimer(loaded.snapshot);
+    expect(loaded.session).toEqual({ ...session, beanId: null });
+    const state = restoreTimer(loaded);
     if (state.status !== 'running') throw new Error('計測中の表示ではありません');
     expect(state.bean).toBeNull();
     expect(await finishTimer(repository, state.session, 20000)).toMatchObject({ beanId: null });
@@ -94,7 +92,7 @@ describe('計測の保存と復旧', () => {
     await expect(finishTimer(repository, session, 10000)).rejects.toThrow('中断');
     await repository.deleteBean(session.beanId as number);
     const loaded = await readTimer(repository);
-    expect(loaded.snapshot.session).toBeNull();
+    expect(loaded.session).toBeNull();
     expect(await repository.listBrews()).toHaveLength(1);
   });
   it('読み込みと復旧の失敗を呼び出し元へ返す', async () => {

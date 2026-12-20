@@ -17,12 +17,13 @@ type OptionSheetProps<Value extends string> = {
   options: readonly SelectOption<Value>[];
   onChoose: (value: Value | null) => void;
   onClose: () => void;
-  allowEmpty: boolean;
+  // emptyLabel があると、先頭に「—」の行（選ばない）を置き、その読み上げのラベルにする。
+  emptyLabel?: string;
 };
 
-// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、未選択は「—」。
+// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、選ばないは「—」。
 // 閉じるのは、下へのスワイプか上端の閉じるボタン。
-export function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, allowEmpty }: OptionSheetProps<Value>) {
+export function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, emptyLabel }: OptionSheetProps<Value>) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -30,7 +31,7 @@ export function OptionSheet<Value extends string>({ title, open, value, options,
         <Screen>
           <ScreenHeader title={title} actions={<IconButton icon="close" label="閉じる" tone="textMuted" onPress={onClose} />} />
           <View>
-            {allowEmpty && <ListRow title="—" accessibilityLabel="未選択" checked={value === null} onPress={() => onChoose(null)} />}
+            {emptyLabel !== undefined && <ListRow title="—" accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />}
             {options.map((option) => (
               <ListRow key={option.value} title={option.label} description={option.description} checked={value === option.value} onPress={() => onChoose(option.value)} />
             ))}
@@ -86,7 +87,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
         <Icon name="choose" tone="disabledText" size="small" />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
-      <OptionSheet title={label} open={open} value={value} options={options} allowEmpty={allowEmpty} onClose={() => setOpen(false)} onChoose={(next) => { onChange(next); setOpen(false); }} />
+      <OptionSheet title={label} open={open} value={value} options={options} emptyLabel={allowEmpty ? '未選択' : undefined} onClose={() => setOpen(false)} onChoose={(next) => { onChange(next); setOpen(false); }} />
     </View>
   );
 }

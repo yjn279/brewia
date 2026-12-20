@@ -7,7 +7,8 @@ export type ButtonProps = {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'quiet' | 'destructive';
-  size?: 'regular' | 'large';
+  // pour は計測中の投目のボタン。背が高く、アイコンと文字を大きくする。
+  size?: 'regular' | 'large' | 'pour';
   disabled?: boolean;
   // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
   busy?: boolean;
@@ -29,6 +30,8 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
   };
   const appearance = appearances[variant];
   const outlined = variant === 'primary' || variant === 'secondary';
+  const pour = size === 'pour';
+  const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl, pour: theme.size.pourControl };
   return (
     <Pressable
       accessibilityRole="button"
@@ -39,7 +42,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [{
-        minHeight: size === 'large' ? theme.size.largeControl : outlined ? theme.size.control : theme.size.touch,
+        minHeight: heights[size],
         borderRadius: theme.radius.full,
         borderWidth: theme.borderWidth.regular,
         paddingHorizontal: outlined ? theme.space.xl : theme.space.sm,
@@ -53,8 +56,8 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
         {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size="small" />}
-        <AppText variant={outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
+        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour ? 'regular' : 'small'} />}
+        <AppText variant={pour ? 'title' : outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
       </View>
     </Pressable>
   );

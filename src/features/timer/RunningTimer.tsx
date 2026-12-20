@@ -54,7 +54,7 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
       <View>
         {session.pours.map((pour, index) => ({ pour, number: index + 1 })).reverse().map(({ pour, number }) => (
-          <StepLine key={number} number={number} seconds={pour.start} water={pour.water} tone={pour.end === null ? 'accent' : 'text'}
+          <StepLine key={number} number={number} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
             label={`${number} 投目`} value={spokenPour(pour)} />
         ))}
       </View>

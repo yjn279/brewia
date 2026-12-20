@@ -27,17 +27,29 @@ export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; t
   );
 }
 
-// 投目の 1 行。番号の丸・注ぎ始めの時刻・累計湯量を並べ、言葉は読み上げに持たせる。
-export function StepLine({ number, seconds, water, tone, label, value }: { number: number; seconds: number; water: number | null; tone: 'text' | 'accent'; label: string; value: string }) {
+// 投目の 1 行。番号の丸・注ぎ始め・注ぎ終わり・累計湯量を並べ、言葉は読み上げに持たせる。
+// 注ぎ始めと注ぎ終わりは、投目のボタンと同じアイコンで見分ける。live は注いでいる投目で、注ぎ終わりの代わりに強調色の点を出す。
+export function StepLine({ number, start, end, water, live = false, label, value }: {
+  number: number; start: number; end: number | null; water: number | null; live?: boolean; label: string; value: string;
+}) {
   const theme = useTheme();
+  const time = (icon: 'pourStart' | 'pourEnd', seconds: number | null) => (
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+      <Icon name={icon} size="small" tone={live ? 'accent' : 'textMuted'} />
+      {icon === 'pourEnd' && live
+        ? <View style={{ width: theme.size.tasteDot, height: theme.size.tasteDot, borderRadius: theme.radius.full, backgroundColor: theme.colors.accent }} />
+        : <AppText variant="number" tone={seconds === null ? 'textMuted' : live ? 'accent' : 'text'}>{seconds === null ? '—' : formatClock(seconds)}</AppText>}
+    </View>
+  );
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
-      <OrdinalBadge number={number} tone={tone === 'accent' ? 'accent' : 'textMuted'} />
-      <AppText variant="figure" tone={tone} style={{ flex: 1 }}>{formatClock(seconds)}</AppText>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.touch }}>
+      <OrdinalBadge number={number} tone={live ? 'accent' : 'textMuted'} />
+      {time('pourStart', start)}
+      {time('pourEnd', end)}
       {water !== null && (
         <AppText>
-          <AppText variant="figure" tone={tone}>{water}</AppText>
+          <AppText variant="number">{water}</AppText>
           <AppText variant="caption" tone="textMuted"> g</AppText>
         </AppText>
       )}
