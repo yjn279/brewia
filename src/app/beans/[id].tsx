@@ -37,7 +37,7 @@ function BeanLoader({ id, onRetry }: { id: string | string[] | undefined; onRetr
   if (state.status === 'ready') return <BeanForm bean={state.bean} />;
   return (
     <Screen>
-      <ScreenHeader title="豆の編集" back={{ text: '豆', label: '豆の一覧に戻る', onPress: () => router.dismissTo('/(tabs)/beans') }} />
+      <ScreenHeader title="豆の編集" back={{ label: '豆の一覧に戻る', onPress: () => router.dismissTo('/(tabs)/beans') }} />
       {state.status === 'loading' ? <AppText tone="textMuted">読み込み中…</AppText> : <>
         <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。{'\n'}{state.message}</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />

@@ -1,13 +1,12 @@
 import type { ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
-import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
-import { AppText } from '@/components';
+import { Icon } from '@/components';
 import { useTheme } from '@/theme';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// ラベルは 1 行に収め、文字の拡大には規則の上限を設ける。
+// タブはアイコンだけで示し、タブの名前は読み上げに残す。
 function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarProps) {
   const theme = useTheme();
   return (
@@ -20,7 +19,6 @@ function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarPr
       {state.routes.map((route, index) => {
         const { options } = descriptors[route.key];
         const selected = state.index === index;
-        const color = selected ? theme.colors.accent : theme.colors.textMuted;
         return (
           <Pressable
             key={route.key}
@@ -40,11 +38,8 @@ function TabBar({ state, descriptors, emitter, navigateToTab, insets }: TabBarPr
             })}
           >
             <View accessible={false} accessibilityElementsHidden>
-              {options.tabBarIcon?.({ focused: selected, color, size: theme.size.icon })}
+              {options.tabBarIcon?.({ focused: selected, color: selected ? theme.colors.accent : theme.colors.textMuted, size: theme.size.icon })}
             </View>
-            <AppText variant="tab" tone={selected ? 'accent' : 'textMuted'} numberOfLines={1} style={{ textAlign: 'center' }}>
-              {options.title}
-            </AppText>
           </Pressable>
         );
       })}
@@ -60,21 +55,21 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'タイマー',
-          tabBarIcon: ({ color, size }) => <SymbolView name="timer" tintColor={color} size={size} />,
+          tabBarIcon: ({ focused }) => <Icon name="timer" tone={focused ? 'accent' : 'textMuted'} />,
         }}
       />
       <Tabs.Screen
         name="records"
         options={{
           title: '記録',
-          tabBarIcon: ({ color, size }) => <SymbolView name="list.bullet" tintColor={color} size={size} />,
+          tabBarIcon: ({ focused }) => <Icon name="records" tone={focused ? 'accent' : 'textMuted'} />,
         }}
       />
       <Tabs.Screen
         name="beans"
         options={{
           title: '豆',
-          tabBarIcon: ({ color, size }) => <SymbolView name="leaf" tintColor={color} size={size} />,
+          tabBarIcon: ({ focused }) => <Icon name="beans" tone={focused ? 'accent' : 'textMuted'} />,
         }}
       />
     </Tabs>

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { Button } from './Button';
+import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenHeader } from './ScreenHeader';
@@ -21,18 +20,19 @@ type OptionSheetProps<Value extends string> = {
   allowEmpty: boolean;
 };
 
-// 選択肢を下から出す一覧。選ぶと閉じる。
+// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、未選択は「—」。
+// 閉じるのは、下へのスワイプか上端の閉じるボタン。
 export function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, allowEmpty }: OptionSheetProps<Value>) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        <Screen footer={<Button label="閉じる" variant="secondary" onPress={onClose} />}>
-          <ScreenHeader title={`${title}を選択`} />
+        <Screen>
+          <ScreenHeader title={title} actions={<IconButton icon="close" label="閉じる" tone="textMuted" onPress={onClose} />} />
           <View>
-            {allowEmpty && <ListRow title="未選択" selected={value === null} detail={value === null ? '選択中' : undefined} onPress={() => onChoose(null)} />}
+            {allowEmpty && <ListRow title="—" accessibilityLabel="未選択" checked={value === null} onPress={() => onChoose(null)} />}
             {options.map((option) => (
-              <ListRow key={option.value} title={option.label} description={option.description} selected={value === option.value} detail={value === option.value ? '選択中' : undefined} onPress={() => onChoose(option.value)} />
+              <ListRow key={option.value} title={option.label} description={option.description} checked={value === option.value} onPress={() => onChoose(option.value)} />
             ))}
           </View>
         </Screen>
@@ -82,8 +82,8 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           gap: theme.space.sm,
         })}
       >
-        <AppText tone={disabled ? 'disabledText' : selected ? 'text' : 'textMuted'} style={{ flex: 1 }}>{selected?.label ?? '未選択'}</AppText>
-        <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.border} size={theme.size.chevron} weight="semibold" />
+        <AppText tone={disabled ? 'disabledText' : selected ? 'text' : 'textMuted'} style={{ flex: 1 }}>{selected?.label ?? '—'}</AppText>
+        <Icon name="choose" tone="disabledText" size="small" />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
       <OptionSheet title={label} open={open} value={value} options={options} allowEmpty={allowEmpty} onClose={() => setOpen(false)} onChoose={(next) => { onChange(next); setOpen(false); }} />

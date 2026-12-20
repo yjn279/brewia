@@ -1,57 +1,95 @@
-import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { Button } from './Button';
-import { SectionHeading } from './ListRow';
+import { FieldMark } from './ConditionFacts';
+import { Icon, IconButton } from './Icon';
 import { TextField } from './TextField';
-import { validateConditions, type ConditionsForm } from './conditions';
+import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
-function Pair({ children }: { children: ReactNode }) {
+const fields: { field: ConditionField; label: string; unit?: string; inputMode: 'decimal' }[] = [
+  { field: 'beanWeight', label: '豆量、グラム', unit: 'g', inputMode: 'decimal' },
+  { field: 'waterWeight', label: '湯量、グラム', unit: 'g', inputMode: 'decimal' },
+  { field: 'grind', label: '挽き目、数が小さいほど細かい', inputMode: 'decimal' },
+  { field: 'waterTemp', label: '湯温、度', unit: '℃', inputMode: 'decimal' },
+];
+
+// 番号の丸。注湯の手順とラップで「何投目」を示す。
+export function OrdinalBadge({ number }: { number: number }) {
   const theme = useTheme();
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>{children}</View>;
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{
+      minWidth: theme.size.badge, minHeight: theme.size.badge, borderRadius: theme.radius.full, alignItems: 'center', justifyContent: 'center',
+      borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border,
+    }}>
+      <AppText variant="caption" tone="textMuted">{number}</AppText>
+    </View>
+  );
 }
 
+// 挽き目の向き。数字が小さい（↓）ほど細かく、大きい（↑）ほど粗い。提案の矢印と同じ向き。
+function GrindScale() {
+  const theme = useTheme();
+  const side = (icon: 'down' | 'up', word: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
+      <Icon name={icon} size="small" />
+      <AppText variant="caption" tone="textMuted">{word}</AppText>
+    </View>
+  );
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      {side('down', '細')}
+      {side('up', '粗')}
+    </View>
+  );
+}
+
+// 抽出条件の入力。項目はアイコンと欄の中の単位で示し、注湯の手順は 1 行 1 段で、番号・経過秒・累計湯量を並べる。
 export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {
   const theme = useTheme();
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
-  // 空欄の手順は未入力として案内し、入力した値の誤りだけを赤く示す。
+  // 空欄の手順は未入力として欄の輪郭だけで示し、入力した値の誤りは文でも示す。
   const pourMissing = !result.valid && result.pourMissing;
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
-  const field = (key: 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp', label: string) => (
-    <View style={half}>
-      <TextField label={label} value={form[key]} onChangeText={(value) => onChange({ ...form, [key]: value })} inputMode="decimal" editable={!disabled} error={errors[key]} />
-    </View>
-  );
   const changePour = (index: number, key: 'time' | 'water', value: string) => onChange({ ...form, pours: form.pours.map((pour, position) => position === index ? { ...pour, [key]: value } : pour) });
   return (
-    <View style={{ gap: theme.space.xl }}>
-      <View style={{ gap: theme.space.lg }}>
-        <Pair>{field('beanWeight', '豆量（g）')}{field('waterWeight', '湯量（g）')}</Pair>
-        <Pair>{field('grind', '挽き目（任意）')}{field('waterTemp', '湯温（℃・任意）')}</Pair>
-        <AppText variant="caption" tone="textMuted">挽き目は数値が小さいほど細かい目盛り。空欄なら未設定です。</AppText>
-      </View>
-      <View style={{ gap: theme.space.lg }}>
-        <SectionHeading title="注湯の手順" description="任意。経過秒と、そこまでに注ぐ累計湯量を入れます。" />
-        {form.pours.map((pour, index) => (
-          <View key={index} style={{ gap: theme.space.sm, padding: theme.space.lg, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.sm }}>
-              <AppText variant="label">{index + 1} 投目</AppText>
-              <Button label="この手順を削除" accessibilityLabel={`${index + 1} 投目の手順を削除`} variant="quiet" disabled={disabled} style={{ paddingHorizontal: theme.space.none }} onPress={() => onChange({ ...form, pours: form.pours.filter((_, position) => position !== index) })} />
-            </View>
-            <Pair>
-              <View style={half}>
-                <TextField label="経過秒" accessibilityLabel={`${index + 1} 投目の経過秒`} value={pour.time} onChangeText={(value) => changePour(index, 'time', value)} inputMode="numeric" editable={!disabled} />
-              </View>
-              <View style={half}>
-                <TextField label="累計湯量（g）" accessibilityLabel={`${index + 1} 投目の累計湯量、グラム`} value={pour.water} onChangeText={(value) => changePour(index, 'water', value)} inputMode="decimal" editable={!disabled} />
-              </View>
-            </Pair>
+    <View style={{ gap: theme.space.xxl }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>
+        {fields.map(({ field, label, unit, inputMode }) => (
+          <View key={field} style={[half, { gap: theme.space.sm }]}>
+            <TextField
+              label={label}
+              mark={<View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>}
+              value={form[field]}
+              onChangeText={(value) => onChange({ ...form, [field]: value })}
+              unit={unit}
+              inputMode={inputMode}
+              editable={!disabled}
+              error={errors[field]}
+            />
+            {field === 'grind' && <GrindScale />}
           </View>
         ))}
-        {errors.pours && <AppText tone={pourMissing ? 'textMuted' : 'danger'} accessibilityRole={pourMissing ? undefined : 'alert'}>{errors.pours}</AppText>}
-        <Button label="手順を追加" variant="secondary" disabled={disabled} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
+      </View>
+      <View style={{ gap: theme.space.lg }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="pours" /></View>
+        {form.pours.map((pour, index) => {
+          const number = index + 1;
+          return (
+            <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+              <OrdinalBadge number={number} />
+              <View style={{ flex: 1 }}>
+                <TextField label={`${number} 投目の経過秒`} mark={null} value={pour.time} onChangeText={(value) => changePour(index, 'time', value)} unit="秒" inputMode="numeric" editable={!disabled} error={pourMissing && pour.time.trim() === '' ? true : undefined} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <TextField label={`${number} 投目の累計湯量、グラム`} mark={null} value={pour.water} onChangeText={(value) => changePour(index, 'water', value)} unit="g" inputMode="decimal" editable={!disabled} error={pourMissing && pour.water.trim() === '' ? true : undefined} />
+              </View>
+              <IconButton icon="remove" label={`${number} 投目の手順を削除`} tone="textMuted" disabled={disabled} onPress={() => onChange({ ...form, pours: form.pours.filter((_, position) => position !== index) })} />
+            </View>
+          );
+        })}
+        {errors.pours && !pourMissing && <AppText variant="caption" tone="danger" accessibilityRole="alert">{errors.pours}</AppText>}
+        <IconButton icon="add" label="手順を追加" disabled={disabled} style={{ alignSelf: 'flex-start' }} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
       </View>
     </View>
   );

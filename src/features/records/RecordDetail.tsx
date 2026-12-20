@@ -98,12 +98,12 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
     <Screen footer={form !== null ? <Button label={operation === 'conditions' ? '保存中…' : '条件とメモを保存'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
       <Stack.Screen options={{ gestureEnabled: !busy && form === null }} />
       <View style={{ gap: theme.space.xs }}>
-        <ScreenHeader title={bean.name} back={{ text: '記録', label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
+        <ScreenHeader title={bean.name} back={{ label: '記録の一覧に戻る', onPress: back, disabled: busy }} />
         <AppText variant="caption" tone="textMuted">{entry.date}・{bean.roaster}</AppText>
       </View>
       <View style={{ gap: theme.space.lg }}>
         <SectionHeading title="味わい" />
-        <TastePad value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
+        <TastePad label="味わい" clearable value={brew.taste} onChange={(taste) => { void saveTaste(taste); }} disabled={busy} />
         {(operation === 'taste' || notice) && <AppText variant="caption" tone="accent" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">{operation === 'taste' ? '味わいを保存中…' : notice}</AppText>}
       </View>
       <View style={{ gap: theme.space.sm }}>

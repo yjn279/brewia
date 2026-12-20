@@ -1,6 +1,7 @@
-import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import { useTheme, type TextTone } from '../theme';
+import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText } from './AppText';
+import { Icon } from './Icon';
 
 export type ButtonProps = {
   label: string;
@@ -8,14 +9,18 @@ export type ButtonProps = {
   variant?: 'primary' | 'secondary' | 'quiet' | 'destructive';
   size?: 'regular' | 'large';
   disabled?: boolean;
+  // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
+  busy?: boolean;
+  icon?: IconName;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 };
 
 // 塗りは primary だけ。secondary は細い輪郭と本文の色、quiet は強調色の文字だけ、destructive は危険色の文字だけ。
-export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled = false, accessibilityLabel = label, accessibilityHint, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, accessibilityLabel = label, accessibilityHint, style }: ButtonProps) {
   const theme = useTheme();
+  const disabled = disabledProp || busy;
   const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; borderColor: string; tone: TextTone }> = {
     primary: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary, tone: 'onPrimary' },
     secondary: { backgroundColor: 'transparent', borderColor: theme.colors.border, tone: 'text' },
@@ -30,7 +35,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, busy }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [{
@@ -46,7 +51,11 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       }, style]}
     >
-      <AppText variant={outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+        {busy && <ActivityIndicator color={theme.colors.disabledText} />}
+        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size="small" />}
+        <AppText variant={outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
+      </View>
     </Pressable>
   );
 }

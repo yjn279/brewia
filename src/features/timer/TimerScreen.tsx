@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SymbolView } from 'expo-symbols';
 import { router } from 'expo-router';
-import { AppText, Badge, Button, ConditionFacts, ConditionsEditor, EmptyState, OptionSheet, Screen, ScreenHeader, TastePad } from '@/components';
+import { AppText, Badge, Icon, Button, ConditionFacts, ConditionsEditor, EmptyState, OptionSheet, Screen, ScreenHeader, TastePad } from '@/components';
 import { latestBrew } from '@/logic/defaults';
 import { useTheme } from '@/theme';
 import { validateConditions } from '@/components/conditions';
@@ -52,7 +51,7 @@ function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Time
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
           <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{state.bean.name}</AppText>
-          <SymbolView name="chevron.up.chevron.down" tintColor={theme.colors.accent} size={theme.size.chevron} weight="semibold" />
+          <Icon name="choose" tone="accent" size="small" />
         </View>
         <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.roaster}</AppText>
       </Pressable>
@@ -136,7 +135,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
       <Sheet open={tasteOpen} title="前回の味わい" closeLabel="閉じる" onClose={() => setTasteOpen(false)}>
         <AppText tone="textMuted" numberOfLines={2}>{state.bean.name}</AppText>
         {timer.error && <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>}
-        <TastePad value={null} disabled={disabled} onChange={(taste) => { if (taste !== null) timer.saveTaste(taste, () => setTasteOpen(false)); }} />
+        <TastePad label="前回の味わい" value={null} disabled={disabled} onChange={(taste) => { if (taste !== null) timer.saveTaste(taste, () => setTasteOpen(false)); }} />
       </Sheet>
     </>
   );
@@ -171,7 +170,7 @@ export default function TimerScreen() {
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />
       </View>}
       {state.status === 'loading' && !timer.error && <AppText tone="textMuted">読み込み中…</AppText>}
-      {state.status === 'empty' && <EmptyState title="いつもの豆から、はじめよう" description={'豆を登録すると、\n開始・ラップ・終了だけで\n一杯の記録が残ります。'} action={{ label: '豆を登録', onPress: () => router.push('/beans/new'), disabled }} />}
+      {state.status === 'empty' && <EmptyState icon="beans" action={{ label: '豆を登録', onPress: () => router.push('/beans/new'), disabled }} />}
       {state.status === 'ready' && <Preparation key={state.bean.id} state={state} timer={timer} editing={editing} setEditing={setEditing} />}
       {state.status === 'running' && <RunningTimer state={state} report={timer.report} />}
     </Screen>

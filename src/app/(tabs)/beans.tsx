@@ -41,7 +41,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.beans.length === 0 ? (
-        <EmptyState title="いつもの豆を登録" description={'名前とロースターを入れるだけ。\n豆ごとに、一杯ずつ記録を残せます。'} action={{ label: '豆を登録', onPress: register }} />
+        <EmptyState icon="beans" action={{ label: '豆を登録', onPress: register }} />
       ) : (
         <View>
           {state.beans.map((bean) => (

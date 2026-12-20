@@ -45,7 +45,7 @@ const space = { none: 0, xs: 4, sm: 8, lg: 16, xl: 24, xxl: 32 } as const;
 // 角丸は、面と入力欄の md と、ボタンと印の full の 2 種類。
 const radius = { md: 12, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 88・28・17・13・11 の 5 段階、太さは標準（400）と太め（600）の 2 種類。
+// iOS の標準書体を使う。大きさは 88・28・17・13 の 4 段階、太さは標準（400）と太め（600）の 2 種類。
 // 階層は大きさと余白で作り、太めは名前と操作の文字に絞る。数字は等幅にする。
 const regular = '400';
 const bold = '600';
@@ -58,13 +58,12 @@ const typography = {
   number: { fontSize: 17, lineHeight: 24, fontWeight: regular, fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: regular },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: bold, letterSpacing: 0.6 },
-  tab: { fontSize: 11, lineHeight: 14, fontWeight: bold },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
-// 本文は端末の設定に従い、時計・数値・見出し・タブは画面を占めすぎない範囲で止める。
+// 本文は端末の設定に従い、時計・数値・見出しは画面を占めすぎない範囲で止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1.2,
   title: 1.5,
@@ -74,18 +73,53 @@ const maxFontScale: Record<TypographyName, number> = {
   number: 2,
   caption: 0,
   overline: 0,
-  tab: 1.4,
 };
+
+// 意味とアイコン（SF Symbols）の対応。1 つの意味には全画面で同じ 1 つを使う。
+// 挽き目には一義に伝わる記号がないので、アイコンを持たず 1 語で示す。
+const icons = {
+  timer: 'timer',
+  records: 'cup.and.saucer',
+  beans: 'leaf',
+  beanWeight: 'leaf',
+  waterWeight: 'drop',
+  waterTemp: 'thermometer.medium',
+  duration: 'stopwatch',
+  pours: 'list.number',
+  laps: 'flag',
+  adjust: 'slider.horizontal.3',
+  edit: 'pencil',
+  delete: 'trash',
+  add: 'plus',
+  remove: 'minus.circle',
+  saved: 'checkmark.circle',
+  selected: 'checkmark',
+  keep: 'equal.circle',
+  close: 'xmark',
+  clear: 'arrow.uturn.backward',
+  keyboard: 'keyboard.chevron.compact.down',
+  up: 'arrow.up',
+  down: 'arrow.down',
+  blocked: 'nosign',
+  back: 'chevron.left',
+  forward: 'chevron.right',
+  choose: 'chevron.up.chevron.down',
+} as const;
+
+export type IconName = keyof typeof icons;
 
 const shared = {
   space,
+  icons,
   radius,
   typography,
   maxFontScale,
-  // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
+  // icon は操作と項目のアイコン、iconSmall は数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径。
+  // tastePad は味わいの図の一辺の上限（compact はタイマー画面に置く小さめの図）、tasteCell は 1 マスの押せる大きさの下限。
+  // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
   size: {
-    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, chevron: 13,
-    tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
+    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, iconSmall: 15, iconLarge: 56, badge: 28,
+    tastePad: 264, tastePadCompact: 216, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
   },
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.6, resting: 1 },

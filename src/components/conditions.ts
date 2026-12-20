@@ -67,19 +67,26 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
 }
 
-type ConditionFact = { label: string; value: string; unit: string | null; spokenValue: string; unset: boolean };
+export type ConditionField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
+type ConditionFact = { field: ConditionField; label: string; value: string; unit: string | null; spokenValue: string; unset: boolean };
 
-const fact = (label: string, value: number | null, unit: string | null = null): ConditionFact =>
+const fact = (field: ConditionField, label: string, value: number | null, unit: string | null = null): ConditionFact =>
   value === null
-    ? { label, value: '—', unit: null, spokenValue: '未設定', unset: true }
-    : { label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}`, unset: false };
+    ? { field, label, value: '—', unit: null, spokenValue: '未設定', unset: true }
+    : { field, label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}`, unset: false };
 
-// 抽出条件を「項目名と値」の組で並べる。値は数と単位に分けて持ち、未設定は unset で示して「—」で出し、「未設定」と読み上げる。
+// 抽出条件を「項目と値」の組で並べる。値は数と単位に分けて持ち、未設定は unset で示して「—」で出し、「未設定」と読み上げる。
+// label は読み上げの項目名。画面では項目をアイコンで示す。
 export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
   return [
-    fact('豆', conditions.beanWeight, 'g'),
-    fact('湯', conditions.waterWeight, 'g'),
-    fact('挽き目', conditions.grind),
-    fact('湯温', conditions.waterTemp, '℃'),
+    fact('beanWeight', '豆', conditions.beanWeight, 'g'),
+    fact('waterWeight', '湯', conditions.waterWeight, 'g'),
+    fact('grind', '挽き目', conditions.grind),
+    fact('waterTemp', '湯温', conditions.waterTemp, '℃'),
   ];
+}
+
+// 抽出条件の読み上げ。「豆 15 g、湯 250 g、挽き目 未設定、湯温 未設定」の形。
+export function spokenConditions(conditions: BrewConditions): string {
+  return conditionFacts(conditions).map(({ label, spokenValue }) => `${label} ${spokenValue}`).join('、');
 }

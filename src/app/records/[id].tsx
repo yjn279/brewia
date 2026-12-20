@@ -40,7 +40,7 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
   if (state.status === 'ready') return <RecordDetail initial={state.entry} />;
   return (
     <Screen>
-      <ScreenHeader title="抽出の記録" back={{ text: '記録', label: '記録の一覧に戻る', onPress: () => router.dismissTo('/(tabs)/records') }} />
+      <ScreenHeader title="抽出の記録" back={{ label: '記録の一覧に戻る', onPress: () => router.dismissTo('/(tabs)/records') }} />
       {state.status === 'loading' ? <AppText tone="textMuted">読み込み中…</AppText> : <>
         <AppText tone="danger" accessibilityRole="alert">{state.message}</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />

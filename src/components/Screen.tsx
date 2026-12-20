@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Keyboard, ScrollView, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { Button } from './Button';
+import { IconButton } from './Icon';
 
 type ScreenProps = {
   children: ReactNode;
@@ -23,7 +23,7 @@ export function useScreenFocus() {
 // 本文はスクロールし、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。
 // 本文に続きがあるときは footer の上に区切り線を出し、スクロールの目印も一度見せる。
 // キーボードが出ると、本文の下に余白が足され、入力中の欄がキーボードの上に来る。
-// 数字のキーボードには閉じるキーがないので、この画面の欄に入力している間は、画面の上にキーボードを閉じるボタンを出す。
+// 数字のキーボードには閉じるキーがないので、この画面の欄に入力している間は、画面の上にキーボードを閉じるアイコンボタンを出す。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
 export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle }: ScreenProps) {
   const theme = useTheme();
@@ -38,7 +38,7 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
       <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
         {typing && (
           <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space.lg, borderBottomWidth: theme.borderWidth.regular, borderBottomColor: theme.colors.divider }}>
-            <Button label="キーボードを閉じる" variant="quiet" onPress={Keyboard.dismiss} />
+            <IconButton icon="keyboard" label="キーボードを閉じる" onPress={Keyboard.dismiss} />
           </View>
         )}
         <ScrollView
