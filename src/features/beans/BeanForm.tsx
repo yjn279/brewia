@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { AppText, Button, Screen, ScreenHeader, SectionHeading, SelectField, TextField } from '@/components';
+import { Button, IconButton, Screen, ScreenHeader, SelectField, TextField } from '@/components';
 import { createBean, deleteBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
-import { beanFormValues, validateBeanForm, type BeanFormValues } from './form';
+import { beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
 const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label }));
 const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label }));
@@ -15,12 +15,13 @@ const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, label }));
 export function BeanForm({ bean }: { bean?: Bean }) {
   const theme = useTheme();
   const [values, setValues] = useState(() => beanFormValues(bean));
-  const [submitted, setSubmitted] = useState(false);
   const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
   const result = validateBeanForm(values);
-  const errors = submitted && !result.valid ? result.errors : {};
+  const savable = canSaveBean(values);
+  // 名前とロースターの空欄は保存を押せない見た目で示し、入力した価格の誤りだけを欄に示す。
+  const priceError = result.valid ? undefined : result.errors.price;
   const goToList = () => router.dismissTo('/(tabs)/beans');
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -29,11 +30,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
 
   async function save() {
     if (busyRef.current) return;
-    setSubmitted(true);
-    if (!result.valid) {
-      Alert.alert('入力を確認してください', Object.values(result.errors).join('\n'), [{ text: '確認する' }]);
-      return;
-    }
+    if (!result.valid) throw new Error('保存できない入力で保存が押されました。');
     busyRef.current = true;
     setOperation('save');
     Keyboard.dismiss();
@@ -81,33 +78,26 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   }
 
   return (
-    <Screen footer={
-      <Button label={operation === 'save' ? '保存中…' : operation === 'delete' ? '削除中…' : '保存する'} disabled={busy} onPress={() => { void save(); }} />
-    }>
+    <Screen footer={<Button label="保存" busy={operation === 'save'} disabled={busy || !savable} onPress={() => { void save(); }} />}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <ScreenHeader title={bean ? '豆の編集' : '豆の登録'} back={{ label: '豆の一覧に戻る', onPress: goToList, disabled: busy }} />
+      <ScreenHeader
+        back={{ label: '豆の一覧に戻る', onPress: goToList, disabled: busy }}
+        actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
+      />
       <View style={{ gap: theme.space.lg }}>
-        <AppText tone="textMuted">名前とロースターだけで保存できます。</AppText>
-        <TextField label="名前（必須）" value={values.name} onChangeText={(value) => change('name', value)} error={errors.name} editable={!busy} />
-        <TextField label="ロースター（必須）" value={values.roaster} onChangeText={(value) => change('roaster', value)} error={errors.roaster} editable={!busy} />
+        <TextField label="名前" accessibilityHint="必須" value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
+        <TextField label="ロースター" accessibilityHint="必須" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
       </View>
       <View style={{ gap: theme.space.lg, marginTop: theme.space.lg }}>
-        <SectionHeading title="豆の情報" description="分かるところだけ、あとからでも。すべて任意です。" />
         <SelectField label="生産国" value={values.country} options={countryOptions} onChange={(value) => change('country', value)} disabled={busy} />
         <SelectField label="焙煎度" value={values.roast} options={roastOptions} onChange={(value) => change('roast', value)} disabled={busy} />
         <SelectField label="精製方法" value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
         <TextField label="地域" value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
         <TextField label="農園" value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
         <TextField label="品種" value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
-        <TextField label="価格（円）" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={errors.price} editable={!busy} />
+        <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
         <TextField label="メモ" value={values.notes} onChangeText={(value) => change('notes', value)} multiline editable={!busy} />
       </View>
-      {bean && (
-        <View style={{ marginTop: theme.space.xl, gap: theme.space.sm }}>
-          <AppText variant="caption" tone="textMuted">削除すると、この豆の抽出の記録もすべて消えます。</AppText>
-          <Button label="この豆を削除" variant="destructive" onPress={confirmDelete} disabled={busy} />
-        </View>
-      )}
     </Screen>
   );
 }

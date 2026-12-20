@@ -46,6 +46,11 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
   };
 }
 
+// 名前とロースターが入っていて、価格が正しいときだけ保存を押せる。
+export function canSaveBean(values: BeanFormValues): boolean {
+  return validateBeanForm(values).valid;
+}
+
 export function parseBeanId(value: string | string[] | undefined): number {
   if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) {
     throw new Error('豆を指定する情報が正しくありません。豆の一覧から開き直してください。');

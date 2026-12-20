@@ -53,15 +53,3 @@ export function ListRow({ title, description, detail, onPress, chevron = false, 
     >{content}</Pressable>
   ) : <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} style={style}>{content}</View>;
 }
-
-type SectionHeadingProps = { title: string; description?: string };
-
-export function SectionHeading({ title, description }: SectionHeadingProps) {
-  const theme = useTheme();
-  return (
-    <View style={{ gap: theme.space.xs }}>
-      <AppText variant="overline" tone="textMuted" accessibilityRole="header">{title}</AppText>
-      {description && <AppText variant="caption" tone="textMuted">{description}</AppText>}
-    </View>
-  );
-}

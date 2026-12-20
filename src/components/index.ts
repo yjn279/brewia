@@ -5,7 +5,7 @@ export { Button } from './Button';
 export { Icon, IconButton, Loading } from './Icon';
 export { TextField } from './TextField';
 export { OptionSheet, SelectField } from './SelectField';
-export { ListRow, SectionHeading } from './ListRow';
+export { ListRow } from './ListRow';
 export { EmptyState, Badge } from './Notice';
 export { TasteGlyph, TastePad } from './TastePad';
 export { ConditionsEditor, OrdinalBadge, StepLine } from './ConditionsEditor';

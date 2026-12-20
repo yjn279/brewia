@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormValues, parseBeanId, validateBeanForm } from './form';
+import { beanFormValues, canSaveBean, parseBeanId, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -94,3 +94,17 @@ describe('編集する豆の指定', () => {
   });
 });
 
+
+describe('保存を押せる条件', () => {
+  it('名前とロースターが入っていれば押せる', () => {
+    expect(canSaveBean(minimum)).toBe(true);
+  });
+  it.each([
+    ['新規の空の欄', beanFormValues()],
+    ['名前だけ空', { ...minimum, name: '' }],
+    ['ロースターだけ空', { ...minimum, roaster: '　' }],
+    ['価格が整数でない', { ...minimum, price: '1.5' }],
+  ])('%s では押せない', (_, values) => {
+    expect(canSaveBean(values)).toBe(false);
+  });
+});
