@@ -62,7 +62,7 @@ export function Button({
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: disabled && variant === 'primary' ? theme.colors.disabledSurface : appearance.backgroundColor,
-        borderColor: disabled && outlined ? theme.colors.disabledSurface : appearance.borderColor,
+        borderColor: disabled && outlined && appearance.borderColor !== 'transparent' ? theme.colors.disabledSurface : appearance.borderColor,
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       }, style]}
     >

@@ -79,10 +79,15 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
   const scroll = useRef<ScrollViewInstance>(null);
   const dragging = useRef(false);
   const [held, setHeld] = useState(false);
-  // スワイプの途中は、下のタブの選択中の印を、半分を越えたページに置く。from はスワイプを始めたときのページ。
-  // 止まって別のページへ移るときは、フォーカスが移るまでその印のままにし、元のページに一瞬戻らないようにする。
-  const [dragged, setDragged] = useState<{ page: number; from: number } | null>(null);
-  const shown = dragged !== null && dragged.from === focused ? dragged.page : focused;
+  // スワイプの途中は、下のタブの選択中の印を、半分を越えたページに置く。
+  // 止まって別のページへ移るときは、フォーカスが移るまでその印のままにし、元のページに一瞬戻らないようにする。フォーカスが移ったら捨てる。
+  const [draggedPage, setDraggedPage] = useState<number | null>(null);
+  const [seenFocused, setSeenFocused] = useState(focused);
+  if (seenFocused !== focused) {
+    setSeenFocused(focused);
+    setDraggedPage(null);
+  }
+  const shown = draggedPage ?? focused;
   const [initialOffset] = useState(() => ({ x: focused * width, y: 0 }));
 
   useEffect(() => {
@@ -98,8 +103,8 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
     dragging.current = false;
     const page = pageAt(event);
     const route = pages[page];
-    if (route.key === pages[focused].key) { setDragged(null); return; }
-    setDragged({ page, from: focused });
+    if (route.key === pages[focused].key) { setDraggedPage(null); return; }
+    setDraggedPage(page);
     actions.navigate(route.name, route.params);
   };
 
@@ -117,11 +122,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
           scrollsToTop={false}
           scrollEventThrottle={16}
           onScrollBeginDrag={() => { dragging.current = true; }}
-          onScroll={(event) => {
-            if (!dragging.current) return;
-            const page = pageAt(event);
-            setDragged((current) => (current?.page === page && current.from === focused ? current : { page, from: focused }));
-          }}
+          onScroll={(event) => { if (dragging.current) setDraggedPage(pageAt(event)); }}
           onScrollEndDrag={(event) => {
             // 指を離したときにページにそろっていれば、減速が起きないので、ここで止まったとみなす。
             const x = event.nativeEvent.contentOffset.x;
@@ -163,7 +164,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
                 accessibilityState={{ selected: index === focused }}
                 onPress={() => {
                   dragging.current = false;
-                  setDragged(null);
+                  setDraggedPage(null);
                   if (index !== focused) actions.navigate(route.name, route.params);
                 }}
                 // 押した時点で選択中の印が移るので、押している間に薄くしない（移った印が薄く見えないように）。
