@@ -13,13 +13,14 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   onChangeText: (value: string) => void;
   // unit は欄の中の右に出す単位。
   unit?: string;
-  // error は入力した値の誤り。欄の下に出して読み上げでも告げる。
+  // error は入力した値の誤り。輪郭を危険色にし、読み上げで告げる。errorText が false なら欄の下に文を出さない（呼び出し元がまとめて出す）。
   error?: string;
+  errorText?: boolean;
   // missing は埋める必要のある空欄。輪郭を強調色にして示す。
   missing?: boolean;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, missing = false, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -76,7 +77,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, missi
         />
         {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
       </View>
-      {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
+      {error && errorText && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
     </View>
   );
 }

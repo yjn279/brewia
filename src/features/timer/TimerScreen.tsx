@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, Loading, OptionSheet, Screen, TasteGlyph } from '@/components';
+import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Icon, Loading, Screen, TasteGlyph } from '@/components';
 import { describeTaste } from '@/components/taste';
 import type { Brew } from '@/domain/types';
 import { nextPourStep } from '@/logic/pours';
@@ -25,44 +25,6 @@ function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void
         </Screen>
       </SafeAreaProvider>
     </Modal>
-  );
-}
-
-function BeanPicker({ state, timer, disabled }: { state: ReadyState; timer: Timer; disabled: boolean }) {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLanguage="ja-JP"
-        accessibilityLabel="使う豆"
-        accessibilityValue={{ text: state.bean ? `${state.bean.name}、${state.bean.roaster}` : 'なし' }}
-        accessibilityHint="選択肢を開きます"
-        accessibilityState={{ disabled, expanded: open }}
-        disabled={disabled}
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => ({
-          flexDirection: 'row', alignItems: 'center', alignSelf: 'center', maxWidth: '100%', gap: theme.space.sm,
-          minHeight: theme.size.touch, paddingHorizontal: theme.space.lg, justifyContent: 'center',
-          opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-        })}
-      >
-        {state.bean
-          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{state.bean.name}</AppText>
-          : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} />}
-        <Icon name="choose" tone="accent" size="small" />
-      </Pressable>
-      <OptionSheet
-        title="豆"
-        open={open}
-        value={state.bean ? String(state.bean.id) : null}
-        options={state.beans.map((bean) => ({ value: String(bean.id), label: bean.name, description: bean.roaster }))}
-        emptyLabel="なし"
-        onClose={() => setOpen(false)}
-        onChoose={(id) => { timer.selectBean(id); setOpen(false); }}
-      />
-    </>
   );
 }
 
@@ -119,7 +81,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   const applied = suggestion !== null && suggestion.key === state.appliedSuggestionKey;
   return (
     <>
-      <BeanPicker state={state} timer={timer} disabled={disabled} />
+      <BeanChooser bean={state.bean} beans={state.beans} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} disabled={disabled} />
       <View style={{ gap: theme.space.xl }}>
         <ClockFace text="0:00" label="経過時間 0:00" />
         {validated.valid

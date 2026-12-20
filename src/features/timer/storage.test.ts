@@ -27,7 +27,7 @@ describe('計測の保存と復旧', () => {
     expect(saved).toMatchObject({ durationSec: 151, pours: [{ start: 0, end: 11, water: null }, { start: 30, end: 151, water: null }], taste: null, guests: [] });
     expect(await repository.loadTimerSession()).toBeNull();
     expect((await repository.listBrews())[0]).toEqual(saved);
-    await repository.setBrewTaste(saved.id, { strength: 1, bias: -1 });
+    await repository.updateBrew(saved.id, { ...saved, taste: { strength: 1, bias: -1 } });
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(timerSuggestion(state)?.kind).toBe('adjust');

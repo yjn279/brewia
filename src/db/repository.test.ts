@@ -118,23 +118,17 @@ describe('brews', () => {
   it('味わい 0 と未記録 null を区別し、消去で未記録に戻る', async () => {
     const b = await repo.createBean(bean);
     const brew = await repo.createBrew(brewOf(b.id, 1));
-    const zero = await repo.setBrewTaste(brew.id, { strength: 0, bias: 0 });
-    expect(zero.taste).toEqual({ strength: 0, bias: 0 });
-    const changed = await repo.setBrewTaste(brew.id, { strength: 1, bias: -1 });
-    expect(changed.taste).toEqual({ strength: 1, bias: -1 });
-    expect((await repo.clearBrewTaste(brew.id)).taste).toBeNull();
     expect((await repo.updateBrew(brew.id, { ...editOf(brew), taste: { strength: 0, bias: 0 } })).taste).toEqual({ strength: 0, bias: 0 });
+    expect((await repo.updateBrew(brew.id, { ...editOf(brew), taste: { strength: 1, bias: -1 } })).taste).toEqual({ strength: 1, bias: -1 });
     expect((await repo.updateBrew(brew.id, { ...editOf(brew), taste: null })).taste).toBeNull();
   });
 
   it('−1〜+1 以外・非整数の味わいは例外', async () => {
     const b = await repo.createBean(bean);
     const brew = await repo.createBrew(brewOf(b.id, 1));
-    await expect(repo.setBrewTaste(brew.id, { strength: 2, bias: 0 })).rejects.toThrow();
-    await expect(repo.setBrewTaste(brew.id, { strength: 0, bias: -2 })).rejects.toThrow();
-    await expect(repo.setBrewTaste(brew.id, { strength: 0, bias: 0.5 })).rejects.toThrow();
-    await expect(repo.setBrewTaste(999, { strength: 0, bias: 0 })).rejects.toThrow();
-    await expect(repo.updateBrew(brew.id, { ...editOf(brew), taste: { strength: 2, bias: 0 } })).rejects.toThrow();
+    for (const taste of [{ strength: 2, bias: 0 }, { strength: 0, bias: -2 }, { strength: 0, bias: 0.5 }]) {
+      await expect(repo.updateBrew(brew.id, { ...editOf(brew), taste })).rejects.toThrow();
+    }
     await expect(repo.updateBrew(brew.id, { ...editOf(brew), guests: [{ name: 'A', taste: { strength: 0, bias: -2 } }] })).rejects.toThrow();
   });
 
@@ -181,6 +175,21 @@ describe('brews', () => {
     await expect(repo.createBrew({ ...brewOf(null, 1), pours })).rejects.toThrow();
     const brew = await repo.createBrew(brewOf(null, 2));
     await expect(repo.updateBrew(brew.id, { ...editOf(brew), pours })).rejects.toThrow();
+  });
+
+  it('保存済みの投目が並びの規則を満たさない記録（移した記録）でも、投目と湯量を変えなければ書き換えられる', async () => {
+    const db = await createTestDb();
+    const direct = createRepository(db);
+    const brew = await direct.createBrew(brewOf(null, 1));
+    const broken = [{ start: 0, end: null, water: 300 }, { start: 20, end: null, water: 100 }];
+    await db.run('UPDATE brews SET pours = ? WHERE id = ?', [JSON.stringify(broken), brew.id]);
+    const stored = await direct.getBrew(brew.id);
+    if (!stored) throw new Error('抽出がありません');
+    const taste = { strength: 1, bias: -1 };
+    const saved = await direct.updateBrew(brew.id, { ...editOf(stored), taste, notes: 'メモ', guests: [{ name: 'A', taste }] });
+    expect(saved).toMatchObject({ pours: broken, taste, notes: 'メモ' });
+    await expect(direct.updateBrew(brew.id, { ...editOf(saved), waterWeight: 260 })).rejects.toThrow();
+    await expect(direct.updateBrew(brew.id, { ...editOf(saved), pours: [broken[0], { ...broken[1], water: 120 }] })).rejects.toThrow();
   });
 
   it.each([

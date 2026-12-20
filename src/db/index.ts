@@ -15,8 +15,6 @@ export const listBrews = () => repo().then((r) => r.listBrews());
 export const getBrew = (id: number) => repo().then((r) => r.getBrew(id));
 export const createBrew = (...a: Parameters<Repository['createBrew']>) => repo().then((r) => r.createBrew(...a));
 export const updateBrew = (...a: Parameters<Repository['updateBrew']>) => repo().then((r) => r.updateBrew(...a));
-export const setBrewTaste = (...a: Parameters<Repository['setBrewTaste']>) => repo().then((r) => r.setBrewTaste(...a));
-export const clearBrewTaste = (id: number) => repo().then((r) => r.clearBrewTaste(id));
 export const deleteBrew = (id: number) => repo().then((r) => r.deleteBrew(id));
 export const listGuestNames = () => repo().then((r) => r.listGuestNames());
 

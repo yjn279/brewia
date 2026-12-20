@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { FieldMark } from './ConditionFacts';
@@ -29,10 +30,13 @@ export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; t
 
 // 投目の 1 行。番号の丸・注ぎ始め・注ぎ終わり・累計湯量を並べ、言葉は読み上げに持たせる。
 // 注ぎ始めと注ぎ終わりは、投目のボタンと同じアイコンで見分ける。live は注いでいる投目で、注ぎ終わりの代わりに強調色の点を出す。
-export function StepLine({ number, start, end, water, live = false, label, value }: {
-  number: number; start: number; end: number | null; water: number | null; live?: boolean; label: string; value: string;
+// field は累計湯量の数字の代わりに置く入力欄。読み上げの要素（行）の中に入れると欄が隠れるので、行の隣に置く。大きな文字では行の下に回す。
+export function StepLine({ number, start, end, water, live = false, label, value, field }: {
+  number: number; start: number; end: number | null; water: number | null; live?: boolean; label: string; value: string; field?: ReactNode;
 }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= theme.layout.stackFontScale;
   const time = (icon: 'pourStart' | 'pourEnd', seconds: number | null) => (
     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
       <Icon name={icon} size="small" tone={live ? 'accent' : 'textMuted'} />
@@ -41,18 +45,25 @@ export function StepLine({ number, start, end, water, live = false, label, value
         : <AppText variant="number" tone={seconds === null ? 'textMuted' : live ? 'accent' : 'text'}>{seconds === null ? '—' : formatClock(seconds)}</AppText>}
     </View>
   );
-  return (
+  const line = (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.touch }}>
+      style={{ flex: field && !stacked ? 1 : undefined, flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.touch }}>
       <OrdinalBadge number={number} tone={live ? 'accent' : 'textMuted'} />
       {time('pourStart', start)}
       {time('pourEnd', end)}
-      {water !== null && (
+      {!field && water !== null && (
         <AppText>
           <AppText variant="number">{water}</AppText>
           <AppText variant="caption" tone="textMuted"> g</AppText>
         </AppText>
       )}
+    </View>
+  );
+  if (!field) return line;
+  return (
+    <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: stacked ? theme.space.xs : theme.space.lg }}>
+      {line}
+      <View style={{ width: stacked ? undefined : theme.size.pourWater }}>{field}</View>
     </View>
   );
 }

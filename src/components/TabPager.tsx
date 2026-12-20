@@ -20,12 +20,27 @@ export function useHoldPage(held: boolean) {
   }, [held, setHeld]);
 }
 
-// ページが表示されるたびと、表示中にアプリが前面に戻るたびに load を呼ぶ。表示される前にも 1 回読んでおき、スワイプで隣に見えるページを空にしない。
+// ページが表示されるたびと、表示中にアプリが前面に戻るたびに load を呼ぶ。
+// 表示していないページも、描かれたときと、押し込んだ画面（記録の画面、豆の登録・編集）からタブに戻ったときに読み、スワイプで隣に見えるページに古い中身を出さない。
 // load が返す関数は、次の読み直しの前と、ページが隠れたときに呼ばれる。
 export function usePageLoad(load: () => (() => void) | void) {
   const navigation = useNavigation();
   const [hidden] = useState(() => !navigation.isFocused());
   useEffect(() => (hidden ? load() : undefined), [hidden, load]);
+  useEffect(() => {
+    const tabs = navigation.getParent();
+    if (!tabs) throw new Error('usePageLoad はタブのページの中で使ってください。');
+    let cancel: (() => void) | void;
+    const unsubscribe = tabs.addListener('focus', () => {
+      if (navigation.isFocused()) return;
+      cancel?.();
+      cancel = load();
+    });
+    return () => {
+      unsubscribe();
+      cancel?.();
+    };
+  }, [navigation, load]);
   useFocusEffect(useCallback(() => {
     let cancel = load();
     const subscription = AppState.addEventListener('change', (next) => {
@@ -64,9 +79,10 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
   const scroll = useRef<ScrollViewInstance>(null);
   const dragging = useRef(false);
   const [held, setHeld] = useState(false);
-  // スワイプの途中は、下のタブの選択中の印を、半分を越えたページに置く。
-  const [draggedPage, setDraggedPage] = useState<number | null>(null);
-  const shown = draggedPage ?? focused;
+  // スワイプの途中は、下のタブの選択中の印を、半分を越えたページに置く。from はスワイプを始めたときのページ。
+  // 止まって別のページへ移るときは、フォーカスが移るまでその印のままにし、元のページに一瞬戻らないようにする。
+  const [dragged, setDragged] = useState<{ page: number; from: number } | null>(null);
+  const shown = dragged !== null && dragged.from === focused ? dragged.page : focused;
   const [initialOffset] = useState(() => ({ x: focused * width, y: 0 }));
 
   useEffect(() => {
@@ -80,9 +96,11 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!dragging.current) return;
     dragging.current = false;
-    setDraggedPage(null);
-    const route = pages[pageAt(event)];
-    if (route.key !== pages[focused].key) actions.navigate(route.name, route.params);
+    const page = pageAt(event);
+    const route = pages[page];
+    if (route.key === pages[focused].key) { setDragged(null); return; }
+    setDragged({ page, from: focused });
+    actions.navigate(route.name, route.params);
   };
 
   return (
@@ -99,7 +117,11 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
           scrollsToTop={false}
           scrollEventThrottle={16}
           onScrollBeginDrag={() => { dragging.current = true; }}
-          onScroll={(event) => { if (dragging.current) setDraggedPage(pageAt(event)); }}
+          onScroll={(event) => {
+            if (!dragging.current) return;
+            const page = pageAt(event);
+            setDragged((current) => (current?.page === page && current.from === focused ? current : { page, from: focused }));
+          }}
           onScrollEndDrag={(event) => {
             // 指を離したときにページにそろっていれば、減速が起きないので、ここで止まったとみなす。
             const x = event.nativeEvent.contentOffset.x;
@@ -141,14 +163,14 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
                 accessibilityState={{ selected: index === focused }}
                 onPress={() => {
                   dragging.current = false;
-                  setDraggedPage(null);
+                  setDragged(null);
                   if (index !== focused) actions.navigate(route.name, route.params);
                 }}
-                style={({ pressed }) => ({
+                // 押した時点で選択中の印が移るので、押している間に薄くしない（移った印が薄く見えないように）。
+                style={{
                   flex: 1, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
                   paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs,
-                  opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-                })}
+                }}
               >
                 <Icon name={icon} tone={marked ? 'accent' : 'textMuted'} />
               </Pressable>

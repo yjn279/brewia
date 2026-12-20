@@ -13,13 +13,21 @@ export type ButtonProps = {
   // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
   busy?: boolean;
   icon?: IconName;
+  // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
+  iconOnly?: boolean;
+  // selected があると、選ぶボタン（飲んだ人など）になる。選択中は強調色の輪郭、選ばれていなければ輪郭なしの控えめな文字。
+  selected?: boolean;
   accessibilityLabel?: string;
+  accessibilityValue?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 };
 
 // 塗りは primary だけ。secondary は細い輪郭と本文の色、quiet は強調色の文字だけ、destructive は危険色の文字だけ。
-export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, accessibilityLabel = label, accessibilityHint, style }: ButtonProps) {
+export function Button({
+  label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected,
+  accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
+}: ButtonProps) {
   const theme = useTheme();
   const disabled = disabledProp || busy;
   const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; borderColor: string; tone: TextTone }> = {
@@ -28,8 +36,11 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
     quiet: { backgroundColor: 'transparent', borderColor: 'transparent', tone: 'accent' },
     destructive: { backgroundColor: 'transparent', borderColor: 'transparent', tone: 'danger' },
   };
-  const appearance = appearances[variant];
-  const outlined = variant === 'primary' || variant === 'secondary';
+  const choice = selected !== undefined;
+  const appearance = choice
+    ? { backgroundColor: 'transparent', borderColor: selected ? theme.colors.accent : 'transparent', tone: selected ? 'text' : 'textMuted' } as const
+    : appearances[variant];
+  const outlined = choice || variant === 'primary' || variant === 'secondary';
   const pour = size === 'pour';
   const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl, pour: theme.size.pourControl };
   return (
@@ -37,15 +48,16 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel}
+      accessibilityValue={accessibilityValue === undefined ? undefined : { text: accessibilityValue }}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled, busy }}
+      accessibilityState={{ disabled, busy, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [{
         minHeight: heights[size],
         borderRadius: theme.radius.full,
         borderWidth: theme.borderWidth.regular,
-        paddingHorizontal: outlined ? theme.space.xl : theme.space.sm,
+        paddingHorizontal: iconOnly ? theme.space.lg : outlined ? theme.space.xl : theme.space.sm,
         paddingVertical: theme.space.sm,
         alignItems: 'center',
         justifyContent: 'center',
@@ -56,8 +68,8 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
         {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour ? 'regular' : 'small'} />}
-        <AppText variant={pour ? 'title' : outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>
+        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour || iconOnly ? 'regular' : 'small'} />}
+        {!iconOnly && <AppText variant={pour ? 'title' : outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}
       </View>
     </Pressable>
   );

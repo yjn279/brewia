@@ -59,13 +59,13 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
         <EmptyState icon="records" action={{ label: '淹れる', icon: 'timer', accessibilityLabel: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
       ) : (
         <View style={{ gap: theme.space.xs }}>
-          {state.entries.map(({ brew, bean, date, spokenDate, summary, taste }) => (
+          {state.entries.map(({ brew, bean, date, spoken }) => (
             <Pressable
               key={brew.id}
               accessibilityRole="button"
               accessibilityLanguage="ja-JP"
-              accessibilityLabel={`${spokenDate}。${bean ? `${bean.name}。${bean.roaster}` : '豆なし'}。${summary}。${taste}`}
-              accessibilityHint="抽出の詳細を開き、味わいを記録できます"
+              accessibilityLabel={spoken}
+              accessibilityHint="記録を開きます"
               onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
               style={({ pressed }) => ({
                 flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, paddingVertical: theme.space.sm, minHeight: theme.size.largeControl,

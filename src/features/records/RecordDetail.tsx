@@ -2,29 +2,51 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, Button, ConditionFacts, ConditionsEditor, Icon, IconButton, Screen, ScreenHeader, StepLine, TastePad, TextField } from '@/components';
-import { sameTaste } from '@/components/taste';
-import { clearBrewTaste, deleteBrew, setBrewTaste, updateBrew } from '@/db';
-import type { Taste } from '@/domain/types';
+import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, Screen, StepLine, TastePad, TextField } from '@/components';
+import { describeTaste } from '@/components/taste';
+import { deleteBrew, updateBrew } from '@/db';
+import type { Bean, Brew, Taste } from '@/domain/types';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
-import { recordEntry, spokenPour, recordForm, validateRecordForm, type RecordEntry, type RecordForm } from './model';
+import { GuestSheet } from './GuestSheet';
+import { checkRecord, recordDraft, recordEntry, spokenPour, type RecordDraft, type RecordEntry } from './model';
 
-export function RecordDetail({ initial }: { initial: RecordEntry }) {
+// 保存したあとの書いている内容。保存済みの内容に、まだ味わいを選んでいない、新しく足したゲストを残す。
+function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDraft {
+  const next = recordDraft(saved);
+  const known = new Set([...before.guests, ...saved.guests].map((guest) => guest.name));
+  return { ...next, guests: [...next.guests, ...draft.guests.filter((guest) => guest.taste === null && !known.has(guest.name))] };
+}
+
+// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存する。
+// 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、投目と累計湯量、条件、メモ。
+export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
   const [entry, setEntry] = useState(initial);
-  const [form, setForm] = useState<RecordForm | null>(null);
-  // taste は図で選んでいる味わい。「確定」で保存する。
-  const [taste, setTaste] = useState<Taste | null>(initial.brew.taste);
-  const [operation, setOperation] = useState<'taste' | 'conditions' | 'delete' | null>(null);
+  const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial.brew));
+  // person は図に出している人。null は自分、文字はゲストの名前。
+  const [person, setPerson] = useState<string | null>(null);
+  const [pastNames, setPastNames] = useState(guestNames);
+  const [adding, setAdding] = useState(false);
+  const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
-  const { brew, bean } = entry;
-  const tasteChanged = !sameTaste(taste, brew.taste);
+  const { brew } = entry;
+  const check = checkRecord(brew, draft);
+  const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
+  if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
+
+  const guest = person === null ? null : draft.guests.find((candidate) => candidate.name === person);
+  if (guest === undefined) throw new Error('選んだ飲んだ人が見つかりません。');
+  const taste = guest === null ? draft.taste : guest.taste;
+  const savedTaste = person === null ? brew.taste : brew.guests.find((candidate) => candidate.name === person)?.taste ?? null;
+  const setTaste = (value: Taste | null) => setDraft((current) => person === null
+    ? { ...current, taste: value }
+    : { ...current, guests: current.guests.map((candidate) => (candidate.name === person ? { ...candidate, taste: value } : candidate)) });
 
   function back() {
     if (busyRef.current) return;
-    if (form === null && !tasteChanged) { router.back(); return; }
+    if (!check.changed) { router.back(); return; }
     Keyboard.dismiss();
     Alert.alert('変更を破棄しますか？', undefined, [
       { text: '続ける', style: 'cancel' },
@@ -32,42 +54,24 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
     ], { userInterfaceStyle: theme.scheme });
   }
 
-  async function confirmTaste() {
-    if (busyRef.current || !tasteChanged) return;
+  async function confirm() {
+    const edit = check.edit;
+    if (busyRef.current || !check.changed || edit === null) return;
     busyRef.current = true;
-    setOperation('taste');
+    setOperation('save');
+    Keyboard.dismiss();
     try {
-      const saved = taste === null ? await clearBrewTaste(brew.id) : await setBrewTaste(brew.id, taste);
-      setEntry(recordEntry(saved, bean));
-      setTaste(saved.taste);
+      const saved = await updateBrew(brew.id, edit);
+      const next = draftAfterSave(saved, brew, draft);
+      setEntry(recordEntry(saved, saved.beanId === null ? null : beans.find((candidate) => candidate.id === saved.beanId) ?? null));
+      setDraft(next);
+      if (person !== null && !next.guests.some((candidate) => candidate.name === person)) setPerson(null);
+      setPastNames((current) => [...new Set([...saved.guests.map((candidate) => candidate.name), ...current])]);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
       AccessibilityInfo.announceForAccessibility('保存しました');
     } catch (cause) {
-      console.error('味わいを保存できませんでした。', cause);
-      Alert.alert('保存できませんでした', '選んだ味わいはそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
-    } finally {
-      busyRef.current = false;
-      setOperation(null);
-    }
-  }
-
-  async function saveConditions() {
-    if (busyRef.current || form === null) return;
-    const result = validateRecordForm(brew, form);
-    if (!result.valid) {
-      Alert.alert('入力を確認してください', Object.values(result.errors).join('\n'), [{ text: '確認する' }]);
-      return;
-    }
-    busyRef.current = true;
-    setOperation('conditions');
-    Keyboard.dismiss();
-    try {
-      const saved = await updateBrew(brew.id, result.edit);
-      setEntry(recordEntry(saved, bean));
-      setForm(null);
-    } catch (cause) {
-      console.error('条件とメモを保存できませんでした。', cause);
-      Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度「保存」を押してください。', [{ text: '閉じる' }]);
+      console.error('抽出の記録を保存できませんでした。', cause);
+      Alert.alert('保存できませんでした', '書き換えた内容はそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
     } finally {
       busyRef.current = false;
       setOperation(null);
@@ -92,30 +96,46 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
 
   function confirmDelete() {
     if (busyRef.current) return;
-    Alert.alert('この抽出の記録を削除しますか？', `${entry.spokenDate}の${bean ? `「${bean.name}」の` : ''}記録を削除します。元に戻すことはできません。`, [
+    Keyboard.dismiss();
+    Alert.alert('この抽出の記録を削除しますか？', `${entry.spokenDate}の${entry.bean ? `「${entry.bean.name}」の` : ''}記録を削除します。元に戻すことはできません。`, [
       { text: 'キャンセル', style: 'cancel' },
       { text: '削除する', style: 'destructive', onPress: () => { void remove(); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
-  const editing = form !== null;
-  const group = { gap: theme.space.sm };
+  const personButton = (name: string | null, value: Taste | null) => (
+    <Button
+      key={name ?? ''}
+      label={name ?? '自分'}
+      icon={name === null ? 'self' : undefined}
+      iconOnly={name === null}
+      selected={person === name}
+      accessibilityValue={describeTaste(value)}
+      disabled={busy}
+      onPress={() => setPerson(name)}
+    />
+  );
+
   return (
-    <Screen footer={editing ? <Button label="保存" busy={operation === 'conditions'} disabled={busy} onPress={() => { void saveConditions(); }} /> : undefined}>
-      <Stack.Screen options={{ gestureEnabled: !busy && !editing && !tasteChanged }} />
+    <Screen footer={
+      <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
+    }>
+      <Stack.Screen options={{ gestureEnabled: !busy && !check.changed }} />
       <View style={{ gap: theme.space.xs }}>
-        <ScreenHeader
-          title={bean?.name ?? '—'}
-          back={{ label: '戻る', onPress: back, disabled: busy }}
-          actions={editing
-            ? <IconButton icon="close" label="編集を取り消す" tone="textMuted" disabled={busy} onPress={() => { Keyboard.dismiss(); setForm(null); }} />
-            : <IconButton icon="edit" label="条件とメモを編集" disabled={busy} onPress={() => setForm(recordForm(brew))} />}
-        />
-        <AppText variant="caption" tone="textMuted" accessibilityLabel={entry.spokenDate} style={{ fontVariant: ['tabular-nums'] }}>{entry.date}</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -theme.space.sm }}>
+          <IconButton icon="back" label="戻る" disabled={busy} onPress={back} />
+          <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
+          <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} />
+        </View>
+        <AppText variant="caption" tone="textMuted" accessibilityLabel={entry.spokenDate} style={{ textAlign: 'center', fontVariant: ['tabular-nums'] }}>{entry.date}</AppText>
       </View>
-      <View style={{ gap: theme.space.sm }}>
-        <TastePad label="味わい" clearable value={taste} saved={brew.taste} onChange={setTaste} disabled={busy} />
-        <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'taste'} disabled={busy || !tasteChanged} onPress={() => { void confirmTaste(); }} />
+      <View style={{ gap: theme.space.lg }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
+          {personButton(null, draft.taste)}
+          {draft.guests.map((candidate) => personButton(candidate.name, candidate.taste))}
+          <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
+        </View>
+        <TastePad label={person === null ? '味わい' : `${person}の味わい`} clearable value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
       <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: formatClock(brew.durationSec) }}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
@@ -123,19 +143,35 @@ export function RecordDetail({ initial }: { initial: RecordEntry }) {
         <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
       </View>
       {brew.pours.length > 0 && (
-        <View style={group}>
-          <Icon name="pours" size="small" />
-          {brew.pours.map((pour, index) => <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)} />)}
+        <View style={{ gap: theme.space.sm }}>
+          {brew.pours.map((pour, index) => {
+            const error = check.errors.pour?.index === index ? check.errors.pour.message : undefined;
+            return (
+              <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
+                field={
+                  <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal" placeholder="—"
+                    editable={!busy} error={error} errorText={false}
+                    onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
+                } />
+            );
+          })}
+          {check.errors.pour && <AppText variant="caption" tone="danger" accessibilityRole="alert" numberOfLines={1}>{check.errors.pour.message}</AppText>}
         </View>
       )}
-      {editing ? <>
-        <ConditionsEditor form={form.conditions} onChange={(conditions) => setForm({ ...form, conditions })} disabled={busy} />
-        <TextField label="メモ" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline editable={!busy} />
-        <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} style={{ alignSelf: 'center' }} />
-      </> : <>
-        <ConditionFacts conditions={brew} />
-        {brew.notes !== '' && <AppText accessibilityLabel={`メモ、${brew.notes}`}>{brew.notes}</AppText>}
-      </>}
+      <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
+      <TextField label="メモ" mark={<Icon name="notes" size="field" tone="text" />} value={draft.notes} multiline editable={!busy}
+        onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      <GuestSheet
+        open={adding}
+        guests={draft.guests}
+        pastNames={pastNames}
+        onClose={() => setAdding(false)}
+        onAdd={(name) => {
+          setDraft((current) => ({ ...current, guests: [...current.guests, { name, taste: null }] }));
+          setPerson(name);
+          setAdding(false);
+        }}
+      />
     </Screen>
   );
 }

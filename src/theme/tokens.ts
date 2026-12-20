@@ -88,6 +88,9 @@ const icons = {
   pours: 'list.number',
   pourStart: 'play.fill',
   pourEnd: 'stop.fill',
+  self: 'person',
+  addPerson: 'person.badge.plus',
+  notes: 'text.alignleft',
   adjust: 'slider.horizontal.3',
   edit: 'pencil',
   delete: 'trash',
@@ -116,11 +119,11 @@ const shared = {
   typography,
   maxFontScale,
   // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径。
-  // pourControl は計測中の投目のボタンの高さ。注ぎながら画面を見ずに押せる大きさにする。
+  // pourControl は計測中の投目のボタンの高さ。注ぎながら画面を見ずに押せる大きさにする。pourWater は記録の画面の投目の累計湯量の欄の幅。
   // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。
   // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
   size: {
-    touch: 44, control: 48, largeControl: 56, pourControl: 88, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
+    touch: 44, control: 48, largeControl: 56, pourControl: 88, pourWater: 112, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
     tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
   },
   borderWidth: { none: 0, regular: 1 },

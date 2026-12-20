@@ -253,10 +253,16 @@ export function createRepository(db: Db) {
       return requireBrew(lastInsertId);
     },
 
-    /** 豆・条件・投目・メモ・自分とゲストの味わいを 1 回で置き換える。ゲストの名前は前後の空白を除いて保存する。 */
+    /**
+     * 豆・条件・投目・メモ・自分とゲストの味わいを 1 回で置き換える。ゲストの名前は前後の空白を除いて保存する。
+     * 投目の並びは、投目か湯量が保存済みと違うときだけ検査する（移した記録が並びの規則を満たさなくても、ほかの書き換えは保存できる）。
+     */
     async updateBrew(id: number, edit: BrewEdit): Promise<Brew> {
       assertConditions(edit);
-      assertPours(edit.pours, edit.waterWeight);
+      const current = await requireBrew(id);
+      if (JSON.stringify(current.pours) !== JSON.stringify(edit.pours) || current.waterWeight !== edit.waterWeight) {
+        assertPours(edit.pours, edit.waterWeight);
+      }
       if (edit.taste !== null) assertTaste(edit.taste);
       assertGuests(edit.guests);
       const guests = edit.guests.map((guest) => ({ name: guest.name.trim(), taste: { strength: guest.taste.strength, bias: guest.taste.bias } }));
@@ -276,27 +282,6 @@ export function createRepository(db: Db) {
           JSON.stringify(guests),
           id,
         ],
-      );
-      assertChanged(changes, 'Brew', id);
-      return requireBrew(id);
-    },
-
-    /** 自分の味わいを記録（上書き）する。2 軸は同時に保存される。 */
-    async setBrewTaste(id: number, taste: Taste): Promise<Brew> {
-      assertTaste(taste);
-      const { changes } = await db.run(
-        'UPDATE brews SET taste_strength = ?, taste_bias = ? WHERE id = ?',
-        [taste.strength, taste.bias, id],
-      );
-      assertChanged(changes, 'Brew', id);
-      return requireBrew(id);
-    },
-
-    /** 自分の味わいを消して未記録に戻す。 */
-    async clearBrewTaste(id: number): Promise<Brew> {
-      const { changes } = await db.run(
-        'UPDATE brews SET taste_strength = NULL, taste_bias = NULL WHERE id = ?',
-        [id],
       );
       assertChanged(changes, 'Brew', id);
       return requireBrew(id);

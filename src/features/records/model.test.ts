@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, parseRecordId, spokenPour, recordEntries, recordEntry, recordForm, validateRecordForm } from './model';
+import { brewEdit, checkRecord, guestNameIssue, parseRecordId, recordDraft, recordEntries, recordEntry, spokenPour, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -54,6 +54,11 @@ describe('記録の表示', () => {
     expect(recordEntries([bare, brew], [bean]).map((entry) => entry.bean)).toEqual([null, bean]);
     expect(() => recordEntry(bare, bean)).toThrow('豆が正しくありません');
   });
+  it('一覧の行の読み上げは、日時・豆・条件・味わいをつなぎ、豆なしと未入力を言葉にする', () => {
+    expect(recordEntry(brew, bean, now).spoken).toBe('12月20日 08:05。ケニア。いつもの店。豆 15.5 g、湯 250 g、3:05。味わい未記録');
+    const bare = { ...brew, beanId: null, beanWeight: null, waterWeight: null, taste: { strength: 1, bias: -1 } };
+    expect(recordEntry(bare, null, now).spoken).toBe('12月20日 08:05。豆なし。豆 未設定、湯 未設定、3:05。濃い・酸味');
+  });
   it('味わいは自分の味わいだけを言い表す（未記録・両軸 0・両軸の方向を区別する）', () => {
     expect(recordEntry(brew, bean).taste).toBe('味わい未記録');
     expect(recordEntry({ ...brew, taste: { strength: 0, bias: 0 } }, bean).taste).toBe('ちょうどいい');
@@ -65,38 +70,77 @@ describe('記録の表示', () => {
   });
 });
 
-describe('詳細での条件とメモの編集', () => {
-  it('編集用の値は空欄で未入力を示す', () => {
-    const form = recordForm(brew);
-    expect(form.conditions.grind).toBe('');
-    expect(form.notes).toBe(brew.notes);
+describe('記録の画面の検査', () => {
+  const draft = recordDraft(brew);
+  const check = (change: Partial<RecordDraft>) => checkRecord(brew, { ...draft, ...change });
+  const taste = { strength: 1, bias: -1 };
+
+  it('書き換えがなければ、誤りもなく保存する内容は保存済みと同じ', () => {
+    expect(draft).toMatchObject({ beanId: 1, waters: ['50', '250'], notes: brew.notes, taste: null });
+    expect(draft.conditions.grind).toBe('');
+    expect(check({})).toEqual({ changed: false, edit: brewEdit(brew), errors: { conditions: {}, pour: null, guests: null } });
   });
-  it('数値と任意項目を検証し、条件とメモを書き換え、ほかは保存されている内容のまま', () => {
-    const form = recordForm(brew);
-    const result = validateRecordForm(brew, {
-      conditions: { ...form.conditions, beanWeight: '１６．５', grind: '0', waterTemp: '９２' },
-      notes: '  改行を残す\n二行目  ',
-    });
-    expect(result).toEqual({ valid: true, edit: {
-      ...brewEdit(brew), beanWeight: 16.5, waterWeight: 250, grind: 0, waterTemp: 92, notes: '  改行を残す\n二行目  ',
-    } });
+  it.each<[string, Partial<RecordDraft>]>([
+    ['豆', { beanId: null }],
+    ['条件', { conditions: { ...draft.conditions, grind: '12' } }],
+    ['投目の累計湯量', { waters: ['60', '250'] }],
+    ['メモ', { notes: '' }],
+    ['自分の味わい', { taste }],
+    ['ゲストの味わい', { guests: [{ name: 'ゲストA', taste }] }],
+    ['ゲストを取り除く（味わいを消す）', { guests: [{ name: 'ゲストA', taste: null }] }],
+    ['ゲストを足して味わいを選ぶ', { guests: [...draft.guests, { name: 'ゲストB', taste }] }],
+  ])('%sの書き換えを数える', (_, change) => {
+    expect(check(change)).toMatchObject({ changed: true, edit: expect.any(Object) });
   });
-  it('条件とメモを空に戻せる', () => {
-    const tested = { ...brew, grind: 10, waterTemp: 92 };
-    const form = recordForm(tested);
-    expect(validateRecordForm(tested, { conditions: { beanWeight: '', waterWeight: '', grind: '', waterTemp: '' }, notes: '' })).toEqual({
-      valid: true, edit: { ...brewEdit(tested), beanWeight: null, waterWeight: null, grind: null, waterTemp: null, notes: '' },
-    });
-    expect(form.conditions.grind).toBe('10');
+  it('味わいを選んでいないゲストは書き換えに数えず、保存もしない', () => {
+    const result = check({ guests: [...draft.guests, { name: 'ゲストB', taste: null }] });
+    expect(result.changed).toBe(false);
+    expect(result.edit?.guests).toEqual(brew.guests);
   });
-  it('誤った条件を編集の保存値へ変換しない', () => {
-    const form = recordForm(brew);
-    expect(validateRecordForm(brew, { ...form, conditions: { ...form.conditions, beanWeight: '0', waterTemp: '101' } })).toMatchObject({
-      valid: false, errors: { beanWeight: expect.any(String), waterTemp: expect.any(String) },
+  it('すべてを 1 つの保存する内容にまとめ、ゲストの名前の前後の空白を除く', () => {
+    expect(check({
+      beanId: null, conditions: { beanWeight: '１６．５', waterWeight: '300', grind: '0', waterTemp: '９２' }, waters: ['', '280'], notes: '二行\nのメモ',
+      taste, guests: [{ name: ' ゲストA ', taste: { strength: 0, bias: 0 } }, { name: 'ゲストB', taste: null }],
+    }).edit).toEqual({
+      beanId: null, beanWeight: 16.5, waterWeight: 300, grind: 0, waterTemp: 92, notes: '二行\nのメモ', taste,
+      pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 45, water: 280 }],
+      guests: [{ name: 'ゲストA', taste: { strength: 0, bias: 0 } }],
     });
-    expect(validateRecordForm(brew, { ...form, conditions: { ...form.conditions, waterWeight: '100' } })).toMatchObject({
-      valid: false, errors: { pours: expect.any(String) },
+  });
+  it('条件を空欄に戻せる', () => {
+    const tested = { ...brew, pours: [], grind: 10, waterTemp: 92 };
+    expect(checkRecord(tested, { ...recordDraft(tested), conditions: { beanWeight: '', waterWeight: '', grind: '', waterTemp: '' } }).edit).toMatchObject({
+      beanWeight: null, waterWeight: null, grind: null, waterTemp: null,
     });
+  });
+  it('条件の誤りは欄ごとに返し、保存しない', () => {
+    expect(check({ conditions: { ...draft.conditions, beanWeight: '0', waterTemp: '101' } })).toMatchObject({
+      changed: true, edit: null, errors: { conditions: { beanWeight: expect.any(String), waterTemp: expect.any(String) } },
+    });
+  });
+  it.each<[string, Partial<RecordDraft>, number]>([
+    ['数でない', { waters: ['abc', '250'] }, 0],
+    ['0', { waters: ['50', '0'] }, 1],
+    ['前の投目より少ない', { waters: ['200', '150'] }, 1],
+    ['湯量より多い', { waters: ['50', '260'] }, 1],
+    ['湯量を減らして累計湯量を下回る', { conditions: { ...draft.conditions, waterWeight: '200' } }, 1],
+  ])('投目の累計湯量の誤り（%s）を、その投目の位置で返す', (_, change, index) => {
+    expect(check(change)).toMatchObject({ edit: null, errors: { pour: { index, message: expect.any(String) } } });
+  });
+  it('移した記録の投目が並びの規則を満たさなくても、投目と湯量を変えなければ保存できる', () => {
+    const migrated = { ...brew, pours: [{ start: 0, end: null, water: 300 }, { start: 20, end: null, water: 100 }] };
+    const result = checkRecord(migrated, { ...recordDraft(migrated), taste });
+    expect(result).toMatchObject({ changed: true, errors: { pour: null } });
+    expect(result.edit?.pours).toEqual(migrated.pours);
+    expect(checkRecord(migrated, { ...recordDraft(migrated), waters: ['300', '320'] }).edit).toBeNull();
+  });
+  it('ゲストの名前の重なり（前後の空白を除いて）は保存しない', () => {
+    expect(check({ guests: [{ name: 'ゲストA', taste }, { name: ' ゲストA', taste }] })).toMatchObject({ edit: null, errors: { guests: expect.any(String) } });
+  });
+  it('足そうとしている名前は、空と、すでにいる名前を拒否する', () => {
+    expect(guestNameIssue(draft.guests, 'ゲストB')).toBeNull();
+    expect(guestNameIssue(draft.guests, '  ')).toEqual(expect.any(String));
+    expect(guestNameIssue(draft.guests, ' ゲストA ')).toEqual(expect.any(String));
   });
 });
 

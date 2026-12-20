@@ -8,5 +8,6 @@ export { OptionSheet, SelectField } from './SelectField';
 export { ListRow } from './ListRow';
 export { EmptyState, Badge } from './Notice';
 export { TasteGlyph, TastePad } from './TastePad';
+export { BeanChooser } from './BeanChooser';
 export { ConditionsEditor, OrdinalBadge, StepLine } from './ConditionsEditor';
 export { ConditionFacts, type Delta } from './ConditionFacts';
