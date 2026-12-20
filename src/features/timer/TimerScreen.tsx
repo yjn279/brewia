@@ -118,8 +118,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
           <Button label="条件を調整" variant="quiet" disabled={disabled} onPress={() => setEditing(true)} style={{ paddingHorizontal: theme.space.sm }} />
         </View>
       </View>
-      {/* 味わいの記録と提案は、開始の真上に寄せる。 */}
-      <View style={{ marginTop: 'auto', gap: theme.space.lg }}>
+      <View style={{ gap: theme.space.lg }}>
         {previous?.taste === null && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.lg, padding: theme.space.lg, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
             <View style={{ flexGrow: 1, flexBasis: theme.layout.halfBasis, gap: theme.space.xs }}>
