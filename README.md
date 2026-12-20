@@ -1,9 +1,9 @@
 # Brewia
 
-Brewia は、コーヒーの抽出を計り、味わいを 1 タップで記録し、次の一杯の条件を提案する iOS アプリです。データは端末内の SQLite に保存し、アカウントや通信は使いません。
+Brewia は、コーヒーの抽出を投目ごとに計り、終われば開くその一杯の記録で味わいを 3×3 の図から選び、次の一杯の条件を提案する iOS アプリです。豆の登録も条件の入力もなしで計り始められ、一緒に飲んだ人の味わいも同じ記録に残せます。データは端末内の SQLite に保存し、アカウントや通信は使いません。
 
 - 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
-- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。対象は iPhone（縦向き、明るい表示と暗い表示）です。
+- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake` を使います。タブの横のページ送りと味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`、`PanResponder`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
 
 ## 開発手順
 
@@ -33,6 +33,10 @@ LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
 `ios/` は `expo prebuild` が生成する成果物です。コミットしません（`.expo/` も同様です）。
 
 コードの書き方（セミコロンあり、シングルクォート）は `pnpm lint` が確かめます。色・余白・文字の規則は `src/theme/` に集め、画面に直書きしません。
+
+## ビルド番号
+
+ビルド番号の正は `app.json` の `expo.ios.buildNumber` です。提出は手元の Xcode のアーカイブで行い、アーカイブは `expo prebuild` がこの値から作る `Info.plist` の `CFBundleVersion` を使います。App Store Connect へ送るたびに、`buildNumber` を 1 上げてからアーカイブを作ります。`version`（`CFBundleShortVersionString`）は、App Store に出す版を変えるときだけ上げます。
 
 ## 公開用の素材
 
