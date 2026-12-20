@@ -1,9 +1,9 @@
 import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
-import { conditionsForm, describeConditions, validateConditions } from './form';
+import { conditionsForm, describeConditions, validateConditions } from './conditions';
 
 const initial = () => conditionsForm(APP_DEFAULT_CONDITIONS);
 
-describe('タイマーの条件入力', () => {
+describe('抽出条件の入力', () => {
   it('既定値だけで開始でき、任意項目は未設定のまま残る', () => {
     expect(validateConditions(initial())).toEqual({ valid: true, conditions: APP_DEFAULT_CONDITIONS });
   });

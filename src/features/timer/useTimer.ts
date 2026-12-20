@@ -6,7 +6,7 @@ import * as db from '@/db';
 import type { Taste, TimerSession } from '@/domain/types';
 import { latestBrew } from '@/logic/defaults';
 import { durationSeconds } from '@/logic/timer';
-import { validateConditions, type ConditionsForm } from './form';
+import { validateConditions, type ConditionsForm } from '@/components/conditions';
 import { addLap, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer } from './storage';
 

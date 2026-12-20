@@ -2,7 +2,7 @@ import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
 import { defaultConditions, latestBrew } from '@/logic/defaults';
 import { suggestNext } from '@/logic/suggest';
 import { durationSeconds, nextLap } from '@/logic/timer';
-import { conditionsForm, type ConditionsForm } from './form';
+import { conditionsForm, type ConditionsForm } from '@/components/conditions';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
 export type ReadyState = {

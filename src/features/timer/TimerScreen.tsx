@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { Keyboard, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { AppText, Badge, Button, EmptyState, Screen, ScreenHeader, SelectField, TastePad } from '@/components';
+import { AppText, Badge, Button, ConditionsEditor, EmptyState, Screen, ScreenHeader, SelectField, TastePad } from '@/components';
 import { latestBrew } from '@/logic/defaults';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
-import { ConditionsEditor } from './ConditionsEditor';
-import { describeConditions, validateConditions } from './form';
+import { describeConditions, validateConditions } from '@/components/conditions';
 import { timerSuggestion, type ReadyState } from './model';
 import { RunningTimer } from './RunningTimer';
 import { useTimer } from './useTimer';
@@ -51,7 +50,6 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
           <Screen footer={<Button label="閉じる" variant="secondary" onPress={() => setTasteOpen(false)} />}>
             <ScreenHeader title="前回の味わい" />
             <AppText>{state.bean.name}</AppText>
-            <AppText tone="textMuted">当てはまる場所を 1 回タップすると保存します。</AppText>
             {timer.error && <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>}
             <TastePad value={null} disabled={disabled} onChange={(taste) => { if (taste !== null) timer.saveTaste(taste, () => setTasteOpen(false)); }} />
           </Screen>

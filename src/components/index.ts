@@ -8,4 +8,5 @@ export { NumberField, type NumberFieldProps } from './NumberField';
 export { ListRow, SectionHeading, type ListRowProps, type SectionHeadingProps } from './ListRow';
 export { EmptyState, Callout, Badge, type NoticeProps, type BadgeProps } from './Notice';
 export { TastePad, type TastePadProps } from './TastePad';
+export { ConditionsEditor } from './ConditionsEditor';
 export { tasteFromCell, tasteFromPoint, describeTaste, type TasteValue } from './taste';

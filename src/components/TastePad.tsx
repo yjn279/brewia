@@ -18,7 +18,7 @@ export function TastePad({ value, onChange, disabled = false }: TastePadProps) {
   return (
     <View style={{ gap: theme.space.md }}>
       <AppText variant="heading" accessibilityRole="header">味わい</AppText>
-      <AppText variant="caption" tone="textMuted">上ほど濃く、下ほど薄い。左ほど酸味、右ほど苦味。真ん中はどちらもちょうどいい。</AppText>
+      <AppText variant="caption" tone="textMuted">当てはまる場所をタップすると保存します。真ん中はどちらもちょうどいい。</AppText>
       <AppText variant="label" style={{ textAlign: 'center' }}>濃い +2</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: theme.space.sm }}>
         <AppText variant="caption" tone="textMuted">酸味 −2</AppText>

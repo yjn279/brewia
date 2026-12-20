@@ -4,7 +4,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { AppText, Badge, ListRow, SectionHeading } from '@/components';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
-import { describeConditions } from './form';
+import { describeConditions } from '@/components/conditions';
 import type { RunningState } from './model';
 
 const AWAKE_TAG = 'brewia-timer';
