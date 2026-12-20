@@ -49,7 +49,8 @@ const radius = { md: 14, lg: 22, full: 999 } as const;
 
 // iOS の標準書体を使い、数字は等幅にする。
 const typography = {
-  clock: { fontSize: 96, lineHeight: 112, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  clock: { fontSize: 96, lineHeight: 104, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  clockCompact: { fontSize: 72, lineHeight: 80, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: -1.5 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   heading: { fontSize: 20, lineHeight: 28, fontWeight: '600' },
   body: { fontSize: 17, lineHeight: 26, fontWeight: '400' },
@@ -67,6 +68,7 @@ export type TypographyName = keyof typeof typography;
 // 本文は端末の設定に従い、時計・数値・タブ・見出し・ボタンは画面を占めすぎない範囲で止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1.2,
+  clockCompact: 1.2,
   title: 1.5,
   heading: 0,
   body: 0,
@@ -86,7 +88,8 @@ const shared = {
   size: { touch: 44, control: 52, largeControl: 64, multiline: 120, tasteCell: 44, marker: 10, icon: 22, chevron: 14 },
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.7, resting: 1 },
-  layout: { stackFontScale: 1.4, halfBasis: '40%' },
+  // compactHeight 未満の画面の高さでは、時計を小さくする。buttonStackFontScale 以上の文字の倍率では、横に並べたボタンを縦に積む。
+  layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, compactHeight: 700, halfBasis: '40%' },
 } as const;
 
 export type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };

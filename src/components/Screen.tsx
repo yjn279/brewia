@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Keyboard, ScrollView, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { Button } from './Button';
 
 export type ScreenProps = {
   children: ReactNode;
@@ -10,26 +11,58 @@ export type ScreenProps = {
   contentStyle?: StyleProp<ViewStyle>;
 };
 
+const FocusContext = createContext<((focused: boolean) => void) | null>(null);
+
+// 入力欄が、置かれた Screen に入力中かどうかを伝える。
+export function useScreenFocus() {
+  const report = useContext(FocusContext);
+  if (!report) throw new Error('入力欄は Screen の中に置いてください。');
+  return report;
+}
+
 // 本文はスクロールし、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。
+// 本文に続きがあるときは footer の上に区切り線を出し、スクロールの目印も一度見せる。
+// キーボードが出ると、本文の下に余白が足され、入力中の欄がキーボードの上に来る。
+// 数字のキーボードには閉じるキーがないので、この画面の欄に入力している間は、画面の上にキーボードを閉じるボタンを出す。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
 export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle }: ScreenProps) {
   const theme = useTheme();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [metrics, setMetrics] = useState({ viewport: 0, content: 0, offset: 0 });
+  const overflowing = metrics.content > metrics.viewport;
+  const more = metrics.content - metrics.offset - metrics.viewport > theme.space.xs;
+  const [typing, setTyping] = useState(false);
+  useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
   return (
-    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <FocusContext value={setTyping}>
+      <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        {typing && (
+          <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space.md, borderBottomWidth: theme.borderWidth.regular, borderBottomColor: theme.colors.divider }}>
+            <Button label="キーボードを閉じる" variant="quiet" onPress={Keyboard.dismiss} />
+          </View>
+        )}
         <ScrollView
+          ref={scroll}
           contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: theme.space.xl, paddingTop: theme.space.lg, paddingBottom: theme.space.xxl, gap: theme.space.xl }, contentStyle]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           automaticallyAdjustContentInsets={false}
           contentInsetAdjustmentBehavior="never"
+          scrollEventThrottle={16}
+          onLayout={(event) => { const viewport = event.nativeEvent.layout.height; setMetrics((current) => ({ ...current, viewport })); }}
+          onContentSizeChange={(_, content) => setMetrics((current) => ({ ...current, content }))}
+          onScroll={(event) => { const offset = event.nativeEvent.contentOffset.y; setMetrics((current) => ({ ...current, offset })); }}
         >
           {children}
         </ScrollView>
         {footer && (
-          <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.md, gap: theme.space.md, backgroundColor: theme.colors.background }}>{footer}</View>
+          <View style={{
+            paddingHorizontal: theme.space.xl, paddingVertical: theme.space.md, gap: theme.space.md, backgroundColor: theme.colors.background,
+            borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.border : theme.colors.background,
+          }}>{footer}</View>
         )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </FocusContext>
   );
 }

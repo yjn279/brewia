@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { useScreenFocus } from './Screen';
 
 export type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
   label: string;
@@ -14,7 +15,10 @@ export type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultVa
 export function TextField({ label, value, onChangeText, error, hint, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const reportFocus = useScreenFocus();
   const [contentHeight, setContentHeight] = useState(0);
+  // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
+  const { fontSize, fontWeight, lineHeight } = theme.typography.body;
   return (
     <View style={{ gap: theme.space.sm }}>
       <AppText variant="label">{label}</AppText>
@@ -38,11 +42,11 @@ export function TextField({ label, value, onChangeText, error, hint, multiline =
           setContentHeight(event.nativeEvent.contentSize.height);
           props.onContentSizeChange?.(event);
         }}
-        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
-        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
+        onFocus={(event) => { setFocused(true); reportFocus(true); onFocus?.(event); }}
+        onBlur={(event) => { setFocused(false); reportFocus(false); onBlur?.(event); }}
         style={[
-          theme.typography.body,
           {
+            fontSize, fontWeight, lineHeight: multiline ? lineHeight : undefined,
             minHeight: multiline ? Math.max(theme.size.multiline, contentHeight) : theme.size.control,
             paddingHorizontal: theme.space.lg,
             paddingVertical: theme.space.md,

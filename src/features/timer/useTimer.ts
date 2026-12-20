@@ -133,6 +133,7 @@ export function useTimer() {
     enqueue(async () => {
       const saved = await db.setBrewTaste(brew.id, taste);
       update({ ...value, brews: value.brews.map((candidate) => candidate.id === saved.id ? saved : candidate) });
+      setNotice(null);
       onSaved();
     }, '味わいを保存できませんでした。もう一度パッドをタップしてください。');
   };
