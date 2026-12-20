@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import appJson from '../../app.json';
+import storeJson from '../../store.config.json';
 import easJson from '../../eas.json';
+import { themes } from '../theme/tokens';
 
 describe('app.json', () => {
   const { expo } = appJson;
@@ -22,9 +26,50 @@ describe('app.json', () => {
   });
 });
 
+describe('ストア公開の設定', () => {
+  const { expo } = appJson;
+  const splash = expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen') as [
+    string,
+    { backgroundColor: string; dark: { backgroundColor: string } },
+  ];
+
+  it('バージョンは 1.0.0、暗号化の申告は不要、追跡と収集はなし', () => {
+    expect(expo.version).toBe('1.0.0');
+    expect(expo.ios.config.usesNonExemptEncryption).toBe(false);
+    expect(expo.ios.privacyManifests.NSPrivacyTracking).toBe(false);
+    expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
+  });
+
+  it('アイコンとスプラッシュの背景色が、画面の背景色に合っている', () => {
+    expect(expo.icon).toBe('./assets/icon.png');
+    expect(splash[1].backgroundColor).toBe(themes.light.colors.background);
+    expect(splash[1].dark.backgroundColor).toBe(themes.dark.colors.background);
+  });
+});
+
 describe('eas.json', () => {
   it('build と submit の production がある', () => {
     expect(easJson.build.production.autoIncrement).toBe(true);
     expect(easJson.submit.production.ios).toBeDefined();
+  });
+});
+
+describe('公開ページ', () => {
+  const root = join(__dirname, '../..');
+  const { privacyPolicyUrl, supportUrl } = storeJson.apple.info.ja;
+  const privacy = new URL(privacyPolicyUrl);
+  const support = new URL(supportUrl);
+
+  it('プライバシーポリシーとサポートの URL は、同じホストの https', () => {
+    expect(privacy.protocol).toBe('https:');
+    expect(support.protocol).toBe('https:');
+    expect(privacy.host).toBe(support.host);
+  });
+
+  it('URL の道筋が site/ の中のページに対応している', () => {
+    for (const url of [privacy, support]) {
+      expect(url.pathname.endsWith('/')).toBe(true);
+      expect(existsSync(join(root, 'site', url.pathname, 'index.html'))).toBe(true);
+    }
   });
 });

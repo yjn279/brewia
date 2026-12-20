@@ -1,0 +1,57 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0.0",
+    "copyright": "2026 yjn279",
+    "categories": [
+      "FOOD_AND_DRINK",
+      "LIFESTYLE"
+    ],
+    "release": {
+      "automaticRelease": true
+    },
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "kidsAgeBand": null,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
+    },
+    "info": {
+      "ja": {
+        "title": "Brewia - コーヒー抽出タイマー",
+        "subtitle": "味わいを記録して、次の一杯へ",
+        "promoText": "コーヒーを淹れる普段の手順のまま、タイマーを押すだけで抽出が記録されます。飲んだあとに味わいを 1 タップすれば、自分の記録にもとづいて次の一杯の淹れ方を提案。記録は iPhone の中だけに保存されます。",
+        "keywords": [
+          "ドリップ",
+          "ハンドドリップ",
+          "ペーパードリップ",
+          "コーヒー豆",
+          "淹れ方",
+          "レシピ",
+          "記録",
+          "ログ",
+          "味わい",
+          "酸味",
+          "苦味",
+          "豆"
+        ],
+        "description": "淹れる手順はそのまま。記録は、あとから自然に残ります。\n\nBrewia は、コーヒーを淹れる時間を計り、味わいを 1 タップで記録して、次の一杯の淹れ方を提案するアプリです。\n\n■ 開いたら、すぐタイマー\n開始、ラップ、終了を押すだけで、抽出が記録されます。ラップは「何投目」として時刻が残ります。入力のためにフォームを開く必要はありません。メモは、あとから足せます。\n\n■ 味わいは 1 タップ\n飲んだあと、5×5 のパッドを 1 回タップすると、濃さと、酸味から苦味への偏りが同時に記録されます。タップし直せば修正できます。\n\n■ 次の一杯を、理由つきで提案\n豆ごとの自分の記録にもとづいて、豆と湯の比率、挽き目、湯温の調整を提案します。たとえば、濃かったら湯量を増やす、酸味が強かったら挽き目を細かくする、というように、理由を添えて示します。提案は、反映を選ぶまで保存されません。記録が増えると、動かす幅も記録に合わせて決まります。\n\n■ 豆の情報も登録\n名前、ロースター、国、精製方法、焙煎度、産地、農園、品種、価格、メモを登録できます。豆ごとに抽出の記録を分けて扱います。\n\n■ 記録を見返す\n抽出の一覧は新しい順に並びます。詳細で、味わい、条件、メモを修正できます。\n\n■ 途中でアプリを閉じても\n計測は、保存した開始時刻から数えるため、アプリを閉じても、開き直せば時間が合ったまま続きます。計測中は、画面が消えません。\n\n■ この iPhone の中だけに\nアカウント登録は不要です。記録はこの iPhone の中だけに保存され、運営者のサーバーへ送られることはありません。広告も行動の追跡もありません。\n\n※ 記録は、ほかの端末と同期されません。\n※ iPhone 専用です。明るい表示と暗い表示に対応しています。",
+        "privacyPolicyUrl": "https://brewia.yjn279.workers.dev/privacy/",
+        "supportUrl": "https://brewia.yjn279.workers.dev/"
+      }
+    }
+  }
+}

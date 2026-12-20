@@ -30,7 +30,7 @@
           "imageWidth": 200,
           "backgroundColor": "#F5EFE6",
           "dark": {
-            "image": "./assets/splash.png",
+            "image": "./assets/splash-dark.png",
             "backgroundColor": "#16100C"
           }
         }
