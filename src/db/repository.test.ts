@@ -84,17 +84,26 @@ describe('brews', () => {
     const brew = await repo.createBrew(brewOf(b.id, 1));
     const zero = await repo.setBrewTaste(brew.id, { strength: 0, bias: 0 });
     expect(zero.taste).toEqual({ strength: 0, bias: 0 });
-    const changed = await repo.setBrewTaste(brew.id, { strength: 2, bias: -1 });
-    expect(changed.taste).toEqual({ strength: 2, bias: -1 });
+    const changed = await repo.setBrewTaste(brew.id, { strength: 1, bias: -1 });
+    expect(changed.taste).toEqual({ strength: 1, bias: -1 });
     expect((await repo.clearBrewTaste(brew.id)).taste).toBeNull();
   });
 
-  it('範囲外・非整数の味わいは例外', async () => {
+  it('−1〜+1 以外・非整数の味わいは例外', async () => {
     const b = await repo.createBean(bean);
     const brew = await repo.createBrew(brewOf(b.id, 1));
-    await expect(repo.setBrewTaste(brew.id, { strength: 3, bias: 0 })).rejects.toThrow();
+    await expect(repo.setBrewTaste(brew.id, { strength: 2, bias: 0 })).rejects.toThrow();
+    await expect(repo.setBrewTaste(brew.id, { strength: 0, bias: -2 })).rejects.toThrow();
     await expect(repo.setBrewTaste(brew.id, { strength: 0, bias: 0.5 })).rejects.toThrow();
     await expect(repo.setBrewTaste(999, { strength: 0, bias: 0 })).rejects.toThrow();
+  });
+
+  it.each([[2, 0], [-2, 0], [0, 2], [0, -2]])('保存先の列も −1〜+1 以外を拒否する: 濃さ %s、偏り %s', async (strength, bias) => {
+    const db = await createTestDb();
+    const direct = createRepository(db);
+    const b = await direct.createBean(bean);
+    const brew = await direct.createBrew(brewOf(b.id, 1));
+    await expect(db.run('UPDATE brews SET taste_strength = ?, taste_bias = ? WHERE id = ?', [strength, bias, brew.id])).rejects.toThrow();
   });
 
   it('条件とメモを更新できる（味わいは変わらない）', async () => {

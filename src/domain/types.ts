@@ -42,7 +42,7 @@ export type Lap = { number: number; seconds: number; water: number | null }
 
 /**
  * 味わい。2 軸は同時に記録する。0 は「ちょうどいい」であり、未記録（Brew.taste が null）とは別。
- * strength: -2 薄い 〜 +2 濃い、bias: -2 酸味 〜 +2 苦味。
+ * strength: −1 薄い・0・+1 濃い、bias: −1 酸味・0・+1 苦味。どちらも整数の 3 値。
  */
 export type Taste = { strength: number; bias: number }
 

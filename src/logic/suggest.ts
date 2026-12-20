@@ -7,7 +7,7 @@ import { latestBrew } from './defaults';
  * 向きの前提（一般的な手挽き・電動ミルに合わせる）:
  * - 挽き目は「数値が小さいほど細かい」。細かくする = 数値を下げる、粗くする = 数値を上げる。
  * - 最小の動きは 1 目盛り（数値 1）。
- * - 酸味が強い → 細かく（抽出を進める）、苦味が強い → 粗く（抽出を抑える）。
+ * - 酸味（−1）→ 細かく（抽出を進める）、苦味（+1）→ 粗く（抽出を抑える）。
  */
 export const SUGGEST = {
   /** 当てはめに使う、条件の値が異なる記録の最小数 */
@@ -15,7 +15,7 @@ export const SUGGEST = {
   /** 当てはめの傾きの絶対値がこれ未満なら不安定とみなす（湯量比 1 あたり / 挽き目 1 目盛りあたりの味わいの変化） */
   minSlope: 0.05,
   /** 少数記録方式: 1 回に動かす湯量（g） */
-  waterStep: 10,
+  waterStep: 15,
   /** 少数記録方式: 1 回に動かす挽き目（目盛り） */
   grindStep: 1,
   /** 少数記録方式: 補助として 1 回に動かす湯温（℃） */
@@ -126,7 +126,7 @@ function biasPart(
   if (taste.bias === 0) return null;
   const fitDelta = fitGrindDelta(tasted, latest, taste.bias);
   const sour = taste.bias < 0;
-  const basis = fitDelta === null ? `前回は${sour ? '酸味' : '苦味'}が強かった` : FITTED_BASIS;
+  const basis = fitDelta === null ? `前回は${sour ? '酸っぱかった' : '苦かった'}` : FITTED_BASIS;
   const direction = sour ? '細かく' : '粗く';
   if (latest.grind === null) return { change: `挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`, basis, applied: false };
   const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep;

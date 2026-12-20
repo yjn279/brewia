@@ -33,8 +33,8 @@ export async function initSchema(db: Db): Promise<void> {
       pours TEXT NOT NULL,
       laps TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
-      taste_strength INTEGER CHECK (taste_strength BETWEEN -2 AND 2),
-      taste_bias INTEGER CHECK (taste_bias BETWEEN -2 AND 2),
+      taste_strength INTEGER CHECK (taste_strength BETWEEN -1 AND 1),
+      taste_bias INTEGER CHECK (taste_bias BETWEEN -1 AND 1),
       CHECK ((taste_strength IS NULL) = (taste_bias IS NULL))
     );
     CREATE INDEX IF NOT EXISTS brews_bean_id ON brews(bean_id);

@@ -47,8 +47,8 @@ describe('記録の表示', () => {
   });
   it('味わい未記録・両軸 0・両軸の方向を区別する', () => {
     expect(recordEntry(brew, bean).taste).toBe('味わい未記録');
-    expect(recordEntry({ ...brew, taste: { strength: 0, bias: 0 } }, bean).taste).toBe('どちらもちょうどいい');
-    expect(recordEntry({ ...brew, taste: { strength: 2, bias: -2 } }, bean).taste).toBe('濃い、酸味が強い');
+    expect(recordEntry({ ...brew, taste: { strength: 0, bias: 0 } }, bean).taste).toBe('ちょうどいい');
+    expect(recordEntry({ ...brew, taste: { strength: 1, bias: -1 } }, bean).taste).toBe('濃い・酸味');
   });
   it('対応する豆がない記録を黙って除外しない', () => {
     expect(() => recordEntries([brew], [])).toThrow('豆が見つかりません');

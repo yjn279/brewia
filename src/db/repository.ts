@@ -103,8 +103,8 @@ function assertConditions(c: BrewEdit | NewBrew): void {
 
 function assertTaste(taste: Taste): void {
   for (const value of [taste.strength, taste.bias]) {
-    if (!Number.isInteger(value) || value < -2 || value > 2) {
-      throw new Error('Taste values must be integers from -2 to 2');
+    if (!Number.isInteger(value) || value < -1 || value > 1) {
+      throw new Error('Taste values must be integers from -1 to 1');
     }
   }
 }
