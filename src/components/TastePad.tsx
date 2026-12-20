@@ -21,7 +21,7 @@ type TastePadProps = {
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 type Spring = { stiffness: number; damping: number; mass: number };
-type Motion = { follow: Spring; snap: Spring; press: number; stretch: number; stretchMax: number; dragStart: number };
+type Motion = { catchUp: Spring; snap: Spring; press: number; stretch: number; stretchMax: number; dragStart: number };
 // 図の外から渡すもの。plot は図の面、radius は丸の半径、lockScroll は画面の縦のスクロールを止める口。
 type MarkInput = {
   plot: { current: { getBoundingClientRect: () => { left: number; top: number } } | null };
@@ -33,8 +33,8 @@ type MarkInput = {
   motion: Motion;
 };
 // 押している間の指。origin は図の左上の画面上の位置、start・point は図の中の押した位置といまの指の位置、
-// from は押す前の丸の位置、cell は指がいまある区画、following は丸が指を追っているか。
-type Drag = { origin: Point; start: Point; point: Point; from: TasteValue | null; cell: TasteValue | null; following: boolean };
+// from は押す前の丸の位置、cell は指がいまある区画、following は指を動かし始めたか、onFinger は丸の位置を指の位置で直接与えているか。
+type Drag = { origin: Point; start: Point; point: Point; from: TasteValue | null; cell: TasteValue | null; following: boolean; onFinger: boolean };
 
 const indices = Array.from({ length: TASTE_GRID_SIZE }, (_, index) => index);
 
@@ -45,18 +45,21 @@ function selectionHaptic() {
 const spring = (node: Animated.Value | Animated.ValueXY, toValue: number | Point | Animated.ValueXY, config: Spring, overshootClamping = false) =>
   Animated.spring(node, { toValue, ...config, overshootClamping, useNativeDriver: true });
 
-// 図の中の選んだ丸の動き。押すと押した位置へばねで移ってふくらみ、指を動かすと指を追い、動く向きにわずかに伸び、区画を移るたびに触覚を返す。
+// 図の中の選んだ丸の動き。押すと押した位置へばねで移ってふくらみ、指を動かすと指の真下に付き、動く向きにわずかに伸び、区画を移るたびに触覚を返す。
 // 離すといちばん近い位置へばねで吸い付き、1 回だけ行き過ぎて戻る。図の外の指には、丸は図の縁で止まる。
-// 丸の位置は図の左上からの距離。value に合わせて置き直すのは、指が離れているときだけ。
+// 丸の位置は図の左上からの距離で、position と catchUp の和。引きずっている間は position に指の位置を直接入れ（ばねで追わせない）、
+// 動かし始めた瞬間の丸と指の差を catchUp に入れて、ばねで 0 に戻す。これで、丸は飛ばずに指へ追いつき、そのあとは遅れない。
+// value に合わせて置き直すのは、指が離れているときだけ。
 class Mark {
-  readonly position = new Animated.ValueXY();
-  private readonly finger = new Animated.ValueXY();
+  private readonly position = new Animated.ValueXY();
+  private readonly catchUp = new Animated.ValueXY();
   // scale は 0 で見えず、1 が止まっているときの大きさ。stretch は動く向きの伸びで、直角の向きは同じ割合で縮む。
   private readonly scale = new Animated.Value(0);
   private readonly stretch = new Animated.Value(1);
   private readonly angle = new Animated.Value(0);
   readonly transform = [
-    ...this.position.getTranslateTransform(),
+    { translateX: Animated.add(this.position.x, this.catchUp.x) },
+    { translateY: Animated.add(this.position.y, this.catchUp.y) },
     { scale: this.scale },
     { rotate: this.angle.interpolate({ inputRange: [-Math.PI, Math.PI], outputRange: ['-180deg', '180deg'] }) },
     { scaleX: this.stretch },
@@ -134,7 +137,7 @@ class Mark {
     const rect = element.getBoundingClientRect();
     const origin = { x: rect.left, y: rect.top };
     const point = this.pointOf(event, origin, input.size, input.radius);
-    const drag: Drag = { origin, start: point, point, from: this.target, cell: this.target, following: false };
+    const drag: Drag = { origin, start: point, point, from: this.target, cell: this.target, following: false, onFinger: false };
     this.drag = drag;
     // 押した区画の中心へ、丸がなければその場に現れ、あれば今の位置からばねで移る。
     const pressed = tasteFromPoint(point.x, point.y, input.size.width, input.size.height);
@@ -152,11 +155,10 @@ class Mark {
     const drag = this.drag;
     if (!input || !input.size || !drag) return;
     drag.point = this.pointOf(event, drag.origin, input.size, input.radius);
-    this.finger.setValue(drag.point);
-    // 指が少し動いたら、丸は指を追い始める。
-    if (!drag.following && Math.hypot(drag.point.x - drag.start.x, drag.point.y - drag.start.y) >= input.motion.dragStart) {
+    if (drag.onFinger) this.position.setValue(drag.point);
+    else if (!drag.following && Math.hypot(drag.point.x - drag.start.x, drag.point.y - drag.start.y) >= input.motion.dragStart) {
       drag.following = true;
-      spring(this.position, this.finger, input.motion.follow).start();
+      this.takeFinger(drag, input.motion);
     }
     const speed = Math.hypot(vx, vy);
     if (drag.following && speed > 0) {
@@ -165,6 +167,20 @@ class Mark {
       spring(this.stretch, 1, input.motion.snap).start();
     }
     if (drag.following) this.enter(drag, input.size);
+  }
+
+  // 指が動き始めたら、いまの丸の位置（ネイティブの値）を読んで、その差を catchUp に移し、position を指の位置にする。
+  private takeFinger(drag: Drag, motion: Motion) {
+    this.position.stopAnimation((mark) => {
+      if (this.drag !== drag) return;
+      this.catchUp.stopAnimation((offset) => {
+        if (this.drag !== drag) return;
+        this.catchUp.setValue({ x: mark.x + offset.x - drag.point.x, y: mark.y + offset.y - drag.point.y });
+        this.position.setValue(drag.point);
+        drag.onFinger = true;
+        spring(this.catchUp, { x: 0, y: 0 }, motion.catchUp).start();
+      });
+    });
   }
 
   // 離したときは指の区画に吸い付いて選択を渡す。ほかの操作に指を取られたとき（release が null）は、押す前の位置へ戻り、選択は変えない。
@@ -210,7 +226,7 @@ function useMark({ value, disabled, onChange }: { value: TasteValue | null; disa
   useEffect(() => {
     mark.update({
       plot, size, disabled, onChange, lockScroll, radius,
-      motion: { follow: motion.tasteFollow, snap: motion.tasteSnap, press: motion.tastePress, stretch: motion.tasteStretch, stretchMax: motion.tasteStretchMax, dragStart: motion.tasteDragStart },
+      motion: { catchUp: motion.tasteCatchUp, snap: motion.tasteSnap, press: motion.tastePress, stretch: motion.tasteStretch, stretchMax: motion.tasteStretchMax, dragStart: motion.tasteDragStart },
     });
   }, [mark, size, disabled, onChange, lockScroll, radius, motion]);
   useEffect(() => { mark.place(value); }, [mark, value, size]);
