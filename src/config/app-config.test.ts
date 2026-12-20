@@ -67,6 +67,9 @@ describe('eas.json', () => {
     expect(easJson.build.production.autoIncrement).toBe(true);
     expect(easJson.submit.production.ios).toBeDefined();
   });
+  it('提出先のアプリの ID は数字の文字列', () => {
+    expect(easJson.submit.production.ios.ascAppId).toMatch(/^[0-9]+$/);
+  });
 });
 
 describe('公開ページ', () => {
@@ -79,6 +82,10 @@ describe('公開ページ', () => {
     expect(privacy.protocol).toBe('https:');
     expect(support.protocol).toBe('https:');
     expect(privacy.host).toBe(support.host);
+  });
+
+  it('App Store に出る名前は Brewia', () => {
+    expect(storeJson.apple.info.ja.title).toBe('Brewia');
   });
 
   it('URL の道筋が site/ の中のページに対応している', () => {
