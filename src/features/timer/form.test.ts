@@ -1,0 +1,44 @@
+import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
+import { conditionsForm, describeConditions, validateConditions } from './form';
+
+const initial = () => conditionsForm(APP_DEFAULT_CONDITIONS);
+
+describe('タイマーの条件入力', () => {
+  it('既定値だけで開始でき、任意項目は未設定のまま残る', () => {
+    expect(validateConditions(initial())).toEqual({ valid: true, conditions: APP_DEFAULT_CONDITIONS });
+  });
+  it('小数・全角数字を読み、挽き目 0 を未設定と区別する', () => {
+    expect(validateConditions({ ...initial(), beanWeight: ' １５．５ ', grind: '0', waterTemp: '９２', pours: [{ time: '０', water: '５０．５' }] })).toMatchObject({
+      valid: true, conditions: { beanWeight: 15.5, grind: 0, waterTemp: 92, pours: [{ time: 0, water: 50.5 }] },
+    });
+  });
+  it.each(['', '0', '-1', 'NaN', 'Infinity', '1e3', '0x10', '1,000', '1.2.3', '9'.repeat(400)])('豆量と湯量の不正な入力を拒否する: %s', (value) => {
+    expect(validateConditions({ ...initial(), beanWeight: value, waterWeight: value })).toMatchObject({ valid: false, errors: { beanWeight: expect.any(String), waterWeight: expect.any(String) } });
+  });
+  it.each(['-1', 'NaN', 'abc'])('挽き目の不正な入力を拒否する: %s', (grind) => {
+    expect(validateConditions({ ...initial(), grind })).toMatchObject({ valid: false, errors: { grind: expect.any(String) } });
+  });
+  it.each(['0', '100.1', 'NaN'])('湯温の範囲を検証する: %s', (waterTemp) => {
+    expect(validateConditions({ ...initial(), waterTemp })).toMatchObject({ valid: false, errors: { waterTemp: expect.any(String) } });
+  });
+  it.each([
+    [{ time: '', water: '10' }], [{ time: '1.5', water: '10' }],
+    [{ time: '0', water: '0' }], [{ time: '0', water: '251' }],
+    [{ time: '0', water: '50' }, { time: '0', water: '100' }],
+    [{ time: '30', water: '50' }, { time: '20', water: '100' }],
+    [{ time: '0', water: '50' }, { time: '30', water: '50' }],
+    [{ time: '0', water: '100' }, { time: '30', water: '50' }],
+  ])('注湯の未入力・順序・累計湯量を検証する', (...pours) => {
+    expect(validateConditions({ ...initial(), pours })).toMatchObject({ valid: false, errors: { pours: expect.any(String) } });
+  });
+  it('追加・変更・削除した手順をそのまま条件にする', () => {
+    const form = { ...initial(), pours: [{ time: '0', water: '50' }, { time: '30', water: '250' }] };
+    expect(validateConditions(form)).toMatchObject({ valid: true, conditions: { pours: [{ time: 0, water: 50 }, { time: 30, water: 250 }] } });
+    expect(validateConditions({ ...form, pours: form.pours.slice(1) })).toMatchObject({ valid: true, conditions: { pours: [{ time: 30, water: 250 }] } });
+    expect(validateConditions({ ...form, pours: [] })).toMatchObject({ valid: true, conditions: { pours: [] } });
+  });
+  it('表示の単位と未設定を明示する', () => {
+    expect(describeConditions(APP_DEFAULT_CONDITIONS)).toBe('豆 15 g ／ 湯 250 g ／ 挽き目 未設定 ／ 湯温 未設定');
+    expect(describeConditions({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 })).toContain('挽き目 0 ／ 湯温 92 ℃');
+  });
+});

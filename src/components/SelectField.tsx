@@ -14,10 +14,11 @@ export type SelectFieldProps<Value extends string> = {
   options: readonly SelectOption<Value>[];
   onChange: (value: Value | null) => void;
   disabled?: boolean;
+  allowEmpty?: boolean;
   error?: string;
 };
 
-export function SelectField<Value extends string>({ label, value, options, onChange, disabled = false, error }: SelectFieldProps<Value>) {
+export function SelectField<Value extends string>({ label, value, options, onChange, disabled = false, allowEmpty = true, error }: SelectFieldProps<Value>) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
@@ -56,7 +57,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           <Screen footer={<Button label="閉じる" variant="secondary" onPress={() => setOpen(false)} />}>
             <SectionHeading title={`${label}を選択`} />
             <View>
-              <ListRow title="未選択" selected={value === null} detail={value === null ? '選択中' : undefined} onPress={() => choose(null)} />
+              {allowEmpty && <ListRow title="未選択" selected={value === null} detail={value === null ? '選択中' : undefined} onPress={() => choose(null)} />}
               {options.map((option) => (
                 <ListRow key={option.value} title={option.label} selected={value === option.value} detail={value === option.value ? '選択中' : undefined} onPress={() => choose(option.value)} />
               ))}

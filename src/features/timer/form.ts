@@ -1,0 +1,69 @@
+import type { BrewConditions } from '@/domain/types';
+
+export type ConditionsForm = {
+  beanWeight: string;
+  waterWeight: string;
+  grind: string;
+  waterTemp: string;
+  pours: { time: string; water: string }[];
+};
+export type ConditionsErrors = Partial<Record<keyof ConditionsForm, string>>;
+export type ConditionsResult = { valid: true; conditions: BrewConditions } | { valid: false; errors: ConditionsErrors };
+
+export function conditionsForm(conditions: BrewConditions): ConditionsForm {
+  return {
+    beanWeight: String(conditions.beanWeight), waterWeight: String(conditions.waterWeight),
+    grind: conditions.grind === null ? '' : String(conditions.grind),
+    waterTemp: conditions.waterTemp === null ? '' : String(conditions.waterTemp),
+    pours: conditions.pours.map(({ time, water }) => ({ time: String(time), water: String(water) })),
+  };
+}
+
+function numberInput(value: string): number | null {
+  const normalized = value.trim().replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - '０'.charCodeAt(0))).replace(/．/g, '.');
+  if (!normalized) return null;
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return NaN;
+  const number = Number(normalized);
+  return Number.isFinite(number) ? number : NaN;
+}
+
+export function validateConditions(form: ConditionsForm): ConditionsResult {
+  const errors: ConditionsErrors = {};
+  const beanWeight = numberInput(form.beanWeight);
+  const waterWeight = numberInput(form.waterWeight);
+  const grind = numberInput(form.grind);
+  const waterTemp = numberInput(form.waterTemp);
+  if (beanWeight === null || !(beanWeight > 0)) errors.beanWeight = '豆量は 0 より大きい数で入力してください。';
+  if (waterWeight === null || !(waterWeight > 0)) errors.waterWeight = '湯量は 0 より大きい数で入力してください。';
+  if (grind !== null && !(grind >= 0)) errors.grind = '挽き目は 0 以上の数で入力してください。';
+  if (waterTemp !== null && !(waterTemp >= 1 && waterTemp <= 100)) errors.waterTemp = '湯温は 1〜100 ℃ で入力してください。';
+  const pours: BrewConditions['pours'] = [];
+  for (const [index, pour] of form.pours.entries()) {
+    const time = numberInput(pour.time);
+    const water = numberInput(pour.water);
+    const previous = pours[index - 1];
+    if (time === null || !Number.isSafeInteger(time) || time < 0 || water === null || !(water > 0)) {
+      errors.pours = `${index + 1} 投目の経過秒は 0 以上の整数、累計湯量は 0 より大きい数で入力してください。`;
+      break;
+    }
+    if (previous && (time <= previous.time || water <= previous.water)) {
+      errors.pours = `${index + 1} 投目は、前の手順より経過秒と累計湯量を増やしてください。`;
+      break;
+    }
+    if (waterWeight !== null && water > waterWeight) {
+      errors.pours = `${index + 1} 投目の累計湯量を、抽出条件の湯量以下にしてください。`;
+      break;
+    }
+    pours.push({ time, water });
+  }
+  if (Object.keys(errors).length || beanWeight === null || waterWeight === null) return { valid: false, errors };
+  return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
+}
+
+export function describeConditions(conditions: BrewConditions): string {
+  return [
+    `豆 ${conditions.beanWeight} g`, `湯 ${conditions.waterWeight} g`,
+    conditions.grind === null ? '挽き目 未設定' : `挽き目 ${conditions.grind}`,
+    conditions.waterTemp === null ? '湯温 未設定' : `湯温 ${conditions.waterTemp} ℃`,
+  ].join(' ／ ');
+}
