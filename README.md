@@ -1,39 +1,41 @@
 # Brewia
 
-世界各国のコーヒー豆との出会いと、その豆をどのように抽出してどのように味わったかを、記録するアプリ。単なる記録ではなく、豆ごとの履歴と、抽出ごとの体験が積み重なっていく「コーヒー体験の航海日誌」のようなプロダクトです。
+Brewia は、コーヒーの抽出を計り、味わいを 1 タップで記録し、次の一杯の条件を提案する iOS アプリです。データは端末内の SQLite に保存し、アカウントや通信は使いません。
 
-### Core Features
+- 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
+- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。対象は iPhone（縦向き、明るい表示と暗い表示）です。
 
-- コーヒー豆の情報管理
-- コーヒーの抽出レシピや、抽出したカップのログ管理
-- 抽出したカップのテイスティングノート
+## 開発手順
 
-### PWA 対応
+必要なもの: Node.js、pnpm、Xcode（iOS シミュレータを含む）。
 
-ホーム画面に追加することでアプリとしてインストール可能です。オフライン時はフォールバックページが表示されます。マニフェストは `/manifest.webmanifest`、Service Worker は `/sw.js` として配信されます。
-
-## Getting Started
-
-このリポジトリをクローンした後、以下のコードを実行してサーバーを起動することができます。ブラウザで `http://localhost:3000` を開き、アプリケーションへアクセスしましょう！
-
-```shell
-cd brewia
+```sh
 pnpm install
-pnpm start
 ```
 
-## Documentation
+検証は次の 4 つで、すべて成功が前提です。
 
-### 仕様書（開発資産）
+```sh
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm exec expo-doctor
+```
 
-- [要件定義書](./docs/requirements.md)
-- [API 仕様書](./docs/api-spec.md)
-- [データ仕様書](./docs/data-spec.md)
-- [画面仕様書](./docs/screen-spec.md)
+テストは Node 上で動きます。データ層のテストは Node 組み込みの `node:sqlite` を使うため、端末やシミュレータは要りません。
 
-### 開発ガイド
+シミュレータでの起動は、手元でネイティブビルドを作って行います。シェルに UTF-8 の言語設定がないと CocoaPods が失敗するため、`LANG=en_US.UTF-8` を付けます。
 
-- [Development Guide](./docs/development-guide.md)
-- [認証アーキテクチャ](./docs/auth-architecture.md)
-- [写真フォーム抽出](./docs/photo-form-extraction.md)
-- [Data Structures（型早見表）](./docs/data-structures.md)
+```sh
+LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
+```
+
+`ios/` は `expo prebuild` が生成する成果物です。コミットしません（`.expo/` も同様です）。
+
+コードの書き方（セミコロンあり、シングルクォート）は `pnpm lint` が確かめます。色・余白・文字の規則は `src/theme/` に集め、画面に直書きしません。
+
+## 公開用の素材
+
+- アイコン `assets/icon.png`（1024×1024、透過なし、sRGB）とスプラッシュ `assets/splash.png`（明るい表示）・`assets/splash-dark.png`（暗い表示）は、タイマーを表す円弧と、しずくを 1 つにまとめた図形です。アイコンは銅色の地に白、スプラッシュは透過の地に銅色（暗い表示では明るい銅色）で描いています。スプラッシュの背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。
+- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML で、`wrangler.jsonc` の設定で Cloudflare Workers が `site/` を配信します。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。アプリの動作（端末内だけに保存、通信なし）に合わせて書いており、動作を変えたら一緒に直します。
+- App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。どちらも、`eas.json` の提出設定が読む App Store Connect の API キーの環境変数 `ASC_KEY_PATH`（キーのファイルの場所）・`ASC_KEY_ID`・`ASC_ISSUER_ID` が要ります。`eas.json` の `ascAppId` は、App Store Connect にアプリを登録したあとで、そのアプリの ID を数字で書きます。スクリーンショットは `store/apple/screenshot/ja/` に画面サイズごと（`APP_IPHONE_67` は 1320×2868、`APP_IPHONE_61` は 1206×2622）に 5 枚ずつ置き、`store.config.json` の `screenshots` に登録しています。

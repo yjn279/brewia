@@ -1,0 +1,55 @@
+import type { BeanInput } from '@/domain/types';
+
+export type BeanFormValues = Omit<BeanInput, 'priceJpy'> & { price: string };
+type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', string>>;
+type BeanFormResult =
+  | { valid: true; input: BeanInput }
+  | { valid: false; errors: BeanFormErrors };
+
+export function beanFormValues(bean?: BeanInput): BeanFormValues {
+  if (!bean) {
+    return {
+      name: '', roaster: '', country: null, roast: null, process: null,
+      region: '', farm: '', variety: '', notes: '', price: '',
+    };
+  }
+  return {
+    name: bean.name, roaster: bean.roaster, country: bean.country,
+    roast: bean.roast, process: bean.process, region: bean.region,
+    farm: bean.farm, variety: bean.variety, notes: bean.notes,
+    price: bean.priceJpy === null ? '' : String(bean.priceJpy),
+  };
+}
+
+export function validateBeanForm(values: BeanFormValues): BeanFormResult {
+  const errors: BeanFormErrors = {};
+  const name = values.name.trim();
+  const roaster = values.roaster.trim();
+  const price = values.price.trim().replace(/[０-９]/g, (digit) =>
+    String(digit.charCodeAt(0) - '０'.charCodeAt(0)));
+  if (!name) errors.name = '名前を入力してください。';
+  if (!roaster) errors.roaster = 'ロースターを入力してください。';
+  if (price && !/^[0-9]+$/.test(price)) {
+    errors.price = '価格は 0 以上の整数で入力してください。';
+  } else if (price && !Number.isSafeInteger(Number(price))) {
+    errors.price = '価格が大きすぎます。';
+  }
+  if (Object.keys(errors).length > 0) return { valid: false, errors };
+  return {
+    valid: true,
+    input: {
+      name, roaster, country: values.country, roast: values.roast,
+      process: values.process, region: values.region, farm: values.farm,
+      variety: values.variety, notes: values.notes,
+      priceJpy: price === '' ? null : Number(price),
+    },
+  };
+}
+
+export function parseBeanId(value: string | string[] | undefined): number {
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error('豆を指定する情報が正しくありません。豆の一覧から開き直してください。');
+  }
+  return Number(value);
+}
+

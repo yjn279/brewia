@@ -1,0 +1,86 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import appJson from '../../app.json';
+import storeJson from '../../store.config.json';
+import easJson from '../../eas.json';
+import { themes } from '../theme/tokens';
+
+describe('app.json', () => {
+  const { expo } = appJson;
+
+  it('開発サーバーが生成するルートの型に依存しない', () => {
+    expect(expo).not.toHaveProperty('experiments.typedRoutes');
+  });
+
+  it('識別情報が揃っている', () => {
+    expect(expo.name).toBe('Brewia');
+    expect(expo.slug).toBe('brewia');
+    expect(expo.owner).toBe('yjn279');
+    expect(expo.ios.bundleIdentifier).toBe('com.yjn279.brewia');
+  });
+
+  it('iPhone 専用・縦向き固定・端末の外観設定に従う', () => {
+    expect(expo.ios.supportsTablet).toBe(false);
+    expect(expo.orientation).toBe('portrait');
+    expect(expo.userInterfaceStyle).toBe('automatic');
+  });
+});
+
+describe('ストア公開の設定', () => {
+  const { expo } = appJson;
+  const splash = expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen') as [
+    string,
+    { backgroundColor: string; dark: { backgroundColor: string } },
+  ];
+
+  it('バージョンは 1.0.0、暗号化の申告は不要、追跡と収集はなし', () => {
+    expect(expo.version).toBe('1.0.0');
+    expect(expo.ios.config.usesNonExemptEncryption).toBe(false);
+    expect(expo.ios.privacyManifests.NSPrivacyTracking).toBe(false);
+    expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
+  });
+
+  it('アイコンとスプラッシュの背景色が、画面の背景色に合っている', () => {
+    expect(expo.icon).toBe('./assets/icon.png');
+    expect(splash[1].backgroundColor).toBe(themes.light.colors.background);
+    expect(splash[1].dark.backgroundColor).toBe(themes.dark.colors.background);
+  });
+});
+
+describe('App Store のスクリーンショット', () => {
+  const root = join(__dirname, '../..');
+
+  it('登録した画像が実在する', () => {
+    for (const paths of Object.values(storeJson.apple.info.ja.screenshots)) {
+      expect(paths).toHaveLength(5);
+      for (const path of paths) expect(existsSync(join(root, path))).toBe(true);
+    }
+  });
+});
+
+describe('eas.json', () => {
+  it('build と submit の production がある', () => {
+    expect(easJson.build.production.autoIncrement).toBe(true);
+    expect(easJson.submit.production.ios).toBeDefined();
+  });
+});
+
+describe('公開ページ', () => {
+  const root = join(__dirname, '../..');
+  const { privacyPolicyUrl, supportUrl } = storeJson.apple.info.ja;
+  const privacy = new URL(privacyPolicyUrl);
+  const support = new URL(supportUrl);
+
+  it('プライバシーポリシーとサポートの URL は、同じホストの https', () => {
+    expect(privacy.protocol).toBe('https:');
+    expect(support.protocol).toBe('https:');
+    expect(privacy.host).toBe(support.host);
+  });
+
+  it('URL の道筋が site/ の中のページに対応している', () => {
+    for (const url of [privacy, support]) {
+      expect(url.pathname.endsWith('/')).toBe(true);
+      expect(existsSync(join(root, 'site', url.pathname, 'index.html'))).toBe(true);
+    }
+  });
+});
