@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
 import { formatClock } from '@/logic/timer';
@@ -28,6 +28,9 @@ export default function RecordsScreen() {
 
 function RecordsList({ onRetry }: { onRetry: () => void }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // 大きな文字では、豆の名前と日時を縦に積む。
+  const stacked = fontScale >= theme.layout.stackFontScale;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   // 読み直しのあいだは、前の一覧を出したままにする。
@@ -73,8 +76,8 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
               })}
             >
               <View style={{ flex: 1, gap: theme.space.xs }}>
-                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm }}>
-                  <AppText variant="label" numberOfLines={1} style={{ flex: 1 }}>{bean?.name ?? '—'}</AppText>
+                <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'baseline', gap: theme.space.sm }}>
+                  <AppText variant="label" oneLine style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '—'}</AppText>
                   <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{date}</AppText>
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>

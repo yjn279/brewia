@@ -49,7 +49,7 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
       {endedAt === null && <KeepAwake report={report} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
         <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
-        {state.bean && <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.name}</AppText>}
+        {state.bean && <AppText variant="caption" tone="textMuted" oneLine>{state.bean.name}</AppText>}
       </View>
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
       <View>

@@ -30,7 +30,7 @@ export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
         })}
       >
         {bean
-          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} numberOfLines={1}>{bean.name}</AppText>
+          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} oneLine>{bean.name}</AppText>
           : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} />}
         <Icon name="choose" tone="accent" size="small" />
       </Pressable>

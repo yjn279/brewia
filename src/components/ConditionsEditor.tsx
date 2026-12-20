@@ -4,7 +4,7 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { FieldMark } from './ConditionFacts';
 import { Icon } from './Icon';
-import { IssueText, TextField } from './TextField';
+import { TextField } from './TextField';
 import { formatClock } from '@/logic/timer';
 import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
@@ -86,19 +86,18 @@ function GrindScale() {
 }
 
 // 抽出条件の入力。項目はアイコンと欄の中の単位で示す。空欄は未入力。
-// 誤りの理由は欄の下に出す。大きな文字では半分の幅に収まらないので、最初の誤りの理由だけをフォームの幅で最後に出す。
+// 欄は 2 列に並べ、大きな文字では数字と単位が切れないよう 1 列に積む。
 export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
-  const firstError = fields.map(({ field }) => errors[field]).find((issue) => issue !== undefined);
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.lg }}>
+    <View style={{ flexDirection: stacked ? 'column' : 'row', flexWrap: stacked ? 'nowrap' : 'wrap', gap: theme.space.lg }}>
       {fields.map(({ field, label, unit, inputMode }) => (
-        <View key={field} style={[half, { gap: theme.space.sm }]}>
+        <View key={field} style={[!stacked && half, { gap: theme.space.sm }]}>
           <TextField
             label={label}
             mark={<View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>}
@@ -108,13 +107,11 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
             inputMode={inputMode}
             editable={!disabled}
             error={errors[field]}
-            errorText={!stacked}
             placeholder="—"
           />
           {field === 'grind' && <GrindScale />}
         </View>
       ))}
-      {stacked && firstError && <View style={{ flexBasis: '100%' }}><IssueText issue={firstError} /></View>}
     </View>
   );
 }
