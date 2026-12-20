@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useScreenFocus } from './Screen';
 
-export type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
+type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
   label: string;
   value: string;
   onChangeText: (value: string) => void;
@@ -17,6 +17,12 @@ export function TextField({ label, value, onChangeText, error, hint, multiline =
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
   const [contentHeight, setContentHeight] = useState(0);
+  // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
+  useEffect(() => {
+    if (!focused) return;
+    reportFocus(true);
+    return () => reportFocus(false);
+  }, [focused, reportFocus]);
   // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
   const { fontSize, fontWeight, lineHeight } = theme.typography.body;
   return (
@@ -42,8 +48,8 @@ export function TextField({ label, value, onChangeText, error, hint, multiline =
           setContentHeight(event.nativeEvent.contentSize.height);
           props.onContentSizeChange?.(event);
         }}
-        onFocus={(event) => { setFocused(true); reportFocus(true); onFocus?.(event); }}
-        onBlur={(event) => { setFocused(false); reportFocus(false); onBlur?.(event); }}
+        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={[
           {
             fontSize, fontWeight, lineHeight: multiline ? lineHeight : undefined,

@@ -3,7 +3,7 @@ import { completedBrew, savedSessionBrew, type TimerSnapshot } from './model';
 
 export const SAVED_NOTICE = '抽出を保存しました。';
 
-export type TimerStorage = {
+type TimerStorage = {
   listBeans: () => Promise<Bean[]>;
   listBrews: () => Promise<Brew[]>;
   loadTimerSession: () => Promise<TimerSession | null>;

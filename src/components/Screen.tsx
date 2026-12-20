@@ -4,7 +4,7 @@ import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { Button } from './Button';
 
-export type ScreenProps = {
+type ScreenProps = {
   children: ReactNode;
   footer?: ReactNode;
   edges?: Edge[];

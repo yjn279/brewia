@@ -21,7 +21,7 @@ const lightColors = {
   disabledText: '#66584E',
 } as const;
 
-export type ThemeColors = { [Key in keyof typeof lightColors]: string };
+type ThemeColors = { [Key in keyof typeof lightColors]: string };
 
 // 暗い表示: エスプレッソの焦げ茶を地に、クレマの色の文字と強調。主ボタンは沈んだ銅色の面にする。
 const darkColors: ThemeColors = {
@@ -92,7 +92,7 @@ const shared = {
   layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, compactHeight: 700, halfBasis: '40%' },
 } as const;
 
-export type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
+type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
 export type TextTone = 'text' | 'textMuted' | 'accent' | 'onPrimary' | 'danger' | 'onDanger' | 'warning' | 'disabledText';
 
 export const themes: Record<'light' | 'dark', Theme> = {

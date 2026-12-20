@@ -2,8 +2,6 @@
 import { getDb } from './connection';
 import { createRepository, type Repository } from './repository';
 
-export type { Bean, BeanInput, Brew, BrewConditions, BrewEdit, Lap, NewBrew, PourStep, Taste, TimerSession } from '../domain/types';
-
 let repository: Promise<Repository> | null = null;
 const repo = (): Promise<Repository> => (repository ??= getDb().then(createRepository));
 

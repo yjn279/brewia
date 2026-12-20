@@ -44,18 +44,6 @@ export type CountryId = (typeof COUNTRIES)[number]['id']
 export type RoastId = (typeof ROASTS)[number]['id']
 export type ProcessId = (typeof PROCESSES)[number]['id']
 
-type Choice = { readonly id: string; readonly label: string }
-
-function labelOf(choices: readonly Choice[], id: string): string {
-  const found = choices.find((choice) => choice.id === id);
-  if (!found) throw new Error(`Unknown choice id: ${id}`);
-  return found.label;
-}
-
-export const countryLabel = (id: CountryId): string => labelOf(COUNTRIES, id);
-export const roastLabel = (id: RoastId): string => labelOf(ROASTS, id);
-export const processLabel = (id: ProcessId): string => labelOf(PROCESSES, id);
-
 export const isCountryId = (value: string): value is CountryId =>
   COUNTRIES.some((choice) => choice.id === value);
 export const isRoastId = (value: string): value is RoastId =>

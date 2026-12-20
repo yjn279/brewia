@@ -40,7 +40,7 @@ export type Suggestion = {
   changes: SuggestedChange[]
 }
 
-export type SuggestedChange = {
+type SuggestedChange = {
   /** 変える内容（画面にそのまま出せる日本語） */
   change: string
   /** その根拠（画面にそのまま出せる日本語） */
@@ -68,9 +68,12 @@ function fitLine(points: { x: number; y: number }[]): Fit | null {
 const sign = (v: number) => (v > 0 ? 1 : -1);
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 
+/** 味わいを記録した抽出。当てはめに使う。 */
+type TastedBrew = Brew & { taste: Taste };
+
 /** 濃さの軸で変える湯量の差（g）。当てはめが使えなければ null。 */
-function fitWaterDelta(tasted: Brew[], latest: Brew, strength: number): number | null {
-  const fit = fitLine(tasted.map((b) => ({ x: b.waterWeight / b.beanWeight, y: b.taste!.strength })));
+function fitWaterDelta(tasted: TastedBrew[], latest: Brew, strength: number): number | null {
+  const fit = fitLine(tasted.map((b) => ({ x: b.waterWeight / b.beanWeight, y: b.taste.strength })));
   // 湯が増える（比が上がる）ほど薄くなるので、傾きは負になるはず
   if (!fit || fit.slope > -SUGGEST.minSlope) return null;
   const targetWater = Math.round((-fit.intercept / fit.slope) * latest.beanWeight);
@@ -80,10 +83,9 @@ function fitWaterDelta(tasted: Brew[], latest: Brew, strength: number): number |
 }
 
 /** 味の偏りの軸で変える挽き目の差（目盛り）。当てはめが使えなければ null。 */
-function fitGrindDelta(tasted: Brew[], latest: Brew, bias: number): number | null {
+function fitGrindDelta(tasted: TastedBrew[], latest: Brew, bias: number): number | null {
   if (latest.grind === null) return null;
-  const withGrind = tasted.filter((b) => b.grind !== null);
-  const fit = fitLine(withGrind.map((b) => ({ x: b.grind!, y: b.taste!.bias })));
+  const fit = fitLine(tasted.flatMap((b) => (b.grind === null ? [] : [{ x: b.grind, y: b.taste.bias }])));
   // 数値が大きい（粗い）ほど酸味側（負）になるので、傾きは負になるはず
   if (!fit || fit.slope > -SUGGEST.minSlope) return null;
   const target = Math.round(-fit.intercept / fit.slope);
@@ -98,7 +100,7 @@ function strengthPart(
   taste: Taste,
   latest: Brew,
   conditions: BrewConditions,
-  tasted: Brew[],
+  tasted: TastedBrew[],
 ): SuggestedChange | null {
   if (taste.strength === 0) return null;
   const fitDelta = fitWaterDelta(tasted, latest, taste.strength);
@@ -119,7 +121,7 @@ function biasPart(
   taste: Taste,
   latest: Brew,
   conditions: BrewConditions,
-  tasted: Brew[],
+  tasted: TastedBrew[],
 ): SuggestedChange | null {
   if (taste.bias === 0) return null;
   const fitDelta = fitGrindDelta(tasted, latest, taste.bias);
@@ -168,7 +170,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion 
     };
   }
 
-  const tasted = own.filter((b) => b.taste !== null);
+  const tasted = own.filter((b): b is TastedBrew => b.taste !== null);
   const changes = [
     strengthPart(taste, latest, conditions, tasted),
     biasPart(taste, latest, conditions, tasted),

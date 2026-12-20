@@ -4,7 +4,7 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { describeTaste, tasteFromCell, TASTE_GRID_SIZE, type TasteValue } from './taste';
 
-export type TastePadProps = {
+type TastePadProps = {
   value: TasteValue | null;
   onChange: (value: TasteValue | null) => void;
   disabled?: boolean;

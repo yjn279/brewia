@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type TextTone } from '../theme';
 import { AppText } from './AppText';
@@ -11,12 +10,11 @@ export type ButtonProps = {
   disabled?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  haptic?: 'selection' | 'impact';
   style?: StyleProp<ViewStyle>;
 };
 
 // primary は塗り、secondary は強調色の輪郭、quiet は文字だけ、destructive は危険色の輪郭。
-export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled = false, accessibilityLabel = label, accessibilityHint, haptic, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', size = 'regular', disabled = false, accessibilityLabel = label, accessibilityHint, style }: ButtonProps) {
   const theme = useTheme();
   const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; borderColor: string; tone: TextTone }> = {
     primary: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary, tone: 'onPrimary' },
@@ -33,11 +31,7 @@ export function Button({ label, onPress, variant = 'primary', size = 'regular', 
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={() => {
-        if (haptic === 'selection') void Haptics.selectionAsync();
-        if (haptic === 'impact') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        onPress();
-      }}
+      onPress={onPress}
       style={({ pressed }) => [{
         minHeight: size === 'large' ? theme.size.largeControl : theme.size.control,
         borderRadius: theme.radius.full,

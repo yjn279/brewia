@@ -132,6 +132,11 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
     expect(s?.conditions).toMatchObject({ grind: 9, waterTemp: 100 });
     expect(text(s)).toEqual(['前回は酸味が強かった、挽き目を 1 目盛り細かくします']);
   });
+  it('湯温が下限なら苦味でも湯温は下げず、挽き目だけ動かす', () => {
+    const s = suggestNext([brew(1, t(0, 1), { waterTemp: SUGGEST.minTemp })], 1);
+    expect(s?.conditions).toMatchObject({ grind: 11, waterTemp: SUGGEST.minTemp });
+    expect(text(s)).toEqual(['前回は苦味が強かった、挽き目を 1 目盛り粗くします']);
+  });
   it('湯を減らすと豆量以下になるときは豆量を増やすよう促す', () => {
     const s = suggestNext([brew(1, t(-1, 0), { beanWeight: 15, waterWeight: 20 })], 1);
     expect(s?.conditions.waterWeight).toBe(20);
@@ -141,7 +146,7 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
 
 describe('当てはめ（条件の異なる記録が 3 件以上）', () => {
   it('濃さ: 直線から 0 になる湯量を推定する（幅の上限内）', () => {
-    // 比 15→+2, 16.67→+1 の傾き -0.6/比。最新(250, +1)を通る直線の傾きから推定
+    // 比 15 で濃さ 2、比 16〜17 で濃さ 1。この直線が 0 になる比は最新の比より大きいので、湯を増やす
     const hist = [
       brew(1, t(2, 0), { waterWeight: 225 }),
       brew(2, t(1, 0), { waterWeight: 240 }),
@@ -175,6 +180,26 @@ describe('当てはめ（条件の異なる記録が 3 件以上）', () => {
     const s = suggestNext(hist, 1);
     expect(s?.conditions.grind).toBe(10 + SUGGEST.maxGrindChange);
     expect(text(s)).toEqual(['これまでの記録から、挽き目を 3 目盛り粗くし、湯温を 1 ℃ 下げます']);
+  });
+  it('濃さ: 薄いときは直線から湯量を減らす', () => {
+    const hist = [
+      brew(1, t(1, 0), { waterWeight: 235 }),
+      brew(2, t(0, 0), { waterWeight: 250 }),
+      brew(3, t(-1, 0), { waterWeight: 270 }),
+    ];
+    const s = suggestNext(hist, 1);
+    expect(s?.conditions.waterWeight).toBe(252);
+    expect(text(s)).toEqual(['これまでの記録から、湯量を 18 g 減らします']);
+  });
+  it('偏り: 酸味のときは直線から挽き目を細かくする', () => {
+    const hist = [
+      brew(1, t(0, 1), { grind: 8 }),
+      brew(2, t(0, 0), { grind: 10 }),
+      brew(3, t(0, -1), { grind: 12 }),
+    ];
+    const s = suggestNext(hist, 1);
+    expect(s?.conditions).toMatchObject({ grind: 10, waterTemp: 93 });
+    expect(text(s)).toEqual(['これまでの記録から、挽き目を 2 目盛り細かくし、湯温を 1 ℃ 上げます']);
   });
   it('偏り: 挽き目が null の記録は当てはめから除く', () => {
     const hist = [

@@ -3,8 +3,8 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Button, type ButtonProps } from './Button';
 
-type NoticeAction = Pick<ButtonProps, 'label' | 'onPress' | 'disabled' | 'haptic' | 'accessibilityLabel'>;
-export type NoticeProps = { title: string; description: string; action: NoticeAction };
+type NoticeAction = Pick<ButtonProps, 'label' | 'onPress' | 'disabled' | 'accessibilityLabel'>;
+type NoticeProps = { title: string; description: string; action: NoticeAction };
 
 // 残りの高さの中央に置く。説明は文の区切りで改行し、語の途中で折り返さない。
 export function EmptyState({ title, description, action }: NoticeProps) {
@@ -20,7 +20,7 @@ export function EmptyState({ title, description, action }: NoticeProps) {
   );
 }
 
-export type BadgeProps = { label: string; tone?: 'neutral' | 'accent' | 'warning' };
+type BadgeProps = { label: string; tone?: 'neutral' | 'accent' | 'warning' };
 
 export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   const theme = useTheme();

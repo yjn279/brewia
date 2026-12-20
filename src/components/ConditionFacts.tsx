@@ -13,7 +13,7 @@ export function ConditionFacts({ conditions }: { conditions: BrewConditions }) {
       accessible
       accessibilityRole="text"
       accessibilityLanguage="ja-JP"
-      accessibilityLabel={facts.map(({ label, value }) => `${label} ${value === '—' ? '未設定' : value}`).join('、')}
+      accessibilityLabel={facts.map(({ label, spokenValue }) => `${label} ${spokenValue}`).join('、')}
       style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.md, columnGap: theme.space.lg }}
     >
       {facts.map(({ label, value }) => (

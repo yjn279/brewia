@@ -44,7 +44,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.entries.length === 0 ? (
-        <EmptyState title="淹れた一杯が、ここに残ります" description={'タイマーで淹れて保存すると、\nここに記録が残ります。\n味わいはあとから 1 タップで。'} action={{ label: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
+        <EmptyState title="一杯が、ここに残ります" description={'タイマーで淹れて保存すると、\nここに記録が残ります。\n味わいはあとから 1 タップで。'} action={{ label: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
       ) : (
         <View>
           {state.entries.map(({ brew, bean, date, summary, taste }) => (

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
+import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Button } from './Button';
 import { SectionHeading } from './ListRow';
 import { TextField } from './TextField';
-import { useTheme } from '@/theme';
 import { validateConditions, type ConditionsForm } from './conditions';
 
 function Pair({ children }: { children: ReactNode }) {
@@ -16,6 +16,8 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
   const theme = useTheme();
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
+  // 空欄の手順は未入力として案内し、入力した値の誤りだけを赤く示す。
+  const pourMissing = !result.valid && result.pourMissing;
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
   const field = (key: 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp', label: string) => (
     <View style={half}>
@@ -48,7 +50,7 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
             </Pair>
           </View>
         ))}
-        {errors.pours && <AppText tone="danger" accessibilityRole="alert">{errors.pours}</AppText>}
+        {errors.pours && <AppText tone={pourMissing ? 'textMuted' : 'danger'} accessibilityRole={pourMissing ? undefined : 'alert'}>{errors.pours}</AppText>}
         <Button label="手順を追加" variant="secondary" disabled={disabled} onPress={() => onChange({ ...form, pours: [...form.pours, { time: '', water: '' }] })} />
       </View>
     </View>

@@ -1,4 +1,4 @@
-import { COUNTRIES, PROCESSES, ROASTS, countryLabel, isCountryId, roastLabel } from './choices';
+import { COUNTRIES, PROCESSES, ROASTS, isCountryId } from './choices';
 
 describe('choices', () => {
   it('生産国 19 種・焙煎度 8 段階・精製方法 5 種を持つ', () => {
@@ -7,12 +7,11 @@ describe('choices', () => {
     expect(PROCESSES).toHaveLength(5);
   });
 
-  it('id は一意で、日本語の表示に引ける', () => {
+  it('id は一意で、保存値が選択肢の id かを見分けられる', () => {
     for (const list of [COUNTRIES, ROASTS, PROCESSES]) {
       expect(new Set(list.map((c) => c.id)).size).toBe(list.length);
     }
-    expect(countryLabel('costa_rica')).toBe('コスタリカ');
-    expect(roastLabel('full_city')).toBe('フルシティ');
+    expect(isCountryId('costa_rica')).toBe(true);
     expect(isCountryId('Brazil')).toBe(false);
   });
 });

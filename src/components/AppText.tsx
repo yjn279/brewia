@@ -1,7 +1,7 @@
 import { Text, type TextProps } from 'react-native';
 import { useTheme, type TextTone, type TypographyName } from '../theme';
 
-export type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
+type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
   variant?: TypographyName;
   tone?: TextTone;
 };

@@ -1,8 +1,8 @@
 import type { BeanInput } from '@/domain/types';
 
 export type BeanFormValues = Omit<BeanInput, 'priceJpy'> & { price: string };
-export type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', string>>;
-export type BeanFormResult =
+type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', string>>;
+type BeanFormResult =
   | { valid: true; input: BeanInput }
   | { valid: false; errors: BeanFormErrors };
 

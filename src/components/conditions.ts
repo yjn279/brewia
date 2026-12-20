@@ -8,7 +8,8 @@ export type ConditionsForm = {
   pours: { time: string; water: string }[];
 };
 export type ConditionsErrors = Partial<Record<keyof ConditionsForm, string>>;
-export type ConditionsResult = { valid: true; conditions: BrewConditions } | { valid: false; errors: ConditionsErrors };
+// pourMissing: 注湯の手順に空欄があり、値の誤りではなく未入力で条件にできないとき true。
+type ConditionsResult = { valid: true; conditions: BrewConditions } | { valid: false; errors: ConditionsErrors; pourMissing: boolean };
 
 export function conditionsForm(conditions: BrewConditions): ConditionsForm {
   return {
@@ -38,11 +39,17 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   if (grind !== null && !(grind >= 0)) errors.grind = '挽き目は 0 以上の数で入力してください。';
   if (waterTemp !== null && !(waterTemp >= 1 && waterTemp <= 100)) errors.waterTemp = '湯温は 1〜100 ℃ で入力してください。';
   const pours: BrewConditions['pours'] = [];
+  let pourMissing = false;
   for (const [index, pour] of form.pours.entries()) {
     const time = numberInput(pour.time);
     const water = numberInput(pour.water);
     const previous = pours[index - 1];
-    if (time === null || !Number.isSafeInteger(time) || time < 0 || water === null || !(water > 0)) {
+    if (time === null || water === null) {
+      errors.pours = `${index + 1} 投目の経過秒と累計湯量を入れてください。`;
+      pourMissing = true;
+      break;
+    }
+    if (!Number.isSafeInteger(time) || time < 0 || !(water > 0)) {
       errors.pours = `${index + 1} 投目の経過秒は 0 以上の整数、累計湯量は 0 より大きい数で入力してください。`;
       break;
     }
@@ -56,18 +63,21 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
     }
     pours.push({ time, water });
   }
-  if (Object.keys(errors).length || beanWeight === null || waterWeight === null) return { valid: false, errors };
+  if (Object.keys(errors).length || beanWeight === null || waterWeight === null) return { valid: false, errors, pourMissing };
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp, pours } };
 }
 
-export type ConditionFact = { label: string; value: string };
+type ConditionFact = { label: string; value: string; spokenValue: string };
 
-// 抽出条件を「項目名と値」の組で並べる。未設定は「—」で示す。
+const fact = (label: string, value: string | null): ConditionFact =>
+  value === null ? { label, value: '—', spokenValue: '未設定' } : { label, value, spokenValue: value };
+
+// 抽出条件を「項目名と値」の組で並べる。値は画面に出す文字（未設定は「—」）と、読み上げる文字（未設定は「未設定」）を持つ。
 export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
   return [
-    { label: '豆', value: `${conditions.beanWeight} g` },
-    { label: '湯', value: `${conditions.waterWeight} g` },
-    { label: '挽き目', value: conditions.grind === null ? '—' : String(conditions.grind) },
-    { label: '湯温', value: conditions.waterTemp === null ? '—' : `${conditions.waterTemp} ℃` },
+    fact('豆', `${conditions.beanWeight} g`),
+    fact('湯', `${conditions.waterWeight} g`),
+    fact('挽き目', conditions.grind === null ? null : String(conditions.grind)),
+    fact('湯温', conditions.waterTemp === null ? null : `${conditions.waterTemp} ℃`),
   ];
 }

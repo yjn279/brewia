@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 
-export type ListRowProps = {
+type ListRowProps = {
   title: string;
   description?: string;
   detail?: string;
@@ -53,7 +53,7 @@ export function ListRow({ title, description, detail, onPress, chevron = false, 
   ) : <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} style={style}>{content}</View>;
 }
 
-export type SectionHeadingProps = { title: string; description?: string };
+type SectionHeadingProps = { title: string; description?: string };
 
 export function SectionHeading({ title, description }: SectionHeadingProps) {
   const theme = useTheme();

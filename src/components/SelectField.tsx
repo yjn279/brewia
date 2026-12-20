@@ -9,9 +9,9 @@ import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenHeader } from './ScreenHeader';
 
-export type SelectOption<Value extends string> = { value: Value; label: string; description?: string };
+type SelectOption<Value extends string> = { value: Value; label: string; description?: string };
 
-export type OptionSheetProps<Value extends string> = {
+type OptionSheetProps<Value extends string> = {
   title: string;
   open: boolean;
   value: Value | null;
@@ -41,7 +41,7 @@ export function OptionSheet<Value extends string>({ title, open, value, options,
   );
 }
 
-export type SelectFieldProps<Value extends string> = {
+type SelectFieldProps<Value extends string> = {
   label: string;
   value: Value | null;
   options: readonly SelectOption<Value>[];

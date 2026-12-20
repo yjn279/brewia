@@ -22,7 +22,7 @@ describe('抽出条件の入力', () => {
     expect(validateConditions({ ...initial(), waterTemp })).toMatchObject({ valid: false, errors: { waterTemp: expect.any(String) } });
   });
   it.each([
-    [{ time: '', water: '10' }], [{ time: '1.5', water: '10' }],
+    [{ time: '1.5', water: '10' }],
     [{ time: '0', water: '0' }], [{ time: '0', water: '251' }],
     [{ time: '0', water: '50' }, { time: '0', water: '100' }],
     [{ time: '30', water: '50' }, { time: '20', water: '100' }],
@@ -30,6 +30,14 @@ describe('抽出条件の入力', () => {
     [{ time: '0', water: '100' }, { time: '30', water: '50' }],
   ])('注湯の未入力・順序・累計湯量を検証する', (...pours) => {
     expect(validateConditions({ ...initial(), pours })).toMatchObject({ valid: false, errors: { pours: expect.any(String) } });
+  });
+  it.each([
+    [{ time: '', water: '' }], [{ time: '', water: '10' }], [{ time: '0', water: ' ' }],
+  ])('空欄の手順は未入力として条件にしない: %o', (pour) => {
+    expect(validateConditions({ ...initial(), pours: [pour] })).toEqual({ valid: false, errors: { pours: '1 投目の経過秒と累計湯量を入れてください。' }, pourMissing: true });
+  });
+  it('入力した値の誤りは未入力と区別する', () => {
+    expect(validateConditions({ ...initial(), pours: [{ time: '0', water: '50' }, { time: '30', water: '0' }] })).toMatchObject({ valid: false, pourMissing: false });
   });
   it('追加・変更・削除した手順をそのまま条件にする', () => {
     const form = { ...initial(), pours: [{ time: '0', water: '50' }, { time: '30', water: '250' }] };
@@ -39,8 +47,9 @@ describe('抽出条件の入力', () => {
   });
   it('表示の単位と未設定を明示し、挽き目 0 を未設定と区別する', () => {
     expect(conditionFacts(APP_DEFAULT_CONDITIONS)).toEqual([
-      { label: '豆', value: '15 g' }, { label: '湯', value: '250 g' }, { label: '挽き目', value: '—' }, { label: '湯温', value: '—' },
+      { label: '豆', value: '15 g', spokenValue: '15 g' }, { label: '湯', value: '250 g', spokenValue: '250 g' },
+      { label: '挽き目', value: '—', spokenValue: '未設定' }, { label: '湯温', value: '—', spokenValue: '未設定' },
     ]);
-    expect(conditionFacts({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ label: '挽き目', value: '0' }, { label: '湯温', value: '92 ℃' }]);
+    expect(conditionFacts({ ...APP_DEFAULT_CONDITIONS, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ label: '挽き目', value: '0', spokenValue: '0' }, { label: '湯温', value: '92 ℃', spokenValue: '92 ℃' }]);
   });
 });

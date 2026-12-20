@@ -93,7 +93,7 @@ function Suggestion({ state, timer, disabled }: { state: ReadyState; timer: Time
           </View>
         </View>
       ))}
-      {applied && changes.some((line) => !line.applied) && <AppText variant="caption" tone="textMuted">「手元で調整」は条件を調整から変えます。</AppText>}
+      {applied && changes.some((line) => !line.applied) && <AppText variant="caption" tone="textMuted">{'「手元で調整」の項目は反映されません。\n淹れるときに合わせてください。'}</AppText>}
     </View>
   );
 }
