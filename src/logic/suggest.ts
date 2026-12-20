@@ -36,8 +36,17 @@ export type Suggestion = {
   kind: 'adjust' | 'keep'
   /** 反映後の抽出条件。keep のときは前回と同じ。 */
   conditions: BrewConditions
-  /** 画面にそのまま出せる日本語の理由 */
-  reason: string
+  /** 変更点。keep のときは「この条件を続ける」の 1 件 */
+  changes: SuggestedChange[]
+}
+
+export type SuggestedChange = {
+  /** 変える内容（画面にそのまま出せる日本語） */
+  change: string
+  /** その根拠（画面にそのまま出せる日本語） */
+  basis: string
+  /** conditions に反映されているか。false は利用者が手元で変える内容 */
+  applied: boolean
 }
 
 type Fit = { slope: number; intercept: number; distinct: number }
@@ -83,25 +92,27 @@ function fitGrindDelta(tasted: Brew[], latest: Brew, bias: number): number | nul
   return delta !== 0 && sign(delta) === sign(bias) ? delta : null;
 }
 
+const FITTED_BASIS = 'これまでの記録から';
+
 function strengthPart(
   taste: Taste,
   latest: Brew,
   conditions: BrewConditions,
   tasted: Brew[],
-): string | null {
+): SuggestedChange | null {
   if (taste.strength === 0) return null;
   const fitDelta = fitWaterDelta(tasted, latest, taste.strength);
-  const lead = fitDelta === null ? `前回は${taste.strength > 0 ? '濃かった' : '薄かった'}ため、` : 'これまでの記録から、';
+  const basis = fitDelta === null ? `前回は${taste.strength > 0 ? '濃かった' : '薄かった'}` : FITTED_BASIS;
   const delta = fitDelta ?? sign(taste.strength) * SUGGEST.waterStep;
   const water = latest.waterWeight + delta;
   // 湯を減らして豆より少なくなるときは、豆量を言葉で促す
-  if (water <= latest.beanWeight) return `${lead}豆量を増やしてください`;
+  if (water <= latest.beanWeight) return { change: '豆量を増やしてください', basis, applied: false };
   conditions.waterWeight = water;
   conditions.pours = latest.pours.map((p) => ({
     ...p,
     water: Math.round((p.water * water) / latest.waterWeight),
   }));
-  return `${lead}湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`;
+  return { change: `湯量を ${Math.abs(delta)} g ${delta > 0 ? '増やします' : '減らします'}`, basis, applied: true };
 }
 
 function biasPart(
@@ -109,16 +120,16 @@ function biasPart(
   latest: Brew,
   conditions: BrewConditions,
   tasted: Brew[],
-): string | null {
+): SuggestedChange | null {
   if (taste.bias === 0) return null;
   const fitDelta = fitGrindDelta(tasted, latest, taste.bias);
   const sour = taste.bias < 0;
-  const lead = fitDelta === null ? `前回は${sour ? '酸味' : '苦味'}が強かったため、` : 'これまでの記録から、';
+  const basis = fitDelta === null ? `前回は${sour ? '酸味' : '苦味'}が強かった` : FITTED_BASIS;
   const direction = sour ? '細かく' : '粗く';
-  if (latest.grind === null) return `${lead}挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`;
+  if (latest.grind === null) return { change: `挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`, basis, applied: false };
   const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep;
   const grind = latest.grind + delta;
-  if (grind < SUGGEST.minGrind) return `${lead}挽き目はこれ以上細かくできません`;
+  if (grind < SUGGEST.minGrind) return { change: '挽き目はこれ以上細かくできません', basis, applied: false };
   conditions.grind = grind;
   const base = `挽き目を ${Math.abs(delta)} 目盛り${direction}`;
   // 補助の湯温: 酸味 → 上げる、苦味 → 下げる。範囲を外れるときは動かさない
@@ -126,10 +137,10 @@ function biasPart(
     const temp = latest.waterTemp + sign(-taste.bias) * SUGGEST.tempStep;
     if (temp >= SUGGEST.minTemp && temp <= SUGGEST.maxTemp) {
       conditions.waterTemp = temp;
-      return `${lead}${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`;
+      return { change: `${base}し、湯温を ${SUGGEST.tempStep} ℃ ${sour ? '上げます' : '下げます'}`, basis, applied: true };
     }
   }
-  return `${lead}${base}します`;
+  return { change: `${base}します`, basis, applied: true };
 }
 
 /**
@@ -150,13 +161,17 @@ export function suggestNext(brews: readonly Brew[], beanId: number): Suggestion 
     pours: latest.pours.map((p) => ({ ...p })),
   };
   if (taste.strength === 0 && taste.bias === 0) {
-    return { kind: 'keep', conditions, reason: '前回はちょうどよかったため、この条件を続けます' };
+    return {
+      kind: 'keep',
+      conditions,
+      changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true }],
+    };
   }
 
   const tasted = own.filter((b) => b.taste !== null);
-  const reasons = [
+  const changes = [
     strengthPart(taste, latest, conditions, tasted),
     biasPart(taste, latest, conditions, tasted),
-  ].filter((r): r is string => r !== null);
-  return { kind: 'adjust', conditions, reason: `${reasons.join('。')}。` };
+  ].filter((c): c is SuggestedChange => c !== null);
+  return { kind: 'adjust', conditions, changes };
 }

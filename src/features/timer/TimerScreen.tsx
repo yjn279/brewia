@@ -8,7 +8,7 @@ import { latestBrew } from '@/logic/defaults';
 import { useTheme } from '@/theme';
 import { validateConditions } from '@/components/conditions';
 import { ClockFace } from './ClockFace';
-import { suggestionLines, timerSuggestion, type ReadyState } from './model';
+import { timerSuggestion, type ReadyState } from './model';
 import { RunningTimer } from './RunningTimer';
 import { SAVED_NOTICE } from './storage';
 import { useTimer } from './useTimer';
@@ -75,21 +75,21 @@ function Suggestion({ state, timer, disabled }: { state: ReadyState; timer: Time
   const suggestion = timerSuggestion(state);
   if (!suggestion) return null;
   const applied = suggestion.key === state.appliedSuggestionKey;
-  const lines = suggestionLines(suggestion.reason);
+  const { changes } = suggestion;
   return (
     <View style={{ backgroundColor: theme.colors.accentSurface, padding: theme.space.lg, borderRadius: theme.radius.lg, gap: theme.space.sm }}>
       <AppText variant="overline" tone="accent" accessibilityRole="header">{suggestion.kind === 'keep' ? 'この条件を続ける' : '次の一杯に'}</AppText>
-      {suggestion.kind === 'keep' ? <AppText variant="caption" tone="textMuted">{lines[0].basis}</AppText> : lines.map((line) => (
+      {suggestion.kind === 'keep' ? <AppText variant="caption" tone="textMuted">{changes[0].basis}</AppText> : changes.map((line) => (
         <View key={line.change} style={{ gap: theme.space.xxs }}>
           <AppText variant="label">{line.change}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.sm }}>
             <AppText variant="caption" tone="textMuted">{line.basis}</AppText>
-            {line.manual && <Badge label="手元で調整" tone="warning" />}
+            {!line.applied && <Badge label="手元で調整" tone="warning" />}
           </View>
         </View>
       ))}
-      {applied && lines.some((line) => line.manual) && <AppText variant="caption" tone="textMuted">「手元で調整」の項目は反映されません。条件を調整から変えてください。</AppText>}
-      {suggestion.kind === 'adjust' && lines.some((line) => !line.manual) && (applied
+      {applied && changes.some((line) => !line.applied) && <AppText variant="caption" tone="textMuted">「手元で調整」の項目は反映されません。条件を調整から変えてください。</AppText>}
+      {suggestion.kind === 'adjust' && changes.some((line) => line.applied) && (applied
         ? <Badge label="反映済み" tone="accent" />
         : <Button label="提案を反映" variant="secondary" disabled={disabled} onPress={timer.apply} style={{ marginTop: theme.space.xs }} />)}
     </View>
@@ -106,7 +106,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   return (
     <>
       <BeanPicker state={state} timer={timer} disabled={disabled} />
-      <View style={{ flexGrow: 1, justifyContent: 'center', gap: theme.space.md }}>
+      <View style={{ paddingVertical: theme.space.xxl, gap: theme.space.md }}>
         <ClockFace text="0:00" label="経過時間 0:00" />
         {validated.valid ? <ConditionFacts conditions={validated.conditions} /> : <AppText tone="danger" style={{ textAlign: 'center' }}>入力内容を確認してください。</AppText>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: theme.space.md }}>
@@ -114,6 +114,7 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
           <Button label="条件を調整" variant="quiet" disabled={disabled} onPress={() => setEditing(true)} style={{ paddingHorizontal: theme.space.sm }} />
         </View>
       </View>
+      <View style={{ flexGrow: 1 }} />
       {previous?.taste === null && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.md, padding: theme.space.lg, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface }}>
           <View style={{ flexGrow: 1, flexBasis: theme.layout.halfBasis, gap: theme.space.xs }}>
