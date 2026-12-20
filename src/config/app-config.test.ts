@@ -19,6 +19,10 @@ describe('app.json', () => {
     expect(expo.ios.bundleIdentifier).toBe('com.yjn279.brewia');
   });
 
+  it('Apple のチーム ID は英大文字と数字 10 字', () => {
+    expect(expo.ios.appleTeamId).toMatch(/^[A-Z0-9]{10}$/);
+  });
+
   it('iPhone 専用・縦向き固定・端末の外観設定に従う', () => {
     expect(expo.ios.supportsTablet).toBe(false);
     expect(expo.orientation).toBe('portrait');
