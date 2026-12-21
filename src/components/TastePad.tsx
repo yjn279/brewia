@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, PanResponder, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { IconButton } from './Icon';
-import { useScrollLock } from './Screen';
 import { describeTaste, sameTaste, spokenTasteState, tasteCenter, tasteFromCell, tasteFromPoint, TASTE_GRID_SIZE, type TasteValue } from './taste';
 
 type TastePadProps = {
@@ -22,13 +21,12 @@ type Point = { x: number; y: number };
 type Size = { width: number; height: number };
 type Spring = { stiffness: number; damping: number; mass: number };
 type Motion = { catchUp: Spring; snap: Spring; press: number; stretch: number; stretchMax: number; dragStart: number };
-// 図の外から渡すもの。plot は図の面、radius は丸の半径、lockScroll は画面の縦のスクロールを止める口。
+// 図の外から渡すもの。plot は図の面、radius は丸の半径。
 type MarkInput = {
   plot: { current: { getBoundingClientRect: () => { left: number; top: number } } | null };
   size: Size | null;
   disabled: boolean;
   onChange: (value: TasteValue) => void;
-  lockScroll: (locked: boolean) => void;
   radius: number;
   motion: Motion;
 };
@@ -75,7 +73,7 @@ class Mark {
   readonly responder = PanResponder.create({
     onStartShouldSetPanResponder: () => this.claimable(),
     onMoveShouldSetPanResponder: () => this.claimable(),
-    // 図に触れている間は、画面のスクロールにも戻るスワイプにも指を渡さない。
+    // 図に触れている間は、ほかの部品に指を渡さない。
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (event) => this.grant(event),
     onPanResponderMove: (event, gesture) => this.move(event, gesture.vx, gesture.vy),
@@ -133,7 +131,6 @@ class Mark {
     const input = this.input;
     const element = input?.plot.current;
     if (!input || !input.size || !element) return;
-    input.lockScroll(true);
     const rect = element.getBoundingClientRect();
     const origin = { x: rect.left, y: rect.top };
     const point = this.pointOf(event, origin, input.size, input.radius);
@@ -189,7 +186,6 @@ class Mark {
     const drag = this.drag;
     if (!input || !input.size || !drag) return;
     this.drag = null;
-    input.lockScroll(false);
     const { width, height } = input.size;
     const taken = release === null;
     // 速くはじいた指は move が届く前に離れることがあるので、離した位置でも動いたかを見る。
@@ -217,7 +213,6 @@ class Mark {
 
 function useMark({ value, disabled, onChange }: { value: TasteValue | null; disabled: boolean; onChange: (value: TasteValue) => void }) {
   const theme = useTheme();
-  const lockScroll = useScrollLock();
   const plot = useRef<ComponentRef<typeof View>>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [mark] = useState(() => new Mark());
@@ -225,14 +220,14 @@ function useMark({ value, disabled, onChange }: { value: TasteValue | null; disa
   const radius = theme.size.tasteMark / 2;
   useEffect(() => {
     mark.update({
-      plot, size, disabled, onChange, lockScroll, radius,
+      plot, size, disabled, onChange, radius,
       motion: { catchUp: motion.tasteCatchUp, snap: motion.tasteSnap, press: motion.tastePress, stretch: motion.tasteStretch, stretchMax: motion.tasteStretchMax, dragStart: motion.tasteDragStart },
     });
-  }, [mark, size, disabled, onChange, lockScroll, radius, motion]);
+  }, [mark, size, disabled, onChange, radius, motion]);
   useEffect(() => { mark.place(value); }, [mark, value, size]);
   const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: Size } }) =>
     setSize((current) => current?.width === layout.width && current.height === layout.height ? current : { width: layout.width, height: layout.height });
-  return { plot, onLayout, mark };
+  return { plot, size, onLayout, mark };
 }
 
 // 味わいの図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味、右が苦味）。
@@ -243,55 +238,80 @@ export function TastePad({ label, value, saved, onChange, disabled = false, clea
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
-  const { plot: plotRef, onLayout, mark } = useMark({ value, disabled, onChange });
+  const { plot: plotRef, size, onLayout, mark } = useMark({ value, disabled, onChange });
+  const hold = useRef<ScrollViewInstance>(null);
+  const holdOffset = theme.size.tasteHold;
+  const rest = () => hold.current?.scrollTo({ x: holdOffset, y: holdOffset, animated: false });
+  // 戻したこと自体もスクロールの終わりとして届くので、元の位置にあるときは戻さない。
+  const restIfMoved = ({ nativeEvent: { contentOffset } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (contentOffset.x !== holdOffset || contentOffset.y !== holdOffset) rest();
+  };
   const axis = (text: string) => <AppText variant="overline" tone="textMuted" style={{ textAlign: 'center' }}>{text}</AppText>;
   const line = { position: 'absolute', backgroundColor: theme.colors.divider } as const;
   const markSize = theme.size.tasteMark;
-  const plot = (
-    <View
-      ref={plotRef}
-      onLayout={onLayout}
-      {...mark.responder.panHandlers}
-      style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}
+  // 図は、四辺に遊び（tasteHold）を持つ縦横のスクロールの中に置く。図に触れた指は、どの向きに動かしてもまずこのスクロールが取るので、
+  // 本文の縦のスクロールは始まらず、戻るスワイプ（横に動けるスクロールの中では、そのスクロールが指を取らなかったときだけ始まる）も始まらない。
+  // 図の動きは PanResponder が受け取る。スクロールは遊びの中で最大 tasteHold だけ動き、置いたときと指を離したときに、図が枠にちょうど重なる位置へ戻す。
+  const plotArea = size && (
+    <ScrollView
+      ref={hold}
+      style={StyleSheet.absoluteFill}
+      contentContainerStyle={{ width: size.width + 2 * holdOffset, height: size.height + 2 * holdOffset, padding: holdOffset }}
+      bounces={false}
+      scrollsToTop={false}
+      showsHorizontalScrollIndicator={false}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      disableScrollViewPanResponder
+      onContentSizeChange={rest}
+      onScrollEndDrag={restIfMoved}
+      onMomentumScrollEnd={restIfMoved}
     >
-      <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
-      <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
-      {indices.map((row) => (
-        <View key={row} style={{ flex: 1, flexDirection: 'row' }}>
-          {indices.map((column) => {
-            const taste = tasteFromCell(row, column);
-            const center = taste.strength === 0 && taste.bias === 0;
-            const point = center
-              ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
-              : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
-            return (
-              <View
-                key={column}
-                accessible
-                accessibilityRole="button"
-                accessibilityLanguage="ja-JP"
-                accessibilityLabel={describeTaste(taste)}
-                accessibilityState={{ selected: sameTaste(value, taste), disabled }}
-                onAccessibilityTap={() => { if (!disabled) onChange(taste); }}
-                style={{ flex: 1, minWidth: theme.size.tasteCell, minHeight: theme.size.tasteCell, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <View style={[{ borderRadius: theme.radius.full }, point]} />
-              </View>
-            );
-          })}
-        </View>
-      ))}
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[{
-          position: 'absolute', left: -markSize / 2, top: -markSize / 2, width: markSize, height: markSize, borderRadius: theme.radius.full,
-          backgroundColor: disabled ? theme.colors.disabledText : theme.colors.primary,
-        }, { transform: mark.transform }]}
-      />
-    </View>
+      <View
+        ref={plotRef}
+        {...mark.responder.panHandlers}
+        style={{ width: size.width, height: size.height, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}
+      >
+        <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
+        <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
+        {indices.map((row) => (
+          <View key={row} style={{ flex: 1, flexDirection: 'row' }}>
+            {indices.map((column) => {
+              const taste = tasteFromCell(row, column);
+              const center = taste.strength === 0 && taste.bias === 0;
+              const point = center
+                ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
+                : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
+              return (
+                <View
+                  key={column}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLanguage="ja-JP"
+                  accessibilityLabel={describeTaste(taste)}
+                  accessibilityState={{ selected: sameTaste(value, taste), disabled }}
+                  onAccessibilityTap={() => { if (!disabled) onChange(taste); }}
+                  style={{ flex: 1, minWidth: theme.size.tasteCell, minHeight: theme.size.tasteCell, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <View style={[{ borderRadius: theme.radius.full }, point]} />
+                </View>
+              );
+            })}
+          </View>
+        ))}
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[{
+            position: 'absolute', left: -markSize / 2, top: -markSize / 2, width: markSize, height: markSize, borderRadius: theme.radius.full,
+            backgroundColor: disabled ? theme.colors.disabledText : theme.colors.primary,
+          }, { transform: mark.transform }]}
+        />
+      </View>
+    </ScrollView>
   );
+  const plot = <View onLayout={onLayout} style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1 }}>{plotArea}</View>;
   const clear = clearable && value !== null;
   return (
     <View>

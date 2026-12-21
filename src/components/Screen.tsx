@@ -13,20 +13,12 @@ type ScreenProps = {
 type ReportFocus = (focused: boolean, target?: HostInstance | null) => void;
 
 const FocusContext = createContext<ReportFocus | null>(null);
-const ScrollLockContext = createContext<((locked: boolean) => void) | null>(null);
 
 // 入力欄が、置かれた Screen に入力の始まりと終わりを伝える。target は入力中に見せる範囲で、省略すると入力中の欄そのもの。
 export function useScreenFocus() {
   const report = useContext(FocusContext);
   if (!report) throw new Error('入力欄は Screen の中に置いてください。');
   return report;
-}
-
-// 指で動かす部品が、触れている間だけ、置かれた Screen の縦のスクロールを止める。
-export function useScrollLock() {
-  const lock = useContext(ScrollLockContext);
-  if (!lock) throw new Error('スクロールを止める部品は Screen の中に置いてください。');
-  return lock;
 }
 
 // 本文はスクロールし、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。
@@ -96,52 +88,48 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
     target.current = range ?? TextInput.State.currentlyFocusedInput() ?? null;
     show();
   }, [show]);
-  const [scrollLocked, setScrollLocked] = useState(false);
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
   return (
     <FocusContext value={reportFocus}>
-      <ScrollLockContext value={setScrollLocked}>
-        <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
-          <ScrollView
-            ref={scroll}
-            scrollEnabled={!scrollLocked}
-            contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: theme.space.xl, paddingTop: theme.space.lg, paddingBottom: theme.space.xxl + keyboardHeight, gap: theme.space.xl }, contentStyle]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            automaticallyAdjustContentInsets={false}
-            contentInsetAdjustmentBehavior="never"
-            scrollEventThrottle={16}
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              viewportBottom.current = y + height;
-              sizes.current.viewport = height;
-              setMetrics((current) => ({ ...current, viewport: height }));
-              reveal();
-            }}
-            onContentSizeChange={(_, content) => { sizes.current.content = content; setMetrics((current) => ({ ...current, content })); reveal(); }}
-            onScrollBeginDrag={() => { scrolling.current = true; }}
-            onScrollEndDrag={(event) => {
-              // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
-              const { contentOffset, velocity } = event.nativeEvent;
-              const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
-              if (!resting) return;
-              scrolling.current = false;
-              settle();
-            }}
-            onMomentumScrollBegin={() => { scrolling.current = true; }}
-            onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
-            onScroll={(event) => { const y = event.nativeEvent.contentOffset.y; offset.current = y; setMetrics((current) => ({ ...current, offset: y })); }}
-          >
-            {children}
-          </ScrollView>
-          {footer && (
-            <View style={{
-              paddingHorizontal: theme.space.xl, paddingTop: theme.space.sm, paddingBottom: theme.space.lg, gap: theme.space.sm, backgroundColor: theme.colors.background,
-              borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.divider : theme.colors.background,
-            }}>{footer}</View>
-          )}
-        </SafeAreaView>
-      </ScrollLockContext>
+      <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: theme.space.xl, paddingTop: theme.space.lg, paddingBottom: theme.space.xxl + keyboardHeight, gap: theme.space.xl }, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustContentInsets={false}
+          contentInsetAdjustmentBehavior="never"
+          scrollEventThrottle={16}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            viewportBottom.current = y + height;
+            sizes.current.viewport = height;
+            setMetrics((current) => ({ ...current, viewport: height }));
+            reveal();
+          }}
+          onContentSizeChange={(_, content) => { sizes.current.content = content; setMetrics((current) => ({ ...current, content })); reveal(); }}
+          onScrollBeginDrag={() => { scrolling.current = true; }}
+          onScrollEndDrag={(event) => {
+            // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
+            const { contentOffset, velocity } = event.nativeEvent;
+            const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
+            if (!resting) return;
+            scrolling.current = false;
+            settle();
+          }}
+          onMomentumScrollBegin={() => { scrolling.current = true; }}
+          onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
+          onScroll={(event) => { const y = event.nativeEvent.contentOffset.y; offset.current = y; setMetrics((current) => ({ ...current, offset: y })); }}
+        >
+          {children}
+        </ScrollView>
+        {footer && (
+          <View style={{
+            paddingHorizontal: theme.space.xl, paddingTop: theme.space.sm, paddingBottom: theme.space.lg, gap: theme.space.sm, backgroundColor: theme.colors.background,
+            borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.divider : theme.colors.background,
+          }}>{footer}</View>
+        )}
+      </SafeAreaView>
     </FocusContext>
   );
 }
