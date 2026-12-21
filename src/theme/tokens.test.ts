@@ -1,3 +1,4 @@
+import { ROASTS } from '../domain/choices';
 import { themes } from './tokens';
 
 function luminance(hex: string): number {
@@ -33,5 +34,15 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.border, colors.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('焙煎度の色', () => {
+  it('すべての焙煎度が色を持ち、浅いほど明るく、深いほど暗い', () => {
+    const { roastColors } = themes.light;
+    expect(Object.keys(roastColors).sort()).toEqual(ROASTS.map((roast) => roast.id).sort());
+    const values = ROASTS.map((roast) => luminance(roastColors[roast.id]));
+    for (let index = 1; index < values.length; index += 1) expect(values[index]).toBeLessThan(values[index - 1]);
+    expect(themes.dark.roastColors).toBe(roastColors);
   });
 });

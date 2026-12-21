@@ -1,24 +1,26 @@
 // 保存値は安定した識別子（id）、画面の表示は日本語（label）。
+// 生産国は国旗の絵文字（flag）を持つ。ブレンドは 1 つの国ではないので国旗を持たない（null）。
+// 焙煎度の色は見た目の決まりとして src/theme/tokens.ts の roastColors に置く。
 export const COUNTRIES = [
-  { id: 'brazil', label: 'ブラジル' },
-  { id: 'burundi', label: 'ブルンジ' },
-  { id: 'colombia', label: 'コロンビア' },
-  { id: 'costa_rica', label: 'コスタリカ' },
-  { id: 'el_salvador', label: 'エルサルバドル' },
-  { id: 'ethiopia', label: 'エチオピア' },
-  { id: 'guatemala', label: 'グアテマラ' },
-  { id: 'honduras', label: 'ホンジュラス' },
-  { id: 'indonesia', label: 'インドネシア' },
-  { id: 'jamaica', label: 'ジャマイカ' },
-  { id: 'kenya', label: 'ケニア' },
-  { id: 'nicaragua', label: 'ニカラグア' },
-  { id: 'panama', label: 'パナマ' },
-  { id: 'papua_new_guinea', label: 'パプアニューギニア' },
-  { id: 'rwanda', label: 'ルワンダ' },
-  { id: 'tanzania', label: 'タンザニア' },
-  { id: 'vietnam', label: 'ベトナム' },
-  { id: 'yemen', label: 'イエメン' },
-  { id: 'blended', label: 'ブレンド' },
+  { id: 'brazil', label: 'ブラジル', flag: '🇧🇷' },
+  { id: 'burundi', label: 'ブルンジ', flag: '🇧🇮' },
+  { id: 'colombia', label: 'コロンビア', flag: '🇨🇴' },
+  { id: 'costa_rica', label: 'コスタリカ', flag: '🇨🇷' },
+  { id: 'el_salvador', label: 'エルサルバドル', flag: '🇸🇻' },
+  { id: 'ethiopia', label: 'エチオピア', flag: '🇪🇹' },
+  { id: 'guatemala', label: 'グアテマラ', flag: '🇬🇹' },
+  { id: 'honduras', label: 'ホンジュラス', flag: '🇭🇳' },
+  { id: 'indonesia', label: 'インドネシア', flag: '🇮🇩' },
+  { id: 'jamaica', label: 'ジャマイカ', flag: '🇯🇲' },
+  { id: 'kenya', label: 'ケニア', flag: '🇰🇪' },
+  { id: 'nicaragua', label: 'ニカラグア', flag: '🇳🇮' },
+  { id: 'panama', label: 'パナマ', flag: '🇵🇦' },
+  { id: 'papua_new_guinea', label: 'パプアニューギニア', flag: '🇵🇬' },
+  { id: 'rwanda', label: 'ルワンダ', flag: '🇷🇼' },
+  { id: 'tanzania', label: 'タンザニア', flag: '🇹🇿' },
+  { id: 'vietnam', label: 'ベトナム', flag: '🇻🇳' },
+  { id: 'yemen', label: 'イエメン', flag: '🇾🇪' },
+  { id: 'blended', label: 'ブレンド', flag: null },
 ] as const;
 
 export const ROASTS = [
@@ -50,3 +52,14 @@ export const isRoastId = (value: string): value is RoastId =>
   ROASTS.some((choice) => choice.id === value);
 export const isProcessId = (value: string): value is ProcessId =>
   PROCESSES.some((choice) => choice.id === value);
+
+export function countryOf(id: CountryId) {
+  const choice = COUNTRIES.find((candidate) => candidate.id === id);
+  if (!choice) throw new RangeError(`生産国 ${id} は選択肢にありません。`);
+  return choice;
+}
+export function roastOf(id: RoastId) {
+  const choice = ROASTS.find((candidate) => candidate.id === id);
+  if (!choice) throw new RangeError(`焙煎度 ${id} は選択肢にありません。`);
+  return choice;
+}

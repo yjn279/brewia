@@ -9,5 +9,6 @@ export { ListRow } from './ListRow';
 export { EmptyState, Badge } from './Notice';
 export { TasteGlyph, TastePad } from './TastePad';
 export { BeanChooser } from './BeanChooser';
+export { beanMarks, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { ConditionsEditor, OrdinalBadge, StepLine } from './ConditionsEditor';
 export { ConditionFacts, type Delta } from './ConditionFacts';

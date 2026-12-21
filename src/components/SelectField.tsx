@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
@@ -8,7 +8,10 @@ import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenHeader } from './ScreenHeader';
 
-type SelectOption<Value extends string> = { value: Value; label: string; description?: string };
+// leading・trailing は行の目印（ListRow と同じ）。accessibilityLabel は目印の意味を言葉で足すときに使う。
+type SelectOption<Value extends string> = {
+  value: Value; label: string; description?: string; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
+};
 
 type OptionSheetProps<Value extends string> = {
   title: string;
@@ -33,7 +36,7 @@ export function OptionSheet<Value extends string>({ title, open, value, options,
           <View>
             {emptyLabel !== undefined && <ListRow title="-" accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />}
             {options.map((option) => (
-              <ListRow key={option.value} title={option.label} description={option.description} checked={value === option.value} onPress={() => onChoose(option.value)} />
+              <ListRow key={option.value} title={option.label} description={option.description} leading={option.leading} trailing={option.trailing} accessibilityLabel={option.accessibilityLabel} checked={value === option.value} onPress={() => onChoose(option.value)} />
             ))}
           </View>
         </Screen>
@@ -83,7 +86,10 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           gap: theme.space.sm,
         })}
       >
-        <AppText tone={disabled ? 'disabledText' : 'text'} style={{ flex: 1 }}>{selected?.label ?? ''}</AppText>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+          {selected?.leading}
+          <AppText tone={disabled ? 'disabledText' : 'text'}>{selected?.label ?? ''}</AppText>
+        </View>
         <Icon name="choose" tone="disabledText" size="small" />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}

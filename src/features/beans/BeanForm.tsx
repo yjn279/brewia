@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button, IconButton, Screen, ScreenHeader, SelectField, TextField } from '@/components';
+import { Button, CountryFlag, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField } from '@/components';
 import { createBean, deleteBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
-const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label }));
-const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label }));
+// 生産国は名前の前に国旗、焙煎度は名前の前に色の見本を出す。
+const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} /> }));
+const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label, leading: <RoastSwatch roast={id} /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, label }));
 
 export function BeanForm({ bean }: { bean?: Bean }) {

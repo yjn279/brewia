@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenHeader } from '@/components';
+import { AppText, beanMarks, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenHeader } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { listBeans } from '@/db';
 import type { Bean } from '@/domain/types';
@@ -46,7 +46,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
       ) : (
         <View>
           {state.beans.map((bean) => (
-            <ListRow key={bean.id} title={bean.name} description={bean.roaster} chevron accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+            <ListRow key={bean.id} title={bean.name} description={bean.roaster} {...beanMarks(bean)} chevron accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
           ))}
         </View>
       ))}

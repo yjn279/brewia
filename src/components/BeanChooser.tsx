@@ -3,10 +3,11 @@ import { Pressable } from 'react-native';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { beanMarks } from './ChoiceMark';
 import { Icon } from './Icon';
 import { OptionSheet } from './SelectField';
 
-// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「-」で、読み上げは「なし」）が下から出る。
+// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「-」で、読み上げは「なし」。行は豆の一覧と同じく名前の前に国旗、右に焙煎度の丸）が下から出る。
 export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
   bean: Bean | null; beans: readonly Bean[]; onChoose: (bean: Bean | null) => void; disabled?: boolean;
 }) {
@@ -38,7 +39,7 @@ export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
         title="豆"
         open={open}
         value={bean ? String(bean.id) : null}
-        options={beans.map((candidate) => ({ value: String(candidate.id), label: candidate.name, description: candidate.roaster }))}
+        options={beans.map((candidate) => ({ value: String(candidate.id), label: candidate.name, description: candidate.roaster, ...beanMarks(candidate) }))}
         emptyLabel="なし"
         onClose={() => setOpen(false)}
         onChoose={(id) => {
