@@ -8,6 +8,14 @@ type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'
   oneLine?: boolean;
 };
 
+// 文字の種類ごとの、端末の設定に対する実際の拡大の倍率（上限 maxFontScale で止めたもの）。文字に添える印の大きさをそろえるときに使う。
+export function useTextScale(variant: TypographyName): number {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const max = theme.maxFontScale[variant];
+  return max === 0 ? fontScale : Math.min(fontScale, max);
+}
+
 // 拡大の上限は文字の種類ごとに規則で決める。日本語は文節で折り返す。
 export function AppText({ variant = 'body', tone = 'text', oneLine = false, style, ...props }: AppTextProps) {
   const theme = useTheme();

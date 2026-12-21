@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { FieldMark } from './ConditionFacts';
 import { Icon } from './Icon';
 import { TextField } from './TextField';
@@ -97,6 +97,8 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
+  // 欄の名前の左の印は、名前の文字と同じ倍率で大きくする。
+  const markScale = useTextScale('overline');
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
@@ -108,7 +110,7 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
             label={label}
             mark={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, minHeight: theme.size.icon }}>
-                <FieldMark field={field} />
+                <FieldMark field={field} scale={markScale} />
                 <AppText variant="overline" tone="textMuted">{name}</AppText>
               </View>
             }

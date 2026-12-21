@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
@@ -57,6 +57,9 @@ type SelectFieldProps<Value extends string> = {
 
 export function SelectField<Value extends string>({ label, value, options, onChange, disabled = false, allowEmpty = true, error }: SelectFieldProps<Value>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // 大きな文字では、選んだ値の目印を名前の上に置き、名前に欄の幅を譲る（ListRow と同じ）。
+  const large = fontScale >= theme.layout.stackFontScale;
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
@@ -86,7 +89,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           gap: theme.space.sm,
         })}
       >
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+        <View style={{ flex: 1, flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: theme.space.sm }}>
           {selected?.leading}
           <AppText tone={disabled ? 'disabledText' : 'text'}>{selected?.label ?? ''}</AppText>
         </View>

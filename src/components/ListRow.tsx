@@ -24,12 +24,14 @@ type ListRowProps = {
 export function ListRow({ title, description, detail, leading, trailing, onPress, chevron = false, disabled = false, checked, accessibilityLabel, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
+  // 大きな文字では、名前の前の目印を名前の上に置き、名前に行の幅を譲る。
+  const large = fontScale >= theme.layout.stackFontScale;
   // 選ぶ一覧の行は積まず、チェックの印を右に置いたまま名前を折り返す。
-  const stacked = fontScale >= theme.layout.stackFontScale && checked === undefined;
+  const stacked = large && checked === undefined;
   const content = (
     <>
       <View style={{ flex: stacked ? undefined : 1, gap: theme.space.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+        <View style={{ flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: theme.space.sm }}>
           {leading}
           <AppText variant={chevron ? 'label' : 'body'} tone={disabled ? 'disabledText' : 'text'}>{title}</AppText>
         </View>

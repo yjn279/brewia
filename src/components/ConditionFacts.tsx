@@ -5,9 +5,9 @@ import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { conditionFacts, spokenConditions, type ConditionField } from './conditions';
 
-// 条件の項目の印。数字の上で意味が取れる大きさと濃さにする。
-export function FieldMark({ field }: { field: ConditionField }) {
-  return <Icon name={field} size="field" tone="text" />;
+// 条件の項目の印。数字の上で意味が取れる大きさと濃さにする。scale は欄の名前と並べるときの、名前の文字の倍率。
+export function FieldMark({ field, scale }: { field: ConditionField; scale?: number }) {
+  return <Icon name={field} size="field" tone="text" scale={scale} />;
 }
 
 // 提案が示す、項目の数字の動き。

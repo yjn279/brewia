@@ -1,4 +1,4 @@
-export { AppText } from './AppText';
+export { AppText, useTextScale } from './AppText';
 export { Screen } from './Screen';
 export { ScreenHeader } from './ScreenHeader';
 export { Button } from './Button';
