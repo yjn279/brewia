@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
@@ -229,9 +229,23 @@ function useBlob({ value, disabled, onChange }: { value: TasteValue | null; disa
     });
   }, [blob, size, disabled, still, onChange, radius, motion]);
   useEffect(() => { blob.place(value); }, [blob, value, size]);
-  const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: Size } }) =>
-    setSize((current) => current?.width === layout.width && current.height === layout.height ? current : { width: layout.width, height: layout.height });
-  return { plot, size, onLayout, blob };
+  // 図の枠の大きさは、描くたびに枠から直接読む（配置が済んだ直後に同期で読める）。大きさの知らせ（onLayout）は、図を描き直さずに枠だけが変わったときに使う。
+  // 枠に大きさがないのは起きてはならない状態なので、図を描かずに誤りとして出す。
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const measure = useCallback(({ width, height }: Size) => {
+    if (!(width > 0 && height > 0)) {
+      console.error('味わいの図の枠に大きさがありません。', { width, height });
+      return;
+    }
+    setSize((current) => current?.width === width && current.height === height ? current : { width, height });
+  }, []);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element) throw new Error('味わいの図の枠が置かれていません。');
+    measure(element.getBoundingClientRect());
+  });
+  const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: Size } }) => measure(layout);
+  return { frame, plot, size, onLayout, blob };
 }
 
 // 塊の形。中心に置いた大きさのない層を angle だけ回し、その中の右向きの直線の上に、中心（付け根）から頭まで tasteBeads 個の間を空けて丸を並べる。
@@ -280,7 +294,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false }: Ta
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
-  const { plot: plotRef, size, onLayout, blob } = useBlob({ value, disabled, onChange });
+  const { frame, plot: plotRef, size, onLayout, blob } = useBlob({ value, disabled, onChange });
   const hold = useRef<ScrollViewInstance>(null);
   const holdOffset = theme.size.tasteHold;
   const rest = () => hold.current?.scrollTo({ x: holdOffset, y: holdOffset, animated: false });
@@ -346,7 +360,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false }: Ta
       </View>
     </ScrollView>
   );
-  const plot = <View onLayout={onLayout} style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1 }}>{plotArea}</View>;
+  const plot = <View ref={frame} onLayout={onLayout} style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1 }}>{plotArea}</View>;
   return (
     <View>
       <View
