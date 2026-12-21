@@ -19,7 +19,7 @@ function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDr
 }
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存する。
-// 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、投目と累計湯量、条件、メモ。
+// 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、条件、投目と累計湯量、メモ。
 export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -144,6 +144,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
         <Icon name="duration" />
         <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
       </View>
+      <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
       {brew.pours.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -162,7 +163,6 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
           {check.errors.pour && <IssueText issue={check.errors.pour} />}
         </View>
       )}
-      <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
       <TextField label="メモ" value={draft.notes} multiline editable={!busy}
         onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
       <GuestSheet

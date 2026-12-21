@@ -140,8 +140,8 @@ const shared = {
     tasteStretchMax: 0.3,
     tasteDragStart: 6,
   },
-  // stackFontScale 以上の文字の倍率では行の中身を縦に積み、buttonStackFontScale 以上では横に並べたボタンを縦に積む。
-  layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, halfBasis: '40%' },
+  // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
+  layout: { stackFontScale: 1.4, halfBasis: '40%' },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
