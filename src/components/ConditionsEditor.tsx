@@ -16,11 +16,15 @@ const fields: { field: ConditionField; label: string; unit?: string; inputMode: 
 ];
 
 // 番号の丸。「何投目」を示す。
+// 直径は theme の badge を下限に、拡大した数字の行の高さと枠が収まる大きさまで広げ、どの文字の大きさでも正円にする。
 export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; tone?: 'textMuted' | 'accent' }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const scale = theme.maxFontScale.caption === 0 ? fontScale : Math.min(fontScale, theme.maxFontScale.caption);
+  const diameter = Math.max(theme.size.badge, Math.ceil(theme.typography.caption.lineHeight * scale + theme.borderWidth.regular * 2));
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{
-      minWidth: theme.size.badge, minHeight: theme.size.badge, borderRadius: theme.radius.full, alignItems: 'center', justifyContent: 'center',
+      width: diameter, height: diameter, borderRadius: theme.radius.full, alignItems: 'center', justifyContent: 'center',
       borderWidth: theme.borderWidth.regular, borderColor: tone === 'accent' ? theme.colors.accent : theme.colors.border,
     }}>
       <AppText variant="caption" tone={tone}>{number}</AppText>
@@ -29,6 +33,7 @@ export function OrdinalBadge({ number, tone = 'textMuted' }: { number: number; t
 }
 
 // 投目の 1 行。番号の丸・注ぎ始め・注ぎ終わり・累計湯量を並べ、言葉は読み上げに持たせる。
+// 行の上下に余白を取り、行を重ねても番号の丸どうしが接しない。
 // 注ぎ始めと注ぎ終わりは、投目のボタンと同じアイコンで見分ける。live は注いでいる投目で、注ぎ終わりの代わりに強調色の点を出す。
 // field は累計湯量の数字の代わりに置く入力欄。読み上げの要素（行）の中に入れると欄が隠れるので、行の隣に置く。大きな文字では行の下に回す。
 export function StepLine({ number, start, end, water, live = false, label, value, field }: {
@@ -47,7 +52,7 @@ export function StepLine({ number, start, end, water, live = false, label, value
   );
   const line = (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }}
-      style={{ flex: field && !stacked ? 1 : undefined, flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.touch }}>
+      style={{ flex: field && !stacked ? 1 : undefined, flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, minHeight: theme.size.touch, paddingVertical: theme.space.sm }}>
       <OrdinalBadge number={number} tone={live ? 'accent' : 'textMuted'} />
       {time('pourStart', start)}
       {time('pourEnd', end)}
