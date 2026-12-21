@@ -30,7 +30,7 @@ export function useScrollLock() {
 
 // 本文はスクロールし、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。
 // 本文に続きがあるときは footer の上に区切り線を出し、スクロールの目印も一度見せる。
-// キーボードが出ている間は本文の下にキーボードの高さぶんの余白を足し、この画面の入力中の欄が隠れるなら、欄がキーボードの上に見えるまで本文を送る。閉じると、開く前の位置に戻す。
+// キーボードが出ている間は本文の下にキーボードの高さぶんの余白を足し、この画面の入力中の欄が隠れるなら、欄がキーボードの上に見えるまで本文を送る。閉じても本文はそのときの位置にとどまる。
 // 数字のキーボードには閉じるキーがないので、この画面の欄に入力している間は、画面の上にキーボードを閉じるアイコンボタンを出す。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
 export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle }: ScreenProps) {
@@ -46,7 +46,6 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
   const keyboardHeightNow = useRef(0);
   const root = useRef<HostInstance>(null);
   const offset = useRef(0);
-  const offsetBeforeKeyboard = useRef<number | null>(null);
   // 入力中の欄がこの画面にあってキーボードに隠れるなら、欄の下に誤りの語句 1 行ぶんと余白を残して、キーボードの上に来るまで本文を送る。
   // シートの中では位置がシートの上端からの値になるので、キーボードの上端も、画面の下端に接するこの画面の下端から求める。
   // 入力の始まりと、本文の枠や大きさが変わったとき（閉じるボタンが出た、キーボードの余白が反映された、誤りの語句が出た）に呼ぶ。
@@ -63,16 +62,9 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
       });
     });
   }, [theme, fontScale]);
-  // キーボードが出るときの本文の位置を覚え、閉じるときにその位置へ戻す。
   useEffect(() => {
     const change = Keyboard.addListener('keyboardWillChangeFrame', ({ endCoordinates }) => {
       const height = Math.max(0, windowHeight - endCoordinates.screenY);
-      if (height > 0) {
-        offsetBeforeKeyboard.current ??= offset.current;
-      } else if (offsetBeforeKeyboard.current !== null) {
-        scroll.current?.scrollTo({ y: offsetBeforeKeyboard.current, animated: false });
-        offsetBeforeKeyboard.current = null;
-      }
       keyboardHeightNow.current = height;
       setKeyboardHeight(height);
     });
