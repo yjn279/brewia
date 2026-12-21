@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
-import { Alert, Keyboard, View } from 'react-native';
+import { Alert, Keyboard } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button, CountryFlag, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField, useConfirmDiscard } from '@/components';
+import { Button, CountryFlag, FieldRow, FormGroup, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField, useConfirmDiscard } from '@/components';
 import { createBean, deleteBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
+// 欄は 4 つの面にまとめる。1) 名前・ロースター、2) 生産国｜焙煎度、3) 地域｜農園・品種｜精製方法、4) 価格（半分の幅）・メモ。
 // 生産国は名前の前に国旗、焙煎度は名前の前に色の見本を出す。
 const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} /> }));
 const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label, leading: <RoastSwatch roast={id} /> }));
@@ -87,20 +88,32 @@ export function BeanForm({ bean }: { bean?: Bean }) {
         back={{ label: '戻る', onPress: () => router.back(), disabled: busy }}
         actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
       />
-      <View style={{ gap: theme.space.lg }}>
+      <FormGroup>
         <TextField label="名前" accessibilityHint="必須" value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" accessibilityHint="必須" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
-      </View>
-      <View style={{ gap: theme.space.lg, marginTop: theme.space.lg }}>
-        <SelectField label="生産国" value={values.country} options={countryOptions} onChange={(value) => change('country', value)} disabled={busy} />
-        <SelectField label="焙煎度" value={values.roast} options={roastOptions} onChange={(value) => change('roast', value)} disabled={busy} />
-        <SelectField label="精製方法" value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
-        <TextField label="地域" value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
-        <TextField label="農園" value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
-        <TextField label="品種" value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
-        <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
+      </FormGroup>
+      <FormGroup>
+        <FieldRow>
+          <SelectField label="生産国" value={values.country} options={countryOptions} onChange={(value) => change('country', value)} disabled={busy} />
+          <SelectField label="焙煎度" value={values.roast} options={roastOptions} onChange={(value) => change('roast', value)} disabled={busy} />
+        </FieldRow>
+      </FormGroup>
+      <FormGroup>
+        <FieldRow>
+          <TextField label="地域" value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
+          <TextField label="農園" value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
+        </FieldRow>
+        <FieldRow>
+          <TextField label="品種" value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
+          <SelectField label="精製方法" value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
+        </FieldRow>
+      </FormGroup>
+      <FormGroup>
+        <FieldRow>
+          <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
+        </FieldRow>
         <TextField label="メモ" value={values.notes} onChangeText={(value) => change('notes', value)} multiline editable={!busy} />
-      </View>
+      </FormGroup>
     </Screen>
   );
 }

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
+import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Brew, Taste } from '@/domain/types';
@@ -18,7 +18,7 @@ function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDr
 }
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存する。
-// 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、条件、投目と累計湯量、メモ。
+// 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 欄）、投目と累計湯量、メモ。
 export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -130,32 +130,38 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
         </View>
         <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
-      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
-        <Icon name="duration" />
-        <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
-      </View>
-      <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
-      {brew.pours.length > 0 && (
-        <View style={{ gap: theme.space.sm }}>
-          <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-            style={{ alignSelf: stacked ? 'flex-start' : 'flex-end', width: stacked ? undefined : theme.size.pourWater }}>累計湯量</AppText>
-          {brew.pours.map((pour, index) => {
-            const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
-            return (
-              <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
-                field={
-                  <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal"
-                    editable={!busy} error={error} errorText={false}
-                    onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
-                } />
-            );
-          })}
-          {check.errors.pour && <IssueText issue={check.errors.pour} />}
+      <FormGroup>
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
+          <Icon name="duration" />
+          <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
         </View>
+        <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
+      </FormGroup>
+      {brew.pours.length > 0 && (
+        <FormGroup>
+          <View style={{ gap: theme.space.sm }}>
+            <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              style={{ alignSelf: stacked ? 'flex-start' : 'flex-end', width: stacked ? undefined : theme.size.pourWater }}>累計湯量</AppText>
+            {brew.pours.map((pour, index) => {
+              const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
+              return (
+                <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
+                  field={
+                    <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal"
+                      editable={!busy} error={error} errorText={false}
+                      onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
+                  } />
+              );
+            })}
+            {check.errors.pour && <IssueText issue={check.errors.pour} />}
+          </View>
+        </FormGroup>
       )}
-      <TextField label="メモ" value={draft.notes} multiline editable={!busy}
-        onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      <FormGroup>
+        <TextField label="メモ" value={draft.notes} multiline editable={!busy}
+          onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      </FormGroup>
       <GuestSheet
         open={adding}
         guests={draft.guests}
