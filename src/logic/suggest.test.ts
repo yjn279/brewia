@@ -9,14 +9,14 @@ function brew(startedAt: number, taste: Taste | null, over: Partial<Brew> = {}):
     beanId: 1,
     startedAt,
     durationSec: 150,
-    laps: [],
+    pours: [],
     notes: '',
     taste,
+    guests: [],
     beanWeight: 15,
     waterWeight: 250,
     grind: 10,
     waterTemp: 92,
-    pours: [],
     ...over,
   };
 }
@@ -57,11 +57,75 @@ describe('提案なし', () => {
   });
 });
 
+describe('豆なし', () => {
+  it('豆なしの抽出だけで提案が出る', () => {
+    const s = suggestNext([brew(1, t(1, 0), { beanId: null })], null);
+    expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
+  });
+  it('豆なしの提案に豆ありの抽出を混ぜない（豆ありに豆なしも混ぜない）', () => {
+    const hist = [brew(1, t(0, 1), { beanId: null }), brew(2, t(1, 0), { beanId: 1 })];
+    expect(text(suggestNext(hist, null))).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(suggestNext(hist, 1))).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
+    expect(suggestNext([brew(1, t(1, 0), { beanId: 1 })], null)).toBeNull();
+  });
+});
+
+describe('ゲストの味わい', () => {
+  it('提案に影響しない（ゲストの味わいだけが違う 2 つの並びで同じ提案）', () => {
+    const hist = (guestTaste: ReturnType<typeof t>) => [
+      brew(1, t(1, 0), { waterWeight: 230, guests: [{ name: 'A', taste: guestTaste }] }),
+      brew(2, t(0, 0), { waterWeight: 260 }),
+      brew(3, t(1, -1), { waterWeight: 240, guests: [{ name: 'B', taste: guestTaste }] }),
+    ];
+    expect(suggestNext(hist(t(-1, 1)), 1)).toEqual(suggestNext(hist(t(1, -1)), 1));
+  });
+  it('自分の味わいが未記録なら、ゲストの味わいがあっても提案は出ない', () => {
+    expect(suggestNext([brew(1, null, { guests: [{ name: 'A', taste: t(1, 0) }] })], 1)).toBeNull();
+  });
+});
+
+describe('豆量・湯量が未入力', () => {
+  it('湯量が未入力: 湯量の動きは量 15 で反映せず、条件の湯量は null のまま', () => {
+    const s = suggestNext([brew(1, t(1, 0), { waterWeight: null, grind: null })], 1);
+    expect(s?.conditions.waterWeight).toBeNull();
+    expect(s?.changes).toEqual([{ change: '湯量を 15 g 増やしてください', basis: '前回は濃かった', applied: false, moves: [{ field: 'waterWeight', direction: 'up', amount: 15, applied: false, blocked: false }] }]);
+    expect(text(suggestNext([brew(1, t(-1, 0), { waterWeight: null })], 1))).toEqual(['前回は薄かった、湯量を 15 g 減らしてください']);
+  });
+  it('湯量が未入力でも、挽き目の変更は反映される', () => {
+    const s = suggestNext([brew(1, t(1, 1), { waterWeight: null })], 1);
+    expect(s?.conditions).toMatchObject({ waterWeight: null, grind: 11, waterTemp: 91 });
+    expect(s?.changes.map((c) => c.applied)).toEqual([false, true]);
+  });
+  it('豆量が未入力: 豆量以下の判定をせず、湯量を動かす', () => {
+    const s = suggestNext([brew(1, t(-1, 0), { beanWeight: null, waterWeight: 25 })], 1);
+    expect(s?.conditions.waterWeight).toBe(10);
+    expect(text(s)).toEqual(['前回は薄かった、湯量を 15 g 減らします']);
+  });
+  it('豆量か湯量が未入力の記録は湯量比の当てはめの点に使わない', () => {
+    // 未入力の記録を除くと湯量の種類は 2 つで、当てはめない
+    const hist = [
+      brew(1, t(1, 0), { waterWeight: 230 }),
+      brew(2, t(0, 0), { waterWeight: 280, beanWeight: null }),
+      brew(3, t(-1, 0), { waterWeight: null }),
+      brew(4, t(1, 0), { waterWeight: 250 }),
+    ];
+    expect(text(suggestNext(hist, 1))).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
+    // 同じ点で両方が入っていれば当てはめる
+    const full = hist.map((b) => ({ ...b, beanWeight: 15, waterWeight: b.waterWeight ?? 300 }));
+    expect(suggestNext(full, 1)?.changes[0].basis).toBe('これまでの記録から');
+  });
+  it('最新の豆量が未入力なら当てはめを使わない', () => {
+    const hist = waterHistory([[280, 0], [300, -1], [230, 1], [250, 1]]);
+    hist[3] = { ...hist[3], beanWeight: null };
+    expect(text(suggestNext(hist, 1))).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
+  });
+});
+
 describe('この条件を続ける', () => {
   it('両軸 0 なら条件を変えず keep', () => {
     const s = suggestNext([brew(1, t(0, 0), { grind: 7 })], 1);
     expect(s).toMatchObject({ kind: 'keep', changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった' }] });
-    expect(s?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 7, waterTemp: 92, pours: [] });
+    expect(s?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 7, waterTemp: 92 });
   });
 });
 
@@ -92,18 +156,6 @@ describe('記録が少ない段階（1 件から出る）', () => {
     const s = suggestNext([brew(1, t(1, 1))], 1);
     expect(s?.conditions).toMatchObject({ waterWeight: 265, grind: 11, waterTemp: 91 });
     expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします', '前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
-  });
-  it('湯量を変えると注湯の手順の累計湯量も比例して直す', () => {
-    const pours = [
-      { time: 0, water: 50 },
-      { time: 45, water: 250 },
-    ];
-    const s = suggestNext([brew(1, t(1, 0), { pours })], 1);
-    expect(s?.conditions.pours).toEqual([
-      { time: 0, water: 53 },
-      { time: 45, water: 265 },
-    ]);
-    expect(pours[1].water).toBe(250);
   });
   it('最新の抽出だけを見る（開始時刻の順で、入力の順ではない）', () => {
     const s = suggestNext([brew(9, t(0, 1)), brew(2, t(-1, 0))], 1);
@@ -145,6 +197,13 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
     const s = suggestNext([brew(1, t(-1, 0), { beanWeight: 15, waterWeight: 25 })], 1);
     expect(s?.conditions.waterWeight).toBe(25);
     expect(text(s)).toEqual(['前回は薄かった、豆量を増やしてください']);
+  });
+  it('豆量が未入力で、湯を減らすと 0 以下になるときは湯量を動かさず、動かせない印にする', () => {
+    for (const waterWeight of [15, 10]) {
+      const s = suggestNext([brew(1, t(-1, 0), { beanWeight: null, waterWeight })], 1);
+      expect(s?.conditions.waterWeight).toBe(waterWeight);
+      expect(s?.changes).toEqual([{ change: '湯量はこれ以上減らせません', basis: '前回は薄かった', applied: false, moves: [{ field: 'waterWeight', direction: 'down', amount: null, applied: false, blocked: true }] }]);
+    }
   });
 });
 
@@ -241,7 +300,7 @@ describe('すべての形', () => {
     const s = suggestNext(hist, 1);
     if (!s) throw new Error('提案がありません');
     const latest = hist.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
-    const before = { beanWeight: latest.beanWeight, waterWeight: latest.waterWeight, grind: latest.grind, waterTemp: latest.waterTemp, pours: latest.pours };
+    const before = { beanWeight: latest.beanWeight, waterWeight: latest.waterWeight, grind: latest.grind, waterTemp: latest.waterTemp };
     expect(s.changes.length).toBeGreaterThan(0);
     for (const c of s.changes) {
       expect(c.change).not.toBe('');
@@ -286,14 +345,66 @@ describe('すべての形', () => {
 
   it('豆量を増やす案は反映されない', () => {
     const s = check([brew(1, t(-1, 0), { beanWeight: 15, waterWeight: 25 })]);
-    expect(s.changes).toEqual([{ change: '豆量を増やしてください', basis: '前回は薄かった', applied: false }]);
+    expect(s.changes).toEqual([{ change: '豆量を増やしてください', basis: '前回は薄かった', applied: false, moves: [{ field: 'beanWeight', direction: 'up', amount: null, applied: false, blocked: false }] }]);
   });
 
   it('当てはめの経路でも、上限で止まる場合でも、変更と条件が合う', () => {
-    expect(check(waterHistory([[150, 1], [200, 1], [400, 0], [250, 1]])).changes[0]).toEqual({ change: '湯量を 30 g 増やします', basis: 'これまでの記録から', applied: true });
+    expect(check(waterHistory([[150, 1], [200, 1], [400, 0], [250, 1]])).changes[0]).toEqual({ change: '湯量を 30 g 増やします', basis: 'これまでの記録から', applied: true, moves: [{ field: 'waterWeight', direction: 'up', amount: 30, applied: true, blocked: false }] });
     const grind = grindHistory([[6, 1], [20, 0], [10, 1]]);
     expect(check(grind).changes[0].applied).toBe(true);
     const grindNoSetting = grind.map((b) => ({ ...b, grind: null }));
     expect(check(grindNoSetting).changes[0].applied).toBe(false);
+  });
+});
+
+describe('動く項目（画面が数字の近くに描く向きと量）', () => {
+  /** 変更点ごとの動く項目を「項目 向き 量 反映/手元/不可」の短い形に */
+  const moves = (s: Suggestion | null) => s?.changes.map((c) => c.moves.map((m) => `${m.field} ${m.direction} ${m.amount ?? '-'} ${m.blocked ? '不可' : m.applied ? '反映' : '手元'}`));
+
+  it('湯量 ±15 g', () => {
+    expect(moves(suggestNext([brew(1, t(1, 0))], 1))).toEqual([['waterWeight up 15 反映']]);
+    expect(moves(suggestNext([brew(1, t(-1, 0))], 1))).toEqual([['waterWeight down 15 反映']]);
+  });
+  it('挽き目 ±1 目盛りと湯温 ±1 ℃（挽き目は数値が小さいほど細かい）', () => {
+    expect(moves(suggestNext([brew(1, t(0, -1))], 1))).toEqual([['grind down 1 反映', 'waterTemp up 1 反映']]);
+    expect(moves(suggestNext([brew(1, t(0, 1))], 1))).toEqual([['grind up 1 反映', 'waterTemp down 1 反映']]);
+  });
+  it('湯温が未設定なら挽き目だけ', () => {
+    expect(moves(suggestNext([brew(1, t(0, 1), { waterTemp: null })], 1))).toEqual([['grind up 1 反映']]);
+  });
+  it('両軸が外れていれば変更点ごとに並ぶ', () => {
+    expect(moves(suggestNext([brew(1, t(1, -1))], 1))).toEqual([['waterWeight up 15 反映'], ['grind down 1 反映', 'waterTemp up 1 反映']]);
+  });
+  it('当てはめの上限（湯量 30 g、挽き目 3 目盛り）', () => {
+    expect(moves(suggestNext(waterHistory([[150, 1], [200, 1], [400, 0], [250, 1]]), 1))).toEqual([['waterWeight up 30 反映']]);
+    expect(moves(suggestNext(grindHistory([[6, 1], [20, 0], [10, 1]]), 1))).toEqual([['grind up 3 反映', 'waterTemp down 1 反映']]);
+  });
+  it('挽き目が未設定: 向きと量を示し、反映しない', () => {
+    expect(moves(suggestNext([brew(1, t(0, -1), { grind: null })], 1))).toEqual([['grind down 1 手元']]);
+    expect(moves(suggestNext([brew(1, t(0, 1), { grind: null })], 1))).toEqual([['grind up 1 手元']]);
+  });
+  it('湯を減らすと豆量以下になる: 豆量を増やす向きだけを示す', () => {
+    expect(moves(suggestNext([brew(1, t(-1, 0), { beanWeight: 15, waterWeight: 25 })], 1))).toEqual([['beanWeight up - 手元']]);
+  });
+  it('挽き目がこれ以上細かくできない: 動かせないことを示す', () => {
+    expect(moves(suggestNext([brew(1, t(0, -1), { grind: 0 })], 1))).toEqual([['grind down - 不可']]);
+  });
+  it('両軸ちょうどいい: 動く項目はない', () => {
+    expect(moves(suggestNext([brew(1, t(0, 0))], 1))).toEqual([[]]);
+  });
+  it('反映された動きの量は、条件の変化と一致する', () => {
+    for (const strength of [-1, 0, 1]) {
+      for (const bias of [-1, 0, 1]) {
+        const latest = brew(1, t(strength, bias));
+        const s = suggestNext([latest], 1);
+        if (!s) throw new Error('提案がありません');
+        for (const m of s.changes.flatMap((c) => c.moves).filter((m) => m.applied)) {
+          const before = latest[m.field];
+          const after = s.conditions[m.field];
+          if (before === null || after === null || m.amount === null) throw new Error(`${m.field} の値がありません`);
+          expect(after - before).toBe(m.direction === 'up' ? m.amount : -m.amount);
+        }
+      }
+    }
   });
 });

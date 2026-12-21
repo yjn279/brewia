@@ -45,7 +45,7 @@ const space = { none: 0, xs: 4, sm: 8, lg: 16, xl: 24, xxl: 32 } as const;
 // 角丸は、面と入力欄の md と、ボタンと印の full の 2 種類。
 const radius = { md: 12, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 88・28・17・13・11 の 5 段階、太さは標準（400）と太め（600）の 2 種類。
+// iOS の標準書体を使う。大きさは 88・28・17・13 の 4 段階、太さは標準（400）と太め（600）の 2 種類。
 // 階層は大きさと余白で作り、太めは名前と操作の文字に絞る。数字は等幅にする。
 const regular = '400';
 const bold = '600';
@@ -58,13 +58,12 @@ const typography = {
   number: { fontSize: 17, lineHeight: 24, fontWeight: regular, fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: regular },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: bold, letterSpacing: 0.6 },
-  tab: { fontSize: 11, lineHeight: 14, fontWeight: bold },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
-// 本文は端末の設定に従い、時計・数値・見出し・タブは画面を占めすぎない範囲で止める。
+// 本文は端末の設定に従い、時計・数値・見出しは画面を占めすぎない範囲で止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1.2,
   title: 1.5,
@@ -74,21 +73,74 @@ const maxFontScale: Record<TypographyName, number> = {
   number: 2,
   caption: 0,
   overline: 0,
-  tab: 1.4,
 };
+
+// 意味とアイコン（SF Symbols）の対応。1 つの意味には全画面で同じ 1 つを使う。
+const icons = {
+  timer: 'timer',
+  records: 'cup.and.saucer',
+  beans: 'leaf',
+  beanWeight: 'leaf',
+  waterWeight: 'drop',
+  grind: 'dial.medium',
+  waterTemp: 'thermometer.medium',
+  duration: 'stopwatch',
+  pours: 'list.number',
+  pourStart: 'play.fill',
+  pourEnd: 'stop.fill',
+  self: 'person',
+  addPerson: 'person.badge.plus',
+  notes: 'text.alignleft',
+  adjust: 'slider.horizontal.3',
+  edit: 'pencil',
+  delete: 'trash',
+  add: 'plus',
+  remove: 'minus.circle',
+  saved: 'checkmark.circle',
+  selected: 'checkmark',
+  keep: 'equal.circle',
+  close: 'xmark',
+  clear: 'arrow.uturn.backward',
+  keyboard: 'keyboard.chevron.compact.down',
+  up: 'arrow.up',
+  down: 'arrow.down',
+  blocked: 'nosign',
+  back: 'chevron.left',
+  forward: 'chevron.right',
+  choose: 'chevron.up.chevron.down',
+} as const;
+
+export type IconName = keyof typeof icons;
 
 const shared = {
   space,
+  icons,
   radius,
   typography,
   maxFontScale,
-  // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
+  // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径の下限。
+  // pourControl は計測中の投目のボタンの高さ。注ぎながら画面を見ずに押せる大きさにする。pourWater は記録の画面の投目の累計湯量の欄の幅。
+  // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。
+  // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。
   size: {
-    touch: 44, control: 48, largeControl: 56, multiline: 120, icon: 22, chevron: 13,
+    touch: 44, control: 48, largeControl: 56, pourControl: 88, pourWater: 112, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
     tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, glyphDot: 6,
   },
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.6, resting: 1 },
+  // 味わいの図の丸の動き。ばねは Animated.spring の stiffness・damping・mass。
+  // tasteCatchUp は、引きずり始めに丸が押した位置から指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。追いついたあとの丸は指の位置そのもの。
+  // tasteSnap は押した位置・離した位置への吸い付きと、ふくらみ・伸びの戻り（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
+  // tastePress は押している間のふくらみの倍率。tasteStretch は指の速さ（pt/ms）あたりの動く向きへの伸びで、tasteStretchMax が上限。
+  // tasteDragStart は、丸が押した位置を離れて指を追い始める指の移動量（pt）。
+  motion: {
+    tasteCatchUp: { stiffness: 2000, damping: 70, mass: 1 },
+    tasteSnap: { stiffness: 300, damping: 19, mass: 1 },
+    tastePress: 1.15,
+    tasteStretch: 0.25,
+    tasteStretchMax: 0.3,
+    tasteDragStart: 6,
+  },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積み、buttonStackFontScale 以上では横に並べたボタンを縦に積む。
   layout: { stackFontScale: 1.4, buttonStackFontScale: 1.2, halfBasis: '40%' },
 } as const;

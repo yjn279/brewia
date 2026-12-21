@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormValues, parseBeanId, validateBeanForm } from './form';
+import { beanFormValues, canSaveBean, parseBeanId, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -23,7 +23,7 @@ describe('豆の入力検証', () => {
   it.each(['', ' ', '\t\n', '　'])('空の必須項目（%j）を両方示す', (blank) => {
     expect(validateBeanForm({ ...minimum, name: blank, roaster: blank })).toEqual({
       valid: false,
-      errors: { name: '名前を入力してください。', roaster: 'ロースターを入力してください。' },
+      errors: { name: { text: '未入力', spoken: '名前を入力してください。' }, roaster: { text: '未入力', spoken: 'ロースターを入力してください。' } },
     });
   });
 
@@ -46,10 +46,12 @@ describe('豆の入力検証', () => {
     expect(validateBeanForm({ ...minimum, price })).toMatchObject({ valid: true, input: { priceJpy } });
   });
 
-  it.each(['-1', '+1', '1.5', '1.0', '1,000', '1e3', '0x10', 'Infinity', 'NaN', '千円', '1 2', '１２.５', '9007199254740993', '9'.repeat(400)])('不正な価格 %j を保存しない', (price) => {
-    const result = validateBeanForm({ ...minimum, price });
-    expect(result.valid).toBe(false);
-    if (!result.valid) expect(result.errors.price).toBeTruthy();
+  it.each(['-1', '+1', '1.5', '1.0', '1,000', '1e3', '0x10', 'Infinity', 'NaN', '千円', '1 2', '１２.５'])('整数でない価格 %j を保存しない', (price) => {
+    expect(validateBeanForm({ ...minimum, price })).toEqual({ valid: false, errors: { price: { text: '0 以上の整数', spoken: '価格は 0 以上の整数で入力してください。' } } });
+  });
+
+  it.each(['9007199254740993', '9'.repeat(400)])('大きすぎる価格 %j を保存しない', (price) => {
+    expect(validateBeanForm({ ...minimum, price })).toEqual({ valid: false, errors: { price: { text: '大きすぎる数', spoken: '価格が大きすぎます。' } } });
   });
 
   it('必須項目と価格のエラーを同時に返す', () => {
@@ -94,3 +96,17 @@ describe('編集する豆の指定', () => {
   });
 });
 
+
+describe('保存を押せる条件', () => {
+  it('名前とロースターが入っていれば押せる', () => {
+    expect(canSaveBean(minimum)).toBe(true);
+  });
+  it.each([
+    ['新規の空の欄', beanFormValues()],
+    ['名前だけ空', { ...minimum, name: '' }],
+    ['ロースターだけ空', { ...minimum, roaster: '　' }],
+    ['価格が整数でない', { ...minimum, price: '1.5' }],
+  ])('%s では押せない', (_, values) => {
+    expect(canSaveBean(values)).toBe(false);
+  });
+});

@@ -1,20 +1,24 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
-import { APP_DEFAULT_CONDITIONS } from '@/logic/defaults';
+import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { addLap, applySuggestion, completedBrew, prepareTimer, restoreTimer, savedSessionBrew, timerSuggestion } from './model';
+import { advanceSession, applySuggestion, completedBrew, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
-const brew = (id: number, beanId: number, extra: Partial<Brew> = {}): Brew => ({ ...APP_DEFAULT_CONDITIONS, id, beanId, startedAt: id * 1000, durationSec: 150, laps: [], notes: '', taste: null, ...extra });
-const session: TimerSession = { ...APP_DEFAULT_CONDITIONS, beanId: 2, startedAt: 1000, laps: [], pours: [{ time: 0, water: 50 }, { time: 30, water: 150 }] };
+const conditions = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null };
+const brew = (id: number, beanId: number | null, extra: Partial<Brew> = {}): Brew => ({ ...conditions, id, beanId, startedAt: id * 1000, durationSec: 150, pours: [], notes: '', taste: null, guests: [], ...extra });
+const session: TimerSession = { ...conditions, beanId: 2, startedAt: 1000, pours: [FIRST_POUR] };
 
 describe('タイマー画面の状態', () => {
-  it('読み込み後、豆がなければ豆なしの表示になる', () => {
-    expect(restoreTimer({ beans: [], brews: [], session: null }, { status: 'loading' })).toEqual({ status: 'empty' });
+  it('豆も記録もなければ、豆なし・条件はすべて空欄で始められる', () => {
+    expect(restoreTimer({ beans: [], brews: [], session: null }, { status: 'loading' })).toMatchObject({
+      status: 'ready', bean: null, form: { beanWeight: '', waterWeight: '', grind: '', waterTemp: '' },
+    });
   });
-  it('登録後は先頭の豆と既定値、起動時は直近の抽出の豆を選ぶ', () => {
-    expect(restoreTimer({ beans, brews: [], session: null })).toMatchObject({ status: 'ready', bean: beans[0], form: { beanWeight: '15', waterWeight: '250', pours: [] } });
-    expect(restoreTimer({ beans, brews: [brew(2, 2), brew(1, 1)], session: null })).toMatchObject({ status: 'ready', bean: beans[1] });
+  it('起動時は直近の抽出の豆（豆なしを含む）、抽出がなければ最も新しく登録した豆を選ぶ', () => {
+    expect(restoreTimer({ beans, brews: [], session: null })).toMatchObject({ status: 'ready', bean: beans[1], form: { beanWeight: '', waterWeight: '' } });
+    expect(restoreTimer({ beans, brews: [brew(2, 1), brew(1, 2)], session: null })).toMatchObject({ status: 'ready', bean: beans[0] });
+    expect(restoreTimer({ beans, brews: [brew(2, null), brew(1, 1)], session: null })).toMatchObject({ status: 'ready', bean: null, form: { waterWeight: '250' } });
   });
   it('豆の選び直しで、その豆の前回の条件に切り替える', () => {
     const brews = [brew(2, 2, { waterWeight: 300 }), brew(1, 1, { waterWeight: 200 })];
@@ -31,10 +35,18 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer(beans, [brew(1, 1)], beans[0]);
     expect(restoreTimer({ beans, brews: [brew(1, 1, { waterWeight: 300 })], session: null }, state)).toMatchObject({ form: { waterWeight: '300' } });
   });
-  it('選択した豆が削除されていたら、残る豆を選び直す', () => {
+  it('選択した豆が削除されていたら、初期値の豆を選び直す。豆なしの選択はそのまま', () => {
     const state = prepareTimer(beans, [], beans[1]);
     expect(restoreTimer({ beans: [beans[0]], brews: [], session: null }, state)).toMatchObject({ bean: beans[0] });
-    expect(restoreTimer({ beans: [], brews: [], session: null }, state)).toEqual({ status: 'empty' });
+    expect(restoreTimer({ beans: [], brews: [], session: null }, state)).toMatchObject({ status: 'ready', bean: null });
+    expect(restoreTimer({ beans, brews: [], session: null }, prepareTimer(beans, [], null))).toMatchObject({ bean: null });
+  });
+  it('豆なしを選ぶと、豆なしの前回の条件と味わいを使う', () => {
+    const brews = [brew(1, null, { waterWeight: 230, taste: { strength: 1, bias: 0 } }), brew(2, 1, { waterWeight: 300 })];
+    const state = prepareTimer(beans, brews, null);
+    expect(state.form.waterWeight).toBe('230');
+    expect(previousBrew(state)?.id).toBe(1);
+    expect(timerSuggestion(state)?.conditions.waterWeight).toBe(245);
   });
   it('計測状態を復元し、経過時間は実時刻の差になる', () => {
     const restored = restoreTimer({ beans, brews: [], session });
@@ -42,16 +54,22 @@ describe('タイマー画面の状態', () => {
     expect(elapsedSeconds(session.startedAt, 12000)).toBe(11);
     expect(restoreTimer({ beans, brews: [], session }, { status: 'running', bean: beans[1], session, endedAt: 11000 })).toMatchObject({ endedAt: 11000 });
   });
+  it('豆なしの計測状態を復元する', () => {
+    expect(restoreTimer({ beans, brews: [], session: { ...session, beanId: null } })).toMatchObject({ status: 'running', bean: null });
+  });
   it('存在しない豆の計測状態は黙って別の豆にしない', () => {
     expect(() => restoreTimer({ beans: [], brews: [], session })).toThrow('豆が見つかりません');
   });
-  it('2 回のラップと終了を、保存できる値へ変換する', () => {
-    const first = addLap(session, 1500);
-    const second = addLap(first, 31500);
-    expect(second.laps).toEqual([{ number: 1, seconds: 0, water: 50 }, { number: 2, seconds: 30, water: 150 }]);
-    expect(session.laps).toEqual([]);
-    expect(completedBrew(second, 151600)).toMatchObject({ durationSec: 151, laps: second.laps, notes: '' });
-    expect(addLap(second, 40000).laps[2].water).toBeNull();
+  it('投目のボタンと終了を、保存できる値へ変換する', () => {
+    const first = advanceSession(session, 21500);
+    const second = advanceSession(first, 31500);
+    expect(second.pours).toEqual([{ start: 0, end: 20, water: null }, { start: 30, end: null, water: null }]);
+    expect(session.pours).toEqual([FIRST_POUR]);
+    expect(completedBrew(second, 151600)).toEqual({
+      beanId: 2, startedAt: 1000, ...conditions, durationSec: 151, notes: '',
+      pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 151, water: null }],
+    });
+    expect(completedBrew(advanceSession(second, 40000), 151600).pours[1].end).toBe(39);
     expect(() => completedBrew(session, 0)).toThrow();
   });
   it('味わい保存から提案反映へ進み、同じ提案を再反映しない', () => {
@@ -75,8 +93,43 @@ describe('タイマー画面の状態', () => {
     expect(timerSuggestion(state)?.kind).toBe('keep');
     expect(applySuggestion(state)).toBe(state);
   });
-  it('保存済みの計測は、豆と開始時刻の両方で識別する', () => {
-    expect(savedSessionBrew([brew(1, 1)], session)).toBeUndefined();
+  it('保存済みの計測は開始時刻で識別する（保存のあとに豆が消えて豆なしになっていても）', () => {
+    expect(savedSessionBrew([brew(2, 2)], session)).toBeUndefined();
     expect(savedSessionBrew([brew(1, 2)], session)?.id).toBe(1);
+    expect(savedSessionBrew([brew(1, null)], session)?.id).toBe(1);
+  });
+});
+
+describe('提案の見せ方', () => {
+  const ready = (taste: Brew['taste'], extra: Partial<Brew> = {}) => {
+    const state = restoreTimer({ beans, brews: [brew(1, 1, { taste, grind: 10, waterTemp: 92, ...extra })], session: null });
+    if (state.status !== 'ready') throw new Error('準備の状態になりません');
+    const suggestion = timerSuggestion(state);
+    if (!suggestion) throw new Error('提案がありません');
+    return suggestion;
+  };
+  it('反映できる差分は反映前と反映後で見た目を変える', () => {
+    const suggestion = ready({ strength: 1, bias: -1 });
+    expect(suggestionDeltas(suggestion, false)).toEqual({
+      waterWeight: { direction: 'up', amount: 15, look: 'pending' },
+      grind: { direction: 'down', amount: 1, look: 'pending' },
+      waterTemp: { direction: 'up', amount: 1, look: 'pending' },
+    });
+    expect(suggestionDeltas(suggestion, true).waterWeight).toEqual({ direction: 'up', amount: 15, look: 'applied' });
+  });
+  it('挽き目が未設定なら手元で合わせる差分、動かせなければ不可の印、豆量は向きだけ', () => {
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: null }), true)).toEqual({ grind: { direction: 'down', amount: 1, look: 'manual' } });
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: 0 }), false)).toEqual({ grind: { direction: 'down', amount: null, look: 'blocked' } });
+    expect(suggestionDeltas(ready({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 }), false)).toEqual({ beanWeight: { direction: 'up', amount: null, look: 'manual' } });
+  });
+  it('続けるときは差分がなく、読み上げで続けることを伝える', () => {
+    const suggestion = ready({ strength: 0, bias: 0 });
+    expect(suggestionDeltas(suggestion, false)).toEqual({});
+    expect(spokenSuggestion(suggestion, false)).toBe('この条件を続けます、前回はちょうどよかった');
+  });
+  it('読み上げは変更点の文と根拠を並べ、反映後は反映済みを足す', () => {
+    const suggestion = ready({ strength: 1, bias: 0 });
+    expect(spokenSuggestion(suggestion, false)).toBe('湯量を 15 g 増やします、前回は濃かった');
+    expect(spokenSuggestion(suggestion, true)).toBe('湯量を 15 g 増やします、前回は濃かった。反映済み');
   });
 });

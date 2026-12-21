@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { AppText, Badge, ConditionFacts, ListRow, SectionHeading } from '@/components';
+import { AppText, Badge, ConditionFacts, StepLine } from '@/components';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
+import { spokenPour } from '@/features/records/model';
 import { useTheme } from '@/theme';
 import { ClockFace } from './ClockFace';
 import type { RunningState } from './model';
@@ -43,31 +44,19 @@ function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | nu
 export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
   const theme = useTheme();
   const { session, endedAt } = state;
-  const nextPour = session.pours[session.laps.length];
   return (
     <View style={{ gap: theme.space.xl }}>
       {endedAt === null && <KeepAwake report={report} />}
-      <View style={{ alignItems: 'center', gap: theme.space.xs }}>
-        <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" />
-        <AppText variant="caption" tone="textMuted" numberOfLines={1}>{state.bean.name}</AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
+        <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
+        {state.bean && <AppText variant="caption" tone="textMuted" oneLine>{state.bean.name}</AppText>}
       </View>
-      <View style={{ paddingVertical: theme.space.lg }}>
-        <Clock startedAt={session.startedAt} endedAt={endedAt} />
-      </View>
-      {nextPour && endedAt === null && (
-        <View style={{ alignItems: 'center', gap: theme.space.xs }}>
-          <AppText variant="overline" tone="accent">次は {session.laps.length + 1} 投目</AppText>
-          <AppText style={{ textAlign: 'center' }}>
-            <AppText variant="figure">{formatClock(nextPour.time)}</AppText>
-            {` で累計 ${nextPour.water} g まで`}
-          </AppText>
-        </View>
-      )}
-      <View style={{ gap: theme.space.sm }}>
-        <SectionHeading title="ラップ" description={session.laps.length === 0 ? '注ぐタイミングでラップを押すと、時刻が残ります。' : undefined} />
-        <View>
-          {session.laps.map((lap) => <ListRow key={lap.number} title={`${lap.number} 投目`} detail={formatClock(lap.seconds)} description={lap.water === null ? undefined : `累計 ${lap.water} g`} />)}
-        </View>
+      <Clock startedAt={session.startedAt} endedAt={endedAt} />
+      <View>
+        {session.pours.map((pour, index) => ({ pour, number: index + 1 })).reverse().map(({ pour, number }) => (
+          <StepLine key={number} number={number} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
+            label={`${number} 投目`} value={spokenPour(pour)} />
+        ))}
       </View>
       <ConditionFacts conditions={session} />
     </View>

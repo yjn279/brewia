@@ -1,7 +1,7 @@
 import { useColorScheme } from 'react-native';
 import { themes } from './tokens';
 
-export type { TypographyName, TextTone } from './tokens';
+export type { IconName, TypographyName, TextTone } from './tokens';
 
 // 端末が外観を指定していない場合は、標準の明るい表示を使う。
 export function useTheme() {

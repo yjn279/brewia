@@ -1,12 +1,11 @@
-import type { Brew, BrewConditions } from '@/domain/types';
+import type { Bean, Brew, BrewConditions } from '@/domain/types';
 
-/** 記録が 1 件もないときの抽出条件。挽き目・湯温は未設定、注湯の手順なし。 */
-export const APP_DEFAULT_CONDITIONS: Readonly<BrewConditions> = {
-  beanWeight: 15,
-  waterWeight: 250,
+/** すべて未入力の抽出条件。 */
+export const EMPTY_CONDITIONS: Readonly<BrewConditions> = {
+  beanWeight: null,
+  waterWeight: null,
   grind: null,
   waterTemp: null,
-  pours: [],
 };
 
 function conditionsOf(brew: BrewConditions): BrewConditions {
@@ -15,7 +14,6 @@ function conditionsOf(brew: BrewConditions): BrewConditions {
     waterWeight: brew.waterWeight,
     grind: brew.grind,
     waterTemp: brew.waterTemp,
-    pours: brew.pours.map((p) => ({ ...p })),
   };
 }
 
@@ -28,12 +26,30 @@ export function latestBrew(brews: readonly Brew[]): Brew | undefined {
   return latest;
 }
 
+/** 選んだ豆（豆なしは null で、豆なしの抽出を 1 つの豆のように扱う）の抽出。 */
+export function brewsOfBean(brews: readonly Brew[], beanId: number | null): Brew[] {
+  return brews.filter((b) => b.beanId === beanId);
+}
+
 /**
- * 抽出条件の既定値。
- * 1. 選んだ豆の前回の抽出 2. その豆が初めてなら直近の抽出（他の豆） 3. アプリ既定値
+ * 抽出条件の初期値。
+ * 1. 選んだ豆（豆なしを含む）の前回の抽出 2. その豆が初めてなら直近の抽出（豆を問わない） 3. すべて未入力
  */
-export function defaultConditions(brews: readonly Brew[], beanId: number): BrewConditions {
-  const source =
-    latestBrew(brews.filter((b) => b.beanId === beanId)) ?? latestBrew(brews);
-  return conditionsOf(source ?? APP_DEFAULT_CONDITIONS);
+export function defaultConditions(brews: readonly Brew[], beanId: number | null): BrewConditions {
+  const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
+  return conditionsOf(source ?? EMPTY_CONDITIONS);
+}
+
+/**
+ * 選ぶ豆の初期値（豆なしは null）。
+ * 1. 直近の抽出の豆（豆なしもありうる） 2. 抽出がなければ最も新しく登録した豆 3. 豆もなければ豆なし
+ */
+export function defaultBeanId(beans: readonly Bean[], brews: readonly Brew[]): number | null {
+  const latest = latestBrew(brews);
+  if (latest) return latest.beanId;
+  let newest: Bean | undefined;
+  for (const bean of beans) {
+    if (!newest || bean.createdAt > newest.createdAt || (bean.createdAt === newest.createdAt && bean.id > newest.id)) newest = bean;
+  }
+  return newest?.id ?? null;
 }

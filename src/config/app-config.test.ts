@@ -19,6 +19,10 @@ describe('app.json', () => {
     expect(expo.ios.bundleIdentifier).toBe('com.yjn279.brewia');
   });
 
+  it('Apple のチーム ID は英大文字と数字 10 字', () => {
+    expect(expo.ios.appleTeamId).toMatch(/^[A-Z0-9]{10}$/);
+  });
+
   it('iPhone 専用・縦向き固定・端末の外観設定に従う', () => {
     expect(expo.ios.supportsTablet).toBe(false);
     expect(expo.orientation).toBe('portrait');
@@ -59,9 +63,15 @@ describe('App Store のスクリーンショット', () => {
 });
 
 describe('eas.json', () => {
-  it('build と submit の production がある', () => {
-    expect(easJson.build.production.autoIncrement).toBe(true);
+  it('ビルド番号は app.json の数字の文字列 "2" を使い、build の節を持たない', () => {
+    expect(appJson.expo.ios.buildNumber).toMatch(/^[0-9]+$/);
+    expect(appJson.expo.ios.buildNumber).toBe('2');
+    expect(easJson.cli.appVersionSource).toBe('local');
+    expect(easJson).not.toHaveProperty('build');
     expect(easJson.submit.production.ios).toBeDefined();
+  });
+  it('提出先のアプリの ID は数字の文字列', () => {
+    expect(easJson.submit.production.ios.ascAppId).toMatch(/^[0-9]+$/);
   });
 });
 
@@ -75,6 +85,10 @@ describe('公開ページ', () => {
     expect(privacy.protocol).toBe('https:');
     expect(support.protocol).toBe('https:');
     expect(privacy.host).toBe(support.host);
+  });
+
+  it('App Store に出る名前は Brewia', () => {
+    expect(storeJson.apple.info.ja.title).toBe('Brewia');
   });
 
   it('URL の道筋が site/ の中のページに対応している', () => {

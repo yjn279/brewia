@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import { AppText, Button, EmptyState, ListRow, Screen, ScreenHeader } from '@/components';
+import { router } from 'expo-router';
+import { AppText, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenHeader } from '@/components';
+import { usePageLoad } from '@/components/TabPager';
 import { listBeans } from '@/db';
 import type { Bean } from '@/domain/types';
 
@@ -16,9 +17,9 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const register = () => router.push('/beans/new');
 
-  useFocusEffect(useCallback(() => {
+  // 読み直しのあいだは、前の一覧を出したままにする。
+  usePageLoad(useCallback(() => {
     let active = true;
-    setState({ status: 'loading' });
     async function load() {
       try {
         const beans = await listBeans();
@@ -33,15 +34,15 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   }, []));
 
   return (
-    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && state.beans.length > 0 ? <Button label="豆を登録" onPress={register} /> : undefined}>
-      <ScreenHeader title="豆" />
-      {state.status === 'loading' && <AppText tone="textMuted">読み込み中…</AppText>}
+    <Screen edges={['top', 'left', 'right']}>
+      <ScreenHeader title="豆" actions={state.status === 'ready' && state.beans.length > 0 && <IconButton icon="add" label="豆を登録" onPress={register} />} />
+      {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <>
         <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。もう一度読み込んでください。</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.beans.length === 0 ? (
-        <EmptyState title="いつもの豆を登録" description={'名前とロースターを入れるだけ。\n豆ごとに、一杯ずつ記録を残せます。'} action={{ label: '豆を登録', onPress: register }} />
+        <EmptyState icon="beans" action={{ label: '豆を登録', onPress: register }} />
       ) : (
         <View>
           {state.beans.map((bean) => (

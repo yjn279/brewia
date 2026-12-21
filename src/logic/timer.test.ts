@@ -1,4 +1,4 @@
-import { durationSeconds, elapsedMs, elapsedSeconds, formatClock, nextLap } from './timer';
+import { durationSeconds, elapsedMs, elapsedSeconds, formatClock } from './timer';
 
 describe('elapsedSeconds', () => {
   it('現在時刻 − 開始時刻から求め、秒未満は切り捨てる', () => {
@@ -24,29 +24,6 @@ describe('durationSeconds', () => {
   });
   it('終了が開始より前なら例外', () => {
     expect(() => durationSeconds(10, 9)).toThrow(RangeError);
-  });
-});
-
-describe('nextLap', () => {
-  const pours = [
-    { time: 0, water: 50 },
-    { time: 45, water: 150 },
-  ];
-  it('ラップ 0 件なら 1 投目になる', () => {
-    expect(nextLap(0, 12_000, [], [])).toEqual({ number: 1, seconds: 12, water: null });
-  });
-  it('注湯の手順があれば同じ番目の累計湯量を引き継ぐ', () => {
-    const l1 = nextLap(0, 10_000, [], pours);
-    const l2 = nextLap(0, 50_000, [l1], pours);
-    expect(l1).toEqual({ number: 1, seconds: 10, water: 50 });
-    expect(l2).toEqual({ number: 2, seconds: 50, water: 150 });
-  });
-  it('手順より多い投目の湯量は null', () => {
-    const laps = [1, 2].map((n) => ({ number: n, seconds: n, water: null }));
-    expect(nextLap(0, 90_000, laps, pours)).toEqual({ number: 3, seconds: 90, water: null });
-  });
-  it('時計が戻っていれば例外', () => {
-    expect(() => nextLap(5000, 4000, [], [])).toThrow(RangeError);
   });
 });
 

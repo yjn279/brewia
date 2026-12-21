@@ -1,7 +1,7 @@
-import type { BeanInput } from '@/domain/types';
+import type { BeanInput, InputIssue } from '@/domain/types';
 
 export type BeanFormValues = Omit<BeanInput, 'priceJpy'> & { price: string };
-type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', string>>;
+type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', InputIssue>>;
 type BeanFormResult =
   | { valid: true; input: BeanInput }
   | { valid: false; errors: BeanFormErrors };
@@ -27,12 +27,12 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
   const roaster = values.roaster.trim();
   const price = values.price.trim().replace(/[０-９]/g, (digit) =>
     String(digit.charCodeAt(0) - '０'.charCodeAt(0)));
-  if (!name) errors.name = '名前を入力してください。';
-  if (!roaster) errors.roaster = 'ロースターを入力してください。';
+  if (!name) errors.name = { text: '未入力', spoken: '名前を入力してください。' };
+  if (!roaster) errors.roaster = { text: '未入力', spoken: 'ロースターを入力してください。' };
   if (price && !/^[0-9]+$/.test(price)) {
-    errors.price = '価格は 0 以上の整数で入力してください。';
+    errors.price = { text: '0 以上の整数', spoken: '価格は 0 以上の整数で入力してください。' };
   } else if (price && !Number.isSafeInteger(Number(price))) {
-    errors.price = '価格が大きすぎます。';
+    errors.price = { text: '大きすぎる数', spoken: '価格が大きすぎます。' };
   }
   if (Object.keys(errors).length > 0) return { valid: false, errors };
   return {
@@ -44,6 +44,11 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
       priceJpy: price === '' ? null : Number(price),
     },
   };
+}
+
+// 名前とロースターが入っていて、価格が正しいときだけ保存を押せる。
+export function canSaveBean(values: BeanFormValues): boolean {
+  return validateBeanForm(values).valid;
 }
 
 export function parseBeanId(value: string | string[] | undefined): number {

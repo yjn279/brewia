@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { Pressable } from 'react-native';
+import type { Bean } from '@/domain/types';
+import { useTheme } from '../theme';
+import { AppText } from './AppText';
+import { Icon } from './Icon';
+import { OptionSheet } from './SelectField';
+
+// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「—」で、読み上げは「なし」）が下から出る。
+export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
+  bean: Bean | null; beans: readonly Bean[]; onChoose: (bean: Bean | null) => void; disabled?: boolean;
+}) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLanguage="ja-JP"
+        accessibilityLabel="使う豆"
+        accessibilityValue={{ text: bean ? `${bean.name}、${bean.roaster}` : 'なし' }}
+        accessibilityHint="選択肢を開きます"
+        accessibilityState={{ disabled, expanded: open }}
+        disabled={disabled}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', alignSelf: 'center', flexShrink: 1, maxWidth: '100%', gap: theme.space.sm,
+          minHeight: theme.size.touch, paddingHorizontal: theme.space.lg, justifyContent: 'center',
+          opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+        })}
+      >
+        {bean
+          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} oneLine>{bean.name}</AppText>
+          : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} />}
+        <Icon name="choose" tone="accent" size="small" />
+      </Pressable>
+      <OptionSheet
+        title="豆"
+        open={open}
+        value={bean ? String(bean.id) : null}
+        options={beans.map((candidate) => ({ value: String(candidate.id), label: candidate.name, description: candidate.roaster }))}
+        emptyLabel="なし"
+        onClose={() => setOpen(false)}
+        onChoose={(id) => {
+          const chosen = id === null ? null : beans.find((candidate) => String(candidate.id) === id);
+          if (chosen === undefined) throw new Error('選択した豆が見つかりません。');
+          onChoose(chosen);
+          setOpen(false);
+        }}
+      />
+    </>
+  );
+}

@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
-import { AppState } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
 import * as db from '@/db';
-import type { Taste, TimerSession } from '@/domain/types';
-import { latestBrew } from '@/logic/defaults';
+import type { TimerSession } from '@/domain/types';
+import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import { validateConditions, type ConditionsForm } from '@/components/conditions';
-import { addLap, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
+import { useHoldPage, usePageLoad } from '@/components/TabPager';
+import { advanceSession, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -16,7 +17,6 @@ export function useTimer() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const queue = useRef(Promise.resolve());
   const pending = useRef(0);
   const update = useCallback((next: TimerState) => { current.current = next; setState(next); }, []);
@@ -47,35 +47,29 @@ export function useTimer() {
   const refresh = useCallback(() => {
     enqueue(async () => {
       setLoadFailed(true);
-      const { snapshot, notice: restoredNotice } = await readTimer(db);
-      update(restoreTimer(snapshot, current.current));
+      update(restoreTimer(await readTimer(db), current.current));
       setLoadFailed(false);
-      if (restoredNotice) setNotice(restoredNotice);
     }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
   }, [enqueue, update]);
 
-  useFocusEffect(useCallback(() => {
-    refresh();
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') refresh();
-    });
-    return () => subscription.remove();
-  }, [refresh]));
+  usePageLoad(refresh);
+  // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
+  useHoldPage(state.status === 'running');
 
   const edit = (form: ConditionsForm) => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
     update({ ...value, form });
   };
+  // id が null なら豆なし。
   const selectBean = (id: string | null) => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const bean = value.beans.find((candidate) => String(candidate.id) === id);
-    if (!bean) throw new Error('選択した豆が見つかりません。');
-    if (bean.id === value.bean.id) return;
+    const bean = id === null ? null : value.beans.find((candidate) => String(candidate.id) === id);
+    if (bean === undefined) throw new Error('選択した豆が見つかりません。');
+    if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
     update(prepareTimer(value.beans, value.brews, bean));
     setError(null);
-    setNotice(null);
   };
   const apply = () => {
     const value = current.current;
@@ -88,24 +82,24 @@ export function useTimer() {
     if (pending.current || loadFailed || value.status !== 'ready') return;
     const result = validateConditions(value.form);
     if (!result.valid) { setError('抽出条件の入力を確認してください。'); return; }
-    const session: TimerSession = { ...result.conditions, beanId: value.bean.id, startedAt: Date.now(), laps: [] };
+    // 開始は 1 投目の注ぎ始めを兼ねる。
+    const session: TimerSession = { ...result.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null });
-      setNotice(null);
       haptic('impact');
     }, '計測の開始を保存できませんでした。もう一度開始してください。');
   };
-  const lap = () => {
+  const pour = () => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'running' || value.endedAt !== null) return;
     const now = Date.now();
     enqueue(async () => {
-      const session = addLap(value.session, now);
+      const session = advanceSession(value.session, now);
       await db.saveTimerSession(session);
       update({ ...value, session });
       haptic('selection');
-    }, 'ラップを保存できませんでした。時刻を確認して、もう一度押してください。');
+    }, '投目を保存できませんでした。時刻を確認して、もう一度押してください。');
   };
   const finish = () => {
     const value = current.current;
@@ -115,28 +109,16 @@ export function useTimer() {
     catch (cause) { report('終了時刻が開始時刻より前です。端末の日時を確認してください。', cause); return; }
     update({ ...value, endedAt });
     enqueue(async () => {
-      await finishTimer(db, value.session, endedAt);
-      setNotice(SAVED_NOTICE);
+      const brew = await finishTimer(db, value.session, endedAt);
       haptic('impact');
+      AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
+      // 保存した抽出の記録の画面を開き、タイマーは計測前に戻す。保存の印は開いた記録の画面が担う。
+      router.push({ pathname: '/records/[id]', params: { id: brew.id } });
       // 保存完了後の読み込み失敗では、再度終了できないようにする。
       setLoadFailed(true);
-      const { snapshot } = await readTimer(db);
-      update(restoreTimer(snapshot));
+      update(restoreTimer(await readTimer(db)));
       setLoadFailed(false);
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  const saveTaste = (taste: Taste, onSaved: () => void) => {
-    const value = current.current;
-    if (pending.current || loadFailed || value.status !== 'ready') return;
-    const brew = latestBrew(value.brews.filter((candidate) => candidate.beanId === value.bean.id));
-    if (!brew || brew.taste !== null) return;
-    enqueue(async () => {
-      const saved = await db.setBrewTaste(brew.id, taste);
-      update({ ...value, brews: value.brews.map((candidate) => candidate.id === saved.id ? saved : candidate) });
-      setNotice(null);
-      onSaved();
-    }, '味わいを保存できませんでした。もう一度パッドをタップしてください。');
-  };
-
-  return { state, busy, error, loadFailed, notice, refresh, edit, selectBean, apply, start, lap, finish, saveTaste, report };
+  return { state, busy, error, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, report };
 }

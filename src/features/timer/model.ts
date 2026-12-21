@@ -1,22 +1,33 @@
 import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
-import { defaultConditions, latestBrew } from '@/logic/defaults';
-import { suggestNext } from '@/logic/suggest';
-import { durationSeconds, nextLap } from '@/logic/timer';
-import { conditionsForm, type ConditionsForm } from '@/components/conditions';
+import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/logic/defaults';
+import { advancePours, closePours } from '@/logic/pours';
+import { suggestNext, type Suggestion } from '@/logic/suggest';
+import { durationSeconds } from '@/logic/timer';
+import { conditionsForm, type ConditionField, type ConditionsForm } from '@/components/conditions';
+import type { Delta } from '@/components/ConditionFacts';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
+// bean は選んだ豆。豆なしは null。
 export type ReadyState = {
-  status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean; form: ConditionsForm;
+  status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean | null; form: ConditionsForm;
   defaultsKey: string; appliedSuggestionKey: string | null;
 };
-export type RunningState = { status: 'running'; bean: Bean; session: TimerSession; endedAt: number | null };
-export type TimerState = { status: 'loading' } | { status: 'empty' } | ReadyState | RunningState;
+export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null };
+export type TimerState = { status: 'loading' } | ReadyState | RunningState;
 
-export function prepareTimer(beans: Bean[], brews: Brew[], bean: Bean, previous?: ReadyState): ReadyState {
-  const defaults = defaultConditions(brews, bean.id);
-  const source = latestBrew(brews.filter((brew) => brew.beanId === bean.id)) ?? latestBrew(brews);
+const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
+
+// 選んだ豆（豆なしを含む）の直近の抽出。前回の味わいと提案のもとになる。
+export function previousBrew(state: ReadyState): Brew | undefined {
+  return latestBrew(brewsOfBean(state.brews, beanIdOf(state.bean)));
+}
+
+export function prepareTimer(beans: Bean[], brews: Brew[], bean: Bean | null, previous?: ReadyState): ReadyState {
+  const beanId = beanIdOf(bean);
+  const defaults = defaultConditions(brews, beanId);
+  const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
   const defaultsKey = JSON.stringify([source?.id, defaults]);
-  const preserve = previous?.bean.id === bean.id && previous.defaultsKey === defaultsKey;
+  const preserve = previous !== undefined && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey;
   return {
     status: 'ready', beans, brews, bean, defaultsKey,
     form: preserve ? previous.form : conditionsForm(defaults),
@@ -24,26 +35,47 @@ export function prepareTimer(beans: Bean[], brews: Brew[], bean: Bean, previous?
   };
 }
 
+function findBean(beans: Bean[], id: number | null): Bean | null | undefined {
+  return id === null ? null : beans.find((candidate) => candidate.id === id);
+}
+
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
   const { beans, brews, session } = snapshot;
   if (session) {
-    const bean = beans.find((candidate) => candidate.id === session.beanId);
-    if (!bean) throw new Error('計測中の豆が見つかりません。');
+    const bean = findBean(beans, session.beanId);
+    if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
     return {
       status: 'running', bean, session,
-      endedAt: previous.status === 'running' && previous.session.startedAt === session.startedAt && previous.session.beanId === session.beanId ? previous.endedAt : null,
+      endedAt: previous.status === 'running' && previous.session.startedAt === session.startedAt ? previous.endedAt : null,
     };
   }
-  const selected = previous.status === 'ready' ? previous.bean.id : latestBrew(brews)?.beanId;
-  const bean = beans.find((candidate) => candidate.id === selected) ?? beans[0];
-  if (!bean) return { status: 'empty' };
+  // 選んでいた豆が消えていれば、初期値の豆を選び直す。
+  const kept = previous.status === 'ready' ? findBean(beans, beanIdOf(previous.bean)) : undefined;
+  const bean = kept !== undefined ? kept : findBean(beans, defaultBeanId(beans, brews));
+  if (bean === undefined) throw new Error('選ぶ豆が見つかりません。');
   return prepareTimer(beans, brews, bean, previous.status === 'ready' ? previous : undefined);
 }
 
 export function timerSuggestion(state: ReadyState) {
-  const suggestion = suggestNext(state.brews, state.bean.id);
-  const source = latestBrew(state.brews.filter((brew) => brew.beanId === state.bean.id));
-  return suggestion === null ? null : { ...suggestion, key: JSON.stringify([state.bean.id, source?.id, suggestion]) };
+  const suggestion = suggestNext(state.brews, beanIdOf(state.bean));
+  const source = previousBrew(state);
+  return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
+}
+
+// 提案の動く項目を、条件の数字の下に描く差分にする。applied は提案を反映した後か。
+export function suggestionDeltas(suggestion: Suggestion, applied: boolean): Partial<Record<ConditionField, Delta>> {
+  const deltas: Partial<Record<ConditionField, Delta>> = {};
+  for (const move of suggestion.changes.flatMap((change) => change.moves)) {
+    const look = move.blocked ? 'blocked' : !move.applied ? 'manual' : applied ? 'applied' : 'pending';
+    deltas[move.field] = { direction: move.direction, amount: move.amount, look };
+  }
+  return deltas;
+}
+
+// 提案の読み上げ。変更点ごとに「変える内容、根拠」を並べ、反映後は「反映済み」を足す。
+export function spokenSuggestion(suggestion: Suggestion, applied: boolean): string {
+  const lines = suggestion.changes.map(({ change, basis }) => `${change}、${basis}`);
+  return [...lines, ...(applied ? ['反映済み'] : [])].join('。');
 }
 
 export function applySuggestion(state: ReadyState): ReadyState {
@@ -52,14 +84,22 @@ export function applySuggestion(state: ReadyState): ReadyState {
   return { ...state, form: conditionsForm(suggestion.conditions), appliedSuggestionKey: suggestion.key };
 }
 
-export function addLap(session: TimerSession, now: number): TimerSession {
-  return { ...session, laps: [...session.laps, nextLap(session.startedAt, now, session.laps, session.pours)] };
+// 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
+export function advanceSession(session: TimerSession, now: number): TimerSession {
+  return { ...session, pours: advancePours(session.pours, session.startedAt, now) };
 }
 
+// 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。
 export function completedBrew(session: TimerSession, endedAt: number): NewBrew {
-  return { ...session, durationSec: durationSeconds(session.startedAt, endedAt), notes: '' };
+  return {
+    beanId: session.beanId, startedAt: session.startedAt,
+    beanWeight: session.beanWeight, waterWeight: session.waterWeight, grind: session.grind, waterTemp: session.waterTemp,
+    pours: closePours(session.pours, session.startedAt, endedAt),
+    durationSec: durationSeconds(session.startedAt, endedAt), notes: '',
+  };
 }
 
+// 計測が保存済みかを開始時刻で見分ける。豆は保存のあとに消されて豆なしになりうるため、照合に使わない。
 export function savedSessionBrew(brews: readonly Brew[], session: TimerSession): Brew | undefined {
-  return brews.find((brew) => brew.beanId === session.beanId && brew.startedAt === session.startedAt);
+  return brews.find((brew) => brew.startedAt === session.startedAt);
 }

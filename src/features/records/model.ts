@@ -1,42 +1,68 @@
-import type { Bean, Brew, BrewEdit, Lap, PourStep } from '@/domain/types';
-import { conditionsForm, validateConditions, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
-import { describeTaste } from '@/components/taste';
+import type { Bean, Brew, BrewEdit, GuestTaste, InputIssue, Pour, Taste } from '@/domain/types';
+import type { PourIssue } from '@/logic/pours';
+import { conditionsForm, pourWatersForm, validateConditions, validatePourWaters, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
+import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
 
-export type RecordEntry = { brew: Brew; bean: Bean; date: string; summary: string; taste: string };
+// bean は豆なしなら null。date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
+// spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」。
+export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
-// 記録した時刻を端末の現地時刻で表示する。年を省かず、年をまたいでも区別できる。
-function formatBrewDate(timestamp: number): string {
+// 記録した時刻を端末の現地時刻で示す。今年なら年を省き「12/20 15:48」、年が違えば「2025/12/20 15:48」。
+function brewDates(timestamp: number, now: number): { date: string; spokenDate: string } {
   const date = new Date(timestamp);
+  const today = new Date(now);
   if (!Number.isFinite(date.getTime())) throw new RangeError('抽出の日時が正しくありません。');
+  if (!Number.isFinite(today.getTime())) throw new RangeError('現在の日時が正しくありません。');
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const sameYear = year === today.getFullYear();
+  return {
+    date: `${sameYear ? '' : `${year}/`}${month}/${day} ${time}`,
+    spokenDate: `${sameYear ? '' : `${year}年`}${month}月${day}日 ${time}`,
+  };
 }
 
-function describeBrew(brew: Brew): string {
-  return `豆 ${brew.beanWeight} g ／ 湯 ${brew.waterWeight} g ／ ${formatClock(brew.durationSec)}`;
+const spokenWeight = (label: string, value: number | null) => `${label} ${value === null ? '未設定' : `${value} g`}`;
+
+function spokenBrew(brew: Brew): string {
+  return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${formatClock(brew.durationSec)}`;
 }
 
-export function describeLap(lap: Lap): string {
-  return `経過 ${formatClock(lap.seconds)}${lap.water === null ? '' : ` ／ 累計 ${lap.water} g`}`;
+// 投目の読み上げの値。「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。
+export function spokenPour(pour: Pour): string {
+  const span = `${formatClock(pour.start)} から${pour.end === null ? '' : ` ${formatClock(pour.end)}`}`;
+  return `${span}${pour.water === null ? '' : `、累計 ${pour.water} g`}`;
 }
 
-export function describePour(pour: PourStep): string {
-  return `経過 ${formatClock(pour.time)} で累計 ${pour.water} g`;
+export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.now()): RecordEntry {
+  if (brew.beanId !== (bean?.id ?? null)) throw new Error('抽出に対応する豆が正しくありません。');
+  const dates = brewDates(brew.startedAt, now);
+  const summary = spokenBrew(brew);
+  const taste = describeTaste(brew.taste);
+  const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster] : ['豆なし']), summary, taste].join('。');
+  return { brew, bean, ...dates, summary, taste, spoken };
 }
 
-export function recordEntry(brew: Brew, bean: Bean): RecordEntry {
-  if (brew.beanId !== bean.id) throw new Error('抽出に対応する豆が正しくありません。');
-  return { brew, bean, date: formatBrewDate(brew.startedAt), summary: describeBrew(brew), taste: describeTaste(brew.taste) };
-}
-
-export function recordEntries(brews: readonly Brew[], beans: readonly Bean[]): RecordEntry[] {
+export function recordEntries(brews: readonly Brew[], beans: readonly Bean[], now: number = Date.now()): RecordEntry[] {
   const beansById = new Map(beans.map((bean) => [bean.id, bean]));
   return [...brews].sort((first, second) => second.startedAt - first.startedAt || second.id - first.id).map((brew) => {
+    if (brew.beanId === null) return recordEntry(brew, null, now);
     const bean = beansById.get(brew.beanId);
     if (!bean) throw new Error('抽出に対応する豆が見つかりません。');
-    return recordEntry(brew, bean);
+    return recordEntry(brew, bean, now);
   });
+}
+
+// 記録の書き換えの元になる、いま保存されている内容。
+export function brewEdit(brew: Brew): BrewEdit {
+  return {
+    beanId: brew.beanId, beanWeight: brew.beanWeight, waterWeight: brew.waterWeight, grind: brew.grind, waterTemp: brew.waterTemp,
+    pours: brew.pours, notes: brew.notes, taste: brew.taste, guests: brew.guests,
+  };
 }
 
 export function parseRecordId(value: string | string[] | undefined): number {
@@ -46,14 +72,68 @@ export function parseRecordId(value: string | string[] | undefined): number {
   return Number(value);
 }
 
-export type RecordForm = { conditions: ConditionsForm; notes: string };
-type RecordFormResult = { valid: true; edit: BrewEdit } | { valid: false; errors: ConditionsErrors };
+// 記録の画面で書いている内容。欄は入力のままの文字。guests は飲んだ人の行に並ぶゲストで、味わいを選んでいないゲスト（taste が null）を含む。
+export type GuestDraft = { name: string; taste: Taste | null };
+export type RecordDraft = {
+  beanId: number | null; conditions: ConditionsForm; waters: string[]; notes: string; taste: Taste | null; guests: GuestDraft[];
+};
+export type RecordErrors = { conditions: ConditionsErrors; pour: PourIssue | null; guests: string | null };
+// changed は保存済みの内容からの書き換えがあるか。edit は誤りがなければ保存する内容、誤りがあれば null。
+export type RecordCheck = { changed: boolean; edit: BrewEdit | null; errors: RecordErrors };
 
-export function recordForm(brew: Brew): RecordForm {
-  return { conditions: conditionsForm(brew), notes: brew.notes };
+export function recordDraft(brew: Brew): RecordDraft {
+  return {
+    beanId: brew.beanId, conditions: conditionsForm(brew), waters: pourWatersForm(brew.pours), notes: brew.notes,
+    taste: brew.taste, guests: brew.guests.map(({ name, taste }) => ({ name, taste })),
+  };
 }
 
-export function validateRecordForm(form: RecordForm): RecordFormResult {
-  const result = validateConditions(form.conditions);
-  return result.valid ? { valid: true, edit: { ...result.conditions, notes: form.notes } } : result;
+// 保存するゲスト。味わいを選んでいないゲストは保存しない。
+function savedGuests(guests: readonly GuestDraft[]): GuestTaste[] {
+  return guests.flatMap(({ name, taste }) => (taste === null ? [] : [{ name: name.trim(), taste }]));
+}
+
+const sameGuests = (first: readonly GuestTaste[], second: readonly GuestTaste[]) =>
+  first.length === second.length && first.every((guest, index) => guest.name === second[index].name && sameTaste(guest.taste, second[index].taste));
+
+const sameList = (first: readonly string[], second: readonly string[]) =>
+  first.length === second.length && first.every((value, index) => value === second[index]);
+
+// 足そうとしているゲストの名前の誤り。空か、同じ抽出にすでにいる名前なら理由を返す。
+export function guestNameIssue(guests: readonly GuestDraft[], name: string): InputIssue | null {
+  const trimmed = name.trim();
+  if (trimmed === '') return { text: '未入力', spoken: '名前を入力してください。' };
+  if (guests.some((guest) => guest.name.trim() === trimmed)) return { text: '追加済み', spoken: `「${trimmed}」はすでに飲んだ人にいます。` };
+  return null;
+}
+
+// 書いている内容を、保存済みの抽出と比べて検査する。
+// 投目の並びは、投目の累計湯量か湯量を書き換えたときだけ検査する。移した記録が並びの規則を満たさなくても、ほかの書き換えは保存できる。
+export function checkRecord(brew: Brew, draft: RecordDraft): RecordCheck {
+  const initial = recordDraft(brew);
+  const guests = savedGuests(draft.guests);
+  const changed = draft.beanId !== brew.beanId
+    || (Object.keys(initial.conditions) as (keyof ConditionsForm)[]).some((field) => draft.conditions[field] !== initial.conditions[field])
+    || !sameList(draft.waters, initial.waters) || draft.notes !== brew.notes
+    || !sameTaste(draft.taste, brew.taste) || !sameGuests(guests, brew.guests);
+  const errors: RecordErrors = { conditions: {}, pour: null, guests: null };
+  const conditions = validateConditions(draft.conditions);
+  if (!conditions.valid) errors.conditions = conditions.errors;
+  const names = guests.map((guest) => guest.name);
+  if (names.some((name) => name === '')) errors.guests = 'ゲストの名前を入力してください。';
+  else if (new Set(names).size !== names.length) errors.guests = 'ゲストの名前が重なっています。';
+  let pours = brew.pours;
+  if (conditions.valid) {
+    const poursTouched = !sameList(draft.waters, initial.waters) || conditions.conditions.waterWeight !== brew.waterWeight;
+    if (poursTouched) {
+      const result = validatePourWaters(brew.pours, draft.waters, conditions.conditions.waterWeight);
+      if (result.valid) pours = result.pours;
+      else errors.pour = result.issue;
+    }
+  }
+  if (!conditions.valid || errors.pour !== null || errors.guests !== null) return { changed, edit: null, errors };
+  return {
+    changed, errors,
+    edit: { ...conditions.conditions, beanId: draft.beanId, pours, notes: draft.notes, taste: draft.taste, guests },
+  };
 }

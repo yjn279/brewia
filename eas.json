@@ -1,18 +1,14 @@
 {
   "cli": {
-    "appVersionSource": "remote"
-  },
-  "build": {
-    "production": {
-      "autoIncrement": true
-    }
+    "appVersionSource": "local"
   },
   "submit": {
     "production": {
       "ios": {
         "ascApiKeyPath": "$ASC_KEY_PATH",
         "ascApiKeyId": "$ASC_KEY_ID",
-        "ascApiKeyIssuerId": "$ASC_ISSUER_ID"
+        "ascApiKeyIssuerId": "$ASC_ISSUER_ID",
+        "ascAppId": "6849790355"
       }
     }
   }

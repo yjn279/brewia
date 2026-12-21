@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, Button, Screen, ScreenHeader } from '@/components';
-import { getBean, getBrew } from '@/db';
+import { AppText, Button, Loading, Screen, ScreenHeader } from '@/components';
+import { getBrew, listBeans, listGuestNames } from '@/db';
+import type { Bean } from '@/domain/types';
 import { RecordDetail } from '@/features/records/RecordDetail';
 import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records/model';
 
-type LoadState = { status: 'loading' } | { status: 'ready'; entry: RecordEntry } | { status: 'error'; message: string };
+type LoadState = { status: 'loading' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; guestNames: string[] } | { status: 'error'; message: string };
 
 export default function RecordScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -19,15 +20,15 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
     let active = true;
     async function load() {
       try {
-        const brew = await getBrew(parseRecordId(id));
+        const [brew, beans, guestNames] = await Promise.all([getBrew(parseRecordId(id)), listBeans(), listGuestNames()]);
         if (!brew) {
           if (active) setState({ status: 'error', message: 'この記録は見つかりません。記録の一覧に戻って確認してください。' });
           return;
         }
-        const bean = await getBean(brew.beanId);
-        if (!bean) throw new Error('抽出に対応する豆が見つかりません。');
+        const bean = brew.beanId === null ? null : beans.find((candidate) => candidate.id === brew.beanId);
+        if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
         const entry = recordEntry(brew, bean);
-        if (active) setState({ status: 'ready', entry });
+        if (active) setState({ status: 'ready', entry, beans, guestNames });
       } catch (cause) {
         console.error('抽出の記録を読み込めませんでした。', cause);
         if (active) setState({ status: 'error', message: '記録を読み込めませんでした。もう一度読み込むか、記録の一覧から開き直してください。' });
@@ -37,11 +38,11 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <RecordDetail initial={state.entry} />;
+  if (state.status === 'ready') return <RecordDetail initial={state.entry} beans={state.beans} guestNames={state.guestNames} />;
   return (
     <Screen>
-      <ScreenHeader title="抽出の記録" back={{ text: '記録', label: '記録の一覧に戻る', onPress: () => router.dismissTo('/(tabs)/records') }} />
-      {state.status === 'loading' ? <AppText tone="textMuted">読み込み中…</AppText> : <>
+      <ScreenHeader back={{ label: '戻る', onPress: () => router.back() }} />
+      {state.status === 'loading' ? <Loading /> : <>
         <AppText tone="danger" accessibilityRole="alert">{state.message}</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
