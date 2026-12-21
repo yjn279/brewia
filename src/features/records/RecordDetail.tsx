@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField } from '@/components';
+import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Brew, Taste } from '@/domain/types';
@@ -40,20 +40,11 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
   const guest = person === null ? null : draft.guests.find((candidate) => candidate.name === person);
   if (guest === undefined) throw new Error('選んだ飲んだ人が見つかりません。');
   const taste = guest === null ? draft.taste : guest.taste;
+  const allowLeave = useConfirmDiscard(check.changed);
   const savedTaste = person === null ? brew.taste : brew.guests.find((candidate) => candidate.name === person)?.taste ?? null;
   const setTaste = (value: Taste | null) => setDraft((current) => person === null
     ? { ...current, taste: value }
     : { ...current, guests: current.guests.map((candidate) => (candidate.name === person ? { ...candidate, taste: value } : candidate)) });
-
-  function back() {
-    if (busyRef.current) return;
-    if (!check.changed) { router.back(); return; }
-    Keyboard.dismiss();
-    Alert.alert('変更を破棄しますか？', undefined, [
-      { text: '続ける', style: 'cancel' },
-      { text: '破棄して戻る', style: 'destructive', onPress: () => router.back() },
-    ], { userInterfaceStyle: theme.scheme });
-  }
 
   async function confirm() {
     const edit = check.edit;
@@ -92,6 +83,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
       setOperation(null);
       return;
     }
+    allowLeave();
     router.back();
   }
 
@@ -121,10 +113,10 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
     <Screen footer={
       <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
-      <Stack.Screen options={{ gestureEnabled: !busy && !check.changed }} />
+      <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -theme.space.sm }}>
-          <IconButton icon="back" label="戻る" disabled={busy} onPress={back} />
+          <IconButton icon="back" label="戻る" disabled={busy} onPress={() => router.back()} />
           <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
           <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} />
         </View>

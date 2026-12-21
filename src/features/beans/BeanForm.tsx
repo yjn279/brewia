@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button, CountryFlag, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField } from '@/components';
+import { Button, CountryFlag, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField, useConfirmDiscard } from '@/components';
 import { createBean, deleteBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
-import { beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
+import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
 // 生産国は名前の前に国旗、焙煎度は名前の前に色の見本を出す。
 const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} /> }));
@@ -21,6 +21,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const busy = operation !== null;
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
+  const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
   // 名前とロースターの空欄は保存を押せない見た目で示し、入力した価格の誤りだけを欄に示す。
   const priceError = result.valid ? undefined : result.errors.price;
 
@@ -44,6 +45,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       setOperation(null);
       return;
     }
+    allowLeave();
     router.back();
   }
 
@@ -60,6 +62,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       setOperation(null);
       return;
     }
+    allowLeave();
     router.back();
   }
 

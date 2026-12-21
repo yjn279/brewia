@@ -21,6 +21,12 @@ export function beanFormValues(bean?: BeanInput): BeanFormValues {
   };
 }
 
+// 書きかけの変更があるか。開いたときの値（登録は空の値）と 1 つでも違えば変更あり。
+export function beanFormChanged(values: BeanFormValues, bean?: BeanInput): boolean {
+  const initial = beanFormValues(bean);
+  return (Object.keys(initial) as (keyof BeanFormValues)[]).some((key) => values[key] !== initial[key]);
+}
+
 export function validateBeanForm(values: BeanFormValues): BeanFormResult {
   const errors: BeanFormErrors = {};
   const name = values.name.trim();
