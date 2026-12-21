@@ -330,14 +330,12 @@ export function TastePad({ label, value, saved, onChange, disabled = false, clea
   );
 }
 
-// 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にする。
-// 未記録は、選んだ点のない図の右上に強調色の小さな点を添え、「ちょうどいい」（中央が強調色）と見分ける。読み上げは置かれた場所のラベルが担う。
+// 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にし、未記録は 9 つの点がすべて薄い色の図になる。読み上げは置かれた場所のラベルが担う。
 export function TasteGlyph({ value }: { value: TasteValue | null }) {
   const theme = useTheme();
   const dot = { width: theme.size.glyphDot, height: theme.size.glyphDot, borderRadius: theme.radius.full };
   return (
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: theme.space.xs, padding: theme.space.sm }}>
-      {value === null && <View style={[dot, { position: 'absolute', top: theme.space.none, right: theme.space.none, backgroundColor: theme.colors.accent }]} />}
       {indices.map((row) => (
         <View key={row} style={{ flexDirection: 'row', gap: theme.space.xs }}>
           {indices.map((column) => {
