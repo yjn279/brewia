@@ -128,7 +128,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
           {draft.guests.map((candidate) => personButton(candidate.name, candidate.taste))}
           <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
         </View>
-        <TastePad label={person === null ? '味わい' : `${person}の味わい`} clearable value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
+        <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
       <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>

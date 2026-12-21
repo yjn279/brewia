@@ -113,7 +113,6 @@ const icons = {
   selected: 'checkmark',
   keep: 'equal.circle',
   close: 'xmark',
-  clear: 'arrow.uturn.backward',
   up: 'arrow.up',
   down: 'arrow.down',
   blocked: 'nosign',
@@ -134,26 +133,26 @@ const shared = {
   // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径の下限。
   // pourControl は計測中の投目のボタンの高さ。注ぎながら画面を見ずに押せる大きさにする。pourWater は記録の画面の投目の累計湯量の欄の幅。
   // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。
-  // tasteDot・tasteRing・tasteMark は図の点・中央の輪・選んだ印。glyph は一覧の小さな図の点。roastSwatch は焙煎度の色の見本の丸の直径。
+  // tasteDot・tasteRing は図の点・中央の輪。glyph は一覧の小さな図の点。roastSwatch は焙煎度の色の見本の丸の直径。
+  // 味わいの塊: tasteMark は頭と、伸びていない塊の直径。中心から tasteReach（pt）まで伸びると、付け根の直径が tasteRoot、中ほどの太さが tasteNeck まで細る。
+  // tasteBeads は、付け根から頭までを形づくる丸の間の数（丸は 1 つ多い）。
   // tasteHold は味わいの図を包むスクロールの、図の四辺の外の遊び（pt）。図に触れた指がこのスクロールに取られ、戻るスワイプと本文のスクロールが始まらない。
   size: {
     touch: 44, control: 48, largeControl: 56, pourControl: 88, pourWater: 112, multiline: 120, icon: 22, iconField: 20, iconSmall: 15, iconLarge: 56, badge: 28,
-    tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, tasteHold: 1, glyphDot: 6, roastSwatch: 14,
+    tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, tasteRoot: 20, tasteNeck: 12, tasteReach: 124, tasteBeads: 32, tasteHold: 1, glyphDot: 6, roastSwatch: 14,
   },
   borderWidth: { none: 0, regular: 1 },
   opacity: { pressed: 0.6, resting: 1 },
-  // 味わいの図の丸の動き。ばねは Animated.spring の stiffness・damping・mass。
-  // tasteCatchUp は、引きずり始めに丸が押した位置から指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。追いついたあとの丸は指の位置そのもの。
-  // tasteSnap は押した位置・離した位置への吸い付きと、ふくらみ・伸びの戻り（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
-  // tastePress は押している間のふくらみの倍率。tasteStretch は指の速さ（pt/ms）あたりの動く向きへの伸びで、tasteStretchMax が上限。
-  // tasteDragStart は、丸が押した位置を離れて指を追い始める指の移動量（pt）。
+  // 味わいの塊の動き。ばねは Animated.spring の stiffness・damping・mass。
+  // tasteFollow は、引きずっている間に頭が指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。
+  // tasteSnap は、押した位置へ頭が伸びるとき、離した位置の中心へ頭が吸い付くとき、中央へ縮むときのばね（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
+  // tasteDragStart は、押した位置から指がこの距離（pt）以上動けば、タップではなく引きずりとみなす距離。
+  // tasteTurnLimit は、伸びた塊の向きをこの角（度）より大きく変えるとき、回さずにいったん中央へ縮んでから伸び直す角。
   motion: {
-    tasteCatchUp: { stiffness: 2000, damping: 70, mass: 1 },
+    tasteFollow: { stiffness: 2000, damping: 70, mass: 1 },
     tasteSnap: { stiffness: 300, damping: 19, mass: 1 },
-    tastePress: 1.15,
-    tasteStretch: 0.25,
-    tasteStretchMax: 0.3,
     tasteDragStart: 6,
+    tasteTurnLimit: 90,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
   layout: { stackFontScale: 1.4, halfBasis: '40%' },
