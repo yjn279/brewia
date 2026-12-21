@@ -113,7 +113,6 @@ const icons = {
   keep: 'equal.circle',
   close: 'xmark',
   clear: 'arrow.uturn.backward',
-  keyboard: 'keyboard.chevron.compact.down',
   up: 'arrow.up',
   down: 'arrow.down',
   blocked: 'nosign',
