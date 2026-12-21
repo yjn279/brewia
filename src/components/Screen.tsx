@@ -120,10 +120,13 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
             }}
             onContentSizeChange={(_, content) => { sizes.current.content = content; setMetrics((current) => ({ ...current, content })); reveal(); }}
             onScrollBeginDrag={() => { scrolling.current = true; }}
-            onScrollEndDrag={() => {
-              // 指を離したあと慣性か跳ね返りで動くなら、続けて onMomentumScrollBegin が届く。次の描画までに届かなければ止まっている。
+            onScrollEndDrag={(event) => {
+              // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
+              const { contentOffset, velocity } = event.nativeEvent;
+              const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
+              if (!resting) return;
               scrolling.current = false;
-              requestAnimationFrame(() => { if (!scrolling.current) settle(); });
+              settle();
             }}
             onMomentumScrollBegin={() => { scrolling.current = true; }}
             onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
