@@ -9,7 +9,7 @@ export function elapsedMs(startedAt: number, now: number): number {
   return now - startedAt;
 }
 
-/** 経過秒（小数点以下は切り捨て）。表示と投目に使う。 */
+/** 経過秒（小数点以下は切り捨て）。計測中の時計の表示に使う。 */
 export function elapsedSeconds(startedAt: number, now: number): number {
   return Math.floor(elapsedMs(startedAt, now) / 1000);
 }

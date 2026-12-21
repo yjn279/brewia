@@ -1,46 +1,73 @@
 import type { Pour } from '@/domain/types';
-import { advancePours, assertPours, closePours, FIRST_POUR, nextPourStep, pourIssue } from './pours';
+import { advancePours, assertPours, closePours, FIRST_POUR, nextPourStep, POUR_STEP_SEC, pourIssue, pourSeconds } from './pours';
+import { durationSeconds } from './timer';
 
 const pour = (start: number, end: number | null = null, water: number | null = null): Pour => ({ start, end, water });
 
+describe('投目の秒の丸め', () => {
+  const startedAt = 10_000;
+  it('刻みは 5 秒', () => {
+    expect(POUR_STEP_SEC).toBe(5);
+  });
+  it.each([
+    [0, 0], [2_499, 0], [2_500, 5], [7_499, 5], [7_500, 10], [12_400, 10], [150_600, 150], [152_500, 155],
+  ])('開始から %i ミリ秒は %i 秒（最も近い 5 秒、中間は切り上げ）', (ms, seconds) => {
+    expect(pourSeconds(startedAt, startedAt + ms)).toBe(seconds);
+  });
+  it('時計が戻っていれば例外', () => {
+    expect(() => pourSeconds(startedAt, startedAt - 1)).toThrow(RangeError);
+  });
+});
+
 describe('投目の進み方', () => {
   const startedAt = 10_000;
+  const press = (pours: Pour[], msList: number[]) => msList.reduce((acc, ms) => advancePours(acc, startedAt, startedAt + ms), pours);
   it('開始は 1 投目の注ぎ始め（0 秒）で、次は 1 投目の注ぎ終わり', () => {
     expect(FIRST_POUR).toEqual(pour(0));
     expect(nextPourStep([FIRST_POUR])).toEqual({ number: 1, phase: 'end' });
   });
-  it('押すたびに注ぎ終わり → 次の注ぎ始め → 注ぎ終わりと交互に進む', () => {
+  it('押すたびに注ぎ終わり → 次の注ぎ始め → 注ぎ終わりと交互に進み、秒は最も近い 5 秒になる', () => {
     const one = advancePours([FIRST_POUR], startedAt, startedAt + 20_400);
     expect(one).toEqual([pour(0, 20)]);
     expect(nextPourStep(one)).toEqual({ number: 2, phase: 'start' });
-    const two = advancePours(one, startedAt, startedAt + 45_000);
+    const two = advancePours(one, startedAt, startedAt + 43_000);
     expect(two).toEqual([pour(0, 20), pour(45)]);
     expect(nextPourStep(two)).toEqual({ number: 2, phase: 'end' });
-    const three = advancePours(two, startedAt, startedAt + 70_999);
+    const three = advancePours(two, startedAt, startedAt + 72_499);
     expect(three).toEqual([pour(0, 20), pour(45, 70)]);
     expect(nextPourStep(three)).toEqual({ number: 3, phase: 'start' });
   });
   it('投目がなければ（版 0 から移した計測）次は 1 投目の注ぎ始め', () => {
     expect(nextPourStep([])).toEqual({ number: 1, phase: 'start' });
-    expect(advancePours([], startedAt, startedAt + 3_000)).toEqual([pour(3)]);
+    expect(advancePours([], startedAt, startedAt + 3_000)).toEqual([pour(5)]);
   });
   it('元の並びを変えない', () => {
     const pours = [pour(0)];
     advancePours(pours, startedAt, startedAt + 5_000);
     expect(pours).toEqual([pour(0)]);
   });
-  it('同じ秒に何度押しても、保存できる並びになる', () => {
-    let pours: Pour[] = [FIRST_POUR];
-    for (const ms of [100, 300, 600]) pours = advancePours(pours, startedAt, startedAt + ms);
-    expect(pours).toEqual([pour(0, 0), pour(0, 0)]);
-    expect(pourIssue(closePours(pours, startedAt, startedAt + 900), null)).toBeNull();
+  it.each([
+    ['同じ 5 秒の中で続けて押す', [100, 300, 600], 900, [pour(0, 0), pour(0, 0)]],
+    ['境目をまたいで注ぎ始めと注ぎ終わりを押す', [2_400, 2_600], 2_700, [pour(0, 0), pour(5, 5)]],
+    ['注ぎ終わりが切り上がり、次の注ぎ始めが同じ秒になる', [7_400, 7_500, 9_900], 12_000, [pour(0, 5), pour(10, 10)]],
+    ['終了が最後の押下と同じ 5 秒の中', [20_000, 31_000], 32_000, [pour(0, 20), pour(30, 30)]],
+  ] as const)('%s場合も、保存できる並びになる', (_, msList, endedMs, expected) => {
+    const pours = closePours(press([FIRST_POUR], [...msList]), startedAt, startedAt + endedMs);
+    expect(pours).toEqual(expected);
+    expect(pourIssue(pours, null)).toBeNull();
   });
-  it('終了時、注いでいる投目の注ぎ終わりを終了の時刻（総抽出時間と同じ秒）にする', () => {
-    expect(closePours([pour(0, 20), pour(45)], startedAt, startedAt + 150_600)).toEqual([pour(0, 20), pour(45, 151)]);
+  it('終了時、注いでいる投目の注ぎ終わりを、終了の時刻を最も近い 5 秒にした秒にする（総抽出時間は丸めない）', () => {
+    expect(closePours([pour(0, 20), pour(45)], startedAt, startedAt + 150_600)).toEqual([pour(0, 20), pour(45, 150)]);
+    expect(durationSeconds(startedAt, startedAt + 150_600)).toBe(151);
+    expect(closePours([pour(0)], startedAt, startedAt + 28_600)).toEqual([pour(0, 30)]);
+    expect(durationSeconds(startedAt, startedAt + 28_600)).toBe(29);
   });
   it('終了時、注ぎ終えていれば並びはそのまま', () => {
     expect(closePours([pour(0, 20)], startedAt, startedAt + 150_000)).toEqual([pour(0, 20)]);
     expect(closePours([], startedAt, startedAt + 150_000)).toEqual([]);
+  });
+  it('保存済みの 5 秒の倍数でない秒は、そのまま検査を通る', () => {
+    expect(pourIssue([pour(0, 11), pour(23, 151)], null)).toBeNull();
   });
   it('時計が戻っていれば例外', () => {
     expect(() => advancePours([FIRST_POUR], startedAt, startedAt - 1)).toThrow(RangeError);
