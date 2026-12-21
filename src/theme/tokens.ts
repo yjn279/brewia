@@ -41,7 +41,8 @@ const darkColors: ThemeColors = {
   disabledText: '#A39383',
 };
 
-// 焙煎度の色の見本。浅いほど明るい茶、深いほど黒に近い。明暗の表示で同じ色を使い、見本には border の細い輪郭を付けて暗い地でも見分ける。
+// 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
+// 明暗の表示で同じ色を使い、見本には border の細い輪郭を付けて暗い地でも見分ける。
 const roastColors = {
   light: '#BA8D5D',
   cinnamon: '#AD7C4E',
