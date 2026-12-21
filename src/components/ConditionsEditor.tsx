@@ -8,11 +8,12 @@ import { TextField } from './TextField';
 import { formatClock } from '@/logic/timer';
 import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
-const fields: { field: ConditionField; label: string; unit?: string; inputMode: 'decimal' }[] = [
-  { field: 'beanWeight', label: '豆量、グラム', unit: 'g', inputMode: 'decimal' },
-  { field: 'waterWeight', label: '湯量、グラム', unit: 'g', inputMode: 'decimal' },
-  { field: 'grind', label: '挽き目、数が小さいほど細かい', inputMode: 'decimal' },
-  { field: 'waterTemp', label: '湯温、度', unit: '℃', inputMode: 'decimal' },
+// name は欄の上に出す名前、label は読み上げの名前。
+const fields: { field: ConditionField; name: string; label: string; unit: string; inputMode: 'decimal' }[] = [
+  { field: 'beanWeight', name: '豆量', label: '豆量、グラム', unit: 'g', inputMode: 'decimal' },
+  { field: 'waterWeight', name: '湯量', label: '湯量、グラム', unit: 'g', inputMode: 'decimal' },
+  { field: 'grind', name: '挽き目', label: '挽き目、クリック、数が小さいほど細かい', unit: 'クリック', inputMode: 'decimal' },
+  { field: 'waterTemp', name: '湯温', label: '湯温、度', unit: '℃', inputMode: 'decimal' },
 ];
 
 // 番号の丸。「何投目」を示す。
@@ -47,7 +48,7 @@ export function StepLine({ number, start, end, water, live = false, label, value
       <Icon name={icon} size="small" tone={live ? 'accent' : 'textMuted'} />
       {icon === 'pourEnd' && live
         ? <View style={{ width: theme.size.tasteDot, height: theme.size.tasteDot, borderRadius: theme.radius.full, backgroundColor: theme.colors.accent }} />
-        : <AppText variant="number" tone={seconds === null ? 'textMuted' : live ? 'accent' : 'text'}>{seconds === null ? '—' : formatClock(seconds)}</AppText>}
+        : <AppText variant="number" tone={seconds === null ? 'textMuted' : live ? 'accent' : 'text'}>{seconds === null ? '-' : formatClock(seconds)}</AppText>}
     </View>
   );
   const line = (
@@ -90,7 +91,7 @@ function GrindScale() {
   );
 }
 
-// 抽出条件の入力。項目はアイコンと欄の中の単位で示す。空欄は未入力。
+// 抽出条件の入力。欄の上にアイコンと名前、欄の中の右に単位を出す。空欄は未入力。
 // 欄は 2 列に並べ、大きな文字では数字と単位が切れないよう 1 列に積む。
 export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {
   const theme = useTheme();
@@ -101,18 +102,22 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
   return (
     <View style={{ flexDirection: stacked ? 'column' : 'row', flexWrap: stacked ? 'nowrap' : 'wrap', gap: theme.space.lg }}>
-      {fields.map(({ field, label, unit, inputMode }) => (
+      {fields.map(({ field, name, label, unit, inputMode }) => (
         <View key={field} style={[!stacked && half, { gap: theme.space.sm }]}>
           <TextField
             label={label}
-            mark={<View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>}
+            mark={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, minHeight: theme.size.icon }}>
+                <FieldMark field={field} />
+                <AppText variant="overline" tone="textMuted">{name}</AppText>
+              </View>
+            }
             value={form[field]}
             onChangeText={(value) => onChange({ ...form, [field]: value })}
             unit={unit}
             inputMode={inputMode}
             editable={!disabled}
             error={errors[field]}
-            placeholder="—"
           />
           {field === 'grind' && <GrindScale />}
         </View>

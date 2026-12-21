@@ -5,10 +5,10 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useScreenFocus } from './Screen';
 
-type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier'> & {
-  // label は読み上げの名前。mark がなければ欄の上に出す。
+type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier' | 'placeholder' | 'placeholderTextColor'> & {
+  // label は読み上げの名前。mark がなければ欄の名前として欄の上に出す。
   label: string;
-  // mark は欄の上に label の代わりに出す印（アイコンなど）。
+  // mark は欄の上に label の代わりに出す名前（アイコンと名前など）。null なら何も出さない（呼び出し元が名前を出す）。
   mark?: ReactNode;
   value: string;
   onChangeText: (value: string) => void;
@@ -56,7 +56,6 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
           accessibilityState={{ disabled: !editable }}
           allowFontScaling
           maxFontSizeMultiplier={0}
-          placeholderTextColor={theme.colors.textMuted}
           selectionColor={theme.colors.accent}
           keyboardAppearance={theme.scheme}
           scrollEnabled={!multiline}

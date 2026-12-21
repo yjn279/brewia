@@ -77,7 +77,7 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer(beans, history, beans[0]);
     expect(timerSuggestion(state)).toBeNull();
     const tasted = { ...state, brews: [brew(1, 1, { taste: { strength: 1, bias: -1 } })] };
-    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃かった', change: '湯量を 15 g 増やします', applied: true }, { basis: '前回は酸っぱかった', change: '挽き目を 1 目盛り細かくしてください', applied: false }] });
+    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃かった', change: '湯量を 15 g 増やします', applied: true }, { basis: '前回は酸っぱかった', change: '挽き目を 1 クリック細かくしてください', applied: false }] });
     const applied = applySuggestion(tasted);
     expect(applied.form.waterWeight).toBe('265');
     expect(applySuggestion(applied)).toBe(applied);

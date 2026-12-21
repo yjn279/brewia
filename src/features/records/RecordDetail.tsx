@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField } from '@/components';
@@ -22,6 +22,8 @@ function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDr
 // 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、投目と累計湯量、条件、メモ。
 export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= theme.layout.stackFontScale;
   const [entry, setEntry] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial.brew));
   // person は図に出している人。null は自分、文字はゲストの名前。
@@ -144,12 +146,14 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
       </View>
       {brew.pours.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
+          <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            style={{ alignSelf: stacked ? 'flex-start' : 'flex-end', width: stacked ? undefined : theme.size.pourWater }}>累計湯量</AppText>
           {brew.pours.map((pour, index) => {
             const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
             return (
               <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
                 field={
-                  <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal" placeholder="—"
+                  <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal"
                     editable={!busy} error={error} errorText={false}
                     onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
                 } />
@@ -159,7 +163,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
         </View>
       )}
       <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
-      <TextField label="メモ" mark={<Icon name="notes" size="field" tone="text" />} value={draft.notes} multiline editable={!busy}
+      <TextField label="メモ" value={draft.notes} multiline editable={!busy}
         onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
       <GuestSheet
         open={adding}

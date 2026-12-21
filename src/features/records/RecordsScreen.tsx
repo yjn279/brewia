@@ -77,12 +77,12 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
             >
               <View style={{ flex: 1, gap: theme.space.xs }}>
                 <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'baseline', gap: theme.space.sm }}>
-                  <AppText variant="label" oneLine style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '—'}</AppText>
+                  <AppText variant="label" oneLine style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>
                   <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{date}</AppText>
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>
-                  <Stat icon="beanWeight" value={brew.beanWeight === null ? '—' : String(brew.beanWeight)} unit={brew.beanWeight === null ? undefined : 'g'} />
-                  <Stat icon="waterWeight" value={brew.waterWeight === null ? '—' : String(brew.waterWeight)} unit={brew.waterWeight === null ? undefined : 'g'} />
+                  <Stat icon="beanWeight" value={brew.beanWeight === null ? '-' : String(brew.beanWeight)} unit={brew.beanWeight === null ? undefined : 'g'} />
+                  <Stat icon="waterWeight" value={brew.waterWeight === null ? '-' : String(brew.waterWeight)} unit={brew.waterWeight === null ? undefined : 'g'} />
                   <Stat icon="duration" value={formatClock(brew.durationSec)} />
                 </View>
               </View>

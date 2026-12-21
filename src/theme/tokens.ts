@@ -90,7 +90,6 @@ const icons = {
   pourEnd: 'stop.fill',
   self: 'person',
   addPerson: 'person.badge.plus',
-  notes: 'text.alignleft',
   adjust: 'slider.horizontal.3',
   edit: 'pencil',
   delete: 'trash',

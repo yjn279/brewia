@@ -64,7 +64,7 @@ describe('豆なし', () => {
   });
   it('豆なしの提案に豆ありの抽出を混ぜない（豆ありに豆なしも混ぜない）', () => {
     const hist = [brew(1, t(0, 1), { beanId: null }), brew(2, t(1, 0), { beanId: 1 })];
-    expect(text(suggestNext(hist, null))).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(suggestNext(hist, null))).toEqual(['前回は苦かった、挽き目を 1 クリック粗くし、湯温を 1 ℃ 下げます']);
     expect(text(suggestNext(hist, 1))).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
     expect(suggestNext([brew(1, t(1, 0), { beanId: 1 })], null)).toBeNull();
   });
@@ -142,20 +142,20 @@ describe('記録が少ない段階（1 件から出る）', () => {
     expect(s?.conditions.waterWeight).toBe(235);
     expect(text(s)).toEqual(['前回は薄かった、湯量を 15 g 減らします']);
   });
-  it('酸味 → 挽き目を 1 目盛り細かく（数値を下げる）、湯温を 1 ℃ 上げる', () => {
+  it('酸味 → 挽き目を 1 クリック細かく（数値を下げる）、湯温を 1 ℃ 上げる', () => {
     const s = suggestNext([brew(1, t(0, -1))], 1);
     expect(s?.conditions).toMatchObject({ grind: 9, waterTemp: 93, waterWeight: 250 });
-    expect(text(s)).toEqual(['前回は酸っぱかった、挽き目を 1 目盛り細かくし、湯温を 1 ℃ 上げます']);
+    expect(text(s)).toEqual(['前回は酸っぱかった、挽き目を 1 クリック細かくし、湯温を 1 ℃ 上げます']);
   });
-  it('苦味 → 挽き目を 1 目盛り粗く（数値を上げる）、湯温を 1 ℃ 下げる', () => {
+  it('苦味 → 挽き目を 1 クリック粗く（数値を上げる）、湯温を 1 ℃ 下げる', () => {
     const s = suggestNext([brew(1, t(0, 1))], 1);
     expect(s?.conditions).toMatchObject({ grind: 11, waterTemp: 91 });
-    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 クリック粗くし、湯温を 1 ℃ 下げます']);
   });
   it('両軸が外れていれば両方動かす', () => {
     const s = suggestNext([brew(1, t(1, 1))], 1);
     expect(s?.conditions).toMatchObject({ waterWeight: 265, grind: 11, waterTemp: 91 });
-    expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします', '前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします', '前回は苦かった、挽き目を 1 クリック粗くし、湯温を 1 ℃ 下げます']);
   });
   it('最新の抽出だけを見る（開始時刻の順で、入力の順ではない）', () => {
     const s = suggestNext([brew(9, t(0, 1)), brew(2, t(-1, 0))], 1);
@@ -171,12 +171,12 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
   it('挽き目が null なら挽き目は動かさず、言葉で促す（湯量は動く）', () => {
     const s = suggestNext([brew(1, t(1, -1), { grind: null, waterTemp: null })], 1);
     expect(s?.conditions).toMatchObject({ waterWeight: 265, grind: null, waterTemp: null });
-    expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします', '前回は酸っぱかった、挽き目を 1 目盛り細かくしてください']);
+    expect(text(s)).toEqual(['前回は濃かった、湯量を 15 g 増やします', '前回は酸っぱかった、挽き目を 1 クリック細かくしてください']);
   });
   it('湯温が null なら挽き目だけ動かす', () => {
     const s = suggestNext([brew(1, t(0, 1), { waterTemp: null })], 1);
     expect(s?.conditions).toMatchObject({ grind: 11, waterTemp: null });
-    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くします']);
+    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 クリック粗くします']);
   });
   it('挽き目が下限なら細かくせず、その旨を伝える', () => {
     const s = suggestNext([brew(1, t(0, -1), { grind: 0 })], 1);
@@ -186,12 +186,12 @@ describe('挽き目・湯温が未設定、または動かせない場合', () =
   it('湯温が上限なら酸味でも湯温は上げず、挽き目だけ動かす', () => {
     const s = suggestNext([brew(1, t(0, -1), { waterTemp: SUGGEST.maxTemp })], 1);
     expect(s?.conditions).toMatchObject({ grind: 9, waterTemp: SUGGEST.maxTemp });
-    expect(text(s)).toEqual(['前回は酸っぱかった、挽き目を 1 目盛り細かくします']);
+    expect(text(s)).toEqual(['前回は酸っぱかった、挽き目を 1 クリック細かくします']);
   });
   it('湯温が下限なら苦味でも湯温は下げず、挽き目だけ動かす', () => {
     const s = suggestNext([brew(1, t(0, 1), { waterTemp: SUGGEST.minTemp })], 1);
     expect(s?.conditions).toMatchObject({ grind: 11, waterTemp: SUGGEST.minTemp });
-    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くします']);
+    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 クリック粗くします']);
   });
   it('湯を減らすと豆量以下になるときは豆量を増やすよう促す', () => {
     const s = suggestNext([brew(1, t(-1, 0), { beanWeight: 15, waterWeight: 25 })], 1);
@@ -228,13 +228,13 @@ describe('当てはめ（条件の異なる記録が 3 件以上）', () => {
   it('酸味: 直線が 0 になる挽き目まで細かくする（上限内）', () => {
     const s = suggestNext(grindHistory([[8, 1], [10, 0], [12, -1]]), 1);
     expect(s?.conditions).toMatchObject({ grind: 10, waterTemp: 93 });
-    expect(text(s)).toEqual(['これまでの記録から、挽き目を 2 目盛り細かくし、湯温を 1 ℃ 上げます']);
+    expect(text(s)).toEqual(['これまでの記録から、挽き目を 2 クリック細かくし、湯温を 1 ℃ 上げます']);
   });
-  it('苦味: 挽き目の 1 回の動きは上限の 3 目盛りまで', () => {
+  it('苦味: 挽き目の 1 回の動きは上限の 3 クリックまで', () => {
     // 0 になる挽き目は約 21 で遠い
     const s = suggestNext(grindHistory([[6, 1], [20, 0], [10, 1]]), 1);
     expect(s?.conditions.grind).toBe(10 + SUGGEST.maxGrindChange);
-    expect(text(s)).toEqual(['これまでの記録から、挽き目を 3 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(s)).toEqual(['これまでの記録から、挽き目を 3 クリック粗くし、湯温を 1 ℃ 下げます']);
   });
   it('挽き目が null の記録は当てはめの点から外す', () => {
     const s = suggestNext(grindHistory([[6, 1], [null, -1], [20, 0], [10, 1]]), 1);
@@ -273,7 +273,7 @@ describe('当てはめを使わず少数記録の方式に戻る', () => {
     expect(text(suggestNext(waterHistory([[225, -1], [240, 0], [250, 1]]), 1))).toEqual(fewRecords);
   });
   it('傾きの向きが逆（挽き目が粗いほど苦い）', () => {
-    expect(text(suggestNext(grindHistory([[8, -1], [9, 0], [10, 1]]), 1))).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くし、湯温を 1 ℃ 下げます']);
+    expect(text(suggestNext(grindHistory([[8, -1], [9, 0], [10, 1]]), 1))).toEqual(['前回は苦かった、挽き目を 1 クリック粗くし、湯温を 1 ℃ 下げます']);
   });
   it('推定した値が現在値と同じで、動きが 0', () => {
     // 直線が 0 になるのはちょうど 250 g
@@ -287,7 +287,7 @@ describe('当てはめを使わず少数記録の方式に戻る', () => {
   });
   it('最新の挽き目が未設定なら挽き目の当てはめは使わない', () => {
     const s = suggestNext(grindHistory([[6, 1], [20, 0], [null, 1]]), 1);
-    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 目盛り粗くしてください']);
+    expect(text(s)).toEqual(['前回は苦かった、挽き目を 1 クリック粗くしてください']);
   });
 });
 
@@ -365,7 +365,7 @@ describe('動く項目（画面が数字の近くに描く向きと量）', () =
     expect(moves(suggestNext([brew(1, t(1, 0))], 1))).toEqual([['waterWeight up 15 反映']]);
     expect(moves(suggestNext([brew(1, t(-1, 0))], 1))).toEqual([['waterWeight down 15 反映']]);
   });
-  it('挽き目 ±1 目盛りと湯温 ±1 ℃（挽き目は数値が小さいほど細かい）', () => {
+  it('挽き目 ±1 クリックと湯温 ±1 ℃（挽き目は数値が小さいほど細かい）', () => {
     expect(moves(suggestNext([brew(1, t(0, -1))], 1))).toEqual([['grind down 1 反映', 'waterTemp up 1 反映']]);
     expect(moves(suggestNext([brew(1, t(0, 1))], 1))).toEqual([['grind up 1 反映', 'waterTemp down 1 反映']]);
   });
@@ -375,7 +375,7 @@ describe('動く項目（画面が数字の近くに描く向きと量）', () =
   it('両軸が外れていれば変更点ごとに並ぶ', () => {
     expect(moves(suggestNext([brew(1, t(1, -1))], 1))).toEqual([['waterWeight up 15 反映'], ['grind down 1 反映', 'waterTemp up 1 反映']]);
   });
-  it('当てはめの上限（湯量 30 g、挽き目 3 目盛り）', () => {
+  it('当てはめの上限（湯量 30 g、挽き目 3 クリック）', () => {
     expect(moves(suggestNext(waterHistory([[150, 1], [200, 1], [400, 0], [250, 1]]), 1))).toEqual([['waterWeight up 30 反映']]);
     expect(moves(suggestNext(grindHistory([[6, 1], [20, 0], [10, 1]]), 1))).toEqual([['grind up 3 反映', 'waterTemp down 1 反映']]);
   });

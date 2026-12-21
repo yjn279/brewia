@@ -6,7 +6,7 @@ import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { OptionSheet } from './SelectField';
 
-// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「—」で、読み上げは「なし」）が下から出る。
+// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「-」で、読み上げは「なし」）が下から出る。
 export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
   bean: Bean | null; beans: readonly Bean[]; onChoose: (bean: Bean | null) => void; disabled?: boolean;
 }) {
