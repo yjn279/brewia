@@ -48,10 +48,59 @@ const V0_SCHEMA = `
     );
 `;
 
+// 版 1（ビルド 2、be0604c の src/db/schema.ts）の表の定義。
+const V1_SCHEMA = `
+  CREATE TABLE beans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL CHECK (length(name) > 0),
+    roaster TEXT NOT NULL CHECK (length(roaster) > 0),
+    country TEXT,
+    region TEXT NOT NULL DEFAULT '',
+    farm TEXT NOT NULL DEFAULT '',
+    variety TEXT NOT NULL DEFAULT '',
+    process TEXT,
+    roast TEXT,
+    price_jpy INTEGER CHECK (price_jpy IS NULL OR price_jpy >= 0),
+    notes TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE brews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bean_id INTEGER REFERENCES beans(id) ON DELETE SET NULL,
+    started_at INTEGER NOT NULL,
+    duration_sec INTEGER NOT NULL CHECK (duration_sec >= 0),
+    bean_weight REAL CHECK (bean_weight IS NULL OR bean_weight > 0),
+    water_weight REAL CHECK (water_weight IS NULL OR water_weight > 0),
+    grind REAL,
+    water_temp REAL,
+    pours TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    taste_strength INTEGER CHECK (taste_strength BETWEEN -1 AND 1),
+    taste_bias INTEGER CHECK (taste_bias BETWEEN -1 AND 1),
+    guests TEXT NOT NULL DEFAULT '[]',
+    CHECK ((taste_strength IS NULL) = (taste_bias IS NULL))
+  );
+  CREATE INDEX brews_bean_id ON brews(bean_id);
+  CREATE INDEX brews_started_at ON brews(started_at);
+  CREATE TABLE timer_session (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL
+  );
+`;
+
 const version = async (db: Db) => (await db.all<{ user_version: number }>('PRAGMA user_version'))[0].user_version;
+const foreignKeys = async (db: Db) => (await db.all<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0].foreign_keys;
+const schemaOf = (db: Db) => db.all<{ type: string; name: string; tbl_name: string; sql: string | null }>(`SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name`);
+const freshSchema = async () => {
+  const db = createRawTestDb();
+  await initSchema(db);
+  return schemaOf(db);
+};
 const dump = async (db: Db) => ({
   version: await version(db),
-  schema: await db.all(`SELECT type, name, sql FROM sqlite_master ORDER BY name`),
+  sequence: await db.all('SELECT * FROM sqlite_sequence ORDER BY name'),
+  schema: await schemaOf(db),
   beans: await db.all('SELECT * FROM beans ORDER BY id'),
   brews: await db.all('SELECT * FROM brews ORDER BY id'),
   session: await db.all('SELECT * FROM timer_session'),
@@ -80,19 +129,60 @@ async function v0Database(): Promise<Db> {
   return db;
 }
 
+const GUESTS = [{ name: 'ゲストA', taste: { strength: -1, bias: 1 } }, { name: 'ゲストB', taste: { strength: 0, bias: 0 } }];
+
+/** 版 1 のデータベース: 豆 2・抽出 4（番号 5 は消した後）・版 1 の形の計測中の状態。 */
+async function v1Database(): Promise<Db> {
+  const db = createRawTestDb();
+  await db.exec(V1_SCHEMA);
+  await db.exec('PRAGMA foreign_keys = ON');
+  await db.run(`INSERT INTO beans (id, name, roaster, country, region, farm, variety, process, roast, price_jpy, notes, created_at, updated_at)
+    VALUES (1, 'ケニア', '焙煎所 A', 'kenya', 'ニエリ', '農園', 'SL28', 'washed', 'light', 1800, '', 100, 150), (2, 'ブラジル', '焙煎所 B', NULL, '', '', '', NULL, NULL, NULL, 'メモ', 200, 200)`);
+  const brew = (id: number, beanId: number | null, duration: number, bw: number | null, ww: number | null, grind: number | null, temp: number | null, pours: unknown, notes: string, ts: number | null, tb: number | null, guests: unknown) =>
+    db.run(`INSERT INTO brews (id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [id, beanId, id * 1_000, duration, bw, ww, grind, temp, JSON.stringify(pours), notes, ts, tb, JSON.stringify(guests)]);
+  // 豆あり・投目あり（最後の注ぎ終わりが総抽出時間を超える）・味わいとゲストあり
+  await brew(1, 1, 151, 15, 250, 10, 92, [{ start: 0, end: 10, water: 50 }, { start: 30, end: 155, water: 250 }], '朝の一杯', 1, -1, GUESTS);
+  // 豆なし・条件なし・投目なし・味わい未記録・総抽出時間 0
+  await brew(2, null, 0, null, null, null, null, [], '', null, null, []);
+  // 版 0 から移した形（注ぎ終わり未記録）・味わい 0
+  await brew(3, 2, 180, 12.5, 200, 3, 90, [{ start: 5, end: null, water: null }], '', 0, 0, []);
+  await brew(4, 2, 200, 16, 260, null, null, [], 'メモ\n2 行目', null, null, [GUESTS[1]]);
+  await brew(5, 1, 100, 15, 250, null, null, [], '', null, null, []);
+  await db.run('DELETE FROM brews WHERE id = 5');
+  await db.run('INSERT INTO timer_session (id, data) VALUES (1, ?)', [JSON.stringify({
+    beanId: 1, startedAt: 9_000, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: 91,
+    pours: [{ start: 0, end: 10, water: 50 }, { start: 30, end: null, water: null }],
+  })]);
+  await db.exec('PRAGMA user_version = 1');
+  return db;
+}
+
 describe('版の管理', () => {
-  it('新規のデータベースは版 1 の表で作られる', async () => {
+  it('新規のデータベースは版 2 の表で作られる', async () => {
     const db = createRawTestDb();
     await initSchema(db);
     expect(await version(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(1);
+    expect(SCHEMA_VERSION).toBe(2);
     const columns = (await db.all<{ name: string; notnull: number }>('PRAGMA table_info(brews)')).map((c) => `${c.name}:${c.notnull}`);
-    expect(columns).toEqual(expect.arrayContaining(['bean_id:0', 'bean_weight:0', 'water_weight:0', 'pours:1', 'guests:1']));
+    expect(columns).toEqual(expect.arrayContaining(['bean_id:0', 'started_at:1', 'duration_sec:0', 'bean_weight:0', 'water_weight:0', 'pours:1', 'guests:1']));
     expect(columns.some((c) => c.startsWith('laps:'))).toBe(false);
-    expect((await db.all<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0].foreign_keys).toBe(1);
+    expect((await db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'brews' ORDER BY name`)).map((r) => r.name))
+      .toEqual(['brews_bean_id', 'brews_started_at']);
+    expect(await foreignKeys(db)).toBe(1);
   });
 
-  it('版 1 で初期化しても何も変わらない', async () => {
+  it('総抽出時間は null か 0 以上で、負の値は表が受け付けない', async () => {
+    const db = createRawTestDb();
+    await initSchema(db);
+    const insert = (duration: number | null) => db.run(`INSERT INTO brews (started_at, duration_sec, pours) VALUES (1, ?, '[]')`, [duration]);
+    await insert(null);
+    await insert(0);
+    await expect(insert(-1)).rejects.toThrow('CHECK');
+    expect(await db.all('SELECT duration_sec FROM brews ORDER BY id')).toEqual([{ duration_sec: null }, { duration_sec: 0 }]);
+  });
+
+  it('版 2 で初期化しても何も変わらない', async () => {
     const db = createRawTestDb();
     await initSchema(db);
     const repo = createRepository(db);
@@ -103,12 +193,32 @@ describe('版の管理', () => {
     expect(await dump(db)).toEqual(before);
   });
 
-  it('版が 1 より大きいデータベースでは例外になり、中身に触れない', async () => {
-    const db = createRawTestDb();
-    await db.exec('PRAGMA user_version = 2');
+  it('版が 2 より大きいデータベースでは例外になり、中身に触れない', async () => {
+    const db = await v1Database();
+    await db.exec('PRAGMA user_version = 3');
+    const before = await dump(db);
     await expect(initSchema(db)).rejects.toThrow('newer');
-    expect(await version(db)).toBe(2);
+    expect(await dump(db)).toEqual(before);
+    expect(await version(db)).toBe(3);
+  });
+
+  it('版が負のデータベースでは例外になる', async () => {
+    const db = createRawTestDb();
+    await db.exec('PRAGMA user_version = -1');
+    await expect(initSchema(db)).rejects.toThrow('not supported');
     expect(await db.all(`SELECT name FROM sqlite_master`)).toEqual([]);
+  });
+
+  it('版 1 で表がそろっていなければ、作り直さずに例外になる', async () => {
+    const empty = createRawTestDb();
+    await empty.exec('PRAGMA user_version = 1');
+    await expect(initSchema(empty)).rejects.toThrow('0 of 3 tables');
+    expect(await empty.all(`SELECT name FROM sqlite_master`)).toEqual([]);
+
+    const partial = await v1Database();
+    await partial.exec('DROP TABLE timer_session');
+    await expect(initSchema(partial)).rejects.toThrow('2 of 3 tables');
+    expect(await version(partial)).toBe(1);
   });
 
   it('版 0 で表の一部だけがあれば例外になる', async () => {
@@ -119,13 +229,18 @@ describe('版の管理', () => {
   });
 });
 
-describe('版 0 → 版 1 の移行', () => {
+describe('版 0 → 版 2 の移行', () => {
   it('抽出の数・開始時刻・総抽出時間・条件・メモ・味わいを保ち、ラップを投目に、ゲストを空にする', async () => {
     const db = await v0Database();
     const before = await db.all<Record<string, unknown>>('SELECT id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, notes, taste_strength, taste_bias FROM brews ORDER BY id');
     const beansBefore = await db.all('SELECT * FROM beans ORDER BY id');
     await initSchema(db);
-    expect(await version(db)).toBe(1);
+    expect(await version(db)).toBe(2);
+    // beans は作り直さないので空白だけが版 0 の定義のまま。brews の表と索引は新規の版 2 と同じ
+    const [migrated, fresh] = [await schemaOf(db), await freshSchema()];
+    expect(migrated.filter((row) => row.tbl_name === 'brews')).toEqual(fresh.filter((row) => row.tbl_name === 'brews'));
+    expect(migrated.map((row) => row.name)).toEqual(fresh.map((row) => row.name));
+    expect(await db.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(await db.all('SELECT id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, notes, taste_strength, taste_bias FROM brews ORDER BY id')).toEqual(before);
     expect(await db.all('SELECT * FROM beans ORDER BY id')).toEqual(beansBefore);
 
@@ -146,7 +261,7 @@ describe('版 0 → 版 1 の移行', () => {
       beanId: 2, startedAt: 9_000, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: 91,
       pours: [{ start: 12, end: null, water: 50 }, { start: 40, end: null, water: null }],
     });
-    expect((await db.all<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0].foreign_keys).toBe(1);
+    expect(await foreignKeys(db)).toBe(1);
   });
 
   it('もう一度初期化しても何も変わらない', async () => {
@@ -192,5 +307,74 @@ describe('版 0 → 版 1 の移行', () => {
     await expect(initSchema(db)).rejects.toThrow();
     expect(await dump(db)).toEqual(before);
     expect(await version(db)).toBe(0);
+  });
+});
+
+describe('版 1 → 版 2 の移行', () => {
+  it('すべての豆・抽出・計測中の状態を列ごとに保ち、表と索引を新規の版 2 と同じ形にする', async () => {
+    const db = await v1Database();
+    const before = await dump(db);
+    await initSchema(db);
+    const after = await dump(db);
+    expect(after.version).toBe(2);
+    expect(after.beans).toEqual(before.beans);
+    expect(after.brews).toEqual(before.brews);
+    expect(after.brews).toHaveLength(4);
+    expect(after.session).toEqual(before.session);
+    expect(after.sequence).toEqual(before.sequence);
+    expect(after.schema).toEqual(await freshSchema());
+    expect(await db.all('PRAGMA foreign_key_check')).toEqual([]);
+    expect(await db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE name = 'brews_old'`)).toEqual([]);
+    expect(await foreignKeys(db)).toBe(1);
+
+    const repo = createRepository(db);
+    expect(await repo.getBrew(1)).toMatchObject({
+      beanId: 1, startedAt: 1_000, durationSec: 151, beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 92, notes: '朝の一杯',
+      taste: { strength: 1, bias: -1 }, guests: GUESTS,
+      pours: [{ start: 0, end: 10, water: 50 }, { start: 30, end: 155, water: 250 }],
+    });
+    expect(await repo.getBrew(2)).toMatchObject({ beanId: null, durationSec: 0, beanWeight: null, waterWeight: null, taste: null, guests: [], pours: [] });
+    expect(await repo.loadTimerSession()).toMatchObject({ beanId: 1, startedAt: 9_000 });
+    expect(await repo.listGuestNames()).toEqual(['ゲストB', 'ゲストA']);
+  });
+
+  it('移行後は総抽出時間のない抽出を作れ、消した抽出の番号を使い回さない', async () => {
+    const db = await v1Database();
+    await initSchema(db);
+    const created = await createRepository(db).createBrew({
+      beanId: null, startedAt: 10_000, durationSec: null, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [], notes: '',
+    });
+    expect(created).toMatchObject({ id: 6, durationSec: null });
+  });
+
+  it('移行後に豆を消すと、その豆の抽出は豆なしで残り、計測中の状態も豆なしになる', async () => {
+    const db = await v1Database();
+    await initSchema(db);
+    const repo = createRepository(db);
+    await repo.deleteBean(1);
+    expect((await repo.getBrew(1))?.beanId).toBeNull();
+    expect(await repo.listBrews()).toHaveLength(4);
+    expect((await repo.loadTimerSession())?.beanId).toBeNull();
+  });
+
+  it('もう一度初期化しても何も変わらない', async () => {
+    const db = await v1Database();
+    await initSchema(db);
+    const once = await dump(db);
+    await initSchema(db);
+    expect(await dump(db)).toEqual(once);
+  });
+
+  it.each([
+    ['ない豆を指す抽出がある', 'PRAGMA foreign_keys = OFF; UPDATE brews SET bean_id = 99 WHERE id = 3; PRAGMA foreign_keys = ON;', 'Foreign key'],
+    ['表の決まりに合わない抽出がある', `PRAGMA ignore_check_constraints = ON; UPDATE brews SET taste_strength = 5 WHERE id = 4; PRAGMA ignore_check_constraints = OFF;`, 'CHECK'],
+  ])('途中で失敗したら（%s）例外になり、版 1 のデータが残る', async (_, broken, message) => {
+    const db = await v1Database();
+    await db.exec(broken);
+    const before = await dump(db);
+    await expect(initSchema(db)).rejects.toThrow(message);
+    expect(await dump(db)).toEqual(before);
+    expect(await version(db)).toBe(1);
+    expect(await foreignKeys(db)).toBe(1);
   });
 });

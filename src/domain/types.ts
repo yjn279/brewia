@@ -54,8 +54,8 @@ export type NewBrew = BrewConditions & {
   beanId: number | null
   /** 開始時刻（エポックミリ秒） */
   startedAt: number
-  /** 総抽出時間（秒）= 終了時刻と開始時刻の差 */
-  durationSec: number
+  /** 総抽出時間（秒）= 終了時刻と開始時刻の差。計っていない抽出は null */
+  durationSec: number | null
   pours: Pour[]
   notes: string
 }

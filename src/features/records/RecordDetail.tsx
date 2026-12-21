@@ -6,10 +6,9 @@ import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, Issue
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Brew, Taste } from '@/domain/types';
-import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 import { GuestSheet } from './GuestSheet';
-import { checkRecord, recordDraft, recordEntry, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { checkRecord, durationText, recordDraft, recordEntry, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
 
 // 保存したあとの書いている内容。保存済みの内容に、まだ味わいを選んでいない、新しく足したゲストを残す。
 function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDraft {
@@ -139,10 +138,10 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
         </View>
         <TastePad label={person === null ? '味わい' : `${person}の味わい`} clearable value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
-      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: formatClock(brew.durationSec) }}
+      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
         <Icon name="duration" />
-        <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
+        <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
       </View>
       <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
       {brew.pours.length > 0 && (

@@ -97,6 +97,20 @@ describe('brews', () => {
     expect(brew.durationSec).toBe(150);
   });
 
+  it('総抽出時間を計っていない抽出（null）が作れ、null のまま読み出せる', async () => {
+    const brew = await repo.createBrew({ ...brewOf(null, 1), durationSec: null, pours: [] });
+    expect(brew.durationSec).toBeNull();
+    expect(await repo.getBrew(brew.id)).toEqual(brew);
+    expect(await repo.listBrews()).toEqual([brew]);
+    const edited = await repo.updateBrew(brew.id, { ...editOf(brew), notes: 'あとから' });
+    expect(edited.durationSec).toBeNull();
+  });
+
+  it.each([-1, 1.5, NaN])('総抽出時間が null でも 0 以上の整数でもなければ例外: %s', async (durationSec) => {
+    await expect(repo.createBrew({ ...brewOf(null, 1), durationSec })).rejects.toThrow('duration');
+    expect(await repo.listBrews()).toEqual([]);
+  });
+
   it('豆なしの抽出が作れる', async () => {
     const brew = await repo.createBrew(brewOf(null, 1));
     expect(brew.beanId).toBeNull();

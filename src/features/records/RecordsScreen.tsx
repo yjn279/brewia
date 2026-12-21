@@ -2,11 +2,10 @@ import { useCallback, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
-import { formatClock } from '@/logic/timer';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
 import { listBeans, listBrews } from '@/db';
-import { recordEntries, type RecordEntry } from './model';
+import { durationText, recordEntries, type RecordEntry } from './model';
 
 // 一覧の行の値。項目の印と数字を並べる。
 function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
@@ -83,7 +82,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>
                   <Stat icon="beanWeight" value={brew.beanWeight === null ? '-' : String(brew.beanWeight)} unit={brew.beanWeight === null ? undefined : 'g'} />
                   <Stat icon="waterWeight" value={brew.waterWeight === null ? '-' : String(brew.waterWeight)} unit={brew.waterWeight === null ? undefined : 'g'} />
-                  <Stat icon="duration" value={formatClock(brew.durationSec)} />
+                  <Stat icon="duration" value={durationText(brew.durationSec)} />
                 </View>
               </View>
               <TasteGlyph value={brew.taste} />

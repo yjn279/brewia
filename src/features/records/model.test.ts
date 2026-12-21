@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, checkRecord, guestNameIssue, parseRecordId, recordDraft, recordEntries, recordEntry, spokenPour, type RecordDraft } from './model';
+import { brewEdit, checkRecord, durationText, guestNameIssue, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, spokenPour, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -31,6 +31,15 @@ describe('記録の表示', () => {
     expect(recordEntry(brew, bean).summary).toBe('豆 15.5 g、湯 250 g、3:05');
     expect(recordEntry({ ...brew, durationSec: 0 }, bean).summary).toBe('豆 15.5 g、湯 250 g、0:00');
     expect(recordEntry({ ...brew, beanWeight: null, waterWeight: null }, bean).summary).toBe('豆 未設定、湯 未設定、3:05');
+  });
+  it('総抽出時間を計っていない記録は、表示が「-」、読み上げが「未計測」', () => {
+    expect(durationText(null)).toBe('-');
+    expect(spokenDuration(null)).toBe('未計測');
+    expect(durationText(185)).toBe('3:05');
+    expect(spokenDuration(0)).toBe('0:00');
+    const entry = recordEntry({ ...brew, durationSec: null }, bean);
+    expect(entry.summary).toBe('豆 15.5 g、湯 250 g、未計測');
+    expect(entry.spoken).toContain('豆 15.5 g、湯 250 g、未計測');
   });
   it('投目の読み上げは「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」、累計湯量があれば足す', () => {
     expect(spokenPour({ start: 0, end: 20, water: null })).toBe('0:00 から 0:20');
