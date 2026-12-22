@@ -1,5 +1,5 @@
 import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
-import { completedBrew, savedSessionBrew, type TimerSnapshot } from './model';
+import { completedBrew, restoreTimer, savedSessionBrew, type TimerSnapshot, type TimerState } from './model';
 
 export const SAVED_NOTICE = '抽出を保存しました';
 
@@ -21,6 +21,13 @@ export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
     session = null;
   }
   return { beans, brews, session };
+}
+
+// 「確定」のあとの次の一杯の用意。前の用意を引き継がずに作り直す。
+// current は処理を始める時点の状態で、先に積まれた読み直しで味わいの状態でなくなっていれば、そのまま返す。
+export async function nextTimer(storage: TimerStorage, current: TimerState): Promise<TimerState> {
+  if (current.status !== 'finished') return current;
+  return restoreTimer(await readTimer(storage));
 }
 
 export async function finishTimer(storage: TimerStorage, session: TimerSession, endedAt: number): Promise<Brew> {

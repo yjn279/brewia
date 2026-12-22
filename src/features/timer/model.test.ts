@@ -1,7 +1,7 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { advanceSession, applySuggestion, completedBrew, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion } from './model';
+import { advanceSession, applySuggestion, completedBrew, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -92,6 +92,13 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer(beans, [brew(1, 1, { taste: { strength: 0, bias: 0 } })], beans[0]);
     expect(timerSuggestion(state)?.kind).toBe('keep');
     expect(applySuggestion(state)).toBe(state);
+  });
+  it('味わいの状態は、保存した抽出が残っていれば読み直しで保ち（豆は読み直す）、消えていれば用意に戻る', () => {
+    const finished: TimerState = { status: 'finished', bean: beans[1], brew: brew(5, 2), endedAt: 151000, guestNames: ['ゆう'], selfName: null };
+    const renamed = { ...beans[1], name: '新しい名前' };
+    expect(restoreTimer({ beans: [beans[0], renamed], brews: [brew(5, 2)], session: null }, finished)).toEqual({ ...finished, bean: renamed });
+    expect(restoreTimer({ beans: [beans[0]], brews: [brew(5, null)], session: null }, finished)).toEqual({ ...finished, bean: null });
+    expect(restoreTimer({ beans, brews: [brew(1, 1)], session: null }, finished)).toMatchObject({ status: 'ready', bean: beans[0] });
   });
   it('保存済みの計測は開始時刻で識別する（保存のあとに豆が消えて豆なしになっていても）', () => {
     expect(savedSessionBrew([brew(2, 2)], session)).toBeUndefined();

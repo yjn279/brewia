@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StepLine } from '@/components';
 import { spokenPour } from '@/features/records/model';
-import type { RunningState } from './model';
+import type { Pour } from '@/domain/types';
 
 const AWAKE_TAG = 'brewia-timer';
 
@@ -19,15 +19,15 @@ function KeepAwake({ report }: { report: (message: string, cause: unknown) => vo
   return null;
 }
 
-// 計測中だけ、条件の下に出る投目の並び（1 投目から順に上から下へ）。計測中は画面を消灯させない。
-// 収まらなくなったら、本文を送っていちばん新しい投目を見せる（TimerScreen が Screen に指定する）。
-export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
-  const { session, endedAt } = state;
+// 計測中と味わいの状態で、条件の下に出る投目の並び（1 投目から順に上から下へ）。live は計測が進んでいるか（終了を押す前）。
+// 計測が進んでいる間は、注いでいる投目に印を出し、画面を消灯させない。
+// 計測中に収まらなくなったら、本文を送っていちばん新しい投目を見せる（TimerScreen が Screen に指定する）。
+export function RunningTimer({ pours, live, report }: { pours: Pour[]; live: boolean; report: (message: string, cause: unknown) => void }) {
   return (
     <View>
-      {endedAt === null && <KeepAwake report={report} />}
-      {session.pours.map((pour, index) => (
-        <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
+      {live && <KeepAwake report={report} />}
+      {pours.map((pour, index) => (
+        <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && live}
           label={`${index + 1} 投目`} value={spokenPour(pour)} />
       ))}
     </View>

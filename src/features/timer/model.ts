@@ -13,7 +13,12 @@ export type ReadyState = {
   defaultsKey: string; appliedSuggestionKey: string | null;
 };
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null };
-export type TimerState = { status: 'loading' } | ReadyState | RunningState;
+// 終了して抽出を保存したあと、同じ画面で味わいを書いている状態。brew は保存した抽出、endedAt は終了の時刻。
+// guestNames は過去に使ったゲストの名前、selfName は自分の名前。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = {
+  status: 'finished'; bean: Bean | null; brew: Brew; endedAt: number; guestNames: string[]; selfName: string | null;
+};
+export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
 
@@ -48,6 +53,15 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
       status: 'running', bean, session,
       endedAt: previous.status === 'running' && previous.session.startedAt === session.startedAt ? previous.endedAt : null,
     };
+  }
+  // 味わいの状態は、保存した抽出が残っていれば保ち、消されていれば用意に戻す。
+  if (previous.status === 'finished') {
+    const saved = brews.find((brew) => brew.id === previous.brew.id);
+    if (saved) {
+      const bean = findBean(beans, saved.beanId);
+      if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
+      return { ...previous, bean };
+    }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。
   const kept = previous.status === 'ready' ? findBean(beans, beanIdOf(previous.bean)) : undefined;
