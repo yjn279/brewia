@@ -41,6 +41,9 @@ describe('記録の表示', () => {
     expect(entry.summary).toBe('豆 15.5 g、湯 250 g、未計測');
     expect(entry.spoken).toContain('豆 15.5 g、湯 250 g、未計測');
   });
+  it('ロースターが空の豆は、読み上げで名前のあとにロースターを挟まない', () => {
+    expect(recordEntry(brew, { ...bean, roaster: '' }).spoken).toContain(`。${bean.name}。豆 15.5 g`);
+  });
   it('投目の読み上げは「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」、累計湯量があれば足す', () => {
     expect(spokenPour({ start: 0, end: 20, water: null })).toBe('0:00 から 0:20');
     expect(spokenPour({ start: 65, end: null, water: null })).toBe('1:05 から');

@@ -23,7 +23,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
   const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
-  // 名前とロースターの空欄は保存を押せない見た目で示し、入力した価格の誤りだけを欄に示す。
+  // 空の名前は欄の輪郭と保存を押せない見た目で示し、入力した価格の誤りは欄に示す。
   const priceError = result.valid ? undefined : result.errors.price;
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -89,8 +89,8 @@ export function BeanForm({ bean }: { bean?: Bean }) {
         actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
       />
       <FormGroup>
-        <TextField label="名前" accessibilityHint="必須" value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
-        <TextField label="ロースター" accessibilityHint="必須" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
+        <TextField label="名前" accessibilityHint="必須" missing={values.name.trim() === ''} value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
+        <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
       </FormGroup>
       <FormGroup>
         <FieldRow>

@@ -61,18 +61,18 @@ final class BrewiaUITests: AppTestCase {
         openTab("豆")
         tap("豆を追加")
         type("テスト豆", into: "名前")
-        type("テスト焙煎所", into: "ロースター")
-        closeKeyboard(besides: "ロースター")
+        closeKeyboard(besides: "名前")
         tap(button("生産国"))
         tap("エチオピア")
         tap("保存")
-        tap(element(containing: "テスト豆。テスト焙煎所"))
+        tap(element(containing: "テスト豆。エチオピア"))
         settled(button("この豆を削除"))
         XCTAssertEqual(value(button("生産国")), "エチオピア")
         type("2", into: "名前")
-        closeKeyboard(besides: "名前")
+        type("テスト焙煎所", into: "ロースター")
+        closeKeyboard(besides: "ロースター")
         tap("保存")
-        settled(element(containing: "テスト豆2。テスト焙煎所"))
+        settled(element(containing: "テスト豆2。テスト焙煎所。エチオピア"))
     }
 
     // MARK: 記録

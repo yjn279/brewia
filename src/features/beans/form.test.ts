@@ -20,20 +20,18 @@ describe('豆の入力検証', () => {
     });
   });
 
-  it.each(['', ' ', '\t\n', '　'])('空の必須項目（%j）を両方示す', (blank) => {
-    expect(validateBeanForm({ ...minimum, name: blank, roaster: blank })).toEqual({
+  it.each(['', ' ', '\t\n', '　'])('空の名前（%j）を示す', (blank) => {
+    expect(validateBeanForm({ ...minimum, name: blank })).toEqual({
       valid: false,
-      errors: { name: { text: '未入力', spoken: '名前を入力してください。' }, roaster: { text: '未入力', spoken: 'ロースターを入力してください。' } },
+      errors: { name: { text: '未入力', spoken: '名前を入力してください。' } },
     });
   });
 
-  it.each(['name', 'roaster'] as const)('%s だけ未入力でも保存できない', (key) => {
-    const result = validateBeanForm({ ...minimum, [key]: '' });
-    expect(result.valid).toBe(false);
-    if (!result.valid) expect(Object.keys(result.errors)).toEqual([key]);
+  it.each(['', ' ', '\t\n', '　'])('ロースターが空（%j）でも名前だけで保存でき、ロースターは空になる', (blank) => {
+    expect(validateBeanForm({ ...minimum, roaster: blank })).toMatchObject({ valid: true, input: { name: 'いつもの豆', roaster: '' } });
   });
 
-  it('必須項目の前後の空白を除く', () => {
+  it('名前とロースターの前後の空白を除く', () => {
     const result = validateBeanForm({ ...minimum, name: '　春の豆 ', roaster: ' ロースター\n' });
     expect(result).toMatchObject({ valid: true, input: { name: '春の豆', roaster: 'ロースター' } });
   });
@@ -54,10 +52,10 @@ describe('豆の入力検証', () => {
     expect(validateBeanForm({ ...minimum, price })).toEqual({ valid: false, errors: { price: { text: '大きすぎる数', spoken: '価格が大きすぎます。' } } });
   });
 
-  it('必須項目と価格のエラーを同時に返す', () => {
+  it('名前と価格のエラーを同時に返す', () => {
     const result = validateBeanForm({ ...beanFormValues(), price: '-1' });
     expect(result.valid).toBe(false);
-    if (!result.valid) expect(Object.keys(result.errors).sort()).toEqual(['name', 'price', 'roaster']);
+    if (!result.valid) expect(Object.keys(result.errors).sort()).toEqual(['name', 'price']);
   });
 
   it('すべての項目を編集フォームから保存しても値を保つ', () => {
@@ -98,13 +96,15 @@ describe('編集する豆の指定', () => {
 
 
 describe('保存を押せる条件', () => {
-  it('名前とロースターが入っていれば押せる', () => {
+  it('名前が入っていれば押せる', () => {
     expect(canSaveBean(minimum)).toBe(true);
+    expect(canSaveBean({ ...beanFormValues(), name: 'いつもの豆' })).toBe(true);
   });
   it.each([
     ['新規の空の欄', beanFormValues()],
     ['名前だけ空', { ...minimum, name: '' }],
-    ['ロースターだけ空', { ...minimum, roaster: '　' }],
+    ['名前が空白だけ', { ...minimum, name: '　' }],
+    ['ロースターだけ入っている', { ...beanFormValues(), roaster: '近所のロースター' }],
     ['価格が整数でない', { ...minimum, price: '1.5' }],
   ])('%s では押せない', (_, values) => {
     expect(canSaveBean(values)).toBe(false);

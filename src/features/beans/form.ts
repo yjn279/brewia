@@ -1,7 +1,7 @@
 import type { BeanInput, InputIssue } from '@/domain/types';
 
 export type BeanFormValues = Omit<BeanInput, 'priceJpy'> & { price: string };
-type BeanFormErrors = Partial<Record<'name' | 'roaster' | 'price', InputIssue>>;
+type BeanFormErrors = Partial<Record<'name' | 'price', InputIssue>>;
 type BeanFormResult =
   | { valid: true; input: BeanInput }
   | { valid: false; errors: BeanFormErrors };
@@ -34,7 +34,6 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
   const price = values.price.trim().replace(/[０-９]/g, (digit) =>
     String(digit.charCodeAt(0) - '０'.charCodeAt(0)));
   if (!name) errors.name = { text: '未入力', spoken: '名前を入力してください。' };
-  if (!roaster) errors.roaster = { text: '未入力', spoken: 'ロースターを入力してください。' };
   if (price && !/^[0-9]+$/.test(price)) {
     errors.price = { text: '0 以上の整数', spoken: '価格は 0 以上の整数で入力してください。' };
   } else if (price && !Number.isSafeInteger(Number(price))) {
@@ -52,7 +51,7 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
   };
 }
 
-// 名前とロースターが入っていて、価格が正しいときだけ保存を押せる。
+// 名前が入っていて、価格が正しいときだけ保存を押せる。ロースターは空でもよい。
 export function canSaveBean(values: BeanFormValues): boolean {
   return validateBeanForm(values).valid;
 }
