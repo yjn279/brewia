@@ -26,13 +26,15 @@ type OptionSheetProps<Value extends string> = {
 };
 
 // 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、選ばないは「-」。
+// 一覧は見出しのすぐ下から始める（見出しと先頭の行の間は、行どうしの間と同じくらいの余白）。
 // 閉じるのは、下へのスワイプか上端の閉じるボタン。
 export function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, emptyLabel }: OptionSheetProps<Value>) {
+  const theme = useTheme();
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        <Screen>
+        <Screen contentStyle={{ gap: theme.space.none }}>
           <ScreenHeader title={title} actions={<IconButton icon="close" label="閉じる" tone="textMuted" onPress={onClose} />} />
           <View>
             {emptyLabel !== undefined && <ListRow title="-" accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />}
@@ -87,7 +89,7 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           borderRadius: theme.radius.md,
           borderWidth: theme.borderWidth.regular,
           borderColor: error ? theme.colors.danger : theme.colors.border,
-          backgroundColor: disabled ? theme.colors.disabledSurface : theme.colors.surface,
+          backgroundColor: disabled ? theme.colors.disabledSurface : theme.colors.background,
           opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           flexDirection: 'row',
           alignItems: 'center',

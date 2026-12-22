@@ -56,9 +56,16 @@ describe('beans', () => {
     expect(await repo.listBeans()).toHaveLength(1);
   });
 
+  it('ロースターが空の豆を登録・編集でき、読むと空のロースター', async () => {
+    const created = await repo.createBean({ ...bean, roaster: '　' });
+    expect(created.roaster).toBe('');
+    expect((await repo.updateBean(created.id, bean)).roaster).toBe('テスト焙煎所');
+    expect((await repo.updateBean(created.id, { ...bean, roaster: '' })).roaster).toBe('');
+    expect((await repo.listBeans())[0].roaster).toBe('');
+  });
+
   it('必須項目・価格・選択肢が不正なら例外', async () => {
     await expect(repo.createBean({ ...bean, name: ' ' })).rejects.toThrow();
-    await expect(repo.createBean({ ...bean, roaster: '' })).rejects.toThrow();
     await expect(repo.createBean({ ...bean, priceJpy: -1 })).rejects.toThrow();
     await expect(repo.createBean({ ...bean, priceJpy: 1.5 })).rejects.toThrow();
     await expect(repo.updateBean(999, bean)).rejects.toThrow();

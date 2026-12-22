@@ -46,11 +46,15 @@ type BrewRow = {
   guests: string
 }
 
+// ロースターは任意で、空のロースターは表に NO_ROASTER（半角の空白 1 つ）で持ち、読むときに空文字に戻す。
+// 表のロースターの列は空文字を拒む（CHECK (length(roaster) > 0)）ため。書き込む値は前後の空白を除くので、入力と重ならない。
+const NO_ROASTER = ' ';
+
 function toBean(row: BeanRow): Bean {
   return {
     id: row.id,
     name: row.name,
-    roaster: row.roaster,
+    roaster: row.roaster === NO_ROASTER ? '' : row.roaster,
     country: row.country === null ? null : choose(row.country, isCountryId),
     region: row.region,
     farm: row.farm,
@@ -91,7 +95,6 @@ function choose<T extends string>(value: string, guard: (v: string) => v is T): 
 
 function assertBeanInput(input: BeanInput): void {
   if (input.name.trim() === '') throw new Error('Bean name is required');
-  if (input.roaster.trim() === '') throw new Error('Bean roaster is required');
   if (input.country !== null) choose(input.country, isCountryId);
   if (input.process !== null) choose(input.process, isProcessId);
   if (input.roast !== null) choose(input.roast, isRoastId);
@@ -170,7 +173,7 @@ export function createRepository(db: Db) {
 
   const beanParams = (input: BeanInput) => [
     input.name.trim(),
-    input.roaster.trim(),
+    input.roaster.trim() || NO_ROASTER,
     input.country,
     input.region,
     input.farm,

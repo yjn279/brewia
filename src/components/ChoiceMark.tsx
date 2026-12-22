@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { countryOf, roastOf, type CountryId, type RoastId } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '../theme';
@@ -8,9 +8,15 @@ import { AppText } from './AppText';
 const hidden = { accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
 // 生産国の国旗。国旗を持たない国（ブレンド）では何も出さない。
-export function CountryFlag({ country }: { country: CountryId }) {
+// aligned なら、国旗を持たない国でも国旗と同じ幅を空け、国旗のある行と名前の左端をそろえる（選択肢の一覧）。
+// 文字が大きく、印を名前の上に置くときは空けない。空きは、どの国旗とも同じ幅の白旗の絵文字を透明にして作る。
+export function CountryFlag({ country, aligned = false }: { country: CountryId; aligned?: boolean }) {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { flag } = countryOf(country);
-  return flag === null ? null : <AppText {...hidden}>{flag}</AppText>;
+  if (flag !== null) return <AppText {...hidden}>{flag}</AppText>;
+  if (!aligned || fontScale >= theme.layout.stackFontScale) return null;
+  return <AppText {...hidden} style={{ opacity: theme.opacity.hidden }}>🏳️</AppText>;
 }
 
 export function RoastSwatch({ roast }: { roast: RoastId }) {

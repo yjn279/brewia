@@ -8,9 +8,10 @@ import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
-// 欄は 4 つの面にまとめる。1) 名前・ロースター、2) 生産国｜焙煎度、3) 地域｜農園・品種｜精製方法、4) 価格（半分の幅）・メモ。
-// 生産国は名前の前に国旗、焙煎度は名前の前に色の見本を出す。
-const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} /> }));
+// 欄は 4 つの面にまとめる。1) 名前、2) ロースター・生産国｜焙煎度、3) 地域｜農園・品種｜精製方法、4) 価格（半分の幅）・メモ。
+// 必須の名前は先頭の面に 1 つだけ置き、見出しの大きさの文字で、あとからでもよい欄と見分ける。
+// 生産国は名前の前に国旗（ブレンドは国旗の幅を空ける）、焙煎度は名前の前に色の見本を出す。
+const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} aligned /> }));
 const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label, leading: <RoastSwatch roast={id} /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, label }));
 
@@ -23,7 +24,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
   const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
-  // 名前とロースターの空欄は保存を押せない見た目で示し、入力した価格の誤りだけを欄に示す。
+  // 空の名前は欄の輪郭と保存を押せない見た目で示し、入力した価格の誤りは欄に示す。
   const priceError = result.valid ? undefined : result.errors.price;
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -89,10 +90,10 @@ export function BeanForm({ bean }: { bean?: Bean }) {
         actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
       />
       <FormGroup>
-        <TextField label="名前" accessibilityHint="必須" value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
-        <TextField label="ロースター" accessibilityHint="必須" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
+        <TextField label="名前" accessibilityHint="必須" missing={values.name.trim() === ''} prominent value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
       </FormGroup>
       <FormGroup>
+        <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
         <FieldRow>
           <SelectField label="生産国" value={values.country} options={countryOptions} onChange={(value) => change('country', value)} disabled={busy} />
           <SelectField label="焙煎度" value={values.roast} options={roastOptions} onChange={(value) => change('roast', value)} disabled={busy} />

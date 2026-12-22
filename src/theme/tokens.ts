@@ -2,8 +2,9 @@ import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
 // 明るい表示: ミルクのような温かい白を地に、エスプレッソの焦げ茶の文字、キャラメルの強調。
+// 面（surface）は地（background）より明るく、入力欄の中は地と同じ色にして、面の上の欄をくぼみとして見分ける（暗い表示も同じ）。
 const lightColors = {
-  background: '#F7F3EE',
+  background: '#F0E9E0',
   surface: '#FFFDFA',
   text: '#211813',
   textMuted: '#6B5D52',
@@ -16,7 +17,7 @@ const lightColors = {
   onPrimary: '#FFFAF4',
   danger: '#A3352B',
   warning: '#7A5000',
-  disabledSurface: '#E9E2D9',
+  disabledSurface: '#E2D9CE',
   disabledText: '#675A4F',
 } as const;
 
@@ -25,7 +26,7 @@ type ThemeColors = { [Key in keyof typeof lightColors]: string };
 // 暗い表示: 深い茶黒を地に、クレマの色の文字。強調と主ボタンは明るいキャラメルにし、主ボタンの文字は地の色にする。
 const darkColors: ThemeColors = {
   background: '#14100D',
-  surface: '#1E1814',
+  surface: '#261F1A',
   text: '#F3ECE4',
   textMuted: '#B6A799',
   border: '#7F6F62',
@@ -144,7 +145,7 @@ const shared = {
     tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, tasteRoot: 20, tasteNeck: 12, tasteReach: 124, tasteBeads: 32, tasteHold: 1, glyphDot: 6, roastSwatch: 14,
   },
   borderWidth: { none: 0, regular: 1 },
-  opacity: { pressed: 0.6, resting: 1 },
+  opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // 味わいの塊の動き。ばねは Animated.spring の stiffness・damping・mass。
   // tasteFollow は、引きずっている間に頭が指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。
   // tasteSnap は、押した位置へ頭が伸びるとき、離した位置の中心へ頭が吸い付くとき、中央へ縮むときのばね（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
