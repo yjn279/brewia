@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { describeTaste } from '../src/components/taste';
+import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
 
 const root = join(__dirname, '..');
@@ -482,5 +484,59 @@ describe('site/robots.txt', () => {
     expect(robots).toMatch(/^User-agent: \*$/m);
     expect(robots).toMatch(/^Disallow: \/t$/m);
     expect(robots).toMatch(/^Disallow: \/api$/m);
+  });
+});
+
+describe('site/t.html', () => {
+  const page = readFileSync(join(root, 'site', 't.html'), 'utf8');
+
+  it('外部の資源を読まない', () => {
+    expect(page).not.toMatch(/(src|href)=["']?(https?:)?\/\//i);
+    expect(page).not.toMatch(/<link\b/i);
+    expect(page).not.toMatch(/<script\b[^>]*\bsrc=/i);
+    expect(page).not.toMatch(/@import|url\(/i);
+  });
+
+  it('入力は図の 9 つのボタンとメモの欄と送るボタンだけ', () => {
+    const cells = [...page.matchAll(/<button type="button"[^>]*data-strength="(-?\d)" data-bias="(-?\d)" aria-label="([^"]+)" aria-pressed="false">/g)];
+    expect(cells.map(([, strength, bias]) => `${strength},${bias}`)).toEqual(
+      [1, 0, -1].flatMap((strength) => [-1, 0, 1].map((bias) => `${strength},${bias}`)),
+    );
+    for (const [, strength, bias, label] of cells) {
+      expect(label).toBe(describeTaste({ strength: Number(strength), bias: Number(bias) }));
+    }
+    expect(page.match(/<button\b/g)).toHaveLength(10);
+    expect(page.match(/<textarea\b/g)).toHaveLength(1);
+    expect(page).not.toMatch(/<(input|select|form)\b/i);
+    for (const word of ['豆', '湯温', '抽出', '名前']) expect(page).not.toContain(word);
+    for (const word of ['濃い', '薄い', '酸味', '苦味', 'メモ', '送る', '/500']) expect(page).toContain(word);
+  });
+
+  it('トークンをフラグメントから読み、本文で送る', () => {
+    expect(page).toContain('location.hash');
+    expect(page).not.toMatch(/location\.(search|pathname)|[?&]token=/);
+    expect(page).toContain("post('/api/answers/check', { token })");
+    expect(page).toContain("post('/api/answers', { token, taste, notes: notes.value })");
+  });
+
+  it('使えないトークンでは図とメモの代わりに使えないことを示す', () => {
+    expect(page).toContain('この URL は使えません');
+    expect(page).toMatch(/if \(token === ''\) return showGone\(\);/);
+    expect(page.match(/response\.status === 404\) return showGone\(\);/g)).toHaveLength(2);
+  });
+
+  it('明暗の色がアプリの色と一致する', () => {
+    const names = {
+      bg: 'background', surface: 'surface', text: 'text', muted: 'textMuted', border: 'border', divider: 'divider',
+      accent: 'primary', 'on-accent': 'onPrimary', danger: 'danger', 'disabled-bg': 'disabledSurface', 'disabled-text': 'disabledText',
+    } as const;
+    const [light, dark] = [/^:root\{color-scheme:light dark;([^}]+)\}$/m, /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m].map((pattern) => {
+      const block = page.match(pattern)?.[1] ?? '';
+      return Object.fromEntries([...block.matchAll(/--([a-z-]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
+    });
+    for (const [scheme, colors] of [['light', light], ['dark', dark]] as const) {
+      expect(Object.keys(colors).sort()).toEqual(Object.keys(names).sort());
+      for (const [name, key] of Object.entries(names)) expect(colors[name]).toBe(themes[scheme].colors[key]);
+    }
   });
 });
