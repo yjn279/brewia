@@ -25,12 +25,12 @@ export function BeanChooser({ bean, beans, onChoose, disabled = false, locked = 
         accessibilityValue={{ text: bean ? [bean.name, bean.roaster].filter(Boolean).join('、') : 'なし' }}
         accessibilityHint={locked ? undefined : '選択肢を開きます'}
         accessibilityState={locked ? undefined : { disabled, expanded: open }}
-        disabled={disabled || locked}
-        onPress={() => setOpen(true)}
+        disabled={locked ? undefined : disabled}
+        onPress={locked ? undefined : () => setOpen(true)}
         style={({ pressed }) => ({
           flexDirection: 'row', alignItems: 'center', alignSelf: 'center', flexShrink: 1, maxWidth: '100%', gap: theme.space.sm,
           minHeight: theme.size.touch, paddingHorizontal: theme.space.lg, justifyContent: 'center',
-          opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+          opacity: pressed && !locked ? theme.opacity.pressed : theme.opacity.resting,
         })}
       >
         {bean

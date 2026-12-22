@@ -55,9 +55,9 @@ export function ConditionFacts({ conditions, deltas, onPress, disabled = false }
       accessibilityValue={{ text: spokenConditions(conditions) }}
       accessibilityHint={adjustable ? '条件を調整します' : undefined}
       accessibilityState={adjustable ? { disabled } : undefined}
-      disabled={disabled || !adjustable}
+      disabled={adjustable ? disabled : undefined}
       onPress={onPress}
-      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })}
+      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed && adjustable ? theme.opacity.pressed : theme.opacity.resting })}
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}>
         {facts.map(({ field, value, unit, unset }) => {

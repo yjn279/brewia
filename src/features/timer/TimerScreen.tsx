@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Fade, Icon, Loading, Screen, TasteGlyph } from '@/components';
+import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Fade, Icon, Loading, Screen, TasteGlyph, useReduceMotion } from '@/components';
 import { describeTaste } from '@/components/taste';
 import type { Brew } from '@/domain/types';
 import { nextPourStep } from '@/logic/pours';
@@ -76,8 +76,9 @@ function NextCup({ previous, suggestion, applied, disabled, onApply }: {
 // 「開始」を押しても、豆の名前・時計・条件は同じ部品のまま同じ位置と大きさに留まる。
 // 計測に入ると、豆の山形・条件の調整の印と提案の動き・提案の行は薄れて消え、投目の並びはその場に薄く現れる。
 // left は、この画面で計測に入る直前の用意の状態。開き直して計測中から始まったときは null で、動きなしで計測中の並びを出す。
-function TimerBody({ state, left, timer, editing, setEditing }: {
-  state: ReadyState | RunningState; left: ReadyState | null; timer: Timer; editing: boolean; setEditing: (open: boolean) => void;
+// fade は、計測に入る動きを付けるか（この画面で計測に入り、「視差効果を減らす」がオフのとき）。
+function TimerBody({ state, left, fade, timer, editing, setEditing }: {
+  state: ReadyState | RunningState; left: ReadyState | null; fade: boolean; timer: Timer; editing: boolean; setEditing: (open: boolean) => void;
 }) {
   const theme = useTheme();
   const ready = state.status === 'ready' ? state : null;
@@ -88,24 +89,22 @@ function TimerBody({ state, left, timer, editing, setEditing }: {
   const applied = suggestion !== null && source !== null && suggestion.key === source.appliedSuggestionKey;
   const deltas = suggestion ? suggestionDeltas(suggestion, applied) : undefined;
   const disabled = timer.busy || timer.loadFailed;
-  const validated = ready && validateConditions(ready.form);
+  const validated = state.status === 'running' ? { valid: true as const, conditions: state.session } : validateConditions(state.form);
   return (
     <>
       <BeanChooser bean={state.bean} beans={ready?.beans ?? []} locked={!ready} disabled={disabled}
         onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
       <View style={{ gap: theme.space.xl }}>
         <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} />
-        {running
-          ? <ConditionFacts conditions={running.session} deltas={deltas} />
-          : validated?.valid
-            ? <ConditionFacts conditions={validated.conditions} deltas={deltas} onPress={() => setEditing(true)} disabled={disabled} />
-            : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
+        {validated.valid
+          ? <ConditionFacts conditions={validated.conditions} deltas={deltas} onPress={ready ? () => setEditing(true) : undefined} disabled={disabled} />
+          : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
       </View>
       {ready && previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
       {running && (
         <View>
-          <Fade shown initial={left === null}><RunningTimer state={running} report={timer.report} /></Fade>
-          {previous && (
+          <Fade shown initial={!fade}><RunningTimer state={running} report={timer.report} /></Fade>
+          {fade && previous && (
             <Fade shown={false} initial style={StyleSheet.absoluteFill}>
               <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled onApply={timer.apply} />
             </Fade>
@@ -157,6 +156,8 @@ export default function TimerScreen() {
     setShown(state);
     setLeft(state.status !== 'running' ? null : shown.status === 'ready' ? shown : left);
   }
+  const still = useReduceMotion();
+  const fade = left !== null && !still;
   const startControl = state.status === 'ready' && (
     <Button label="開始" size="large" busy={busy} disabled={disabled} onPress={() => {
       Keyboard.dismiss();
@@ -165,7 +166,7 @@ export default function TimerScreen() {
     }} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
   );
   const runningControl = state.status === 'running' && (
-    <Fade shown initial={left === null}><RunningControls state={state} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} /></Fade>
+    <Fade shown initial={!fade}><RunningControls state={state} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} /></Fade>
   );
   return (
     <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || undefined} followEnd={state.status === 'running'} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
@@ -174,7 +175,7 @@ export default function TimerScreen() {
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
-      {state.status !== 'loading' && <TimerBody key={state.bean?.id ?? 'none'} state={state} left={left} timer={timer} editing={editing} setEditing={setEditing} />}
+      {state.status !== 'loading' && <TimerBody key={state.bean?.id ?? 'none'} state={state} left={left} fade={fade} timer={timer} editing={editing} setEditing={setEditing} />}
     </Screen>
   );
 }
