@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
-import { TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
@@ -33,6 +33,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
   // 2 列の行の中では、枠を列の高さいっぱいに伸ばし、隣の欄と下端をそろえる。
   const fill = useInFieldRow();
   const [contentHeight, setContentHeight] = useState(0);
+  const input = useRef<TextInputInstance>(null);
   // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
   useEffect(() => {
     if (!focused) return;
@@ -58,6 +59,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
       }}>
         <TextInput
           {...props}
+          ref={input}
           value={value}
           onChangeText={wrap ? (text) => onChangeText(text.replace(/[\r\n]+/g, ' ')) : onChangeText}
           multiline={lines}
@@ -76,7 +78,8 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
             setContentHeight(event.nativeEvent.contentSize.height);
             props.onContentSizeChange?.(event);
           }}
-          onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+          // メモ以外の欄は、押した位置によらず、値の末尾から続けて書ける（大きな文字や折り返しで、押した位置が値の途中に当たっても）。
+          onFocus={(event) => { setFocused(true); if (!multiline) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
           style={{
             flex: 1,
