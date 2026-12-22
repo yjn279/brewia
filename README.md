@@ -34,9 +34,17 @@ LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
 
 コードの書き方（セミコロンあり、シングルクォート）は `pnpm lint` が確かめます。色・余白・文字の規則は `src/theme/` に集め、画面に直書きしません。
 
-## ビルド番号
+## リリース
 
-ビルド番号の正は `app.json` の `expo.ios.buildNumber` です。提出は手元の Xcode のアーカイブで行い、アーカイブは `expo prebuild` がこの値から作る `Info.plist` の `CFBundleVersion` を使います。App Store Connect へ送るたびに、`buildNumber` を 1 上げてからアーカイブを作ります。`version`（`CFBundleShortVersionString`）は、App Store に出す版を変えるときだけ上げます。
+`scripts/release.sh` は、`origin/main` の先頭をビルドして TestFlight へ送り、App Store Connect の処理が終わってから GitHub のタグとリリースを付けます。
+
+```sh
+scripts/release.sh 0.2.0
+```
+
+- 版は `0.<minor>.<patch>` の形で、最新のタグより大きいものを指定します。ビルド番号は、App Store Connect にあるビルドの最大の番号 + 1 になります。版の正は GitHub のタグ、ビルド番号の正は App Store Connect で、`app.json` と `package.json` には書きません。
+- `jq` と、リポジトリに書き込めるアカウントでログインした `gh` が要ります。環境変数は、App Store Connect の API キーの `ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_PATH`（キーのファイルの絶対パス）と、Apple のチーム ID の `EXPO_APPLE_TEAM_ID` です。
+- 失敗するとそこで止まり、途中のファイルとログの場所を出します。リリースが付くまでは、同じ版でやり直せます。ログには API キーの ID が入るため、公開の場所に貼りません。
 
 ## 公開用の素材
 
