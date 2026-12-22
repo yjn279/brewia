@@ -10,7 +10,7 @@ import { validateConditions, type ConditionsForm } from '@/components/conditions
 import { readSelfName } from '@/features/records/selfName';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { advanceSession, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
-import { finishTimer, readTimer, SAVED_NOTICE } from './storage';
+import { finishTimer, nextTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
   const [state, setState] = useState<TimerState>({ status: 'loading' });
@@ -119,12 +119,12 @@ export function useTimer() {
       update({ status: 'finished', bean: value.bean, brew, endedAt, guestNames, selfName });
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  // 味わいの状態から、前の用意を引き継がずに次の一杯の用意を作り直す。
+  // 味わいの状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
-    if (pending.current || current.current.status !== 'finished') return;
+    if (current.current.status !== 'finished') return;
     enqueue(async () => {
       setLoadFailed(true);
-      update(restoreTimer(await readTimer(db)));
+      update(await nextTimer(db, current.current));
       setLoadFailed(false);
     }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
   };

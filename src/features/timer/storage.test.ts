@@ -2,8 +2,8 @@ import { createRepository, type Repository } from '@/db/repository';
 import { createTestDb } from '@/db/testing';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
-import { advanceSession, completedBrew, restoreTimer, timerSuggestion } from './model';
-import { finishTimer, readTimer } from './storage';
+import { advanceSession, completedBrew, restoreTimer, timerSuggestion, type TimerState } from './model';
+import { finishTimer, nextTimer, readTimer } from './storage';
 
 let repository: Repository;
 let session: TimerSession;
@@ -31,6 +31,16 @@ describe('計測の保存と復旧', () => {
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(timerSuggestion(state)?.kind).toBe('adjust');
+  });
+  it('「確定」のあとは、先に読み直しが積まれていても味わいの状態から用意に戻り、用意ならそのまま', async () => {
+    await repository.saveTimerSession(session);
+    const brew = await finishTimer(repository, session, 151000);
+    const finished: TimerState = { status: 'finished', bean: (await repository.listBeans())[0], brew, endedAt: 151000, guestNames: [], selfName: null };
+    const refreshed = restoreTimer(await readTimer(repository), finished);
+    expect(refreshed).toEqual(finished);
+    const ready = await nextTimer(repository, refreshed);
+    expect(ready).toMatchObject({ status: 'ready', bean: finished.bean, form: { waterWeight: '250' } });
+    expect(await nextTimer(repository, ready)).toBe(ready);
   });
   it('抽出保存失敗では、計測状態を消去しない', async () => {
     await repository.saveTimerSession(session);
