@@ -12,6 +12,7 @@ import type {
   Taste,
   TimerSession,
 } from '../domain/types';
+import { GUEST_NOTES_MAX_LENGTH } from '../domain/types';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
 
@@ -127,7 +128,7 @@ function assertShare(share: GuestShare): void {
   if (!(Number.isSafeInteger(share.expiresAt) && share.expiresAt > 0)) throw new Error('Guest share expiry must be a positive integer');
 }
 
-/** 名前は空でなく重ならない。味わいは値か、入力を頼んで待っている（share がある）ときだけ null。メモは空でない文字列。 */
+/** 名前は空でなく重ならない。味わいは値か、入力を頼んで待っている（share がある）ときだけ null。メモは空でない上限までの文字列。 */
 function assertGuests(guests: Guest[]): void {
   const names = new Set<string>();
   for (const guest of guests) {
@@ -138,7 +139,9 @@ function assertGuests(guests: Guest[]): void {
     if (guest.taste !== null) assertTaste(guest.taste);
     else if (guest.share === undefined) throw new Error('Guest without taste must have a share');
     if (guest.share !== undefined) assertShare(guest.share);
-    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '')) throw new Error('Guest notes must be a non-empty string');
+    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '' || [...guest.notes].length > GUEST_NOTES_MAX_LENGTH)) {
+      throw new Error(`Guest notes must be a non-empty string of up to ${GUEST_NOTES_MAX_LENGTH} characters`);
+    }
   }
 }
 

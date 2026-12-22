@@ -83,6 +83,11 @@ describe('fetchShareAnswer', () => {
     expect(await fetchShareAnswer(waiting, fetcher)).toBeNull();
     expect(fetcher).toHaveBeenCalledWith(`${SHARE_ORIGIN}/api/requests/${waiting.id}`, { headers: { Authorization: `Bearer ${waiting.key}` } });
   });
+
+  it('メモは 500 文字（コードポイント）まで受け取る', async () => {
+    const notes = '😀'.repeat(500);
+    expect(await fetchShareAnswer(waiting, async () => json(answered({ strength: 0, bias: 0 }, notes), 200))).toEqual({ taste: { strength: 0, bias: 0 }, notes });
+  });
 });
 
 describe('receiveShares', () => {
@@ -137,6 +142,7 @@ describe('receiveShares', () => {
     ['500', () => new Response(null, { status: 500 })],
     ['味わいが範囲外', () => json(answered({ strength: 2, bias: 0 }, ''), 200)],
     ['メモが文字列でない', () => json(answered({ strength: 0, bias: 0 }, null), 200)],
+    ['メモが 501 文字', () => json(answered({ strength: 0, bias: 0 }, '😀'.repeat(501)), 200)],
     ['answer がない', () => json({ expiresAt: 10_000 }, 200)],
   ])('%s では、その人は待ちのまま記録を変えず、例外を投げず、ほかの人の届いた内容は入る', async (_, respond) => {
     const before = await sharedBrew();

@@ -304,6 +304,14 @@ describe('ゲストの入力を頼む・受け取る', () => {
     expect(await repo.getBrew(before.id)).toEqual(shared);
   });
 
+  it('メモは 500 文字（コードポイント）まで保存し、501 文字は例外で何も変えない', async () => {
+    const before = await edited();
+    const shared = await repo.shareGuest(before.id, 'ゲストB', share);
+    await expect(repo.receiveGuest(before.id, share.id, taste, '😀'.repeat(501))).rejects.toThrow('notes');
+    expect(await repo.getBrew(before.id)).toEqual(shared);
+    expect((await repo.receiveGuest(before.id, share.id, taste, '😀'.repeat(500))).guests[1]).toEqual({ name: 'ゲストB', taste, notes: '😀'.repeat(500) });
+  });
+
   it('まとめての書き換えでも、待っている人の受け渡し口と、届いた人のメモを保つ', async () => {
     const before = await edited();
     await repo.shareGuest(before.id, 'ゲストB', share);

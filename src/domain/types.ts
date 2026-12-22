@@ -58,6 +58,9 @@ export type GuestShare = { id: string; key: string; expiresAt: number }
  */
 export type Guest = { name: string; taste: Taste | null; notes?: string; share?: GuestShare }
 
+/** ゲストのメモの長さの上限（コードポイントの数）。受け渡し口の上限と同じ。 */
+export const GUEST_NOTES_MAX_LENGTH = 500;
+
 export type NewBrew = BrewConditions & {
   /** 豆なしは null */
   beanId: number | null

@@ -1,5 +1,5 @@
 // 味わいの入力を頼む受け渡し口との通信と、届いた味わいの取り込み。ゲストの名前はサーバーへ送らない。
-import type { Brew, Guest, GuestShare, Taste } from '../../domain/types';
+import { GUEST_NOTES_MAX_LENGTH, type Brew, type Guest, type GuestShare, type Taste } from '../../domain/types';
 
 /** 受け渡し口のある場所。 */
 export const SHARE_ORIGIN = 'https://brewia.yjn279.workers.dev';
@@ -70,7 +70,8 @@ export async function fetchShareAnswer(share: GuestShare, fetcher: Fetcher): Pro
     !isRecord(answer.taste) ||
     !isTasteValue(answer.taste.strength) ||
     !isTasteValue(answer.taste.bias) ||
-    typeof answer.notes !== 'string'
+    typeof answer.notes !== 'string' ||
+    [...answer.notes].length > GUEST_NOTES_MAX_LENGTH
   ) {
     throw new Error('Share receive returned an unexpected answer');
   }
