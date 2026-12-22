@@ -38,7 +38,7 @@ export function RoastSwatch({ roast }: { roast: RoastId }) {
 // 豆の行の目印（名前の前の国旗、右の焙煎度の丸）と、それを言葉にした読み上げのラベル。
 export function beanMarks(bean: Bean) {
   return {
-    leading: bean.country && <CountryFlag country={bean.country} />,
+    leading: bean.country && countryOf(bean.country).flag !== null && <CountryFlag country={bean.country} />,
     trailing: bean.roast && <RoastSwatch roast={bean.roast} />,
     accessibilityLabel: [bean.name, bean.roaster, bean.country && countryOf(bean.country).label, bean.roast && roastOf(bean.roast).label].filter(Boolean).join('。'),
   };

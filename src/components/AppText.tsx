@@ -8,6 +8,7 @@ type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'
   // oneLine は標準の大きさで 1 行に収める。
   oneLine?: boolean;
   // name は豆や国のように長さの決まらない名前。大きな文字では語の間でだけ行を分け、行に入らない語は入るまで文字を縮める。
+  // 長すぎる行になる名前（theme の nameFitLength）は縮めず、標準の禁則で折り返す。
   // maxLines は大きな文字での行数の上限。語が多いときは隣り合う語を同じ行にまとめる。
   name?: boolean;
   maxLines?: number;
@@ -28,14 +29,14 @@ export function AppText({ variant = 'body', tone = 'text', oneLine = false, name
   const large = fontScale >= theme.layout.stackFontScale;
   const fitted = name && large;
   if (fitted && typeof children !== 'string') throw new TypeError('名前の文字は文字列にしてください。');
-  const lines = fitted ? nameLines(children as string, maxLines) : null;
+  const lines = fitted ? nameLines(children as string, theme.layout.nameFitLength, maxLines) : null;
   return (
     <Text
       accessibilityRole="text"
       accessibilityLanguage="ja-JP"
       lineBreakStrategyIOS="standard"
       {...props}
-      numberOfLines={lines ? Math.max(lines.length, 1) : oneLine && !large ? 1 : props.numberOfLines}
+      numberOfLines={lines ? Math.max(lines.length, 1) : oneLine && !large ? 1 : fitted ? maxLines : props.numberOfLines}
       adjustsFontSizeToFit={lines !== null || props.adjustsFontSizeToFit}
       allowFontScaling
       maxFontSizeMultiplier={theme.maxFontScale[variant]}
