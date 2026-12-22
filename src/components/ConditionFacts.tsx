@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { createRef, useState, type ReactNode } from 'react';
+import { InputAccessoryView, Keyboard, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import type { BrewConditions } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { TextField } from './TextField';
 import { conditionFacts, conditionInputs, spokenConditions, validateConditions, type ConditionField, type ConditionsForm } from './conditions';
@@ -76,28 +77,56 @@ export function ConditionFacts({ conditions, deltas }: { conditions: BrewConditi
   );
 }
 
+// 4 つの欄が共有する、キーボードの上のバーの名前。
+const inputBar = 'condition-inputs';
+
 // 抽出条件を、読むだけの形と同じ並びの数字の欄で入力する。空欄は未入力。誤りのある欄は輪郭を危険色にし、理由は欄の読み上げが告げる。
+// 数字のキーボードには送るキーがないので、キーボードの上のバーの右端のボタンで次の欄へ移り、最後の欄ではキーボードを閉じる。
 export function ConditionInputs({ form, onChange, deltas, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; deltas?: Deltas; disabled: boolean }) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const [inputs] = useState(() => conditionInputs.map(() => createRef<TextInputInstance>()));
+  const [typing, setTyping] = useState(0);
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
+  const last = typing === conditionInputs.length - 1;
   return (
-    <FactRow>
-      {conditionInputs.map(({ field, label, unit }) => (
-        <FactColumn key={field} field={field} deltas={deltas}>
-          <TextField
-            label={label}
-            mark={null}
-            variant="figure"
-            value={form[field]}
-            onChangeText={(value) => onChange({ ...form, [field]: value })}
-            unit={unit}
-            inputMode="decimal"
-            editable={!disabled}
-            error={errors[field]}
-            errorText={false}
+    <>
+      <FactRow>
+        {conditionInputs.map(({ field, label, unit }, index) => (
+          <FactColumn key={field} field={field} deltas={deltas}>
+            <TextField
+              ref={inputs[index]}
+              label={label}
+              mark={null}
+              variant="figure"
+              value={form[field]}
+              onChangeText={(value) => onChange({ ...form, [field]: value })}
+              unit={unit}
+              inputMode="decimal"
+              inputAccessoryViewID={inputBar}
+              onFocus={() => setTyping(index)}
+              editable={!disabled}
+              error={errors[field]}
+              errorText={false}
+            />
+          </FactColumn>
+        ))}
+      </FactRow>
+      <InputAccessoryView nativeID={inputBar} backgroundColor={theme.colors.surface}>
+        <View style={{
+          width, flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: theme.space.sm,
+          borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.border,
+        }}>
+          <Button
+            label={last ? '入力を終える' : '次の数字'}
+            icon={last ? 'selected' : 'forward'}
+            iconOnly
+            variant="quiet"
+            onPress={() => (last ? Keyboard.dismiss() : inputs[typing + 1].current?.focus())}
           />
-        </FactColumn>
-      ))}
-    </FactRow>
+        </View>
+      </InputAccessoryView>
+    </>
   );
 }

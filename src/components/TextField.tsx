@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
@@ -6,7 +6,7 @@ import { AppText } from './AppText';
 import { useInFieldRow } from './FormGroup';
 import { useScreenFocus } from './Screen';
 
-type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier' | 'placeholder' | 'placeholderTextColor'> & {
+type TextFieldProps = Omit<TextInputProps, 'ref' | 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier' | 'placeholder' | 'placeholderTextColor'> & {
   // label は読み上げの名前。mark がなければ欄の名前として欄の上に出す。
   label: string;
   // mark は欄の上に label の代わりに出す名前（アイコンと名前など）。null なら何も出さない（呼び出し元が名前を出す）。
@@ -26,9 +26,11 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   variant?: 'body' | 'figure';
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
   revealRange?: RefObject<HostInstance | null>;
+  // ref は欄の入力部分。外から入力中にするときに使う。
+  ref?: Ref<TextInputInstance>;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, variant = 'body', revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, variant = 'body', revealRange, ref, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -36,6 +38,8 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
   const fill = useInFieldRow();
   const [contentHeight, setContentHeight] = useState(0);
   const input = useRef<TextInputInstance>(null);
+  // 外から渡された ref にも、同じ入力部分を渡す。
+  useImperativeHandle(ref, () => input.current as TextInputInstance, []);
   // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
   useEffect(() => {
     if (!focused) return;

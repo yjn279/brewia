@@ -225,6 +225,31 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// タイマーの条件の数字は、キーボードの上の「次の数字」で欄を押さずに続けて入れられ、湯温の「入力を終える」でキーボードが閉じる。入力中の欄はバーの上に見える。
+    func testTimerConditionFieldsInSequence() throws {
+        try launch(Sample.empty)
+        settled(button("開始"))
+        let entries = [("豆量、グラム", "15"), ("湯量、グラム", "250"), ("挽き目、クリック、数が小さいほど細かい", "18"), ("湯温、度", "92")]
+        type(entries[0].1, into: entries[0].0)
+        for (index, (label, _)) in entries.enumerated() {
+            let target = field(label)
+            if index > 0 {
+                tap(button("次の数字"))
+                waitUntil("「\(label)」が入力中") { (target.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+                target.typeText(entries[index].1)
+            }
+            let bar = button(index == entries.count - 1 ? "入力を終える" : "次の数字")
+            settled(bar)
+            XCTAssertLessThanOrEqual(settled(target).maxY, bar.frame.minY, label)
+        }
+        tap(button("入力を終える"))
+        waitForKeyboard(false)
+        let start = button("開始")
+        settled(start)
+        XCTAssertTrue(start.isEnabled)
+        for (label, text) in entries { XCTAssertEqual(value(field(label)), text, label) }
+    }
+
     /// 欄の末尾を押し、今の値を消して text に入れ替える。
     func replace(_ label: String, with text: String) {
         let target = field(label)
