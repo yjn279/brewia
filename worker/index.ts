@@ -29,7 +29,12 @@ function withCommonHeaders(response: Response): Response {
 }
 
 const TTL_SECONDS = 7 * 24 * 60 * 60;
+// KV の expirationTtl の下限。残りがこれより短いものは期限切れとして扱う。
+const MIN_TTL_SECONDS = 60;
 const ID_PATTERN = /^[0-9a-f]{64}$/;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const MAX_BODY_BYTES = 4096;
+const MAX_NOTES_LENGTH = 500;
 
 type Answer = {
   taste: { strength: number; bias: number };
@@ -108,6 +113,82 @@ async function receive(request: Request, env: Env, id: string): Promise<Response
   return json({ expiresAt: stored.expiresAt, answer: stored.answer }, 200);
 }
 
+function badRequest(): Response {
+  return new Response(null, { status: 400 });
+}
+
+type Body = Record<string, unknown>;
+
+// 本文が 4096 バイトまでの JSON のオブジェクトで、キーがちょうど keys のときだけ返す。
+async function readBody(request: Request, keys: string[]): Promise<Body | null> {
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const actual = Object.keys(body).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, i) => key !== expected[i])) return null;
+  return body as Body;
+}
+
+function isAxis(value: unknown): value is number {
+  return Number.isInteger(value) && (value === -1 || value === 0 || value === 1);
+}
+
+function parseTaste(value: unknown): Answer['taste'] | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const keys = Object.keys(value).sort();
+  if (keys.length !== 2 || keys[0] !== 'bias' || keys[1] !== 'strength') return null;
+  const { strength, bias } = value as Record<string, unknown>;
+  return isAxis(strength) && isAxis(bias) ? { strength, bias } : null;
+}
+
+type Found = { id: string; stored: Stored; remainingSeconds: number };
+
+// 入力用のトークンで、まだ書ける依頼を探す。形の誤り・存在しない・期限切れはどれも null。
+async function findByToken(env: Env, token: string): Promise<Found | null> {
+  if (!TOKEN_PATTERN.test(token)) return null;
+  const id = await sha256Hex(token);
+  const value = await env.REQUESTS.get(id);
+  if (value === null) return null;
+  const stored: Stored = JSON.parse(value);
+  const remainingSeconds = Math.ceil((stored.expiresAt - Date.now()) / 1000);
+  if (remainingSeconds < MIN_TTL_SECONDS) return null;
+  return { id, stored, remainingSeconds };
+}
+
+async function check(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.ANSWER_LIMITER);
+  if (limited) return limited;
+  const body = await readBody(request, ['token']);
+  if (!body || typeof body.token !== 'string') return badRequest();
+  const found = await findByToken(env, body.token);
+  return found ? new Response(null, { status: 204 }) : notFound();
+}
+
+async function answer(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.ANSWER_LIMITER);
+  if (limited) return limited;
+  const body = await readBody(request, ['token', 'taste', 'notes']);
+  if (!body || typeof body.token !== 'string' || typeof body.notes !== 'string') return badRequest();
+  const taste = parseTaste(body.taste);
+  if (!taste || [...body.notes].length > MAX_NOTES_LENGTH) return badRequest();
+  const found = await findByToken(env, body.token);
+  if (!found) return notFound();
+  // 送り直しは上書き。期限は発行のときのまま延ばさない。
+  const stored: Stored = {
+    ...found.stored,
+    answer: { taste, notes: body.notes, answeredAt: Date.now() },
+  };
+  await env.REQUESTS.put(found.id, JSON.stringify(stored), { expirationTtl: found.remainingSeconds });
+  return new Response(null, { status: 204 });
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === '/t') {
@@ -119,6 +200,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
   if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);
+  if (pathname === '/api/answers/check' && request.method === 'POST') return check(request, env);
+  if (pathname === '/api/answers' && request.method === 'POST') return answer(request, env);
   return notFound();
 }
 

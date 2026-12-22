@@ -231,6 +231,212 @@ describe('受け取り', () => {
   });
 });
 
+function tokenOf(issued: Issued): string {
+  return issued.url.split('#')[1];
+}
+
+function post(env: Env, path: string, body: unknown, ip = '192.0.2.1'): Promise<Response> {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return call(path, { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: text }, env);
+}
+
+function sendAnswer(env: Env, body: unknown, ip?: string): Promise<Response> {
+  return post(env, '/api/answers', body, ip);
+}
+
+function checkToken(env: Env, body: unknown, ip?: string): Promise<Response> {
+  return post(env, '/api/answers/check', body, ip);
+}
+
+function validAnswer(token: string, overrides: Record<string, unknown> = {}) {
+  return { token, taste: { strength: 1, bias: -1 }, notes: '華やか', ...overrides };
+}
+
+describe('入力', () => {
+  it('送った味わいとメモを、アプリが鍵で読める。応答に内容を載せない', async () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    clock.mockReturnValue(now + 1000);
+    const response = await sendAnswer(env, validAnswer(tokenOf(issued)));
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expectCommonHeaders(response);
+    expect(await (await receive(env, issued.id, issued.key)).json()).toEqual({
+      expiresAt: issued.expiresAt,
+      answer: { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: now + 1000 },
+    });
+  });
+
+  it('送り直しは上書きし、期限は発行からの残りのまま延びない', async () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { env, ttls } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    clock.mockReturnValue(now + 1000);
+    expect((await sendAnswer(env, validAnswer(token))).status).toBe(204);
+    clock.mockReturnValue(now + 2 * 24 * 60 * 60 * 1000 + 500);
+    const second = validAnswer(token, { taste: { strength: 0, bias: 0 }, notes: '' });
+    expect((await sendAnswer(env, second)).status).toBe(204);
+    expect(ttls).toEqual([604800, 604799, 5 * 24 * 60 * 60]);
+    const { answer, expiresAt } = await (await receive(env, issued.id, issued.key)).json();
+    expect(expiresAt).toBe(issued.expiresAt);
+    expect(answer).toEqual({
+      taste: { strength: 0, bias: 0 },
+      notes: '',
+      answeredAt: now + 2 * 24 * 60 * 60 * 1000 + 500,
+    });
+  });
+
+  it('期限を過ぎた・残り 60 秒未満・存在しない・形の誤ったトークンは 404 で、書かない', async () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { env, store, ttls } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    const before = store.get(issued.id);
+    clock.mockReturnValue(now + SEVEN_DAYS_MS - 59 * 1000);
+    expect((await sendAnswer(env, validAnswer(token))).status).toBe(404);
+    expect((await checkToken(env, { token })).status).toBe(404);
+    clock.mockReturnValue(now + SEVEN_DAYS_MS);
+    expect((await sendAnswer(env, validAnswer(token))).status).toBe(404);
+    expect((await checkToken(env, { token })).status).toBe(404);
+    clock.mockReturnValue(now);
+    expect((await sendAnswer(env, validAnswer('A'.repeat(43)))).status).toBe(404);
+    expect((await sendAnswer(env, validAnswer(issued.id))).status).toBe(404);
+    expect(store.get(issued.id)).toBe(before);
+    expect(ttls).toEqual([604800]);
+  });
+
+  it('残りがちょうど 60 秒なら書ける', async () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { env, ttls } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    clock.mockReturnValue(now + SEVEN_DAYS_MS - 60 * 1000);
+    expect((await sendAnswer(env, validAnswer(tokenOf(issued)))).status).toBe(204);
+    expect(ttls).toEqual([604800, 60]);
+  });
+
+  it('期限を過ぎると、入力済みでも鍵で読めない', async () => {
+    const now = Date.parse('2026-12-22T00:00:00Z');
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    expect((await sendAnswer(env, validAnswer(tokenOf(issued)))).status).toBe(204);
+    clock.mockReturnValue(now + SEVEN_DAYS_MS);
+    expect((await receive(env, issued.id, issued.key)).status).toBe(404);
+  });
+
+  it('不正な味わいとキーは 400 で、書かない', async () => {
+    const { env, ttls } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    const invalid: unknown[] = [
+      validAnswer(token, { taste: { strength: 2, bias: 0 } }),
+      validAnswer(token, { taste: { strength: 0, bias: -2 } }),
+      validAnswer(token, { taste: { strength: 0.5, bias: 0 } }),
+      validAnswer(token, { taste: { strength: '1', bias: 0 } }),
+      validAnswer(token, { taste: { strength: 1 } }),
+      validAnswer(token, { taste: { strength: 1, bias: 0, extra: 0 } }),
+      validAnswer(token, { taste: null }),
+      validAnswer(token, { taste: [1, 0] }),
+      validAnswer(token, { notes: 1 }),
+      validAnswer(token, { token: 1 }),
+      validAnswer(token, { bean: 'エチオピア' }),
+      { token, notes: '' },
+      { token, taste: { strength: 0, bias: 0 } },
+      [validAnswer(token)],
+      null,
+    ];
+    for (const body of invalid) {
+      const response = await sendAnswer(env, body);
+      expect(response.status).toBe(400);
+      expectCommonHeaders(response);
+    }
+    expect(ttls).toEqual([604800]);
+  });
+
+  it('メモは 500 文字までとおり、501 文字は 400。絵文字も 1 文字と数える', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    expect((await sendAnswer(env, validAnswer(token, { notes: 'あ'.repeat(500) }))).status).toBe(204);
+    expect((await sendAnswer(env, validAnswer(token, { notes: '😀'.repeat(500) }))).status).toBe(204);
+    expect((await sendAnswer(env, validAnswer(token, { notes: 'あ'.repeat(501) }))).status).toBe(400);
+    expect((await sendAnswer(env, validAnswer(token, { notes: '😀'.repeat(501) }))).status).toBe(400);
+  });
+
+  it('本文が JSON でない・4096 バイトを超えると 400', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    expect((await sendAnswer(env, 'token=x')).status).toBe(400);
+    expect((await sendAnswer(env, '')).status).toBe(400);
+    const padded = JSON.stringify(validAnswer(token)).replace('{', `{${' '.repeat(4096)}`);
+    expect((await sendAnswer(env, padded)).status).toBe(400);
+  });
+
+  it('同じ IP からの 21 回目は、本文が不正でも 429', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    for (let i = 0; i < 10; i++) {
+      expect((await checkToken(env, { token })).status).toBe(204);
+      expect((await sendAnswer(env, validAnswer(token))).status).toBe(204);
+    }
+    const response = await sendAnswer(env, 'not json');
+    expect(response.status).toBe(429);
+    expectCommonHeaders(response);
+    expect((await checkToken(env, { token })).status).toBe(429);
+    expect((await sendAnswer(env, validAnswer(token), '192.0.2.2')).status).toBe(204);
+  });
+
+  it('CF-Connecting-IP が無いと 400', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const body = JSON.stringify(validAnswer(tokenOf(issued)));
+    expect((await call('/api/answers', { method: 'POST', body }, env)).status).toBe(400);
+    expect((await call('/api/answers/check', { method: 'POST', body: JSON.stringify({ token: tokenOf(issued) }) }, env)).status).toBe(400);
+  });
+
+  it('入力用のトークンでは、送った内容を読めない', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    expect((await sendAnswer(env, validAnswer(token))).status).toBe(204);
+    expect((await receive(env, issued.id, token)).status).toBe(404);
+    expect((await call(`/api/answers/${token}`, {}, env)).status).toBe(404);
+    expect((await call('/api/answers', { headers: { 'CF-Connecting-IP': '192.0.2.1' } }, env)).status).toBe(404);
+  });
+});
+
+describe('開いたときの確認', () => {
+  it('使えるトークンは 204、存在しないトークンは 404。どちらも本文は空', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    expect((await sendAnswer(env, validAnswer(tokenOf(issued)))).status).toBe(204);
+    const ok = await checkToken(env, { token: tokenOf(issued) });
+    expect(ok.status).toBe(204);
+    expect(await ok.text()).toBe('');
+    expectCommonHeaders(ok);
+    const missing = await checkToken(env, { token: 'A'.repeat(43) });
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toBe('');
+  });
+
+  it('本文がトークンの文字列だけでないと 400', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const token = tokenOf(issued);
+    for (const body of [{}, { token: 1 }, { token, notes: '' }, 'x', [token]]) {
+      expect((await checkToken(env, body)).status).toBe(400);
+    }
+  });
+});
+
 describe('site/robots.txt', () => {
   it('入力ページと API を検索に載せない', () => {
     const robots = readFileSync(join(root, 'site', 'robots.txt'), 'utf8');
