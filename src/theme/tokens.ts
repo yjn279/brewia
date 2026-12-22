@@ -156,12 +156,14 @@ const shared = {
   // tasteFollow は、引きずっている間に頭が指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。
   // tasteSnap は、押した位置へ頭が伸びるとき、離した位置の中心へ頭が吸い付くとき、中央へ縮むときのばね（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。
   // tasteDragStart は、押した位置から指がこの距離（pt）以上動けば、タップではなく引きずりとみなす距離。
+  // fade は、計測に入るときなどに、要素がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
   // tasteTurnLimit は、伸びた塊の向きをこの角（度）より大きく変えるとき、回さずにいったん中央へ縮んでから伸び直す角。
   motion: {
     tasteFollow: { stiffness: 2000, damping: 70, mass: 1 },
     tasteSnap: { stiffness: 300, damping: 19, mass: 1 },
     tasteDragStart: 6,
     tasteTurnLimit: 90,
+    fade: 200,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。

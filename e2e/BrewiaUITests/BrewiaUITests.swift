@@ -38,8 +38,15 @@ final class BrewiaUITests: AppTestCase {
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
         XCTAssertEqual(value(element("使う豆")), "なし")
+        let steady = [element("使う豆"), element(containing: "経過時間"), element("抽出条件")]
+        settled(button("開始"))
+        let before = steady.map(\.frame)
         tap("開始")
         let pour = settled(button("1 投目の注ぎ終わり"))
+        for (part, frame) in zip(steady, before) {
+            XCTAssertEqual(part.frame.minY, frame.minY, accuracy: 1, "「開始」の前後で \(part.label) の位置が変わらない")
+            XCTAssertEqual(part.frame.height, frame.height, accuracy: 1, "「開始」の前後で \(part.label) の高さが変わらない")
+        }
         let finish = settled(button("終了して保存"))
         XCTAssertTrue(finish.minY < pour.maxY && pour.minY < finish.maxY && finish.minX > pour.maxX && finish.width < pour.width, "「終了」が投目のボタンの右に小さく並ぶ")
         tap("1 投目の注ぎ終わり")
@@ -258,7 +265,7 @@ final class BrewiaUITests: AppTestCase {
     func testMigrationFromVersion1() throws {
         try launch(Sample.full + Sample.running)
         settled(button("終了して保存"))
-        XCTAssertTrue(element("イルガチェフェ G1").exists)
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         XCTAssertGreaterThan(try Sample.version(), 1)
         openTab("豆")
         settled(button("豆を追加"))

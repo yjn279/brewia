@@ -1,15 +1,11 @@
-import { useEffect, useState } from 'react';
-import { AppState, View, useWindowDimensions } from 'react-native';
+import { useEffect } from 'react';
+import { View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { AppText, Badge, ConditionFacts, StepLine, useTextScale } from '@/components';
-import { elapsedSeconds, formatClock } from '@/logic/timer';
+import { StepLine } from '@/components';
 import { spokenPour } from '@/features/records/model';
-import { useTheme } from '@/theme';
-import { ClockFace } from './ClockFace';
 import type { RunningState } from './model';
 
 const AWAKE_TAG = 'brewia-timer';
-const CLOCK_REFRESH_MS = 250;
 
 function KeepAwake({ report }: { report: (message: string, cause: unknown) => void }) {
   useEffect(() => {
@@ -23,50 +19,17 @@ function KeepAwake({ report }: { report: (message: string, cause: unknown) => vo
   return null;
 }
 
-function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | null }) {
-  const [clock, setClock] = useState<{ text: string; error: string | null }>({ text: '', error: null });
-  useEffect(() => {
-    const tick = () => {
-      try { setClock({ text: formatClock(elapsedSeconds(startedAt, endedAt ?? Date.now())), error: null }); }
-      catch (cause) {
-        setClock({ text: '', error: cause instanceof Error ? cause.message : '経過時間を計算できませんでした。' });
-      }
-    };
-    tick();
-    const interval = setInterval(tick, CLOCK_REFRESH_MS);
-    const subscription = AppState.addEventListener('change', (next) => { if (next === 'active') tick(); });
-    return () => { clearInterval(interval); subscription.remove(); };
-  }, [startedAt, endedAt]);
-  if (clock.error) return <AppText tone="danger" accessibilityRole="alert">{clock.error} 端末の日時を確認してください。</AppText>;
-  return <ClockFace text={clock.text} caption={endedAt === null ? undefined : '終了時の経過時間'} label={`経過時間 ${clock.text}`} />;
-}
-
-// 上から、計測中の点と豆の名前の行、時計、条件、投目（1 投目から順に）。
-// 条件は変わらないので上に固定し、増えていく投目を下へ伸ばす。収まらなくなったら、本文を送っていちばん新しい投目を見せる（TimerScreen が Screen に指定する）。
+// 計測中だけ、条件の下に出る投目の並び（1 投目から順に上から下へ）。計測中は画面を消灯させない。
+// 収まらなくなったら、本文を送っていちばん新しい投目を見せる（TimerScreen が Screen に指定する）。
 export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const stacked = fontScale >= theme.layout.stackFontScale;
-  // 豆の名前が折り返しても、点を名前の 1 行目の高さの中央に置く。
-  const nameLine = theme.typography.caption.lineHeight * useTextScale('caption');
   const { session, endedAt } = state;
   return (
-    <View style={{ gap: theme.space.xl }}>
+    <View>
       {endedAt === null && <KeepAwake report={report} />}
-      <View style={{ flexDirection: 'row', alignItems: stacked ? 'flex-start' : 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
-        <View style={{ minHeight: nameLine, justifyContent: 'center' }}>
-          <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
-        </View>
-        {state.bean && <AppText variant="caption" tone="textMuted" oneLine style={{ flexShrink: 1 }}>{state.bean.name}</AppText>}
-      </View>
-      <Clock startedAt={session.startedAt} endedAt={endedAt} />
-      <ConditionFacts conditions={session} />
-      <View>
-        {session.pours.map((pour, index) => (
-          <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
-            label={`${index + 1} 投目`} value={spokenPour(pour)} />
-        ))}
-      </View>
+      {session.pours.map((pour, index) => (
+        <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
+          label={`${index + 1} 投目`} value={spokenPour(pour)} />
+      ))}
     </View>
   );
 }
