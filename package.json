@@ -38,6 +38,9 @@
     "typescript": "^6.0.3"
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "transform": {
+      "\\.html$": "<rootDir>/worker/html-transform.js"
+    }
   }
 }
