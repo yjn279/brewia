@@ -1,4 +1,6 @@
 // 味わいの受け渡し口。/api/* と /t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
+// 入力ページ（/t）の HTML は Worker に文字列として取り込み、そのまま返す。
+import inputPage from './t.html';
 
 type KVNamespace = {
   get(key: string): Promise<string | null>;
@@ -9,15 +11,10 @@ type RateLimiter = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 };
 
-type Assets = {
-  fetch(request: Request): Promise<Response>;
-};
-
 export type Env = {
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
-  ASSETS: Assets;
 };
 
 // Worker のすべての応答に付ける。検索に載せず、途中で保存させない。
@@ -219,11 +216,11 @@ async function answer(request: Request, env: Env): Promise<Response> {
 
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname === '/t') {
-    const page = await env.ASSETS.fetch(request);
-    const headers = new Headers(page.headers);
-    headers.set('Referrer-Policy', 'no-referrer');
-    return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
+  if (pathname === '/t' && request.method === 'GET') {
+    return new Response(inputPage, {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' },
+    });
   }
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);

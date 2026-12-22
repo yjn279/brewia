@@ -41,9 +41,6 @@ function fake(): Fake {
     },
     ISSUE_LIMITER: fakeLimiter(10),
     ANSWER_LIMITER: fakeLimiter(20),
-    ASSETS: {
-      fetch: async () => new Response('<p>入力ページ</p>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
-    },
   };
   return { env, store, ttls };
 }
@@ -83,7 +80,6 @@ describe('wrangler.jsonc', () => {
     expect(config.main).toBe('worker/index.ts');
     expect(config.assets).toEqual({
       directory: './site',
-      binding: 'ASSETS',
       run_worker_first: ['/api/*', '/t'],
     });
   });
@@ -105,11 +101,11 @@ describe('wrangler.jsonc', () => {
 });
 
 describe('Worker の道筋', () => {
-  it('/t は入力ページに見出しを足して返す', async () => {
+  it('/t は入力ページを Worker から直接返す', async () => {
     const response = await call('/t');
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe('<p>入力ページ</p>');
-    expect(response.headers.get('Content-Type')).toBe('text/html');
+    expect(await response.text()).toBe(readFileSync(join(root, 'worker', 't.html'), 'utf8'));
+    expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
     expectCommonHeaders(response);
   });
@@ -487,8 +483,8 @@ describe('site/robots.txt', () => {
   });
 });
 
-describe('site/t.html', () => {
-  const page = readFileSync(join(root, 'site', 't.html'), 'utf8');
+describe('worker/t.html', () => {
+  const page = readFileSync(join(root, 'worker', 't.html'), 'utf8');
 
   it('外部の資源を読まない', () => {
     expect(page).not.toMatch(/(src|href)=["']?(https?:)?\/\//i);
