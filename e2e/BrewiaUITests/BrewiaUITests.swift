@@ -54,9 +54,17 @@ final class BrewiaUITests: AppTestCase {
         tap("2 投目の注ぎ終わり")
         settled(button("3 投目の注ぎ始め"))
         XCTAssertTrue(element("1 投目").frame.minY < element("2 投目").frame.minY, "投目が 1 投目から上から順に並ぶ")
+        let kept = steady + [element("1 投目")]
+        let running = kept.map(\.frame)
         tap("終了して保存")
         settled(button("確定"))
+        XCTAssertFalse(button("戻る").exists || button("この抽出の記録を削除").exists, "記録の画面を開かず、タイマーの画面のまま")
+        for (part, frame) in zip(kept, running) {
+            XCTAssertEqual(part.frame.minY, frame.minY, accuracy: 1, "「終了」の前後で \(part.label) の位置が変わらない")
+            XCTAssertEqual(part.frame.height, frame.height, accuracy: 1, "「終了」の前後で \(part.label) の高さが変わらない")
+        }
         XCTAssertTrue(element("1 投目").exists && element("2 投目").exists && !element("3 投目").exists)
+        reveal(button("ちょうどいい"))
         tap(button("ちょうどいい"))
         tap("確定")
         settled(button("開始"))
@@ -64,6 +72,45 @@ final class BrewiaUITests: AppTestCase {
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 1)
         XCTAssertTrue(records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい"), records.firstMatch.label)
+    }
+
+    /// 終了したら、タイマーの画面のまま飲んだ人を足して入力を頼む印が出る。図を左右に引いてもタブは変わらない。
+    /// 何も書かずに「確定」すると次の一杯の用意に戻り、味わいはあとから記録の画面で書ける。共有の印は押さない（押すと発行する）。
+    func testTasteAfterFinish() throws {
+        try launch(Sample.full + Sample.running)
+        tap("終了して保存")
+        settled(button("確定"))
+        XCTAssertTrue(field("メモ").exists)
+        reveal(button("飲んだ人を追加"))
+        tap("飲んだ人を追加")
+        type("ゆう", into: "名前")
+        tap(button("追加"))
+        settled(button("ゆう"))
+        XCTAssertTrue(element("ゆうの味わい").exists)
+        XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
+        reveal(button("薄い"))
+        let center = settled(button("ちょうどいい"))
+        for taste in [tastes[1][2], tastes[1][0]] {
+            let end = button(taste).frame
+            drag(from: CGPoint(x: center.midX, y: center.midY), to: CGPoint(x: end.midX, y: end.midY), seconds: 1)
+            waitUntil("「\(taste)」が選ばれている") { selectedTastes == [taste] }
+            XCTAssertTrue(button("確定").isHittable, "タイマーのタブのまま")
+            XCTAssertFalse(button("記録を追加").exists)
+        }
+        // 選んだ位置をもう一度押して外し、何も書いていない状態で確定する。
+        tap(button(tastes[1][0]))
+        waitUntil("図が未選択") { selectedTastes == [] }
+        tap("確定")
+        settled(button("開始"))
+        XCTAssertTrue(button("前回の味わい").exists)
+        openTab("記録")
+        settled(records.firstMatch)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい未記録"), records.firstMatch.label)
+        tap(records.firstMatch)
+        tap(button("ちょうどいい"))
+        tap("確定")
+        settled(button("記録を追加"))
+        waitUntil("あとから書いた味わいが一覧に出る") { records.firstMatch.label.hasSuffix("ちょうどいい") }
     }
 
     // MARK: 豆
@@ -334,6 +381,12 @@ final class BrewiaUITests: AppTestCase {
             tap("1 投目の注ぎ終わり")
             tap("2 投目の注ぎ始め")
             capture("running", showing: button("2 投目の注ぎ終わり"))
+            // 終了して、同じ画面に味わいの部分が出たところの、はじめと終わり（メモ）を撮る。
+            tap("終了して保存")
+            capture("finished", showing: button("確定"))
+            reveal(field("メモ"))
+            scroll(app.frame.height * 0.4)
+            capture("finished-end", showing: button("確定"))
         }
     }
 }
