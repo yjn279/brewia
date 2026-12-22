@@ -217,7 +217,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertLessThanOrEqual(settled(field(label)).maxY, button(footer).frame.minY, label)
     }
 
-    /// 飲んだ人を足す面では、入力中も「追加」の全体がキーボードの上に見え、足した人の図に替わる。
+    /// 飲んだ人を足す面では、入力中も「追加」の全体がキーボードの上に見え、足した人の図に替わり、その人に味わいの入力を頼む印が出る。
     func testAddGuest() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
@@ -227,6 +227,24 @@ final class BrewiaUITests: AppTestCase {
         tap(button("追加"))
         settled(button("ゆう"))
         XCTAssertTrue(element("ゆうの味わい").exists)
+        XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
+    }
+
+    /// 味わいの入力を頼んだ人は、入力待ち・期限切れ・届いた人で見分けられ、届いた人のメモを読める。共有の印は押さない（押すと発行する）。
+    func testSharedGuests() throws {
+        try launch(Sample.full + Sample.sharing)
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("ゆい")), "入力待ち")
+        XCTAssertEqual(value(button("りく")), "期限切れ")
+        XCTAssertEqual(value(button("はるか")), "濃い")
+        XCTAssertTrue(button("ゆいに味わいの入力を頼む").exists)
+        XCTAssertTrue(button("りくに味わいの入力を頼む").exists)
+        XCTAssertFalse(button("はるかに味わいの入力を頼む").exists)
+        XCTAssertFalse(field("はるかのメモ").exists)
+        tap(button("はるか"))
+        settled(element("はるかの味わい"))
+        XCTAssertEqual(value(field("はるかのメモ")), "もう少し甘いと好き")
+        XCTAssertTrue(field("メモ").isEnabled)
     }
 
     // MARK: データの移行
@@ -268,7 +286,7 @@ final class BrewiaUITests: AppTestCase {
     func testScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
-            try launch(Sample.full)
+            try launch(Sample.full + Sample.sharing)
             settled(button("開始"))
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
             func capture(_ name: String, showing element: XCUIElement) {

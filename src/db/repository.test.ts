@@ -246,6 +246,89 @@ describe('brews', () => {
   });
 });
 
+describe('ゲストの入力を頼む・受け取る', () => {
+  const taste = { strength: 1, bias: -1 };
+  const share = { id: 'a'.repeat(64), key: 'key-1', expiresAt: 10_000 };
+  const nextShare = { id: 'b'.repeat(64), key: 'key-2', expiresAt: 20_000 };
+  const A = { name: 'ゲストA', taste: { strength: 0, bias: 0 } };
+
+  async function edited(): Promise<Brew> {
+    const b = await repo.createBean(bean);
+    const brew = await repo.createBrew(brewOf(b.id, 1));
+    return repo.updateBrew(brew.id, { ...editOf(brew), notes: 'メモ', taste, guests: [A] });
+  }
+  const withoutGuests = (brew: Brew) => ({ ...brew, guests: undefined });
+
+  it('入力を頼むと、ほかの列とほかのゲストを変えず、そのゲストを味わいなし・受け渡し口ありで末尾に保存する', async () => {
+    const before = await edited();
+    const saved = await repo.shareGuest(before.id, ' ゲストB ', share);
+    expect(saved.guests).toEqual([A, { name: 'ゲストB', taste: null, share }]);
+    expect(withoutGuests(saved)).toEqual(withoutGuests(before));
+    expect(await repo.getBrew(before.id)).toEqual(saved);
+  });
+
+  it('待っている人に頼み直すと受け渡し口を置き換え、味わいを持つ人には例外で何も変えない', async () => {
+    const before = await edited();
+    await repo.shareGuest(before.id, 'ゲストB', share);
+    expect((await repo.shareGuest(before.id, 'ゲストB', nextShare)).guests).toEqual([A, { name: 'ゲストB', taste: null, share: nextShare }]);
+    const stored = await repo.getBrew(before.id);
+    await expect(repo.shareGuest(before.id, 'ゲストA', share)).rejects.toThrow('already has a taste');
+    expect(await repo.getBrew(before.id)).toEqual(stored);
+  });
+
+  it.each([
+    ['id が 64 桁の 16 進でない', { ...share, id: 'abc' }],
+    ['鍵が空', { ...share, key: '' }],
+    ['期限が正の整数でない', { ...share, expiresAt: 0 }],
+  ])('受け渡し口の形の誤り（%s）は例外', async (_, broken) => {
+    const before = await edited();
+    await expect(repo.shareGuest(before.id, 'ゲストB', broken)).rejects.toThrow();
+    expect(await repo.getBrew(before.id)).toEqual(before);
+  });
+
+  it('届いた内容を入れると、そのゲストに味わいとメモが入って受け渡し口が消え、ほかは変わらない', async () => {
+    const before = await edited();
+    await repo.shareGuest(before.id, 'ゲストB', share);
+    await repo.shareGuest(before.id, 'ゲストC', nextShare);
+    const saved = await repo.receiveGuest(before.id, share.id, { strength: -1, bias: 1 }, '香りがいい');
+    expect(saved.guests).toEqual([A, { name: 'ゲストB', taste: { strength: -1, bias: 1 }, notes: '香りがいい' }, { name: 'ゲストC', taste: null, share: nextShare }]);
+    expect(withoutGuests(saved)).toEqual(withoutGuests(before));
+    expect((await repo.receiveGuest(before.id, nextShare.id, taste, '')).guests[2]).toEqual({ name: 'ゲストC', taste });
+  });
+
+  it('一致する受け渡し口がない・味わいが範囲外なら例外で、何も変えない', async () => {
+    const before = await edited();
+    const shared = await repo.shareGuest(before.id, 'ゲストB', share);
+    await expect(repo.receiveGuest(before.id, nextShare.id, taste, '')).rejects.toThrow('not found');
+    await expect(repo.receiveGuest(before.id, share.id, { strength: 2, bias: 0 }, '')).rejects.toThrow();
+    expect(await repo.getBrew(before.id)).toEqual(shared);
+  });
+
+  it('メモは 500 文字（コードポイント）まで保存し、501 文字は例外で何も変えない', async () => {
+    const before = await edited();
+    const shared = await repo.shareGuest(before.id, 'ゲストB', share);
+    await expect(repo.receiveGuest(before.id, share.id, taste, '😀'.repeat(501))).rejects.toThrow('notes');
+    expect(await repo.getBrew(before.id)).toEqual(shared);
+    expect((await repo.receiveGuest(before.id, share.id, taste, '😀'.repeat(500))).guests[1]).toEqual({ name: 'ゲストB', taste, notes: '😀'.repeat(500) });
+  });
+
+  it('まとめての書き換えでも、待っている人の受け渡し口と、届いた人のメモを保つ', async () => {
+    const before = await edited();
+    await repo.shareGuest(before.id, 'ゲストB', share);
+    await repo.shareGuest(before.id, 'ゲストC', nextShare);
+    const received = await repo.receiveGuest(before.id, nextShare.id, taste, 'メモ C');
+    const saved = await repo.updateBrew(before.id, { ...editOf(received), notes: '書き換え' });
+    expect(saved).toMatchObject({ notes: '書き換え', guests: [A, { name: 'ゲストB', taste: null, share }, { name: 'ゲストC', taste, notes: 'メモ C' }] });
+  });
+
+  it('受け渡し口のない味わいなしのゲストと、空のメモは書き換えで拒否する', async () => {
+    const before = await edited();
+    await expect(repo.updateBrew(before.id, { ...editOf(before), guests: [{ name: 'ゲストB', taste: null }] })).rejects.toThrow('must have a share');
+    await expect(repo.updateBrew(before.id, { ...editOf(before), guests: [{ ...A, notes: '' }] })).rejects.toThrow('notes');
+    expect(await repo.getBrew(before.id)).toEqual(before);
+  });
+});
+
 describe('timer session', () => {
   it('保存・復元・上書き・消去ができる', async () => {
     const b = await repo.createBean(bean);
@@ -289,7 +372,7 @@ describe('すべての消去', () => {
     expect(await target.listBrews()).toEqual([]);
     expect(await target.listGuestNames()).toEqual([]);
     expect(await target.loadTimerSession()).toBeNull();
-    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 3 }]);
     const next = await target.createBean(bean);
     expect(next.id).toBe(2);
   });

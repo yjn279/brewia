@@ -5,12 +5,14 @@ import type {
   Brew,
   BrewConditions,
   BrewEdit,
-  GuestTaste,
+  Guest,
+  GuestShare,
   NewBrew,
   Pour,
   Taste,
   TimerSession,
 } from '../domain/types';
+import { GUEST_NOTES_MAX_LENGTH } from '../domain/types';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
 
@@ -84,7 +86,7 @@ function toBrew(row: BrewRow): Brew {
       row.taste_strength === null || row.taste_bias === null
         ? null
         : { strength: row.taste_strength, bias: row.taste_bias },
-    guests: JSON.parse(row.guests) as GuestTaste[],
+    guests: JSON.parse(row.guests) as Guest[],
   };
 }
 
@@ -120,15 +122,37 @@ function assertTaste(taste: Taste): void {
   }
 }
 
-function assertGuests(guests: GuestTaste[]): void {
+function assertShare(share: GuestShare): void {
+  if (!/^[0-9a-f]{64}$/.test(share.id)) throw new Error('Guest share id must be 64 lowercase hex digits');
+  if (typeof share.key !== 'string' || share.key === '') throw new Error('Guest share key is required');
+  if (!(Number.isSafeInteger(share.expiresAt) && share.expiresAt > 0)) throw new Error('Guest share expiry must be a positive integer');
+}
+
+/** 名前は空でなく重ならない。味わいは値か、入力を頼んで待っている（share がある）ときだけ null。メモは空でない上限までの文字列。 */
+function assertGuests(guests: Guest[]): void {
   const names = new Set<string>();
   for (const guest of guests) {
     const name = guest.name.trim();
     if (name === '') throw new Error('Guest name is required');
-    if (names.has(name)) throw new Error(`Guest name is duplicated: ${name}`);
+    if (names.has(name)) throw new Error('Guest name is duplicated');
     names.add(name);
-    assertTaste(guest.taste);
+    if (guest.taste !== null) assertTaste(guest.taste);
+    else if (guest.share === undefined) throw new Error('Guest without taste must have a share');
+    if (guest.share !== undefined) assertShare(guest.share);
+    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '' || [...guest.notes].length > GUEST_NOTES_MAX_LENGTH)) {
+      throw new Error(`Guest notes must be a non-empty string of up to ${GUEST_NOTES_MAX_LENGTH} characters`);
+    }
   }
+}
+
+/** 保存するゲストの形。名前の前後の空白を除き、決まった項目だけを持つ。 */
+function storedGuest(guest: Guest): Guest {
+  return {
+    name: guest.name.trim(),
+    taste: guest.taste === null ? null : { strength: guest.taste.strength, bias: guest.taste.bias },
+    ...(guest.notes === undefined ? {} : { notes: guest.notes }),
+    ...(guest.share === undefined ? {} : { share: { id: guest.share.id, key: guest.share.key, expiresAt: guest.share.expiresAt } }),
+  };
 }
 
 function assertChanged(changes: number, what: string, id: number): void {
@@ -156,6 +180,17 @@ export function createRepository(db: Db) {
     const brew = await getBrew(id);
     if (!brew) throw new Error(`Brew not found: ${id}`);
     return brew;
+  }
+
+  /** 1 つの抽出のゲストだけを change で置き換えて保存し、保存後の抽出を返す。ほかの列には触れない。 */
+  async function changeGuests(id: number, change: (guests: Guest[]) => Guest[]): Promise<Brew> {
+    await inTransaction(db, async () => {
+      const guests = change((await requireBrew(id)).guests).map(storedGuest);
+      assertGuests(guests);
+      const { changes } = await db.run('UPDATE brews SET guests = ? WHERE id = ?', [JSON.stringify(guests), id]);
+      assertChanged(changes, 'Brew', id);
+    });
+    return requireBrew(id);
   }
 
   async function saveTimerSession(session: TimerSession): Promise<void> {
@@ -262,7 +297,7 @@ export function createRepository(db: Db) {
     },
 
     /**
-     * 豆・条件・投目・メモ・自分とゲストの味わいを 1 回で置き換える。ゲストの名前は前後の空白を除いて保存する。
+     * 豆・条件・投目・メモ・自分の味わい・ゲストを 1 回で置き換える。ゲストの名前は前後の空白を除き、メモと入力を頼んだ受け渡し口は保って保存する。
      * 投目の並びは、投目か湯量が保存済みと違うときだけ検査する（移した記録が並びの規則を満たさなくても、ほかの書き換えは保存できる）。
      */
     async updateBrew(id: number, edit: BrewEdit): Promise<Brew> {
@@ -273,7 +308,7 @@ export function createRepository(db: Db) {
       }
       if (edit.taste !== null) assertTaste(edit.taste);
       assertGuests(edit.guests);
-      const guests = edit.guests.map((guest) => ({ name: guest.name.trim(), taste: { strength: guest.taste.strength, bias: guest.taste.bias } }));
+      const guests = edit.guests.map(storedGuest);
       const { changes } = await db.run(
         `UPDATE brews SET bean_id = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ?,
            taste_strength = ?, taste_bias = ?, guests = ? WHERE id = ?`,
@@ -300,12 +335,38 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Brew', id);
     },
 
+    /**
+     * 名前のゲストに、味わいの入力を頼んだ受け渡し口を付けて保存する。いなければ味わいなしで末尾に足し、
+     * 待っている人（受け渡し口を持つ人）なら受け渡し口を置き換える。味わいを持つ保存済みの人なら例外。ほかのゲストと列には触れない。
+     */
+    async shareGuest(id: number, name: string, share: GuestShare): Promise<Brew> {
+      const trimmed = name.trim();
+      return changeGuests(id, (guests) => {
+        const found = guests.find((guest) => guest.name === trimmed);
+        if (found === undefined) return [...guests, { name: trimmed, taste: null, share }];
+        if (found.taste !== null) throw new Error('Guest already has a taste');
+        return guests.map((guest) => (guest === found ? { ...guest, share } : guest));
+      });
+    },
+
+    /**
+     * 受け渡し口の id が一致するゲストに、届いた味わいとメモを入れて受け渡し口を消し、保存する。メモが空なら持たない。
+     * 一致する人がいなければ例外。ほかのゲストと列には触れない。
+     */
+    async receiveGuest(id: number, shareId: string, taste: Taste, notes: string): Promise<Brew> {
+      return changeGuests(id, (guests) => {
+        const found = guests.find((guest) => guest.share?.id === shareId);
+        if (found === undefined) throw new Error('Guest share not found');
+        return guests.map((guest) => (guest === found ? { name: guest.name, taste, ...(notes === '' ? {} : { notes }) } : guest));
+      });
+    },
+
     /** これまでの抽出に出てきたゲストの名前。最近の抽出の順で、重なりなし。 */
     async listGuestNames(): Promise<string[]> {
       const rows = await db.all<{ guests: string }>(
         `SELECT guests FROM brews WHERE guests <> '[]' ORDER BY started_at DESC, id DESC`,
       );
-      const names = rows.flatMap((row) => (JSON.parse(row.guests) as GuestTaste[]).map((guest) => guest.name));
+      const names = rows.flatMap((row) => (JSON.parse(row.guests) as Guest[]).map((guest) => guest.name));
       return [...new Set(names)];
     },
 

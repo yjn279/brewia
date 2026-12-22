@@ -83,6 +83,18 @@ enum Sample {
       'pours', json('[{"start":0,"end":null,"water":null}]')));
     """
 
+    /// 見本のいちばん新しい記録（イルガチェフェ G1）の飲んだ人を、届いた人（メモあり）、入力待ちの人、期限切れの人にする。
+    /// 入力待ちの人の受け渡し口は存在しない id で、記録の画面を開くと受け取りが 404 になり、待ちのまま残る。期限切れの人には通信しない。
+    static let sharing = """
+    UPDATE brews SET guests = json_array(
+      json_object('name', 'はるか', 'taste', json_object('strength', 1, 'bias', 0), 'notes', 'もう少し甘いと好き'),
+      json_object('name', 'ゆい', 'taste', NULL, 'share', json_object(
+        'id', '0000000000000000000000000000000000000000000000000000000000000000', 'key', 'sample', 'expiresAt', (unixepoch() + 86400) * 1000)),
+      json_object('name', 'りく', 'taste', NULL, 'share', json_object(
+        'id', '1111111111111111111111111111111111111111111111111111111111111111', 'key', 'sample', 'expiresAt', (unixepoch() - 86400) * 1000)))
+    WHERE id = 1;
+    """
+
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 

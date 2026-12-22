@@ -2,7 +2,7 @@ import type { Pour } from '../domain/types';
 import { inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const BREWS_TABLE = `
   CREATE TABLE brews (
@@ -160,8 +160,8 @@ async function userVersion(db: Db): Promise<number> {
 }
 
 /**
- * 起動のたびに呼ぶ。版を見て、新規なら版 2 の表を作り、版 0（ビルド 1 のデータ）・版 1（ビルド 2 のデータ）なら 1 回で版 2 に上げる。
- * 版 2 なら何もしない。版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では元のデータが残る）。
+ * 起動のたびに呼ぶ。版を見て、新規なら版 3 の表を作り、版 0（ビルド 1 のデータ）・版 1（ビルド 2 のデータ）・版 2 なら 1 回で版 3 に上げる。
+ * 版 2 は表も行もそのままで、版の番号だけを上げる（版 2 のゲストの形はそのまま版 3 の正しい形）。版 3 なら何もしない。版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では元のデータが残る）。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。
  */
 export async function initSchema(db: Db): Promise<void> {
@@ -178,7 +178,7 @@ export async function initSchema(db: Db): Promise<void> {
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${TABLES.map(() => '?').join(', ')})`,
     TABLES,
   )).length;
-  // 版 0 は表なし（新規）か 3 つすべて。版 1 は 3 つすべて
+  // 版 0 は表なし（新規）か 3 つすべて。版 1・2 は 3 つすべて
   if (existing !== TABLES.length && !(version === 0 && existing === 0)) {
     throw new Error(`Database version ${version} has ${existing} of ${TABLES.length} tables`);
   }
@@ -188,7 +188,7 @@ export async function initSchema(db: Db): Promise<void> {
     await inTransaction(db, async () => {
       if (existing === 0) await db.exec(TABLES_SQL);
       else if (version === 0) await migrateV0(db);
-      else await migrateV1(db);
+      else if (version === 1) await migrateV1(db);
       await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
   } finally {
