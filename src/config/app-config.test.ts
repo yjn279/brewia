@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import appJson from '../../app.json';
+import packageJson from '../../package.json';
 import storeJson from '../../store.config.json';
 import easJson from '../../eas.json';
 import { themes } from '../theme/tokens';
@@ -23,6 +24,12 @@ describe('app.json', () => {
     expect(expo.ios.appleTeamId).toMatch(/^[A-Z0-9]{10}$/);
   });
 
+  it('版とビルド番号を持たない（正はタグと App Store Connect）', () => {
+    expect(expo).not.toHaveProperty('version');
+    expect(expo.ios).not.toHaveProperty('buildNumber');
+    expect(packageJson).not.toHaveProperty('version');
+  });
+
   it('iPhone 専用・縦向き固定・端末の外観設定に従う', () => {
     expect(expo.ios.supportsTablet).toBe(false);
     expect(expo.orientation).toBe('portrait');
@@ -37,8 +44,7 @@ describe('ストア公開の設定', () => {
     { backgroundColor: string; dark: { backgroundColor: string } },
   ];
 
-  it('バージョンは 1.0.0、暗号化の申告は不要、追跡と収集はなし', () => {
-    expect(expo.version).toBe('1.0.0');
+  it('暗号化の申告は不要、追跡と収集はなし', () => {
     expect(expo.ios.config.usesNonExemptEncryption).toBe(false);
     expect(expo.ios.privacyManifests.NSPrivacyTracking).toBe(false);
     expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
@@ -63,9 +69,7 @@ describe('App Store のスクリーンショット', () => {
 });
 
 describe('eas.json', () => {
-  it('ビルド番号は app.json の数字の文字列 "3" を使い、build の節を持たない', () => {
-    expect(appJson.expo.ios.buildNumber).toMatch(/^[0-9]+$/);
-    expect(appJson.expo.ios.buildNumber).toBe('3');
+  it('提出の設定だけを持ち、build の節を持たない', () => {
     expect(easJson.cli.appVersionSource).toBe('local');
     expect(easJson).not.toHaveProperty('build');
     expect(easJson.submit.production.ios).toBeDefined();
