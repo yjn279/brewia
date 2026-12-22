@@ -35,6 +35,10 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
   });
+
+  it('面と、地の色の入力欄を、色の差で見分けられる', () => {
+    expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.15);
+  });
 });
 
 // CIELAB（白色点 D65）の L*。sRGB の相対輝度 Y（D65 の白で 1）から求める。

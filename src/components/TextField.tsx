@@ -20,11 +20,13 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   errorText?: boolean;
   // missing は埋める必要のある空欄。輪郭を強調色にして示す。
   missing?: boolean;
+  // prominent は面の中でいちばん先に埋める欄。入力の文字を見出しの大きさにする。
+  prominent?: boolean;
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
   revealRange?: RefObject<HostInstance | null>;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -37,8 +39,12 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
     reportFocus(true, revealRange?.current);
     return () => reportFocus(false);
   }, [focused, reportFocus, revealRange]);
+  // 2 列の行の中の 1 行の欄は、長い値を折り返して全体を見せる（改行は入れない）。
+  const wrap = fill && !multiline;
+  const lines = multiline || wrap;
   // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
-  const { fontSize, fontWeight, lineHeight } = theme.typography.body;
+  const variant = prominent ? 'title' : 'body';
+  const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
   return (
     <View style={{ gap: theme.space.sm, flexGrow: fill ? 1 : 0 }}>
       {mark === undefined ? <AppText variant="overline" tone="textMuted">{label}</AppText> : mark}
@@ -47,24 +53,25 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
         flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center',
         borderRadius: theme.radius.md, borderWidth: theme.borderWidth.regular,
         borderColor: error ? theme.colors.danger : focused || missing ? theme.colors.accent : theme.colors.border,
-        backgroundColor: editable ? theme.colors.surface : theme.colors.disabledSurface,
+        backgroundColor: editable ? theme.colors.background : theme.colors.disabledSurface,
         paddingRight: unit ? theme.space.lg : theme.space.none,
       }}>
         <TextInput
           {...props}
           value={value}
-          onChangeText={onChangeText}
-          multiline={multiline}
+          onChangeText={wrap ? (text) => onChangeText(text.replace(/[\r\n]+/g, ' ')) : onChangeText}
+          multiline={lines}
+          submitBehavior={wrap ? 'blurAndSubmit' : props.submitBehavior}
           editable={editable}
           accessibilityLanguage="ja-JP"
           accessibilityLabel={accessibilityLabel}
           accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
           accessibilityState={{ disabled: !editable }}
           allowFontScaling
-          maxFontSizeMultiplier={0}
+          maxFontSizeMultiplier={theme.maxFontScale[variant]}
           selectionColor={theme.colors.accent}
           keyboardAppearance={theme.scheme}
-          scrollEnabled={!multiline}
+          scrollEnabled={!lines}
           onContentSizeChange={(event) => {
             setContentHeight(event.nativeEvent.contentSize.height);
             props.onContentSizeChange?.(event);
@@ -73,14 +80,14 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
           style={{
             flex: 1,
-            // 伸ばした枠の中では、1 行の欄も枠の高さいっぱいに広げ、押せる範囲を枠と一致させる（文字は上下の中央に出る）。
-            alignSelf: fill && !multiline ? 'stretch' : 'auto',
-            fontSize, fontWeight, lineHeight: multiline ? lineHeight : undefined,
+            // 伸ばした枠の中では、折り返す欄も枠の高さいっぱいに広げ、押せる範囲を枠と一致させる（文字は上に寄せ、1 行なら欄の上下の中央に出る）。
+            alignSelf: wrap ? 'stretch' : 'auto',
+            fontSize, fontWeight, lineHeight: lines ? lineHeight : undefined,
             minHeight: multiline ? Math.max(theme.size.multiline, contentHeight) : theme.size.control,
             paddingHorizontal: theme.space.lg,
-            paddingVertical: theme.space.sm,
+            paddingVertical: wrap ? (theme.size.control - lineHeight) / 2 : theme.space.sm,
             color: editable ? theme.colors.text : theme.colors.disabledText,
-            textAlignVertical: multiline ? 'top' : 'center',
+            textAlignVertical: lines ? 'top' : 'center',
           }}
         />
         {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}

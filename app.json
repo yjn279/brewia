@@ -28,7 +28,7 @@
         {
           "image": "./assets/splash.png",
           "imageWidth": 200,
-          "backgroundColor": "#F7F3EE",
+          "backgroundColor": "#F0E9E0",
           "dark": {
             "image": "./assets/splash-dark.png",
             "backgroundColor": "#14100D"
