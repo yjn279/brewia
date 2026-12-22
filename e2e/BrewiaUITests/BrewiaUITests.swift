@@ -113,6 +113,32 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("あとから書いた味わいが一覧に出る") { records.firstMatch.label.hasSuffix("ちょうどいい") }
     }
 
+    /// 味わいを書いている間に記録のタブで同じ抽出を確定すると、その内容がタイマーにも見え、タイマーの「確定」で消えない。
+    func testTasteEditedInBothTabs() throws {
+        try launch(Sample.full + Sample.running)
+        tap("終了して保存")
+        settled(button("確定"))
+        type("タイマーで書いた", into: "メモ")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: settled(element("味わい")).midY)).tap()
+        waitForKeyboard(false)
+        openTab("記録")
+        settled(records.firstMatch)
+        tap(records.firstMatch)
+        tap(button("濃い"))
+        tap("確定")
+        settled(button("記録を追加"))
+        openTab("タイマー")
+        waitUntil("記録のタブで書いた味わいがタイマーにも見える") { tasteValue == "記録済み、濃い" }
+        XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
+        tap("確定")
+        settled(button("開始"))
+        openTab("記録")
+        waitUntil("両方で書いた記録が一覧に出る") { records.firstMatch.label.hasSuffix("濃い") }
+        tap(records.firstMatch)
+        settled(button("確定"))
+        XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
+    }
+
     // MARK: 豆
 
     func testAddAndEditBean() throws {

@@ -7,7 +7,7 @@ import { receiveGuest, shareGuest } from '@/db';
 import type { Brew, Guest, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { NameSheet } from './NameSheet';
-import { checkRecord, guestNameIssue, recordDraft, selfNameIssue, withSavedGuests, type RecordCheck, type RecordDraft } from './model';
+import { checkRecord, guestNameIssue, recordDraft, selfNameIssue, withSaved, type RecordCheck, type RecordDraft } from './model';
 import { selfLabel, writeSelfName } from './selfName';
 import { guestState, issueShare, receiveShares, type GuestState, type IssuedShare } from './share';
 
@@ -16,12 +16,13 @@ import { guestState, issueShare, receiveShares, type GuestState, type IssuedShar
 // 自分の名前は、選んでいる自分をもう一度押して変え、「確定」を待たずに端末に置く。
 // ゲストに味わいの入力を頼む（共有の印）と、届いた味わいの取り込みは、「確定」を待たずにそのゲスト 1 人分だけを保存する。
 // 取り込みは部分が現れたときと前面に戻ったときに行い、入力待ちのゲストがいなければ通信しない。
+// 使う側が保存済みの抽出を読み直して渡し直すと、下書きのうち書き換えていない項目をその内容に合わせる。
 // 処理中（共有・保存・削除）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
 
 export type Operation = 'save' | 'delete' | 'share';
 
 export type Tasting = {
-  // brew は保存済みの抽出。1 人分の保存のたびに保存後の抽出に置き換える。
+  // brew は保存済みの抽出。1 人分の保存と、使う側からの読み直しのたびに、新しい抽出に置き換える。
   brew: Brew;
   draft: RecordDraft;
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
@@ -56,8 +57,10 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   const brewRef = useRef(initial);
   const [now, setNow] = useState(Date.now);
   const check = checkRecord(brew, draft);
-  const guest = person === null ? null : draft.guests.find((candidate) => candidate.name === person);
-  if (guest === undefined) throw new Error('選んだ飲んだ人が見つかりません。');
+  const found = person === null ? null : draft.guests.find((candidate) => candidate.name === person);
+  // 選んでいたゲストが、ほかの画面の確定で取り除かれたときは、自分を選び直す。
+  if (found === undefined) setPerson(null);
+  const guest = found ?? null;
 
   const begin = useCallback((next: Operation) => {
     if (busyRef.current) return false;
@@ -74,8 +77,12 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
     const before = brewRef.current;
     brewRef.current = after;
     setBrew(after);
-    setDraft((current) => withSavedGuests(current, before, after));
+    setDraft((current) => withSaved(current, before, after));
   }, []);
+
+  useEffect(() => {
+    if (initial !== brewRef.current) applySaved(initial);
+  }, [initial, applySaved]);
 
   useEffect(() => {
     let mounted = true;

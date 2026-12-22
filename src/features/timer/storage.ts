@@ -1,4 +1,5 @@
-import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, NewBrew, TimerSession } from '@/domain/types';
+import { checkRecord, withSaved, type RecordDraft } from '@/features/records/model';
 import { completedBrew, restoreTimer, savedSessionBrew, type TimerSnapshot, type TimerState } from './model';
 
 export const SAVED_NOTICE = '抽出を保存しました';
@@ -35,4 +36,18 @@ export async function finishTimer(storage: TimerStorage, session: TimerSession, 
   const brew = existing ?? await storage.createBrew(completedBrew(session, endedAt));
   await storage.clearTimerSession();
   return brew;
+}
+
+// 味わいの状態の「確定」の保存。before は下書きを書き始めた（最後に読み直した）抽出。
+// 保存されている今の抽出を読み、下書きを載せ替えて、タイマーで書き換えた項目だけを今の内容に重ねて保存する。書き換えが残らなければ保存しない。
+export async function saveTasting(
+  storage: { getBrew: (id: number) => Promise<Brew | null>; updateBrew: (id: number, edit: BrewEdit) => Promise<Brew> },
+  before: Brew, draft: RecordDraft,
+): Promise<void> {
+  const latest = await storage.getBrew(before.id);
+  if (latest === null) throw new Error('抽出の記録が見つかりません。');
+  const { changed, edit } = checkRecord(latest, withSaved(draft, before, latest));
+  if (!changed) return;
+  if (edit === null) throw new Error('抽出の記録の入力に誤りがあります。');
+  await storage.updateBrew(latest.id, edit);
 }

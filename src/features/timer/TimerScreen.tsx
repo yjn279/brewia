@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Fade, Icon, Loading, Screen, TasteGlyph, useReduceMotion } from '@/components';
 import { describeTaste } from '@/components/taste';
-import { updateBrew } from '@/db';
+import * as db from '@/db';
 import type { Brew } from '@/domain/types';
 import { TastingNotes, TastingPeople, TastingSheets, useTasting } from '@/features/records/Tasting';
 import { nextPourStep } from '@/logic/pours';
@@ -14,6 +14,7 @@ import { validateConditions } from '@/components/conditions';
 import { Clock } from './Clock';
 import { previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
 import { RunningTimer } from './RunningTimer';
+import { saveTasting } from './storage';
 import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
@@ -134,22 +135,22 @@ type Confirm = { saving: boolean; disabled: boolean };
 
 // 味わいの状態で、投目の下に現れる味わいの部分。記録の画面と同じ部品で、飲んだ人と図、メモ、名前の面を続けて置く。
 // 下の帯の「確定」は、書き換えがあれば 1 回で保存して知らせ、なければ保存せずに、次の一杯の用意に戻す。
+// 保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
 function FinishedTasting({ state, timer, confirmRef, setConfirm }: {
   state: FinishedState; timer: Timer; confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void;
 }) {
   const theme = useTheme();
   const tasting = useTasting(state.brew, state.selfName);
-  const { brew, check, operation, busy, begin, end } = tasting;
+  const { brew, draft, check, operation, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
 
   async function confirm() {
     if (busy) return;
     Keyboard.dismiss();
     if (!check.changed) { timer.next(); return; }
-    const edit = check.edit;
-    if (edit === null || !begin('save')) return;
+    if (check.edit === null || !begin('save')) return;
     try {
-      await updateBrew(brew.id, edit);
+      await saveTasting(db, brew, draft);
     } catch (cause) {
       console.error('抽出の記録を保存できませんでした。', cause);
       Alert.alert('保存できませんでした', '書き換えた内容はそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
