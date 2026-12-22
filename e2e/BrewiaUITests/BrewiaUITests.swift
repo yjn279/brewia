@@ -325,6 +325,15 @@ final class BrewiaUITests: AppTestCase {
             openTab("豆")
             capture("beans", showing: button("豆を追加"))
             captureDetail("bean", footer: "保存")
+            // 提案の出る見本の豆で計測に入り、2 投目を注ぎ始めたところを撮る。
+            app.terminate()
+            app.launch()
+            settled(button("開始"))
+            waitUntil("提案の出る豆を選んでいる") { value(element("使う豆")).hasPrefix("イルガチェフェ G1") && element("次の一杯").exists }
+            tap("開始")
+            tap("1 投目の注ぎ終わり")
+            tap("2 投目の注ぎ始め")
+            capture("running", showing: button("2 投目の注ぎ終わり"))
         }
     }
 }
