@@ -17,7 +17,7 @@ const lightColors = {
   onPrimary: '#FFFAF4',
   danger: '#A3352B',
   warning: '#7A5000',
-  disabledSurface: '#E9E2D9',
+  disabledSurface: '#E2D9CE',
   disabledText: '#675A4F',
 } as const;
 

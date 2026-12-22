@@ -83,7 +83,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
             // 伸ばした枠の中では、折り返す欄も枠の高さいっぱいに広げ、押せる範囲を枠と一致させる（文字は上に寄せ、1 行なら欄の上下の中央に出る）。
             alignSelf: wrap ? 'stretch' : 'auto',
             fontSize, fontWeight, lineHeight: lines ? lineHeight : undefined,
-            minHeight: multiline ? Math.max(theme.size.multiline, contentHeight) : theme.size.control,
+            minHeight: Math.max(multiline ? theme.size.multiline : theme.size.control, lines ? contentHeight : 0),
             paddingHorizontal: theme.space.lg,
             paddingVertical: wrap ? (theme.size.control - lineHeight) / 2 : theme.space.sm,
             color: editable ? theme.colors.text : theme.colors.disabledText,

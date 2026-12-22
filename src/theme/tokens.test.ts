@@ -36,8 +36,9 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
   });
 
-  it('面と、地の色の入力欄を、色の差で見分けられる', () => {
+  it('面と、地の色の入力欄と、無効の欄を、色の差で見分けられる', () => {
     expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.15);
+    expect(contrast(colors.disabledSurface, colors.background)).toBeGreaterThanOrEqual(1.15);
   });
 });
 
