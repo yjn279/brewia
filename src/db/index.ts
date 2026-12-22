@@ -21,3 +21,5 @@ export const listGuestNames = () => repo().then((r) => r.listGuestNames());
 export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']>) => repo().then((r) => r.saveTimerSession(...a));
 export const loadTimerSession = () => repo().then((r) => r.loadTimerSession());
 export const clearTimerSession = () => repo().then((r) => r.clearTimerSession());
+
+export const clearAll = () => repo().then((r) => r.clearAll());

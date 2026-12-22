@@ -1,5 +1,5 @@
 import type { Pour } from '../domain/types';
-import type { Db } from './db';
+import { inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
 export const SCHEMA_VERSION = 2;
@@ -49,18 +49,6 @@ const TABLES_SQL = `
 `;
 
 const TABLES = ['beans', 'brews', 'timer_session'];
-
-/** 1 つのトランザクションで行う。失敗したら巻き戻して、その失敗を投げ直す。 */
-async function inTransaction(db: Db, work: () => Promise<void>): Promise<void> {
-  await db.exec('BEGIN');
-  try {
-    await work();
-    await db.exec('COMMIT');
-  } catch (cause) {
-    await db.exec('ROLLBACK');
-    throw cause;
-  }
-}
 
 /** 版 0 のラップ 1 件 { number, seconds, water }。形が違えば例外。 */
 type V0Lap = { number: number; seconds: number; water: number | null }

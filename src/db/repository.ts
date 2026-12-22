@@ -12,7 +12,7 @@ import type {
   TimerSession,
 } from '../domain/types';
 import { assertPours } from '../logic/pours';
-import type { Db } from './db';
+import { inTransaction, type Db } from './db';
 
 type BeanRow = {
   id: number
@@ -314,6 +314,16 @@ export function createRepository(db: Db) {
 
     async clearTimerSession(): Promise<void> {
       await db.run('DELETE FROM timer_session');
+    },
+
+    // すべて
+    /** 豆・抽出（ゲストの味わいを含む）・計測中の状態を 1 つのトランザクションで消す。版の番号と番号の採番は残す。 */
+    async clearAll(): Promise<void> {
+      await inTransaction(db, async () => {
+        await db.run('DELETE FROM brews');
+        await db.run('DELETE FROM beans');
+        await db.run('DELETE FROM timer_session');
+      });
     },
   };
 }

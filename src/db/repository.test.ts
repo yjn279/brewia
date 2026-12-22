@@ -1,4 +1,5 @@
 import { createTestDb } from './testing';
+import type { Db } from './db';
 import { createRepository, type Repository } from './repository';
 import type { BeanInput, Brew, BrewEdit, NewBrew } from '../domain/types';
 
@@ -258,5 +259,50 @@ describe('timer session', () => {
     expect(await repo.loadTimerSession()).toEqual(next);
     await repo.clearTimerSession();
     expect(await repo.loadTimerSession()).toBeNull();
+  });
+});
+
+describe('すべての消去', () => {
+  const session = { beanId: null, startedAt: 1000, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }] };
+
+  async function fill(target: Repository) {
+    const b = await target.createBean(bean);
+    const brew = await target.createBrew(brewOf(b.id, 1000));
+    await target.updateBrew(brew.id, { ...editOf(brew), taste: { strength: 0, bias: 1 }, guests: [{ name: 'ゲストA', taste: { strength: 1, bias: 0 } }] });
+    await target.createBrew(brewOf(null, 2000));
+    await target.saveTimerSession({ ...session, beanId: b.id });
+  }
+
+  it('豆・抽出・ゲストの名前・計測中の状態が空になり、版と番号の採番は残る', async () => {
+    const db = await createTestDb();
+    const target = createRepository(db);
+    await fill(target);
+    await target.clearAll();
+    expect(await target.listBeans()).toEqual([]);
+    expect(await target.listBrews()).toEqual([]);
+    expect(await target.listGuestNames()).toEqual([]);
+    expect(await target.loadTimerSession()).toBeNull();
+    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+    const next = await target.createBean(bean);
+    expect(next.id).toBe(2);
+  });
+
+  it('途中で失敗したら例外になり、何も消えない', async () => {
+    const db = await createTestDb();
+    const broken: Db = {
+      ...db,
+      run: async (sql, params) => {
+        if (sql === 'DELETE FROM timer_session') throw new Error('書き込めません');
+        return db.run(sql, params);
+      },
+    };
+    const target = createRepository(broken);
+    await fill(target);
+    const before = { beans: await target.listBeans(), brews: await target.listBrews(), session: await target.loadTimerSession() };
+    await expect(target.clearAll()).rejects.toThrow('書き込めません');
+    expect({ beans: await target.listBeans(), brews: await target.listBrews(), session: await target.loadTimerSession() }).toEqual(before);
+    expect(before.beans).toHaveLength(1);
+    expect(before.brews).toHaveLength(2);
+    expect(before.session).not.toBeNull();
   });
 });
