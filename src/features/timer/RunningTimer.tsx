@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, View, useWindowDimensions } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { AppText, Badge, Button, ConditionFacts, StepLine, useTextScale } from '@/components';
+import { AppText, Badge, ConditionFacts, StepLine, useTextScale } from '@/components';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
 import { spokenPour } from '@/features/records/model';
 import { useTheme } from '@/theme';
@@ -41,13 +41,10 @@ function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | nu
   return <ClockFace text={clock.text} caption={endedAt === null ? undefined : '終了時の経過時間'} label={`経過時間 ${clock.text}`} />;
 }
 
-// 上から、計測中の点と豆の名前の行（右端に「終了」）、時計、条件、投目（新しい順）。
+// 上から、計測中の点と豆の名前の行、時計、条件、投目（新しい順）。
 // 条件は変わらないので上に固定し、増えていく投目を下へ伸ばす。
 // 大きな文字では条件が縦に長くなり投目を下の帯の下へ押し出すので、投目を条件の上に置き、いちばん新しい投目を時計のすぐ下に見せる。
-// 「終了」は何度も押す投目のボタン（下の帯）から離した上端の文字だけのボタンで、保存に失敗したあとは同じ場所で「保存を再試行」になる。
-export function RunningTimer({ state, report, finishDisabled, onFinish }: {
-  state: RunningState; report: (message: string, cause: unknown) => void; finishDisabled: boolean; onFinish: () => void;
-}) {
+export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
@@ -66,15 +63,11 @@ export function RunningTimer({ state, report, finishDisabled, onFinish }: {
   return (
     <View style={{ gap: theme.space.xl }}>
       {endedAt === null && <KeepAwake report={report} />}
-      <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: theme.space.sm }}>
-        <View style={{ flex: stacked ? undefined : 1, flexDirection: 'row', alignItems: stacked ? 'flex-start' : 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
-          <View style={{ minHeight: nameLine, justifyContent: 'center' }}>
-            <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
-          </View>
-          {state.bean && <AppText variant="caption" tone="textMuted" oneLine style={{ flexShrink: 1 }}>{state.bean.name}</AppText>}
+      <View style={{ flexDirection: 'row', alignItems: stacked ? 'flex-start' : 'center', gap: theme.space.sm, minHeight: theme.size.touch }}>
+        <View style={{ minHeight: nameLine, justifyContent: 'center' }}>
+          <Badge label={endedAt === null ? '計測中' : '保存待ち'} tone="accent" hideLabel={endedAt === null} />
         </View>
-        <Button label={endedAt === null ? '終了' : '保存を再試行'} accessibilityLabel={endedAt === null ? '終了して保存' : '保存を再試行'} variant="quiet"
-          disabled={finishDisabled} onPress={onFinish} accessibilityHint="計測を終了し、抽出を記録します" style={{ alignSelf: stacked ? 'flex-end' : 'center' }} />
+        {state.bean && <AppText variant="caption" tone="textMuted" oneLine style={{ flexShrink: 1 }}>{state.bean.name}</AppText>}
       </View>
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
       {stacked ? pours : conditions}

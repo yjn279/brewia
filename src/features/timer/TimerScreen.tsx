@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Icon, Loading, Screen, TasteGlyph } from '@/components';
@@ -96,15 +96,26 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   );
 }
 
-// 投目のボタン。下の帯に横幅いっぱい（「開始」と同じ位置と幅）に置く。注ぎ始めは塗りと注ぐ印、注ぎ終わりは輪郭と止める印で、画面をほとんど見ずに見分けられるようにする。
-// 押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。保存の間の押下は useTimer が受け流すので、押せない見た目にはしない。
-function PourButton({ state, disabled, onPress }: { state: RunningState; disabled: boolean; onPress: () => void }) {
+// 計測中の下の帯。投目のボタン（主、残りの幅いっぱい）と、その横に輪郭の「終了」を置く。
+// 投目のボタンは注ぎ始めが塗りと注ぐ印、注ぎ終わりが輪郭と一時停止の印で、画面をほとんど見ずに見分けられる。押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
+// 保存の間の押下は useTimer が受け流すので、投目のボタンは押せない見た目にしない。
+// 「終了」は投目のボタンより小さく、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは投目のボタンの下に右寄せで積む。
+// 保存に失敗したあとは、同じ場所が「保存を再試行」になる。
+function RunningControls({ state, disabled, onPour, onFinish }: { state: RunningState; disabled: boolean; onPour: () => void; onFinish: () => void }) {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= theme.layout.stackFontScale;
   const step = nextPourStep(state.session.pours);
   const starting = step.phase === 'start';
+  const saving = state.endedAt !== null;
   return (
-    <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
-      icon={starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="pour"
-      disabled={disabled || state.endedAt !== null} onPress={onPress} />
+    <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: theme.space.xxl }}>
+      <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
+        icon={starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="pour"
+        disabled={disabled || saving} onPress={onPour} style={{ flex: stacked ? undefined : 1 }} />
+      <Button label={saving ? '保存を再試行' : '終了'} accessibilityLabel={saving ? '保存を再試行' : '終了して保存'} icon="finish" variant="secondary"
+        disabled={disabled} onPress={onFinish} accessibilityHint="計測を終了し、抽出を記録します" style={{ alignSelf: stacked ? 'flex-end' : 'center' }} />
+    </View>
   );
 }
 
@@ -121,7 +132,7 @@ export default function TimerScreen() {
       timer.start();
     }} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
   );
-  const runningControl = state.status === 'running' && <PourButton state={state} disabled={loadFailed} onPress={timer.pour} />;
+  const runningControl = state.status === 'running' && <RunningControls state={state} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />;
   return (
     <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || undefined} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
       {timer.error && <View style={{ gap: theme.space.sm }}>
@@ -130,7 +141,7 @@ export default function TimerScreen() {
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
       {state.status === 'ready' && <Preparation key={state.bean?.id ?? 'none'} state={state} timer={timer} editing={editing} setEditing={setEditing} />}
-      {state.status === 'running' && <RunningTimer state={state} report={timer.report} finishDisabled={loadFailed} onFinish={timer.finish} />}
+      {state.status === 'running' && <RunningTimer state={state} report={timer.report} />}
     </Screen>
   );
 }
