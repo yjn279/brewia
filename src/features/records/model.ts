@@ -110,11 +110,20 @@ const sameGuests = (first: readonly GuestTaste[], second: readonly GuestTaste[])
 const sameList = (first: readonly string[], second: readonly string[]) =>
   first.length === second.length && first.every((value, index) => value === second[index]);
 
-// 足そうとしているゲストの名前の誤り。空か、同じ抽出にすでにいる名前なら理由を返す。
-export function guestNameIssue(guests: readonly GuestDraft[], name: string): InputIssue | null {
+const takenIssue = (name: string): InputIssue => ({ text: '追加済み', spoken: `「${name}」はすでに飲んだ人にいます。` });
+
+// 足そうとしているゲストの名前の誤り。空か、自分の名前（self）か、同じ抽出にすでにいる名前なら理由を返す。
+export function guestNameIssue(guests: readonly GuestDraft[], self: string, name: string): InputIssue | null {
   const trimmed = name.trim();
   if (trimmed === '') return { text: '未入力', spoken: '名前を入力してください。' };
-  if (guests.some((guest) => guest.name.trim() === trimmed)) return { text: '追加済み', spoken: `「${trimmed}」はすでに飲んだ人にいます。` };
+  if (trimmed === self || guests.some((guest) => guest.name.trim() === trimmed)) return takenIssue(trimmed);
+  return null;
+}
+
+// 決めようとしている自分の名前の誤り。同じ抽出にいるゲストの名前なら理由を返す。空は「自分」に戻すので誤りではない。
+export function selfNameIssue(guests: readonly GuestDraft[], name: string): InputIssue | null {
+  const trimmed = name.trim();
+  if (trimmed !== '' && guests.some((guest) => guest.name.trim() === trimmed)) return takenIssue(trimmed);
   return null;
 }
 

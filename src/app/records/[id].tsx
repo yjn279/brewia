@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
+import SelfNameStorage from 'expo-sqlite/kv-store';
 import { AppText, Button, Loading, Screen, ScreenHeader } from '@/components';
 import { getBrew, listBeans, listGuestNames } from '@/db';
 import type { Bean } from '@/domain/types';
 import { RecordDetail } from '@/features/records/RecordDetail';
 import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records/model';
+import { readSelfName } from '@/features/records/selfName';
 
-type LoadState = { status: 'loading' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; guestNames: string[] } | { status: 'error'; message: string };
+type LoadState = { status: 'loading' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; guestNames: string[]; selfName: string | null } | { status: 'error'; message: string };
 
 export default function RecordScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -20,7 +22,7 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
     let active = true;
     async function load() {
       try {
-        const [brew, beans, guestNames] = await Promise.all([getBrew(parseRecordId(id)), listBeans(), listGuestNames()]);
+        const [brew, beans, guestNames, selfName] = await Promise.all([getBrew(parseRecordId(id)), listBeans(), listGuestNames(), readSelfName(SelfNameStorage)]);
         if (!brew) {
           if (active) setState({ status: 'error', message: 'この記録は見つかりません。記録の一覧に戻って確認してください。' });
           return;
@@ -28,7 +30,7 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
         const bean = brew.beanId === null ? null : beans.find((candidate) => candidate.id === brew.beanId);
         if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
         const entry = recordEntry(brew, bean);
-        if (active) setState({ status: 'ready', entry, beans, guestNames });
+        if (active) setState({ status: 'ready', entry, beans, guestNames, selfName });
       } catch (cause) {
         console.error('抽出の記録を読み込めませんでした。', cause);
         if (active) setState({ status: 'error', message: '記録を読み込めませんでした。もう一度読み込むか、記録の一覧から開き直してください。' });
@@ -38,7 +40,7 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} guestNames={state.guestNames} />;
+  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} guestNames={state.guestNames} selfName={state.selfName} />;
   return (
     <Screen>
       <ScreenHeader back={{ label: '戻る', onPress: () => router.back() }} />

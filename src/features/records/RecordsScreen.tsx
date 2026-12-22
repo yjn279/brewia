@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
+import SelfNameStorage from 'expo-sqlite/kv-store';
 import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
 import { clearAll, createBrew, listBeans, listBrews, loadTimerSession } from '@/db';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
+import { writeSelfName } from './selfName';
 
 // 一覧の行の値。項目の印と数字を並べる。
 function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
@@ -53,7 +55,8 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     }
   }
 
-  // 豆・記録・計測中の状態をすべて消し、一覧を読み直す。
+  // 豆・記録・計測中の状態をすべて消し、そのあとで自分の名前を消して、一覧を読み直す。
+  // 名前だけ消せなかったときは、そのことを知らせる。名前は残っても、次の消去か名前を空にして決めると消える。
   async function clear() {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -66,6 +69,12 @@ function RecordsList({ onReload }: { onReload: () => void }) {
       busyRef.current = false;
       setOperation(null);
       return;
+    }
+    try {
+      await writeSelfName(SelfNameStorage, '');
+    } catch (cause) {
+      console.error('自分の名前を消去できませんでした。', cause);
+      Alert.alert('名前を消去できませんでした', '豆と記録は消えています。自分の名前は、記録の画面で空にして決めると消えます。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
     }
     onReload();
   }
