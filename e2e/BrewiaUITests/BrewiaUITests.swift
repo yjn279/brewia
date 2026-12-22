@@ -225,6 +225,14 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// 前回の味わいの図は提案の理由として見せるだけで、押せる要素ではない。
+    func testTimerPreviousTasteIsNotButton() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        XCTAssertTrue(element("前回の味わい").exists)
+        XCTAssertFalse(button("前回の味わい").exists)
+    }
+
     /// 欄の末尾を押し、今の値を消して text に入れ替える。
     func replace(_ label: String, with text: String) {
         let target = field(label)
