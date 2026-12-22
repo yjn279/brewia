@@ -8,6 +8,7 @@ type ScreenProps = {
   footer?: ReactNode;
   edges?: Edge[];
   contentStyle?: StyleProp<ViewStyle>;
+  followEnd?: boolean;
 };
 
 type ReportFocus = (focused: boolean, target?: HostInstance | null) => void;
@@ -26,8 +27,9 @@ export function useScreenFocus() {
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // キーボードが出ている間は本文の下にキーボードの高さぶんの余白を足し、この画面の入力中の欄（または欄が指定した範囲）が、キーボードか footer に隠れるなら、見えるまで本文を送る。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
+// followEnd のときは、本文の大きさが変わるたびに本文を終わりまで送り、末尾を footer のすぐ上に見せる。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
-export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle }: ScreenProps) {
+export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle, followEnd = false }: ScreenProps) {
   const theme = useTheme();
   const scroll = useRef<ScrollViewInstance>(null);
   const [metrics, setMetrics] = useState({ viewport: 0, content: 0, offset: 0 });
@@ -114,7 +116,12 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
             setMetrics((current) => ({ ...current, viewport: height }));
             reveal();
           }}
-          onContentSizeChange={(_, content) => { sizes.current.content = content; setMetrics((current) => ({ ...current, content })); reveal(); }}
+          onContentSizeChange={(_, content) => {
+            sizes.current.content = content;
+            setMetrics((current) => ({ ...current, content }));
+            if (followEnd) scroll.current?.scrollToEnd({ animated: false });
+            reveal();
+          }}
           onScrollBeginDrag={() => { scrolling.current = true; }}
           onScrollEndDrag={(event) => {
             // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。

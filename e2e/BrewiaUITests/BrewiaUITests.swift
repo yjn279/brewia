@@ -45,6 +45,8 @@ final class BrewiaUITests: AppTestCase {
         tap("1 投目の注ぎ終わり")
         tap("2 投目の注ぎ始め")
         tap("2 投目の注ぎ終わり")
+        settled(button("3 投目の注ぎ始め"))
+        XCTAssertTrue(element("1 投目").frame.minY < element("2 投目").frame.minY, "投目が 1 投目から上から順に並ぶ")
         tap("終了して保存")
         settled(button("確定"))
         XCTAssertTrue(element("1 投目").exists && element("2 投目").exists && !element("3 投目").exists)

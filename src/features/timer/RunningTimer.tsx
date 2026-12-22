@@ -41,9 +41,8 @@ function Clock({ startedAt, endedAt }: { startedAt: number; endedAt: number | nu
   return <ClockFace text={clock.text} caption={endedAt === null ? undefined : '終了時の経過時間'} label={`経過時間 ${clock.text}`} />;
 }
 
-// 上から、計測中の点と豆の名前の行、時計、条件、投目（新しい順）。
-// 条件は変わらないので上に固定し、増えていく投目を下へ伸ばす。
-// 大きな文字では条件が縦に長くなり投目を下の帯の下へ押し出すので、投目を条件の上に置き、いちばん新しい投目を時計のすぐ下に見せる。
+// 上から、計測中の点と豆の名前の行、時計、条件、投目（1 投目から順に）。
+// 条件は変わらないので上に固定し、増えていく投目を下へ伸ばす。収まらなくなったら、本文を送っていちばん新しい投目を見せる（TimerScreen が Screen に指定する）。
 export function RunningTimer({ state, report }: { state: RunningState; report: (message: string, cause: unknown) => void }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -51,15 +50,6 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
   // 豆の名前が折り返しても、点を名前の 1 行目の高さの中央に置く。
   const nameLine = theme.typography.caption.lineHeight * useTextScale('caption');
   const { session, endedAt } = state;
-  const conditions = <ConditionFacts conditions={session} />;
-  const pours = (
-    <View>
-      {session.pours.map((pour, index) => ({ pour, number: index + 1 })).reverse().map(({ pour, number }) => (
-        <StepLine key={number} number={number} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
-          label={`${number} 投目`} value={spokenPour(pour)} />
-      ))}
-    </View>
-  );
   return (
     <View style={{ gap: theme.space.xl }}>
       {endedAt === null && <KeepAwake report={report} />}
@@ -70,8 +60,13 @@ export function RunningTimer({ state, report }: { state: RunningState; report: (
         {state.bean && <AppText variant="caption" tone="textMuted" oneLine style={{ flexShrink: 1 }}>{state.bean.name}</AppText>}
       </View>
       <Clock startedAt={session.startedAt} endedAt={endedAt} />
-      {stacked ? pours : conditions}
-      {stacked ? conditions : pours}
+      <ConditionFacts conditions={session} />
+      <View>
+        {session.pours.map((pour, index) => (
+          <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} live={pour.end === null && endedAt === null}
+            label={`${index + 1} 投目`} value={spokenPour(pour)} />
+        ))}
+      </View>
     </View>
   );
 }

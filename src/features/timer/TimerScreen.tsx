@@ -134,7 +134,7 @@ export default function TimerScreen() {
   );
   const runningControl = state.status === 'running' && <RunningControls state={state} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />;
   return (
-    <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || undefined} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
+    <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || undefined} followEnd={state.status === 'running'} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
       {timer.error && <View style={{ gap: theme.space.sm }}>
         <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />
