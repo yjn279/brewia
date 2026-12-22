@@ -13,10 +13,10 @@
 body{margin:0 auto;max-width:28rem;padding:2rem 1rem 3rem;font:17px/24px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
 main{display:flex;flex-direction:column;gap:24px}
 svg{flex:none}
-.taste{display:grid;grid-template-columns:auto minmax(0,264px) auto;justify-content:center;align-items:center;gap:8px}
-.axis{grid-column:2;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.6px;color:var(--muted);text-align:center}
-.axis.side{grid-column:auto}
-.pad{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:100%;aspect-ratio:1;background:var(--surface);border-radius:12px}
+.taste{display:flex;flex-direction:column;align-items:center;gap:8px}
+.taste-row{display:flex;align-items:center;justify-content:center;align-self:stretch;gap:8px}
+.axis{font-size:13px;line-height:18px;font-weight:600;letter-spacing:.6px;color:var(--muted);text-align:center}
+.pad{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);flex:1 1 0;min-width:0;max-width:264px;aspect-ratio:1;background:var(--surface);border-radius:12px}
 .pad::before,.pad::after{content:"";position:absolute;background:var(--divider)}
 .pad::before{left:16px;right:16px;top:50%;height:1px}
 .pad::after{top:16px;bottom:16px;left:50%;width:1px}
@@ -42,19 +42,21 @@ textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
 <main id="form" hidden>
   <div class="taste">
     <div class="axis" aria-hidden="true">濃い</div>
-    <div class="axis side" aria-hidden="true">酸味</div>
-    <div class="pad" role="group" aria-label="味わい">
-      <button type="button" data-strength="1" data-bias="-1" aria-label="濃い・酸味" aria-pressed="false"></button>
-      <button type="button" data-strength="1" data-bias="0" aria-label="濃い" aria-pressed="false"></button>
-      <button type="button" data-strength="1" data-bias="1" aria-label="濃い・苦味" aria-pressed="false"></button>
-      <button type="button" data-strength="0" data-bias="-1" aria-label="酸味" aria-pressed="false"></button>
-      <button type="button" class="center" data-strength="0" data-bias="0" aria-label="ちょうどいい" aria-pressed="false"></button>
-      <button type="button" data-strength="0" data-bias="1" aria-label="苦味" aria-pressed="false"></button>
-      <button type="button" data-strength="-1" data-bias="-1" aria-label="薄い・酸味" aria-pressed="false"></button>
-      <button type="button" data-strength="-1" data-bias="0" aria-label="薄い" aria-pressed="false"></button>
-      <button type="button" data-strength="-1" data-bias="1" aria-label="薄い・苦味" aria-pressed="false"></button>
+    <div class="taste-row">
+      <div class="axis" aria-hidden="true">酸味</div>
+      <div class="pad" role="group" aria-label="味わい">
+        <button type="button" data-strength="1" data-bias="-1" aria-label="濃い・酸味" aria-pressed="false"></button>
+        <button type="button" data-strength="1" data-bias="0" aria-label="濃い" aria-pressed="false"></button>
+        <button type="button" data-strength="1" data-bias="1" aria-label="濃い・苦味" aria-pressed="false"></button>
+        <button type="button" data-strength="0" data-bias="-1" aria-label="酸味" aria-pressed="false"></button>
+        <button type="button" class="center" data-strength="0" data-bias="0" aria-label="ちょうどいい" aria-pressed="false"></button>
+        <button type="button" data-strength="0" data-bias="1" aria-label="苦味" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="-1" aria-label="薄い・酸味" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="0" aria-label="薄い" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="1" aria-label="薄い・苦味" aria-pressed="false"></button>
+      </div>
+      <div class="axis" aria-hidden="true">苦味</div>
     </div>
-    <div class="axis side" aria-hidden="true">苦味</div>
     <div class="axis" aria-hidden="true">薄い</div>
     <span id="again" hidden>もう一度押すと未記録に戻します</span>
   </div>
