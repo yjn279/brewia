@@ -77,9 +77,10 @@ export function StepLine({ number, start, end, water, live = false, label, value
 // 挽き目の向き。数字が小さい（↓）ほど細かく、大きい（↑）ほど粗い。提案の矢印と同じ向き。
 function GrindScale() {
   const theme = useTheme();
+  const scale = useTextScale('caption');
   const side = (icon: 'down' | 'up', word: string) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-      <Icon name={icon} size="small" />
+      <Icon name={icon} size="small" scale={scale} />
       <AppText variant="caption" tone="textMuted">{word}</AppText>
     </View>
   );

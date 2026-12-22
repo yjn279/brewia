@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
+import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph, useTextScale } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
 import { clearAll, createBrew, listBeans, listBrews, loadTimerSession } from '@/db';
@@ -12,9 +12,10 @@ import { writeSelfName } from './selfName';
 // 一覧の行の値。項目の印と数字を並べる。
 function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
   const theme = useTheme();
+  const scale = useTextScale('caption');
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-      <Icon name={icon} size="field" tone="text" />
+      <Icon name={icon} size="field" tone="text" scale={scale} />
       <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{unit ? `${value} ${unit}` : value}</AppText>
     </View>
   );
@@ -131,7 +132,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
             >
               <View style={{ flex: 1, gap: theme.space.xs }}>
                 <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'baseline', gap: theme.space.sm }}>
-                  <AppText variant="label" oneLine style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>
+                  <AppText variant="label" oneLine name style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>
                   <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{date}</AppText>
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { useInFieldRow } from './FormGroup';
 import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
@@ -60,9 +60,8 @@ type SelectFieldProps<Value extends string> = {
 
 export function SelectField<Value extends string>({ label, value, options, onChange, disabled = false, allowEmpty = true, error }: SelectFieldProps<Value>) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  // 大きな文字では、選んだ値の目印を名前の上に置き、名前に欄の幅を譲る（ListRow と同じ）。
-  const large = fontScale >= theme.layout.stackFontScale;
+  // 選んだ値の目印は名前の 1 行目の高さの中央に置き、名前は目印の右で折り返す（ListRow と同じ）。
+  const scale = useTextScale('body');
   // 2 列の行の中では、枠を列の高さいっぱいに伸ばし、隣の欄と下端をそろえる。
   const fill = useInFieldRow();
   const [open, setOpen] = useState(false);
@@ -96,11 +95,11 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           gap: theme.space.sm,
         })}
       >
-        <View style={{ flex: 1, flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: theme.space.xs }}>
-          {selected?.leading}
-          <AppText tone={disabled ? 'disabledText' : 'text'}>{selected?.label ?? ''}</AppText>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: theme.space.xs }}>
+          {selected?.leading && <View style={{ minHeight: theme.typography.body.lineHeight * scale, justifyContent: 'center' }}>{selected.leading}</View>}
+          <AppText tone={disabled ? 'disabledText' : 'text'} name>{selected?.label ?? ''}</AppText>
         </View>
-        <Icon name="choose" tone="disabledText" size="small" />
+        <Icon name="choose" tone="disabledText" size="small" scale={scale} />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}
       <OptionSheet title={label} open={open} value={value} options={options} emptyLabel={allowEmpty ? '未選択' : undefined} onClose={() => setOpen(false)} onChoose={(next) => { onChange(next); setOpen(false); }} />
