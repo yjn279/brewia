@@ -1,9 +1,11 @@
-import { Pressable, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 import type { BrewConditions } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
-import { conditionFacts, spokenConditions, type ConditionField } from './conditions';
+import { TextField } from './TextField';
+import { conditionFacts, conditionInputs, spokenConditions, validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
 // 条件の項目の印。数字の上で意味が取れる大きさと濃さにする。scale は欄の名前と並べるときの、名前の文字の倍率。
 export function FieldMark({ field, scale }: { field: ConditionField; scale?: number }) {
@@ -31,55 +33,71 @@ function DeltaMark({ delta }: { delta: Delta }) {
   );
 }
 
-type ConditionFactsProps = {
-  conditions: BrewConditions;
-  deltas?: Partial<Record<ConditionField, Delta>>;
-  // onPress があると、まとまり全体が条件の調整を開くボタンになる。
-  onPress?: () => void;
-  disabled?: boolean;
-};
+type Deltas = Partial<Record<ConditionField, Delta>>;
 
-// 抽出条件を、項目の印と数字で横に並べる。提案があれば数字の下に動きを示す。大きな文字では折り返す。
-export function ConditionFacts({ conditions, deltas, onPress, disabled = false }: ConditionFactsProps) {
+// 4 つの項目を横に並べる。大きな文字では折り返す。
+function FactRow({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  const facts = conditionFacts(conditions);
-  const withDeltas = deltas !== undefined && Object.keys(deltas).length > 0;
-  const row = (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}>
-      {facts.map(({ field, value, unit, unset }) => {
-        const delta = deltas?.[field];
-        return (
-          <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
-            <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.sm }}>{children}</View>;
+}
+
+// 1 つの項目の列。上に項目の印、中ほどに数字、提案があれば数字の下に動きを示す。動きは「次の一杯」の読み上げが告げるので、読み上げから隠す。
+function FactColumn({ field, deltas, children }: { field: ConditionField; deltas?: Deltas; children: ReactNode }) {
+  const theme = useTheme();
+  const delta = deltas?.[field];
+  return (
+    <View style={{ alignItems: 'center', gap: theme.space.xs }}>
+      <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
+      {children}
+      {deltas !== undefined && Object.keys(deltas).length > 0 && (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>
+          {delta && <DeltaMark delta={delta} />}
+        </View>
+      )}
+    </View>
+  );
+}
+
+// 抽出条件を、項目の印と数字で読むだけの形で並べる。
+export function ConditionFacts({ conditions, deltas }: { conditions: BrewConditions; deltas?: Deltas }) {
+  return (
+    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="抽出条件" accessibilityValue={{ text: spokenConditions(conditions) }}>
+      <FactRow>
+        {conditionFacts(conditions).map(({ field, value, unit, unset }) => (
+          <FactColumn key={field} field={field} deltas={deltas}>
             <AppText>
               <AppText variant="figure" tone={unset ? 'textMuted' : 'text'}>{value}</AppText>
               {unit && <AppText variant="caption" tone="textMuted">{` ${unit}`}</AppText>}
             </AppText>
-            {withDeltas && <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} />}</View>}
-          </View>
-        );
-      })}
+          </FactColumn>
+        ))}
+      </FactRow>
     </View>
   );
-  if (!onPress) {
-    return <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="抽出条件" accessibilityValue={{ text: spokenConditions(conditions) }}>{row}</View>;
-  }
+}
+
+// 抽出条件を、読むだけの形と同じ並びの数字の欄で入力する。空欄は未入力。誤りのある欄は輪郭を危険色にし、理由は欄の読み上げが告げる。
+export function ConditionInputs({ form, onChange, deltas, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; deltas?: Deltas; disabled: boolean }) {
+  const result = validateConditions(form);
+  const errors = result.valid ? {} : result.errors;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLanguage="ja-JP"
-      accessibilityLabel="抽出条件"
-      accessibilityValue={{ text: spokenConditions(conditions) }}
-      accessibilityHint="条件を調整します"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })}
-    >
-      {row}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: theme.size.touch }}>
-        <Icon name="adjust" tone={disabled ? 'disabledText' : 'accent'} />
-      </View>
-    </Pressable>
+    <FactRow>
+      {conditionInputs.map(({ field, label, unit }) => (
+        <FactColumn key={field} field={field} deltas={deltas}>
+          <TextField
+            label={label}
+            mark={null}
+            variant="figure"
+            value={form[field]}
+            onChangeText={(value) => onChange({ ...form, [field]: value })}
+            unit={unit}
+            inputMode="decimal"
+            editable={!disabled}
+            error={errors[field]}
+            errorText={false}
+          />
+        </FactColumn>
+      ))}
+    </FactRow>
   );
 }

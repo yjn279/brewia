@@ -64,6 +64,14 @@ export function validatePourWaters(pours: readonly Pour[], waters: readonly stri
 }
 
 export type ConditionField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
+
+// 条件の入力欄。name は欄の上に出す名前、label は読み上げの名前、unit は欄の中の右に出す単位。
+export const conditionInputs: { field: ConditionField; name: string; label: string; unit: string }[] = [
+  { field: 'beanWeight', name: '豆量', label: '豆量、グラム', unit: 'g' },
+  { field: 'waterWeight', name: '湯量', label: '湯量、グラム', unit: 'g' },
+  { field: 'grind', name: '挽き目', label: '挽き目、クリック、数が小さいほど細かい', unit: 'クリック' },
+  { field: 'waterTemp', name: '湯温', label: '湯温、度', unit: '℃' },
+];
 type ConditionFact = { field: ConditionField; label: string; value: string; unit: string | null; spokenValue: string; unset: boolean };
 
 const fact = (field: ConditionField, label: string, value: number | null, unit: string | null = null): ConditionFact =>

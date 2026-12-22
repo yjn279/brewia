@@ -107,7 +107,6 @@ const icons = {
   share: 'square.and.arrow.up',
   waiting: 'hourglass',
   expired: 'clock.badge.xmark',
-  adjust: 'slider.horizontal.3',
   edit: 'pencil',
   delete: 'trash',
   remove: 'minus.circle',

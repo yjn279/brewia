@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
+import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
@@ -22,11 +22,13 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   missing?: boolean;
   // prominent は面の中でいちばん先に埋める欄。入力の文字を見出しの大きさにする。
   prominent?: boolean;
+  // variant は文字の大きさ。figure は数字を figure の大きさで出す小さな欄で、欄の幅は数字に合わせ、余白を詰め、単位を小さい文字にする。
+  variant?: 'body' | 'figure';
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
   revealRange?: RefObject<HostInstance | null>;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, variant = 'body', revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -43,9 +45,10 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
   // 2 列の行の中の 1 行の欄は、長い値を折り返して全体を見せる（改行は入れない）。
   const wrap = fill && !multiline;
   const lines = multiline || wrap;
-  // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
-  const variant = prominent ? 'title' : 'body';
-  const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
+  const figure = variant === 'figure';
+  // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさ・太さ・数字の幅だけを使う。
+  const typeName = prominent ? 'title' : variant;
+  const { fontSize, fontWeight, lineHeight = 0, fontVariant }: TextStyle = theme.typography[typeName];
   return (
     <View style={{ gap: theme.space.sm, flexGrow: fill ? 1 : 0 }}>
       {mark === undefined ? <AppText variant="overline" tone="textMuted">{label}</AppText> : mark}
@@ -55,7 +58,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
         borderRadius: theme.radius.md, borderWidth: theme.borderWidth.regular,
         borderColor: error ? theme.colors.danger : focused || missing ? theme.colors.accent : theme.colors.border,
         backgroundColor: editable ? theme.colors.background : theme.colors.disabledSurface,
-        paddingRight: unit ? theme.space.lg : theme.space.none,
+        paddingRight: unit ? (figure ? theme.space.sm : theme.space.lg) : theme.space.none,
       }}>
         <TextInput
           {...props}
@@ -70,7 +73,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
           accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
           accessibilityState={{ disabled: !editable }}
           allowFontScaling
-          maxFontSizeMultiplier={theme.maxFontScale[variant]}
+          maxFontSizeMultiplier={theme.maxFontScale[typeName]}
           selectionColor={theme.colors.accent}
           keyboardAppearance={theme.scheme}
           scrollEnabled={!lines}
@@ -82,18 +85,19 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
           onFocus={(event) => { setFocused(true); if (!multiline) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
           style={{
-            flex: 1,
+            flex: figure ? undefined : 1,
+            minWidth: figure ? theme.size.touch : undefined,
             // 伸ばした枠の中では、折り返す欄も枠の高さいっぱいに広げ、押せる範囲を枠と一致させる（文字は上に寄せ、1 行なら欄の上下の中央に出る）。
             alignSelf: wrap ? 'stretch' : 'auto',
-            fontSize, fontWeight, lineHeight: lines ? lineHeight : undefined,
+            fontSize, fontWeight, fontVariant, lineHeight: lines ? lineHeight : undefined,
             minHeight: Math.max(multiline ? theme.size.multiline : theme.size.control, lines ? contentHeight : 0),
-            paddingHorizontal: theme.space.lg,
+            paddingHorizontal: figure ? theme.space.xs : theme.space.lg,
             paddingVertical: wrap ? (theme.size.control - lineHeight) / 2 : theme.space.sm,
             color: editable ? theme.colors.text : theme.colors.disabledText,
             textAlignVertical: lines ? 'top' : 'center',
           }}
         />
-        {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
+        {unit && <AppText variant={figure ? 'caption' : 'body'} tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
       </View>
       {error && errorText && <IssueText issue={error} />}
     </View>

@@ -12,5 +12,5 @@ export { TasteGlyph, TastePad } from './TastePad';
 export { BeanChooser } from './BeanChooser';
 export { beanMarks, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { ConditionsEditor, OrdinalBadge, StepLine } from './ConditionsEditor';
-export { ConditionFacts, type Delta } from './ConditionFacts';
+export { ConditionFacts, ConditionInputs, type Delta } from './ConditionFacts';
 export { useConfirmDiscard } from './useConfirmDiscard';

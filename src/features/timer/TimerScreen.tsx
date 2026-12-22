@@ -1,8 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Icon, Loading, Screen, TasteGlyph } from '@/components';
+import { AppText, BeanChooser, Button, ConditionInputs, Icon, Loading, Screen, TasteGlyph } from '@/components';
 import { describeTaste } from '@/components/taste';
 import type { Brew } from '@/domain/types';
 import { nextPourStep } from '@/logic/pours';
@@ -14,19 +12,6 @@ import { RunningTimer } from './RunningTimer';
 import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
-
-// 条件の調整を下から出す。見出しは置かず、閉じるのは「完了」か下へのスワイプ。
-function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
-  return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        <Screen footer={<Button label="完了" accessibilityLabel="条件の調整を閉じる" variant="secondary" onPress={onClose} />}>
-          {children}
-        </Screen>
-      </SafeAreaProvider>
-    </Modal>
-  );
-}
 
 // 前回の抽出の自分の味わいの小さな図。提案の理由になり、押すとその抽出の記録の画面が開く。
 function PreviousTaste({ previous, disabled }: { previous: Brew; disabled: boolean }) {
@@ -72,10 +57,9 @@ function NextCup({ previous, suggestion, applied, disabled, onApply }: {
   );
 }
 
-function Preparation({ state, timer, editing, setEditing }: { state: ReadyState; timer: Timer; editing: boolean; setEditing: (open: boolean) => void }) {
+function Preparation({ state, timer }: { state: ReadyState; timer: Timer }) {
   const theme = useTheme();
   const previous = previousBrew(state);
-  const validated = validateConditions(state.form);
   const disabled = timer.busy || timer.loadFailed;
   const suggestion = timerSuggestion(state);
   const applied = suggestion !== null && suggestion.key === state.appliedSuggestionKey;
@@ -84,14 +68,9 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
       <BeanChooser bean={state.bean} beans={state.beans} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} disabled={disabled} />
       <View style={{ gap: theme.space.xl }}>
         <ClockFace text="0:00" label="経過時間 0:00" />
-        {validated.valid
-          ? <ConditionFacts conditions={validated.conditions} deltas={suggestion ? suggestionDeltas(suggestion, applied) : undefined} onPress={() => setEditing(true)} disabled={disabled} />
-          : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
+        <ConditionInputs form={state.form} onChange={timer.edit} deltas={suggestion ? suggestionDeltas(suggestion, applied) : undefined} disabled={disabled} />
       </View>
       {previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
-      <Sheet open={editing} onClose={() => { Keyboard.dismiss(); setEditing(false); }}>
-        <ConditionsEditor form={state.form} onChange={timer.edit} disabled={disabled} />
-      </Sheet>
     </>
   );
 }
@@ -111,13 +90,11 @@ function PourButton({ state, disabled, onPress }: { state: RunningState; disable
 export default function TimerScreen() {
   const timer = useTimer();
   const theme = useTheme();
-  const [editing, setEditing] = useState(false);
   const { state, busy, loadFailed } = timer;
   const disabled = busy || loadFailed;
   const startControl = state.status === 'ready' && (
-    <Button label="開始" size="large" busy={busy} disabled={disabled} onPress={() => {
+    <Button label="開始" size="large" busy={busy} disabled={disabled || !validateConditions(state.form).valid} onPress={() => {
       Keyboard.dismiss();
-      setEditing(!validateConditions(state.form).valid);
       timer.start();
     }} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
   );
@@ -129,7 +106,7 @@ export default function TimerScreen() {
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
-      {state.status === 'ready' && <Preparation key={state.bean?.id ?? 'none'} state={state} timer={timer} editing={editing} setEditing={setEditing} />}
+      {state.status === 'ready' && <Preparation key={state.bean?.id ?? 'none'} state={state} timer={timer} />}
       {state.status === 'running' && <RunningTimer state={state} report={timer.report} finishDisabled={loadFailed} onFinish={timer.finish} />}
     </Screen>
   );
