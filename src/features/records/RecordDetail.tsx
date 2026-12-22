@@ -5,29 +5,20 @@ import * as Haptics from 'expo-haptics';
 import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
-import type { Bean, Brew, Taste } from '@/domain/types';
+import type { Bean, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { GuestSheet } from './GuestSheet';
-import { checkRecord, durationText, recordDraft, recordEntry, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { checkRecord, durationText, recordDraft, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
 
-// 保存したあとの書いている内容。保存済みの内容に、まだ味わいを選んでいない、新しく足したゲストを残す。
-function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDraft {
-  const next = recordDraft(saved);
-  const known = new Set([...before.guests, ...saved.guests].map((guest) => guest.name));
-  return { ...next, guests: [...next.guests, ...draft.guests.filter((guest) => guest.taste === null && !known.has(guest.name))] };
-}
-
-// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存する。
+// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 欄）、投目と累計湯量、メモ。
-export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
+export function RecordDetail({ entry, beans, guestNames }: { entry: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
-  const [entry, setEntry] = useState(initial);
-  const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial.brew));
+  const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(entry.brew));
   // person は図に出している人。null は自分、文字はゲストの名前。
   const [person, setPerson] = useState<string | null>(null);
-  const [pastNames, setPastNames] = useState(guestNames);
   const [adding, setAdding] = useState(false);
   const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
   const busyRef = useRef(false);
@@ -53,21 +44,18 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
     setOperation('save');
     Keyboard.dismiss();
     try {
-      const saved = await updateBrew(brew.id, edit);
-      const next = draftAfterSave(saved, brew, draft);
-      setEntry(recordEntry(saved, saved.beanId === null ? null : beans.find((candidate) => candidate.id === saved.beanId) ?? null));
-      setDraft(next);
-      if (person !== null && !next.guests.some((candidate) => candidate.name === person)) setPerson(null);
-      setPastNames((current) => [...new Set([...saved.guests.map((candidate) => candidate.name), ...current])]);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-      AccessibilityInfo.announceForAccessibility('保存しました');
+      await updateBrew(brew.id, edit);
     } catch (cause) {
       console.error('抽出の記録を保存できませんでした。', cause);
       Alert.alert('保存できませんでした', '書き換えた内容はそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
-    } finally {
       busyRef.current = false;
       setOperation(null);
+      return;
     }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    AccessibilityInfo.announceForAccessibility('保存しました');
+    allowLeave();
+    router.back();
   }
 
   async function remove() {
@@ -111,7 +99,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
 
   return (
     <Screen footer={
-      <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
+      <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xs }}>
@@ -165,7 +153,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
       <GuestSheet
         open={adding}
         guests={draft.guests}
-        pastNames={pastNames}
+        pastNames={guestNames}
         onClose={() => setAdding(false)}
         onAdd={(name) => {
           setDraft((current) => ({ ...current, guests: [...current.guests, { name, taste: null }] }));

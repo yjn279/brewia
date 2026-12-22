@@ -47,8 +47,6 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(element("1 投目").exists && element("2 投目").exists && !element("3 投目").exists)
         tap(button("ちょうどいい"))
         tap("確定")
-        waitUntil("味わいが保存される") { tasteValue == "記録済み、ちょうどいい" }
-        tap("戻る")
         settled(button("開始"))
         openTab("記録")
         settled(records.firstMatch)
@@ -90,8 +88,6 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(element("1 投目").exists)
         tap(button("濃い"))
         tap("確定")
-        waitUntil("味わいが保存される") { tasteValue == "記録済み、濃い" }
-        tap("戻る")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
         XCTAssertTrue(records.firstMatch.label.hasSuffix("未計測。濃い"), records.firstMatch.label)
