@@ -244,6 +244,24 @@
 
 幅などの数値は `src/logic/suggest.ts` の `SUGGEST` に集めています。
 
+## 味わいの受け渡し口
+
+一緒に飲んだ人が自分の端末から味わいとメモを入力し、アプリが受け取るための口です。Cloudflare Worker（`worker/index.ts`）で動き、公開ページと同じ `https://brewia.yjn279.workers.dev/` で配ります。アプリは依頼を発行して入力用の URL を相手に渡し、受け取り用の鍵で入力を読みます。入力用の URL は `/t#<トークン>` の形で、トークンはフラグメントに置き、入力ページ（`site/t.html`）の JS が本文で送ります。
+
+| 道筋 | 呼ぶもの | 本文 | 応答 |
+| --- | --- | --- | --- |
+| `POST /api/requests` | アプリ | なし | `201` `{ id, url, key, expiresAt }` |
+| `GET /api/requests/<id>` | アプリ（`Authorization: Bearer <key>`） | なし | `200` `{ expiresAt, answer }`。`answer` は未入力なら null |
+| `POST /api/answers/check` | 入力ページ（開いたとき） | `{ token }` | 使えるなら `204` |
+| `POST /api/answers` | 入力ページ | `{ token, taste: { strength, bias }, notes }` | `204`。送り直しは上書き |
+
+- トークンと鍵は、それぞれ 32 バイトの乱数を base64url にした 43 文字です。`id` はトークンの SHA-256 で、`id` からトークンは戻せません。
+- 保存は Workers KV で、キーは `id`、値は鍵の SHA-256（`keyHash`）・期限（`expiresAt`）・入力（`answer` の味わい・メモ・入力の時刻）だけです。トークンと鍵そのもの、名前・豆・条件は持ちません。
+- 期限は発行から 7 日です。KV の期限でも消え、上書きしても延びません。期限切れ・存在しない・鍵の誤り・鍵なしは、どれも同じ `404` です。入力用のトークンでは入力を読めません。
+- 味わいは濃さ・偏りがそれぞれ −1・0・+1 の整数で必須、メモは 500 文字まで、本文は 4096 バイトまでです。外れたら `400` です。
+- 1 つの IP アドレスにつき 60 秒あたり、発行は 10 回、入力と開いたときの確認は合わせて 20 回までです。超えたら `429` です。
+- ログ（Observability）は切り、内容も URL も記録しません。応答には `X-Robots-Tag: noindex` と `Cache-Control: no-store` を付け、`site/robots.txt` で `/t` と `/api` を検索に載せません。
+
 ## 構成
 
 | 場所 | 内容 |
@@ -255,3 +273,5 @@
 | `src/logic/` | 提案、経過時間、投目、既定条件の純粋関数 |
 | `src/db/` | SQLite の接続、スキーマと移行、操作 |
 | `src/domain/` | 型と選択肢 |
+| `worker/` | 味わいの受け渡し口の Worker |
+| `site/` | 公開ページ（サポート、プライバシーポリシー）と入力ページ |

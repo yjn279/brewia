@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Brewia</title>
+<style>
+:root{color-scheme:light dark;--bg:#F7F3EE;--surface:#FFFDFA;--text:#211813;--muted:#6B5D52;--border:#8F7E70;--divider:#E6DED4;--accent:#97541F;--on-accent:#FFFAF4;--danger:#A3352B;--disabled-bg:#E9E2D9;--disabled-text:#675A4F}
+@media(prefers-color-scheme:dark){:root{--bg:#14100D;--surface:#1E1814;--text:#F3ECE4;--muted:#B6A799;--border:#7F6F62;--divider:#2E2620;--accent:#D9A574;--on-accent:#1A120C;--danger:#F0A08F;--disabled-bg:#29211C;--disabled-text:#A39383}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:28rem;padding:2rem 1rem 3rem;font:17px/24px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
+main{display:flex;flex-direction:column;gap:24px}
+svg{flex:none}
+.taste{display:flex;flex-direction:column;align-items:center;gap:8px}
+.taste-row{display:flex;align-items:center;justify-content:center;align-self:stretch;gap:8px}
+.axis{font-size:13px;line-height:18px;font-weight:600;letter-spacing:.6px;color:var(--muted);text-align:center}
+.pad{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);flex:1 1 0;min-width:0;max-width:264px;aspect-ratio:1;background:var(--surface);border-radius:12px}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--divider)}
+.pad::before{left:16px;right:16px;top:50%;height:1px}
+.pad::after{top:16px;bottom:16px;left:50%;width:1px}
+.pad button{position:relative;z-index:1;display:grid;place-items:center;min-width:44px;min-height:64px;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pad button::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--border)}
+.pad button.center::after{width:14px;height:14px;border:1px solid var(--border);background:var(--surface)}
+.pad button[aria-pressed="true"]::after{width:26px;height:26px;border:0;background:var(--accent)}
+.notes{display:flex;flex-direction:column;gap:8px}
+.notes-head{display:flex;justify-content:space-between;font-size:13px;line-height:18px;font-weight:600;letter-spacing:.6px;color:var(--muted)}
+#count{font-variant-numeric:tabular-nums}
+#count.over{color:var(--danger)}
+textarea{display:block;width:100%;min-height:120px;padding:12px 16px;font:inherit;font-size:17px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;resize:vertical}
+textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+.send{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 24px;font:inherit;font-weight:600;color:var(--on-accent);background:var(--accent);border:0;border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.send:disabled{color:var(--disabled-text);background:var(--disabled-bg);cursor:default}
+.send.sent:disabled{color:var(--on-accent);background:var(--accent)}
+.error{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 0;color:var(--danger);font-size:15px}
+.gone{display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:4rem;color:var(--muted);text-align:center}
+.gone p{margin:0}
+</style>
+</head>
+<body>
+<main id="form" hidden>
+  <div class="taste">
+    <div class="axis" aria-hidden="true">濃い</div>
+    <div class="taste-row">
+      <div class="axis" aria-hidden="true">酸味</div>
+      <div class="pad" role="group" aria-label="味わい">
+        <button type="button" data-strength="1" data-bias="-1" aria-label="濃い・酸味" aria-pressed="false"></button>
+        <button type="button" data-strength="1" data-bias="0" aria-label="濃い" aria-pressed="false"></button>
+        <button type="button" data-strength="1" data-bias="1" aria-label="濃い・苦味" aria-pressed="false"></button>
+        <button type="button" data-strength="0" data-bias="-1" aria-label="酸味" aria-pressed="false"></button>
+        <button type="button" class="center" data-strength="0" data-bias="0" aria-label="ちょうどいい" aria-pressed="false"></button>
+        <button type="button" data-strength="0" data-bias="1" aria-label="苦味" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="-1" aria-label="薄い・酸味" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="0" aria-label="薄い" aria-pressed="false"></button>
+        <button type="button" data-strength="-1" data-bias="1" aria-label="薄い・苦味" aria-pressed="false"></button>
+      </div>
+      <div class="axis" aria-hidden="true">苦味</div>
+    </div>
+    <div class="axis" aria-hidden="true">薄い</div>
+    <span id="again" hidden>もう一度押すと未記録に戻します</span>
+  </div>
+  <div class="notes">
+    <div class="notes-head"><label for="notes">メモ</label><span id="count">0/500</span></div>
+    <textarea id="notes" rows="4" aria-describedby="count"></textarea>
+  </div>
+  <button type="button" id="send" class="send" disabled>送る</button>
+</main>
+<p id="error" class="error" role="alert" hidden>
+  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 5.5v5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14.2" r="1.1" fill="currentColor"/></svg>
+  <span id="error-text"></span>
+</p>
+<div id="gone" class="gone" hidden>
+  <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M28 14v14l9 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <p>この URL は使えません</p>
+</div>
+<template id="sent-mark"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
+<script>
+(() => {
+  const MAX_NOTES = 500;
+  const token = location.hash.slice(1);
+  const form = document.getElementById('form');
+  const gone = document.getElementById('gone');
+  const error = document.getElementById('error');
+  const errorText = document.getElementById('error-text');
+  const notes = document.getElementById('notes');
+  const count = document.getElementById('count');
+  const send = document.getElementById('send');
+  const cells = [...document.querySelectorAll('.pad button')];
+  let taste = null;
+  let sending = false;
+  let sent = false;
+
+  const post = (path, body) =>
+    fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  const showError = (text) => {
+    errorText.textContent = text;
+    error.hidden = text === null;
+  };
+
+  const showGone = () => {
+    form.hidden = true;
+    showError(null);
+    gone.hidden = false;
+  };
+
+  const notesLength = () => [...notes.value].length;
+
+  const render = () => {
+    for (const cell of cells) {
+      const selected = taste !== null && Number(cell.dataset.strength) === taste.strength && Number(cell.dataset.bias) === taste.bias;
+      cell.setAttribute('aria-pressed', String(selected));
+      if (selected) cell.setAttribute('aria-describedby', 'again');
+      else cell.removeAttribute('aria-describedby');
+    }
+    const length = notesLength();
+    count.textContent = `${length}/${MAX_NOTES}`;
+    count.classList.toggle('over', length > MAX_NOTES);
+    send.disabled = sending || sent || taste === null || length > MAX_NOTES;
+    send.classList.toggle('sent', sent);
+    if (sent) {
+      send.replaceChildren(document.getElementById('sent-mark').content.cloneNode(true));
+      send.setAttribute('aria-label', '送信済み');
+    } else {
+      send.textContent = '送る';
+      send.removeAttribute('aria-label');
+    }
+  };
+
+  const changed = () => {
+    sent = false;
+    showError(null);
+    render();
+  };
+
+  for (const cell of cells) {
+    cell.addEventListener('click', () => {
+      const pressed = { strength: Number(cell.dataset.strength), bias: Number(cell.dataset.bias) };
+      const same = taste !== null && taste.strength === pressed.strength && taste.bias === pressed.bias;
+      taste = same ? null : pressed;
+      changed();
+    });
+  }
+  notes.addEventListener('input', changed);
+
+  send.addEventListener('click', async () => {
+    sending = true;
+    showError(null);
+    render();
+    try {
+      const response = await post('/api/answers', { token, taste, notes: notes.value });
+      if (response.status === 404) return showGone();
+      if (response.status === 429) return showError('混み合っています');
+      if (!response.ok) return showError('送れませんでした');
+      sent = true;
+    } catch {
+      showError('送れませんでした');
+    } finally {
+      sending = false;
+      render();
+    }
+  });
+
+  const open = async () => {
+    if (token === '') return showGone();
+    try {
+      const response = await post('/api/answers/check', { token });
+      if (response.status === 404) return showGone();
+      if (response.status === 429) return showError('混み合っています');
+      if (!response.ok) return showError('読み込めませんでした');
+      form.hidden = false;
+      render();
+    } catch {
+      showError('読み込めませんでした');
+    }
+  };
+  open();
+})();
+</script>
+</body>
+</html>
