@@ -38,7 +38,7 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <RecordDetail initial={state.entry} beans={state.beans} guestNames={state.guestNames} />;
+  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} guestNames={state.guestNames} />;
   return (
     <Screen>
       <ScreenHeader back={{ label: '戻る', onPress: () => router.back() }} />
