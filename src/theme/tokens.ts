@@ -89,12 +89,12 @@ const maxFontScale: Record<TypographyName, number> = {
   overline: 0,
 };
 
-// 意味とアイコン（SF Symbols）の対応。1 つの意味には全画面で同じ 1 つを使う。
+// 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
 const icons = {
   timer: 'timer',
   records: 'cup.and.saucer',
-  beans: 'leaf',
-  beanWeight: 'leaf',
+  beans: 'coffeeBean',
+  beanWeight: 'coffeeBean',
   waterWeight: 'drop',
   grind: 'dial.medium',
   waterTemp: 'thermometer.medium',
@@ -125,6 +125,10 @@ export type IconName = keyof typeof icons;
 const shared = {
   space,
   icons,
+  // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
+  // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
+  // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
+  coffeeBean: { stroke: 0.075, width: 0.6, height: 0.9, tilt: -35, crease: 0.56, bulge: 0.07, beads: 48 },
   radius,
   roastColors,
   typography,

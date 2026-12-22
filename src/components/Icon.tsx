@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
 
@@ -9,7 +9,36 @@ type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'field' | '
 export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
   const sizes = { small: theme.size.iconSmall, field: theme.size.iconField, regular: theme.size.icon, large: theme.size.iconLarge };
-  return <SymbolView name={theme.icons[name]} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
+  const symbol = theme.icons[name];
+  if (symbol === 'coffeeBean') return <CoffeeBean color={theme.colors[tone]} size={sizes[size] * scale} />;
+  return <SymbolView name={symbol} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
+}
+
+// コーヒー豆。一辺 size の正方形に、傾けた楕円の輪郭と、中央の S 字の溝を線で描く。
+// 溝は正弦の 1 周期の線で、線の太さの丸を重ねて並べる（端は丸くなる）。
+function CoffeeBean({ color, size }: { color: string; size: number }) {
+  const shape = useTheme().coffeeBean;
+  const line = size * shape.stroke;
+  const length = size * shape.crease;
+  const steps = Array.from({ length: shape.beads + 1 }, (_, index) => index / shape.beads);
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: size, height: size, transform: [{ rotate: `${shape.tilt}deg` }] }}
+    >
+      <View style={{
+        position: 'absolute', width: size * shape.width, height: size * shape.height, borderRadius: '50%', borderWidth: line, borderColor: color,
+        left: (size - size * shape.width) / 2, top: (size - size * shape.height) / 2,
+      }} />
+      {steps.map((step) => (
+        <View key={step} style={{
+          position: 'absolute', width: line, height: line, borderRadius: line / 2, backgroundColor: color,
+          left: (size - line) / 2 + size * shape.bulge * Math.sin(2 * Math.PI * step), top: (size - length - line) / 2 + length * step,
+        }} />
+      ))}
+    </View>
+  );
 }
 
 type IconButtonProps = {
