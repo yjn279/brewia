@@ -102,7 +102,6 @@ const icons = {
   pours: 'list.number',
   pourStart: 'play.fill',
   pourEnd: 'stop.fill',
-  self: 'person',
   addPerson: 'person.badge.plus',
   adjust: 'slider.horizontal.3',
   edit: 'pencil',

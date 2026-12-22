@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, spokenPour, type RecordDraft } from './model';
+import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, selfNameIssue, spokenDuration, spokenPour, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -146,10 +146,16 @@ describe('記録の画面の検査', () => {
   it('ゲストの名前の重なり（前後の空白を除いて）は保存しない', () => {
     expect(check({ guests: [{ name: 'ゲストA', taste }, { name: ' ゲストA', taste }] })).toMatchObject({ edit: null, errors: { guests: expect.any(String) } });
   });
-  it('足そうとしている名前は、空と、すでにいる名前を拒否する', () => {
-    expect(guestNameIssue(draft.guests, 'ゲストB')).toBeNull();
-    expect(guestNameIssue(draft.guests, '  ')).toEqual({ text: '未入力', spoken: '名前を入力してください。' });
-    expect(guestNameIssue(draft.guests, ' ゲストA ')).toEqual({ text: '追加済み', spoken: '「ゲストA」はすでに飲んだ人にいます。' });
+  it('足そうとしているゲストの名前は、空と、自分の名前と、すでにいる名前を拒否する', () => {
+    expect(guestNameIssue(draft.guests, '自分', 'ゲストB')).toBeNull();
+    expect(guestNameIssue(draft.guests, '自分', '  ')).toEqual({ text: '未入力', spoken: '名前を入力してください。' });
+    expect(guestNameIssue(draft.guests, '自分', ' ゲストA ')).toEqual({ text: '追加済み', spoken: '「ゲストA」はすでに飲んだ人にいます。' });
+    expect(guestNameIssue(draft.guests, 'ゆう', ' ゆう')).toEqual({ text: '追加済み', spoken: '「ゆう」はすでに飲んだ人にいます。' });
+  });
+  it('決めようとしている自分の名前は、空を受け入れ、すでにいるゲストの名前を拒否する', () => {
+    expect(selfNameIssue(draft.guests, 'ゆう')).toBeNull();
+    expect(selfNameIssue(draft.guests, '  ')).toBeNull();
+    expect(selfNameIssue(draft.guests, 'ゲストA ')).toEqual({ text: '追加済み', spoken: '「ゲストA」はすでに飲んだ人にいます。' });
   });
 });
 

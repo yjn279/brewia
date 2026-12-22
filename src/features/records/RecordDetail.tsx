@@ -2,24 +2,29 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import SelfNameStorage from 'expo-sqlite/kv-store';
 import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
-import { GuestSheet } from './GuestSheet';
-import { checkRecord, durationText, recordDraft, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { NameSheet } from './NameSheet';
+import { checkRecord, durationText, guestNameIssue, recordDraft, selfNameIssue, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { selfLabel, writeSelfName } from './selfName';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 欄）、投目と累計湯量、メモ。
-export function RecordDetail({ entry, beans, guestNames }: { entry: RecordEntry; beans: Bean[]; guestNames: string[] }) {
+// 自分の名前は、選んでいる自分をもう一度押して変え、「確定」を待たずに端末に置く。
+export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName }: { entry: RecordEntry; beans: Bean[]; guestNames: string[]; selfName: string | null }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(entry.brew));
   // person は図に出している人。null は自分、文字はゲストの名前。
   const [person, setPerson] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [selfName, setSelfName] = useState(savedSelfName);
+  // sheet は開いている名前の面。guest はゲストを足す面、self は自分の名前を変える面。
+  const [sheet, setSheet] = useState<'guest' | 'self' | null>(null);
   const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
@@ -84,16 +89,31 @@ export function RecordDetail({ entry, beans, guestNames }: { entry: RecordEntry;
     ], { userInterfaceStyle: theme.scheme });
   }
 
+  async function rename(input: string) {
+    try {
+      setSelfName(await writeSelfName(SelfNameStorage, input));
+    } catch (cause) {
+      console.error('自分の名前を保存できませんでした。', cause);
+      Alert.alert('名前を保存できませんでした', 'もう一度名前を決めてください。', [{ text: '閉じる' }]);
+      return;
+    }
+    setSheet(null);
+  }
+
   const personButton = (name: string | null, value: Taste | null) => (
     <Button
       key={name ?? ''}
-      label={name ?? '自分'}
-      icon={name === null ? 'self' : undefined}
-      iconOnly={name === null}
+      label={name ?? selfLabel(selfName)}
       selected={person === name}
       accessibilityValue={describeTaste(value)}
+      accessibilityHint={name === null ? '選んでいるときに押すと、名前を変えられます' : undefined}
       disabled={busy}
-      onPress={() => setPerson(name)}
+      onPress={() => {
+        if (name === null && person === null) {
+          Keyboard.dismiss();
+          setSheet('self');
+        } else setPerson(name);
+      }}
     />
   );
 
@@ -114,7 +134,7 @@ export function RecordDetail({ entry, beans, guestNames }: { entry: RecordEntry;
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
           {personButton(null, draft.taste)}
           {draft.guests.map((candidate) => personButton(candidate.name, candidate.taste))}
-          <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
+          <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setSheet('guest'); }} />
         </View>
         <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
@@ -150,16 +170,27 @@ export function RecordDetail({ entry, beans, guestNames }: { entry: RecordEntry;
         <TextField label="メモ" value={draft.notes} multiline editable={!busy}
           onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
       </FormGroup>
-      <GuestSheet
-        open={adding}
-        guests={draft.guests}
+      <NameSheet
+        open={sheet === 'guest'}
+        initialName=""
         pastNames={guestNames}
-        onClose={() => setAdding(false)}
-        onAdd={(name) => {
+        submitLabel="追加"
+        issueOf={(name) => guestNameIssue(draft.guests, selfLabel(selfName), name)}
+        onClose={() => setSheet(null)}
+        onSubmit={(name) => {
           setDraft((current) => ({ ...current, guests: [...current.guests, { name, taste: null }] }));
           setPerson(name);
-          setAdding(false);
+          setSheet(null);
         }}
+      />
+      <NameSheet
+        open={sheet === 'self'}
+        initialName={selfName ?? ''}
+        pastNames={[]}
+        submitLabel="決定"
+        issueOf={(name) => selfNameIssue(draft.guests, name)}
+        onClose={() => setSheet(null)}
+        onSubmit={(name) => { void rename(name); }}
       />
     </Screen>
   );
