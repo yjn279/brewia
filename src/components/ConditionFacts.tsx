@@ -77,19 +77,16 @@ export function ConditionFacts({ conditions, deltas }: { conditions: BrewConditi
   );
 }
 
-// 4 つの欄が共有する、キーボードの上のバーの名前。
-const inputBar = 'condition-inputs';
-
 // 抽出条件を、読むだけの形と同じ並びの数字の欄で入力する。空欄は未入力。誤りのある欄は輪郭を危険色にし、理由は欄の読み上げが告げる。
 // 数字のキーボードには送るキーがないので、キーボードの上のバーの右端のボタンで次の欄へ移り、最後の欄ではキーボードを閉じる。
+// バーは 1 つの欄にしか付かない（同じ名前の欄が複数あると最初の欄だけに付く）ので、欄ごとに置く。
 export function ConditionInputs({ form, onChange, deltas, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; deltas?: Deltas; disabled: boolean }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const [inputs] = useState(() => conditionInputs.map(() => createRef<TextInputInstance>()));
-  const [typing, setTyping] = useState(0);
   const result = validateConditions(form);
   const errors = result.valid ? {} : result.errors;
-  const last = typing === conditionInputs.length - 1;
+  const bar = (field: ConditionField) => `condition-input-${field}`;
   return (
     <>
       <FactRow>
@@ -104,8 +101,7 @@ export function ConditionInputs({ form, onChange, deltas, disabled }: { form: Co
               onChangeText={(value) => onChange({ ...form, [field]: value })}
               unit={unit}
               inputMode="decimal"
-              inputAccessoryViewID={inputBar}
-              onFocus={() => setTyping(index)}
+              inputAccessoryViewID={bar(field)}
               editable={!disabled}
               error={errors[field]}
               errorText={false}
@@ -113,20 +109,25 @@ export function ConditionInputs({ form, onChange, deltas, disabled }: { form: Co
           </FactColumn>
         ))}
       </FactRow>
-      <InputAccessoryView nativeID={inputBar} backgroundColor={theme.colors.surface}>
-        <View style={{
-          width, flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: theme.space.sm,
-          borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.border,
-        }}>
-          <Button
-            label={last ? '入力を終える' : '次の数字'}
-            icon={last ? 'selected' : 'forward'}
-            iconOnly
-            variant="quiet"
-            onPress={() => (last ? Keyboard.dismiss() : inputs[typing + 1].current?.focus())}
-          />
-        </View>
-      </InputAccessoryView>
+      {conditionInputs.map(({ field }, index) => {
+        const last = index === conditionInputs.length - 1;
+        return (
+          <InputAccessoryView key={field} nativeID={bar(field)} backgroundColor={theme.colors.surface}>
+            <View style={{
+              width, flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: theme.space.sm,
+              borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.border,
+            }}>
+              <Button
+                label={last ? '入力を終える' : '次の数字'}
+                icon={last ? 'selected' : 'forward'}
+                iconOnly
+                variant="quiet"
+                onPress={() => (last ? Keyboard.dismiss() : inputs[index + 1].current?.focus())}
+              />
+            </View>
+          </InputAccessoryView>
+        );
+      })}
     </>
   );
 }
