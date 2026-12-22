@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { Icon } from './Icon';
 
 export type ButtonProps = {
@@ -44,6 +44,9 @@ export function Button({
     : appearances[variant];
   const outlined = choice || variant === 'primary' || variant === 'secondary';
   const pour = size === 'pour';
+  const textVariant = pour ? 'title' : outlined ? 'label' : 'body';
+  // アイコンは文字と同じ倍率で大きくする。
+  const scale = useTextScale(textVariant);
   const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl, pour: theme.size.pourControl };
   return (
     <Pressable
@@ -70,8 +73,8 @@ export function Button({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, opacity: faded ? theme.opacity.faded : theme.opacity.resting }}>
         {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour || iconOnly ? 'regular' : 'small'} />}
-        {!iconOnly && <AppText variant={pour ? 'title' : outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}
+        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour || iconOnly ? 'regular' : 'small'} scale={scale} />}
+        {!iconOnly && <AppText variant={textVariant} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}
       </View>
     </Pressable>
   );

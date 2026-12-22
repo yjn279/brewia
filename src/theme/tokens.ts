@@ -24,6 +24,7 @@ const lightColors = {
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
 
 // 暗い表示: 深い茶黒を地に、クレマの色の文字。強調と主ボタンは明るいキャラメルにし、主ボタンの文字は地の色にする。
+// 暗い地では中間の明るさの文字が沈んで見えるので、押せないボタンの文字は無効の面との差を明るい表示より大きく取る。
 const darkColors: ThemeColors = {
   background: '#14100D',
   surface: '#261F1A',
@@ -39,7 +40,7 @@ const darkColors: ThemeColors = {
   danger: '#F0A08F',
   warning: '#E3BE74',
   disabledSurface: '#29211C',
-  disabledText: '#A39383',
+  disabledText: '#BBAC9E',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -162,7 +163,8 @@ const shared = {
     tasteTurnLimit: 90,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
-  layout: { stackFontScale: 1.4, halfBasis: '40%' },
+  // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
+  layout: { stackFontScale: 1.4, nameFitLength: 12, halfBasis: '40%' },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };

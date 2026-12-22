@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { Pressable } from 'react-native';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { beanMarks } from './ChoiceMark';
 import { Icon } from './Icon';
 import { OptionSheet } from './SelectField';
 
-// 使う豆。豆の名前と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「-」で、読み上げは「なし」。行は豆の一覧と同じく名前の前に国旗、右に焙煎度の丸）が下から出る。
+// 使う豆。豆の名前（大きな文字でも 2 行まで）と、選び直せることを示す上下の山形。豆なしは豆のアイコンと山形。押すと豆の一覧（先頭は「-」で、読み上げは「なし」。行は豆の一覧と同じく名前の前に国旗、右に焙煎度の丸）が下から出る。
 export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
   bean: Bean | null; beans: readonly Bean[]; onChoose: (bean: Bean | null) => void; disabled?: boolean;
 }) {
   const theme = useTheme();
+  const scale = useTextScale('label');
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -31,9 +32,9 @@ export function BeanChooser({ bean, beans, onChoose, disabled = false }: {
         })}
       >
         {bean
-          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} oneLine>{bean.name}</AppText>
-          : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} />}
-        <Icon name="choose" tone="accent" size="small" />
+          ? <AppText variant="label" tone={disabled ? 'disabledText' : 'text'} oneLine name maxLines={2}>{bean.name}</AppText>
+          : <Icon name="beans" tone={disabled ? 'disabledText' : 'text'} scale={scale} />}
+        <Icon name="choose" tone="accent" size="small" scale={scale} />
       </Pressable>
       <OptionSheet
         title="豆"

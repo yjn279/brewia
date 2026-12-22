@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { Icon } from './Icon';
 
 type ListRowProps = {
@@ -21,34 +21,34 @@ type ListRowProps = {
 };
 
 // 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
+// 名前の前の目印は名前の 1 行目の高さの中央に置き、名前は目印の右で折り返す。大きな文字では右に進む印を出さず、名前に幅を譲る。
 export function ListRow({ title, description, detail, leading, trailing, onPress, chevron = false, disabled = false, checked, accessibilityLabel, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  // 大きな文字では、名前の前の目印を名前の上に置き、名前に行の幅を譲る。
   const large = fontScale >= theme.layout.stackFontScale;
-  // 選ぶ一覧の行は積まず、チェックの印を右に置いたまま名前を折り返す。
-  const stacked = large && checked === undefined;
+  const variant = chevron ? 'label' : 'body';
+  const scale = useTextScale(variant);
   const content = (
     <>
-      <View style={{ flex: stacked ? undefined : 1, gap: theme.space.xs }}>
-        <View style={{ flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: theme.space.sm }}>
-          {leading}
-          <AppText variant={chevron ? 'label' : 'body'} tone={disabled ? 'disabledText' : 'text'}>{title}</AppText>
+      <View style={{ flex: 1, gap: theme.space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space.sm }}>
+          {leading && <View style={{ minHeight: theme.typography[variant].lineHeight * scale, justifyContent: 'center' }}>{leading}</View>}
+          <AppText variant={variant} tone={disabled ? 'disabledText' : 'text'} name>{title}</AppText>
         </View>
         {description && <AppText variant="caption" tone="textMuted">{description}</AppText>}
       </View>
       {detail && <AppText variant="number" tone="textMuted">{detail}</AppText>}
       {trailing}
-      {checked !== undefined && <View style={{ minWidth: theme.size.icon }}>{checked && <Icon name="selected" tone="accent" />}</View>}
-      {chevron && !stacked && <Icon name="forward" tone="disabledText" size="small" />}
+      {checked !== undefined && <View style={{ minWidth: theme.size.icon * scale }}>{checked && <Icon name="selected" tone="accent" scale={scale} />}</View>}
+      {chevron && !large && <Icon name="forward" tone="disabledText" size="small" scale={scale} />}
     </>
   );
   const style = {
     minHeight: theme.size.control,
     paddingVertical: theme.space.sm,
     gap: theme.space.lg,
-    flexDirection: stacked ? 'column' : 'row',
-    alignItems: stacked ? 'stretch' : 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
   } as const;
   const label = accessibilityLabel ?? [title, description, detail].filter(Boolean).join('。');
   return onPress ? (

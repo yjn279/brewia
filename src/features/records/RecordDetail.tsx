@@ -3,7 +3,7 @@ import { AccessibilityInfo, Alert, AppState, Keyboard, Share, View, useWindowDim
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
+import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard, useTextScale } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, receiveGuest, shareGuest, updateBrew } from '@/db';
 import type { Bean, Brew, Guest, Taste } from '@/domain/types';
@@ -22,6 +22,7 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
+  const figureScale = useTextScale('figure');
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(entry.brew));
   // person は図に出している人。null は自分、文字はゲストの名前。
   const [person, setPerson] = useState<string | null>(null);
@@ -221,7 +222,7 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
       <FormGroup>
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
-          <Icon name="duration" />
+          <Icon name="duration" scale={figureScale} />
           <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
         </View>
         <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />

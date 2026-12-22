@@ -42,6 +42,11 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
   });
 });
 
+it('暗い表示では、押せないボタンの文字と無効の面のコントラストが 7:1 以上ある', () => {
+  const { colors } = themes.dark;
+  expect(contrast(colors.disabledText, colors.disabledSurface)).toBeGreaterThanOrEqual(7);
+});
+
 // CIELAB（白色点 D65）の L*。sRGB の相対輝度 Y（D65 の白で 1）から求める。
 function lightness(hex: string): number {
   const ratio = luminance(hex);
