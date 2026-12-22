@@ -47,6 +47,8 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
   const scrolling = useRef(false);
   // 見せる範囲。入力を始めたときに決め、キーボードが閉じたあと本文が最初に止まるまで持つ。
   const target = useRef<HostInstance | null>(null);
+  // キーボードが閉じきってから、本文がまだ止まっていない間。入力を始めた直後（キーボードが出る前）の止まりでは手放さないため。
+  const closed = useRef(false);
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に誤りの語句 1 行ぶんと余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
   // シートの中では位置がシートの上端からの値になるので、キーボードの上端も、画面の下端に接するこの画面の下端から求める。
   const show = useCallback(() => {
@@ -63,9 +65,10 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
       });
     });
   }, [theme, fontScale]);
-  // 本文が止まったときに呼ぶ。キーボードが閉じていれば、直前まで入力していた欄を見せて手放す。
+  // 本文が止まったときに呼ぶ。キーボードが閉じきったあとなら、直前まで入力していた欄を見せて手放す。
   const settle = useCallback(() => {
-    if (keyboardHeightNow.current > 0) return;
+    if (!closed.current) return;
+    closed.current = false;
     show();
     target.current = null;
   }, [show]);
@@ -79,12 +82,16 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
     });
     // 閉じきったときは見せるだけで、手放さない。本文のドラッグで閉じたとき、ドラッグの始まりは閉じきった知らせより後に届くことがあり、欄はそのあと指と一緒に動くため、ドラッグで本文が止まったときにもう一度見せる。
     // 本文が動いている間は送らない（動いている本文を送ると、指の動きや慣性とぶつかる）。
-    const hide = Keyboard.addListener('keyboardDidHide', () => { if (!scrolling.current) show(); });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      closed.current = true;
+      if (!scrolling.current) show();
+    });
     return () => { change.remove(); hide.remove(); };
   }, [windowHeight, show]);
   const reportFocus = useCallback<ReportFocus>((focused, range) => {
     typing.current = focused;
     if (!focused) return;
+    closed.current = false;
     target.current = range ?? TextInput.State.currentlyFocusedInput() ?? null;
     show();
   }, [show]);
