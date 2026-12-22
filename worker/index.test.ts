@@ -237,7 +237,8 @@ function tokenOf(issued: Issued): string {
 
 function post(env: Env, path: string, body: unknown, ip = '192.0.2.1'): Promise<Response> {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return call(path, { method: 'POST', headers: { 'CF-Connecting-IP': ip }, body: text }, env);
+  const headers = { 'CF-Connecting-IP': ip, 'Content-Length': String(new TextEncoder().encode(text).length) };
+  return call(path, { method: 'POST', headers, body: text }, env);
 }
 
 function sendAnswer(env: Env, body: unknown, ip?: string): Promise<Response> {
@@ -377,6 +378,44 @@ describe('入力', () => {
     expect((await sendAnswer(env, '')).status).toBe(400);
     const padded = JSON.stringify(validAnswer(token)).replace('{', `{${' '.repeat(4096)}`);
     expect((await sendAnswer(env, padded)).status).toBe(400);
+  });
+
+  it('Content-Length が無い・上限を超える本文は読まずに 400', async () => {
+    const { env } = fake();
+    const issued: Issued = await (await issue(env)).json();
+    const text = JSON.stringify(validAnswer(tokenOf(issued)));
+    for (const length of [undefined, '4097', 'abc']) {
+      const headers: Record<string, string> = { 'CF-Connecting-IP': '192.0.2.1' };
+      if (length !== undefined) headers['Content-Length'] = length;
+      const request = new Request('https://brewia.example/api/answers', { method: 'POST', headers, body: text });
+      const read = jest.spyOn(request.body!, 'getReader');
+      expect((await worker.fetch(request, env)).status).toBe(400);
+      expect(read).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Content-Length より長い本文は、上限を超えた時点で読むのをやめて 400', async () => {
+    const { env, ttls } = fake();
+    await issue(env);
+    const chunk = new TextEncoder().encode(' '.repeat(1024));
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request('https://brewia.example/api/answers', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': '192.0.2.1', 'Content-Length': '10' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect((await worker.fetch(request, env)).status).toBe(400);
+    // 1024 バイトずつ 5 回目で 4096 バイトを超え、そこで読むのをやめる。
+    expect(pulls).toBeGreaterThanOrEqual(5);
+    expect(pulls).toBeLessThanOrEqual(6);
+    expect(ttls).toEqual([604800]);
   });
 
   it('同じ IP からの 21 回目は、本文が不正でも 429', async () => {
