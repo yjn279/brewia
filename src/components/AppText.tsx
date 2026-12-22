@@ -1,4 +1,5 @@
-import { Text, useWindowDimensions, type TextProps } from 'react-native';
+import { Fragment } from 'react';
+import { Text, View, useWindowDimensions, type TextProps } from 'react-native';
 import { useTheme, type TextTone, type TypographyName } from '../theme';
 import { nameLines } from './name';
 
@@ -30,19 +31,22 @@ export function AppText({ variant = 'body', tone = 'text', oneLine = false, name
   const fitted = name && large;
   if (fitted && typeof children !== 'string') throw new TypeError('名前の文字は文字列にしてください。');
   const lines = fitted ? nameLines(children as string, theme.layout.nameFitLength, maxLines) : null;
-  return (
+  const text = (content: TextProps['children'], numberOfLines: number | undefined, fit: boolean | undefined) => (
     <Text
       accessibilityRole="text"
       accessibilityLanguage="ja-JP"
       lineBreakStrategyIOS="standard"
       {...props}
-      numberOfLines={lines ? Math.max(lines.length, 1) : oneLine && !large ? 1 : fitted ? maxLines : props.numberOfLines}
-      adjustsFontSizeToFit={lines !== null || props.adjustsFontSizeToFit}
+      numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={fit}
       allowFontScaling
       maxFontSizeMultiplier={theme.maxFontScale[variant]}
       style={[theme.typography[variant], { color: theme.colors[tone], flexShrink: 1 }, style]}
     >
-      {lines ? lines.join('\n') : children}
+      {content}
     </Text>
   );
+  // 行ごとに 1 行の文字にして、行に入らない語をその行だけで縮める（複数行の 1 つの文字では、隠れた行を iOS が縮める理由と見なさない）。
+  if (lines && lines.length > 0) return <View style={{ flexShrink: 1 }}>{lines.map((line, index) => <Fragment key={index}>{text(line, 1, true)}</Fragment>)}</View>;
+  return text(children, oneLine && !large ? 1 : fitted ? maxLines : props.numberOfLines, props.adjustsFontSizeToFit);
 }
