@@ -107,7 +107,6 @@ const icons = {
   adjust: 'slider.horizontal.3',
   edit: 'pencil',
   delete: 'trash',
-  add: 'plus',
   remove: 'minus.circle',
   saved: 'checkmark.circle',
   selected: 'checkmark',

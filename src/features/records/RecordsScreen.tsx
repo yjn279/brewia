@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
-import { listBeans, listBrews } from '@/db';
-import { durationText, recordEntries, type RecordEntry } from './model';
+import { createBrew, listBeans, listBrews } from '@/db';
+import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
 
 // 一覧の行の値。項目の印と数字を並べる。
 function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
@@ -31,6 +31,26 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
   // 大きな文字では、豆の名前と日時を縦に積む。
   const stacked = fontScale >= theme.layout.stackFontScale;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+
+  // タイマーを使わなかった一杯を、その場で 1 件保存して記録の画面を開く。
+  async function add() {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    setAdding(true);
+    try {
+      const [beans, brews] = await Promise.all([listBeans(), listBrews()]);
+      const brew = await createBrew(laterBrew(beans, brews, Date.now()));
+      router.push({ pathname: '/records/[id]', params: { id: brew.id } });
+    } catch (cause) {
+      console.error('記録を追加できませんでした。', cause);
+      Alert.alert('記録を追加できませんでした', 'もう一度「追加」を押してください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
+    } finally {
+      addingRef.current = false;
+      setAdding(false);
+    }
+  }
 
   // 読み直しのあいだは、前の一覧を出したままにする。
   usePageLoad(useCallback(() => {
@@ -50,7 +70,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
   }, []));
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
+    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="記録を追加" size="large" busy={adding} onPress={() => { void add(); }} />}>
       <ScreenHeader title="記録" />
       {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <>
@@ -58,7 +78,7 @@ function RecordsList({ onRetry }: { onRetry: () => void }) {
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.entries.length === 0 ? (
-        <EmptyState icon="records" action={{ label: '淹れる', icon: 'timer', accessibilityLabel: 'タイマーで淹れる', onPress: () => router.navigate('/(tabs)') }} />
+        <EmptyState icon="records" />
       ) : (
         <View style={{ gap: theme.space.xs }}>
           {state.entries.map(({ brew, bean, date, spoken }) => (

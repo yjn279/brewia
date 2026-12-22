@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, checkRecord, durationText, guestNameIssue, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, spokenPour, type RecordDraft } from './model';
+import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, spokenPour, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -159,5 +159,20 @@ describe('詳細の記録番号', () => {
   });
   it.each([undefined, [], ['1'], '', '0', '-1', '1.5', '1e2', '01', '１２', 'NaN', 'Infinity', '9007199254740992'])('不正な番号を拒否する: %j', (value) => {
     expect(() => parseRecordId(value)).toThrow('記録の一覧から開き直してください');
+  });
+});
+
+describe('あとから足す記録', () => {
+  it('総抽出時間は null、投目なし。豆と条件は直近の抽出から', () => {
+    expect(laterBrew([bean], [brew], 1000)).toEqual({
+      beanId: 1, beanWeight: 15.5, waterWeight: 250, grind: null, waterTemp: null,
+      startedAt: 1000, durationSec: null, pours: [], notes: '',
+    });
+  });
+  it('抽出も豆もなければ、豆なし・条件すべて未入力', () => {
+    expect(laterBrew([], [], 1000)).toEqual({
+      beanId: null, beanWeight: null, waterWeight: null, grind: null, waterTemp: null,
+      startedAt: 1000, durationSec: null, pours: [], notes: '',
+    });
   });
 });

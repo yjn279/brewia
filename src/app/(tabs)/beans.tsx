@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, beanMarks, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenHeader } from '@/components';
+import { AppText, beanMarks, Button, EmptyState, ListRow, Loading, Screen, ScreenHeader } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { listBeans } from '@/db';
 import type { Bean } from '@/domain/types';
@@ -34,15 +34,15 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   }, []));
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
-      <ScreenHeader title="豆" actions={state.status === 'ready' && state.beans.length > 0 && <IconButton icon="add" label="豆を登録" onPress={register} />} />
+    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="豆を追加" size="large" onPress={register} />}>
+      <ScreenHeader title="豆" />
       {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <>
         <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。もう一度読み込んでください。</AppText>
         <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
       </>}
       {state.status === 'ready' && (state.beans.length === 0 ? (
-        <EmptyState icon="beans" action={{ label: '豆を登録', onPress: register }} />
+        <EmptyState icon="beans" />
       ) : (
         <View>
           {state.beans.map((bean) => (
