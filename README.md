@@ -24,6 +24,8 @@ pnpm exec expo-doctor
 
 テストは Node 上で動きます。データ層のテストは Node 組み込みの `node:sqlite` を使うため、端末やシミュレータは要りません。
 
+主な操作は、`e2e/run.sh` がシミュレータの画面で自動で確かめます。使い方は [e2e/README.md](e2e/README.md) にあります。
+
 シミュレータでの起動は、手元でネイティブビルドを作って行います。シェルに UTF-8 の言語設定がないと CocoaPods が失敗するため、`LANG=en_US.UTF-8` を付けます。
 
 ```sh
