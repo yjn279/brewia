@@ -46,8 +46,17 @@ export type Pour = { start: number; end: number | null; water: number | null }
  */
 export type Taste = { strength: number; bias: number }
 
-/** 一緒に飲んだ人の味わい。名前は抽出の中で重ならず、味わいは必ず持つ。 */
-export type GuestTaste = { name: string; taste: Taste }
+/**
+ * 味わいの入力を頼んだ受け渡し口。id は 64 桁の 16 進、key は受け取りに使う鍵、expiresAt は期限（エポックミリ秒）。
+ * 入力を頼む URL は端末に残さない。
+ */
+export type GuestShare = { id: string; key: string; expiresAt: number }
+
+/**
+ * 一緒に飲んだ人。名前は抽出の中で重ならない。味わいが null でよいのは、入力を頼んで待っている（share がある）ときだけ。
+ * notes は受け取ったその人のメモで、空でなければ持つ。
+ */
+export type Guest = { name: string; taste: Taste | null; notes?: string; share?: GuestShare }
 
 export type NewBrew = BrewConditions & {
   /** 豆なしは null */
@@ -64,7 +73,7 @@ export type NewBrew = BrewConditions & {
 export type Brew = NewBrew & {
   id: number
   taste: Taste | null
-  guests: GuestTaste[]
+  guests: Guest[]
 }
 
 /** 記録の画面で書き換えられる内容。開始時刻と総抽出時間は変えない。 */
@@ -73,7 +82,7 @@ export type BrewEdit = BrewConditions & {
   pours: Pour[]
   notes: string
   taste: Taste | null
-  guests: GuestTaste[]
+  guests: Guest[]
 }
 
 /** 計測中の状態。経過時間は常に現在時刻 − startedAt から求める。 */

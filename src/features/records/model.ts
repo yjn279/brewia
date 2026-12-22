@@ -1,4 +1,4 @@
-import type { Bean, Brew, BrewEdit, GuestTaste, InputIssue, NewBrew, Pour, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, Guest, InputIssue, NewBrew, Pour, Taste } from '@/domain/types';
 import { defaultBeanId, defaultConditions } from '@/logic/defaults';
 import type { PourIssue } from '@/logic/pours';
 import { conditionsForm, pourWatersForm, validateConditions, validatePourWaters, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
@@ -83,10 +83,10 @@ export function parseRecordId(value: string | string[] | undefined): number {
   return Number(value);
 }
 
-// 記録の画面で書いている内容。欄は入力のままの文字。guests は飲んだ人の行に並ぶゲストで、味わいを選んでいないゲスト（taste が null）を含む。
-export type GuestDraft = { name: string; taste: Taste | null };
+// 記録の画面で書いている内容。欄は入力のままの文字。guests は飲んだ人の行に並ぶゲストで、味わいを選んでいないゲスト（taste が null）を含み、
+// 受け取ったメモと入力を頼んだ受け渡し口を持ち回る。
 export type RecordDraft = {
-  beanId: number | null; conditions: ConditionsForm; waters: string[]; notes: string; taste: Taste | null; guests: GuestDraft[];
+  beanId: number | null; conditions: ConditionsForm; waters: string[]; notes: string; taste: Taste | null; guests: Guest[];
 };
 export type RecordErrors = { conditions: ConditionsErrors; pour: PourIssue | null; guests: string | null };
 // changed は保存済みの内容からの書き換えがあるか。edit は誤りがなければ保存する内容、誤りがあれば null。
@@ -95,17 +95,25 @@ export type RecordCheck = { changed: boolean; edit: BrewEdit | null; errors: Rec
 export function recordDraft(brew: Brew): RecordDraft {
   return {
     beanId: brew.beanId, conditions: conditionsForm(brew), waters: pourWatersForm(brew.pours), notes: brew.notes,
-    taste: brew.taste, guests: brew.guests.map(({ name, taste }) => ({ name, taste })),
+    taste: brew.taste, guests: brew.guests.map((guest) => ({ ...guest })),
   };
 }
 
-// 保存するゲスト。味わいを選んでいないゲストは保存しない。
-function savedGuests(guests: readonly GuestDraft[]): GuestTaste[] {
-  return guests.flatMap(({ name, taste }) => (taste === null ? [] : [{ name: name.trim(), taste }]));
+// 保存するゲスト。味わいがあれば入力を頼んだ受け渡し口を外して保存し（以後は受け取りに行かない）、
+// 味わいがなく受け渡し口があれば待っている人として保存し、どちらもなければ保存しない。メモは保つ。
+function savedGuests(guests: readonly Guest[]): Guest[] {
+  return guests.flatMap(({ name, taste, notes, share }): Guest[] => {
+    const kept = { name: name.trim(), ...(notes === undefined ? {} : { notes }) };
+    if (taste !== null) return [{ ...kept, taste }];
+    return share === undefined ? [] : [{ ...kept, taste: null, share }];
+  });
 }
 
-const sameGuests = (first: readonly GuestTaste[], second: readonly GuestTaste[]) =>
-  first.length === second.length && first.every((guest, index) => guest.name === second[index].name && sameTaste(guest.taste, second[index].taste));
+const sameGuest = (first: Guest, second: Guest) =>
+  first.name === second.name && sameTaste(first.taste, second.taste) && first.notes === second.notes && first.share?.id === second.share?.id;
+
+const sameGuests = (first: readonly Guest[], second: readonly Guest[]) =>
+  first.length === second.length && first.every((guest, index) => sameGuest(guest, second[index]));
 
 const sameList = (first: readonly string[], second: readonly string[]) =>
   first.length === second.length && first.every((value, index) => value === second[index]);
@@ -113,7 +121,7 @@ const sameList = (first: readonly string[], second: readonly string[]) =>
 const takenIssue = (name: string): InputIssue => ({ text: '追加済み', spoken: `「${name}」はすでに飲んだ人にいます。` });
 
 // 足そうとしているゲストの名前の誤り。空か、自分の名前（self）か、同じ抽出にすでにいる名前なら理由を返す。
-export function guestNameIssue(guests: readonly GuestDraft[], self: string, name: string): InputIssue | null {
+export function guestNameIssue(guests: readonly Guest[], self: string, name: string): InputIssue | null {
   const trimmed = name.trim();
   if (trimmed === '') return { text: '未入力', spoken: '名前を入力してください。' };
   if (trimmed === self || guests.some((guest) => guest.name.trim() === trimmed)) return takenIssue(trimmed);
@@ -121,7 +129,7 @@ export function guestNameIssue(guests: readonly GuestDraft[], self: string, name
 }
 
 // 決めようとしている自分の名前の誤り。同じ抽出にいるゲストの名前なら理由を返す。空は「自分」に戻すので誤りではない。
-export function selfNameIssue(guests: readonly GuestDraft[], name: string): InputIssue | null {
+export function selfNameIssue(guests: readonly Guest[], name: string): InputIssue | null {
   const trimmed = name.trim();
   if (trimmed !== '' && guests.some((guest) => guest.name.trim() === trimmed)) return takenIssue(trimmed);
   return null;

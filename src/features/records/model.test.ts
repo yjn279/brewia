@@ -146,6 +146,24 @@ describe('記録の画面の検査', () => {
     expect(result.edit?.pours).toEqual(migrated.pours);
     expect(checkRecord(migrated, { ...recordDraft(migrated), waters: ['300', '320'] }).edit).toBeNull();
   });
+  it('待っている人は確定しても受け渡し口ごと保存に残り、書き換えに数えない', () => {
+    const share = { id: 'a'.repeat(64), key: 'k', expiresAt: 10_000 };
+    const shared = { ...brew, guests: [...brew.guests, { name: 'ゲストB', taste: null, share }, { name: 'ゲストC', taste: null, notes: 'メモ C', share }] };
+    const result = checkRecord(shared, { ...recordDraft(shared), taste });
+    expect(result).toMatchObject({ changed: true, edit: { guests: shared.guests } });
+    expect(checkRecord(shared, recordDraft(shared))).toMatchObject({ changed: false, edit: { guests: shared.guests } });
+  });
+  it('待っている人に手で味わいを入れると、受け渡し口を外して保存し、メモは残す', () => {
+    const share = { id: 'a'.repeat(64), key: 'k', expiresAt: 10_000 };
+    const shared = { ...brew, guests: [{ name: 'ゲストB', taste: null, notes: 'メモ B', share }] };
+    const result = checkRecord(shared, { ...recordDraft(shared), guests: [{ ...shared.guests[0], taste }] });
+    expect(result).toMatchObject({ changed: true });
+    expect(result.edit?.guests).toEqual([{ name: 'ゲストB', taste, notes: 'メモ B' }]);
+  });
+  it('届いた人のメモは確定しても残る', () => {
+    const received = { ...brew, guests: [{ name: 'ゲストA', taste, notes: 'メモ A' }] };
+    expect(checkRecord(received, { ...recordDraft(received), notes: '' }).edit?.guests).toEqual(received.guests);
+  });
   it('ゲストの名前の重なり（前後の空白を除いて）は保存しない', () => {
     expect(check({ guests: [{ name: 'ゲストA', taste }, { name: ' ゲストA', taste }] })).toMatchObject({ edit: null, errors: { guests: expect.any(String) } });
   });
