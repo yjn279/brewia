@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Icon, Loading, Screen, TasteGlyph } from '@/components';
@@ -96,26 +96,24 @@ function Preparation({ state, timer, editing, setEditing }: { state: ReadyState;
   );
 }
 
-// 投目のボタン。注ぎ始めは塗りと注ぐ印、注ぎ終わりは輪郭と止める印で、画面をほとんど見ずに見分けられるようにする。
+// 投目のボタン。下の帯に横幅いっぱい（「開始」と同じ位置と幅）に置く。注ぎ始めは塗りと注ぐ印、注ぎ終わりは輪郭と止める印で、画面をほとんど見ずに見分けられるようにする。
 // 押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。保存の間の押下は useTimer が受け流すので、押せない見た目にはしない。
-function PourButton({ state, disabled, onPress, style }: { state: RunningState; disabled: boolean; onPress: () => void; style?: { flex: number } }) {
+function PourButton({ state, disabled, onPress }: { state: RunningState; disabled: boolean; onPress: () => void }) {
   const step = nextPourStep(state.session.pours);
   const starting = step.phase === 'start';
   return (
     <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
       icon={starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="pour"
-      disabled={disabled || state.endedAt !== null} onPress={onPress} style={style} />
+      disabled={disabled || state.endedAt !== null} onPress={onPress} />
   );
 }
 
 export default function TimerScreen() {
   const timer = useTimer();
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const [editing, setEditing] = useState(false);
   const { state, busy, loadFailed } = timer;
   const disabled = busy || loadFailed;
-  const stacked = fontScale >= theme.layout.buttonStackFontScale;
   const startControl = state.status === 'ready' && (
     <Button label="開始" size="large" busy={busy} disabled={disabled} onPress={() => {
       Keyboard.dismiss();
@@ -123,23 +121,16 @@ export default function TimerScreen() {
       timer.start();
     }} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
   );
-  // 投目のボタンを親指の届く右下に大きく置き、「終了」は文字だけの小さなボタンにして離す。
-  const runningControls = state.status === 'running' && (
-    <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: theme.space.lg }}>
-      <Button label={state.endedAt === null ? '終了' : '保存を再試行'} accessibilityLabel={state.endedAt === null ? '終了して保存' : '保存を再試行'} variant="quiet"
-        disabled={loadFailed} onPress={timer.finish} accessibilityHint="計測を終了し、抽出を記録します" />
-      <PourButton state={state} disabled={loadFailed} onPress={timer.pour} style={stacked ? undefined : { flex: 1 }} />
-    </View>
-  );
+  const runningControl = state.status === 'running' && <PourButton state={state} disabled={loadFailed} onPress={timer.pour} />;
   return (
-    <Screen edges={['top', 'left', 'right']} footer={startControl || runningControls || undefined} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
+    <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || undefined} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
       {timer.error && <View style={{ gap: theme.space.sm }}>
         <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
         <Button label="もう一度読み込む" variant="secondary" disabled={busy} onPress={timer.refresh} />
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
       {state.status === 'ready' && <Preparation key={state.bean?.id ?? 'none'} state={state} timer={timer} editing={editing} setEditing={setEditing} />}
-      {state.status === 'running' && <RunningTimer state={state} report={timer.report} />}
+      {state.status === 'running' && <RunningTimer state={state} report={timer.report} finishDisabled={loadFailed} onFinish={timer.finish} />}
     </Screen>
   );
 }

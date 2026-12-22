@@ -12,7 +12,7 @@ import type {
   TimerSession,
 } from '../domain/types';
 import { assertPours } from '../logic/pours';
-import type { Db } from './db';
+import { inTransaction, type Db } from './db';
 
 type BeanRow = {
   id: number
@@ -34,7 +34,7 @@ type BrewRow = {
   id: number
   bean_id: number | null
   started_at: number
-  duration_sec: number
+  duration_sec: number | null
   bean_weight: number | null
   water_weight: number | null
   grind: number | null
@@ -98,6 +98,10 @@ function assertBeanInput(input: BeanInput): void {
   if (input.priceJpy !== null && !(Number.isInteger(input.priceJpy) && input.priceJpy >= 0)) {
     throw new Error('Bean price must be an integer of 0 or more');
   }
+}
+
+function assertDuration(seconds: number | null): void {
+  if (seconds !== null && !(Number.isInteger(seconds) && seconds >= 0)) throw new Error('Brew duration must be null or an integer of 0 or more');
 }
 
 function assertConditions(c: BrewConditions): void {
@@ -233,6 +237,7 @@ export function createRepository(db: Db) {
 
     /** 自分の味わいは未記録（null）、ゲストの味わいは空で作られる。 */
     async createBrew(input: NewBrew): Promise<Brew> {
+      assertDuration(input.durationSec);
       assertConditions(input);
       assertPours(input.pours, input.waterWeight);
       const { lastInsertId } = await db.run(
@@ -309,6 +314,16 @@ export function createRepository(db: Db) {
 
     async clearTimerSession(): Promise<void> {
       await db.run('DELETE FROM timer_session');
+    },
+
+    // すべて
+    /** 豆・抽出（ゲストの味わいを含む）・計測中の状態を 1 つのトランザクションで消す。版の番号と番号の採番は残す。 */
+    async clearAll(): Promise<void> {
+      await inTransaction(db, async () => {
+        await db.run('DELETE FROM brews');
+        await db.run('DELETE FROM beans');
+        await db.run('DELETE FROM timer_session');
+      });
     },
   };
 }

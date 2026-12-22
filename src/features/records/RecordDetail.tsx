@@ -1,15 +1,14 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ConditionsEditor, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField } from '@/components';
+import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Brew, Taste } from '@/domain/types';
-import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 import { GuestSheet } from './GuestSheet';
-import { checkRecord, recordDraft, recordEntry, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { checkRecord, durationText, recordDraft, recordEntry, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
 
 // 保存したあとの書いている内容。保存済みの内容に、まだ味わいを選んでいない、新しく足したゲストを残す。
 function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDraft {
@@ -19,9 +18,11 @@ function draftAfterSave(saved: Brew, before: Brew, draft: RecordDraft): RecordDr
 }
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存する。
-// 上から、戻る・豆・削除、日時、飲んだ人、味わいの図、総抽出時間、投目と累計湯量、条件、メモ。
+// 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 欄）、投目と累計湯量、メモ。
 export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEntry; beans: Bean[]; guestNames: string[] }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= theme.layout.stackFontScale;
   const [entry, setEntry] = useState(initial);
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial.brew));
   // person は図に出している人。null は自分、文字はゲストの名前。
@@ -39,20 +40,11 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
   const guest = person === null ? null : draft.guests.find((candidate) => candidate.name === person);
   if (guest === undefined) throw new Error('選んだ飲んだ人が見つかりません。');
   const taste = guest === null ? draft.taste : guest.taste;
+  const allowLeave = useConfirmDiscard(check.changed);
   const savedTaste = person === null ? brew.taste : brew.guests.find((candidate) => candidate.name === person)?.taste ?? null;
   const setTaste = (value: Taste | null) => setDraft((current) => person === null
     ? { ...current, taste: value }
     : { ...current, guests: current.guests.map((candidate) => (candidate.name === person ? { ...candidate, taste: value } : candidate)) });
-
-  function back() {
-    if (busyRef.current) return;
-    if (!check.changed) { router.back(); return; }
-    Keyboard.dismiss();
-    Alert.alert('変更を破棄しますか？', undefined, [
-      { text: '続ける', style: 'cancel' },
-      { text: '破棄して戻る', style: 'destructive', onPress: () => router.back() },
-    ], { userInterfaceStyle: theme.scheme });
-  }
 
   async function confirm() {
     const edit = check.edit;
@@ -91,6 +83,7 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
       setOperation(null);
       return;
     }
+    allowLeave();
     router.back();
   }
 
@@ -120,10 +113,10 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
     <Screen footer={
       <Button label="確定" accessibilityHint="書き換えを保存します" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
-      <Stack.Screen options={{ gestureEnabled: !busy && !check.changed }} />
+      <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -theme.space.sm }}>
-          <IconButton icon="back" label="戻る" disabled={busy} onPress={back} />
+          <IconButton icon="back" label="戻る" disabled={busy} onPress={() => router.back()} />
           <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
           <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} />
         </View>
@@ -135,32 +128,40 @@ export function RecordDetail({ initial, beans, guestNames }: { initial: RecordEn
           {draft.guests.map((candidate) => personButton(candidate.name, candidate.taste))}
           <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
         </View>
-        <TastePad label={person === null ? '味わい' : `${person}の味わい`} clearable value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
+        <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
       </View>
-      <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: formatClock(brew.durationSec) }}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
-        <Icon name="duration" />
-        <AppText variant="figure">{formatClock(brew.durationSec)}</AppText>
-      </View>
-      {brew.pours.length > 0 && (
-        <View style={{ gap: theme.space.sm }}>
-          {brew.pours.map((pour, index) => {
-            const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
-            return (
-              <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
-                field={
-                  <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal" placeholder="—"
-                    editable={!busy} error={error} errorText={false}
-                    onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
-                } />
-            );
-          })}
-          {check.errors.pour && <IssueText issue={check.errors.pour} />}
+      <FormGroup>
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="総抽出時間" accessibilityValue={{ text: spokenDuration(brew.durationSec) }}
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
+          <Icon name="duration" />
+          <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
         </View>
+        <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
+      </FormGroup>
+      {brew.pours.length > 0 && (
+        <FormGroup>
+          <View style={{ gap: theme.space.sm }}>
+            <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              style={{ alignSelf: stacked ? 'flex-start' : 'flex-end', width: stacked ? undefined : theme.size.pourWater }}>累計湯量</AppText>
+            {brew.pours.map((pour, index) => {
+              const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
+              return (
+                <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
+                  field={
+                    <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal"
+                      editable={!busy} error={error} errorText={false}
+                      onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
+                  } />
+              );
+            })}
+            {check.errors.pour && <IssueText issue={check.errors.pour} />}
+          </View>
+        </FormGroup>
       )}
-      <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
-      <TextField label="メモ" mark={<Icon name="notes" size="field" tone="text" />} value={draft.notes} multiline editable={!busy}
-        onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      <FormGroup>
+        <TextField label="メモ" value={draft.notes} multiline editable={!busy}
+          onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      </FormGroup>
       <GuestSheet
         open={adding}
         guests={draft.guests}

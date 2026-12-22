@@ -18,7 +18,7 @@ export function createRawTestDb(): Db {
   };
 }
 
-/** テスト専用: 版 1 の表を作ったメモリ上のデータベース。 */
+/** テスト専用: いまの版の表を作ったメモリ上のデータベース。 */
 export async function createTestDb(): Promise<Db> {
   const db = createRawTestDb();
   await initSchema(db);

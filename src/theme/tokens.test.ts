@@ -1,3 +1,4 @@
+import { ROASTS } from '../domain/choices';
 import { themes } from './tokens';
 
 function luminance(hex: string): number {
@@ -33,5 +34,33 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.border, colors.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
     expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// CIELAB（白色点 D65）の L*。sRGB の相対輝度 Y（D65 の白で 1）から求める。
+function lightness(hex: string): number {
+  const ratio = luminance(hex);
+  const f = ratio > (6 / 29) ** 3 ? Math.cbrt(ratio) : ratio / (3 * (6 / 29) ** 2) + 4 / 29;
+  return 116 * f - 16;
+}
+
+// 焙煎度ごとの基準の L*。62 から 20 まで 6 ずつ等間隔に下げる（docs/app.md の「焙煎度の色」）。
+const roastLightness = { light: 62, cinnamon: 56, medium: 50, high: 44, city: 38, full_city: 32, french: 26, italian: 20 };
+
+describe('焙煎度の色', () => {
+  const { roastColors } = themes.light;
+
+  it('すべての焙煎度が色を持ち、明暗の表示で同じ色を使う', () => {
+    expect(Object.keys(roastColors).sort()).toEqual(ROASTS.map((roast) => roast.id).sort());
+    expect(themes.dark.roastColors).toBe(roastColors);
+  });
+
+  it.each(ROASTS.map((roast) => roast.id))('%s の L* が基準と ±0.5 以内で一致する', (id) => {
+    expect(Math.abs(lightness(roastColors[id]) - roastLightness[id])).toBeLessThanOrEqual(0.5);
+  });
+
+  it('ライトからイタリアンへ単調に暗くなる', () => {
+    const values = ROASTS.map((roast) => lightness(roastColors[roast.id]));
+    for (let index = 1; index < values.length; index += 1) expect(values[index]).toBeLessThan(values[index - 1]);
   });
 });

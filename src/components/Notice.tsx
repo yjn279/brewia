@@ -1,18 +1,14 @@
 import { View } from 'react-native';
 import { useTheme, type IconName } from '../theme';
 import { AppText } from './AppText';
-import { Button, type ButtonProps } from './Button';
 import { Icon } from './Icon';
 
-type NoticeAction = Pick<ButtonProps, 'label' | 'onPress' | 'disabled' | 'accessibilityLabel' | 'icon'>;
-
-// 空の画面。残りの高さの中央に、何の画面かを示す大きなアイコンと、次の操作のボタンだけを置く。
-export function EmptyState({ icon, action }: { icon: IconName; action: NoticeAction }) {
+// 空の画面。残りの高さの中央に、何の画面かを示す大きなアイコンだけを置く。
+export function EmptyState({ icon }: { icon: IconName }) {
   const theme = useTheme();
   return (
-    <View style={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: theme.space.xxl, gap: theme.space.xl }}>
+    <View style={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: theme.space.xxl }}>
       <Icon name={icon} tone="accent" size="large" />
-      <Button {...action} size="large" style={{ alignSelf: 'stretch' }} />
     </View>
   );
 }

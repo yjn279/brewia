@@ -1,15 +1,15 @@
 import type { Pour } from '../domain/types';
-import type { Db } from './db';
+import { inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const BREWS_TABLE = `
   CREATE TABLE brews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bean_id INTEGER REFERENCES beans(id) ON DELETE SET NULL,
     started_at INTEGER NOT NULL,
-    duration_sec INTEGER NOT NULL CHECK (duration_sec >= 0),
+    duration_sec INTEGER CHECK (duration_sec IS NULL OR duration_sec >= 0),
     bean_weight REAL CHECK (bean_weight IS NULL OR bean_weight > 0),
     water_weight REAL CHECK (water_weight IS NULL OR water_weight > 0),
     grind REAL,
@@ -25,7 +25,7 @@ const BREWS_TABLE = `
   CREATE INDEX brews_started_at ON brews(started_at);
 `;
 
-const V1_TABLES = `
+const TABLES_SQL = `
   CREATE TABLE beans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL CHECK (length(name) > 0),
@@ -49,18 +49,6 @@ const V1_TABLES = `
 `;
 
 const TABLES = ['beans', 'brews', 'timer_session'];
-
-/** 1 つのトランザクションで行う。失敗したら巻き戻して、その失敗を投げ直す。 */
-async function inTransaction(db: Db, work: () => Promise<void>): Promise<void> {
-  await db.exec('BEGIN');
-  try {
-    await work();
-    await db.exec('COMMIT');
-  } catch (cause) {
-    await db.exec('ROLLBACK');
-    throw cause;
-  }
-}
 
 /** 版 0 のラップ 1 件 { number, seconds, water }。形が違えば例外。 */
 type V0Lap = { number: number; seconds: number; water: number | null }
@@ -101,24 +89,43 @@ type V0BrewRow = {
 }
 
 /**
- * 版 0 → 版 1。brews を作り直し（豆は null 可で豆を消すと豆なし、豆量・湯量は null 可、投目とゲストの味わいの列）、
+ * brews をいまの版の形に作り直す。元の表を brews_old に移して索引を消し、新しい表と索引を作り、copy で行を写してから元の表を消す。
+ * 番号の続き（sqlite_sequence）は元の表のものを引き継ぎ、消した抽出の番号を使い回さない。
+ */
+async function rebuildBrews(db: Db, copy: () => Promise<void>): Promise<void> {
+  await db.exec('ALTER TABLE brews RENAME TO brews_old; DROP INDEX brews_bean_id; DROP INDEX brews_started_at;');
+  await db.exec(BREWS_TABLE);
+  await copy();
+  await db.exec(`
+    DELETE FROM sqlite_sequence WHERE name = 'brews';
+    UPDATE sqlite_sequence SET name = 'brews' WHERE name = 'brews_old';
+    DROP TABLE brews_old;
+  `);
+}
+
+async function assertForeignKeys(db: Db): Promise<void> {
+  const broken = await db.all('PRAGMA foreign_key_check');
+  if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
+}
+
+/**
+ * 版 0 → いまの版。brews を作り直し（豆は null 可で豆を消すと豆なし、豆量・湯量・総抽出時間は null 可、投目とゲストの味わいの列）、
  * ラップを投目に移し、予定の注湯の手順は捨て、ゲストの味わいは空で始める。計測中の状態も同じ規則で移す。
  * beans は作り直さないので、豆の外部キーの連鎖で抽出が消えることはない。
  */
-async function migrateV0ToV1(db: Db): Promise<void> {
+async function migrateV0(db: Db): Promise<void> {
   const rows = await db.all<V0BrewRow>('SELECT * FROM brews ORDER BY id');
-  await db.exec('ALTER TABLE brews RENAME TO brews_v0; DROP INDEX brews_bean_id; DROP INDEX brews_started_at;');
-  await db.exec(BREWS_TABLE);
-  for (const row of rows) {
-    const pours = lapsToPours(JSON.parse(row.laps), `brew ${row.id}`);
-    await db.run(
-      `INSERT INTO brews (id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
-      [row.id, row.bean_id, row.started_at, row.duration_sec, row.bean_weight, row.water_weight, row.grind, row.water_temp,
-        JSON.stringify(pours), row.notes, row.taste_strength, row.taste_bias],
-    );
-  }
-  await db.exec('DROP TABLE brews_v0');
+  await rebuildBrews(db, async () => {
+    for (const row of rows) {
+      const pours = lapsToPours(JSON.parse(row.laps), `brew ${row.id}`);
+      await db.run(
+        `INSERT INTO brews (id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
+        [row.id, row.bean_id, row.started_at, row.duration_sec, row.bean_weight, row.water_weight, row.grind, row.water_temp,
+          JSON.stringify(pours), row.notes, row.taste_strength, row.taste_bias],
+      );
+    }
+  });
 
   const sessions = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
   if (sessions[0]) {
@@ -136,8 +143,15 @@ async function migrateV0ToV1(db: Db): Promise<void> {
     await db.run('UPDATE timer_session SET data = ? WHERE id = 1', [JSON.stringify(session)]);
   }
 
-  const broken = await db.all('PRAGMA foreign_key_check');
-  if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
+  await assertForeignKeys(db);
+}
+
+const BREW_COLUMNS = 'id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests';
+
+/** 版 1 → いまの版。brews を作り直して総抽出時間を null 可にし、すべての行と列をそのまま写す。beans と計測中の状態は触れない。 */
+async function migrateV1(db: Db): Promise<void> {
+  await rebuildBrews(db, () => db.exec(`INSERT INTO brews (${BREW_COLUMNS}) SELECT ${BREW_COLUMNS} FROM brews_old`));
+  await assertForeignKeys(db);
 }
 
 async function userVersion(db: Db): Promise<number> {
@@ -146,12 +160,13 @@ async function userVersion(db: Db): Promise<number> {
 }
 
 /**
- * 起動のたびに呼ぶ。版を見て、新規なら版 1 の表を作り、版 0（ビルド 1 のデータ）なら 1 回で版 1 に上げる。
- * 版 1 なら何もしない。版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では元のデータが残る）。
+ * 起動のたびに呼ぶ。版を見て、新規なら版 2 の表を作り、版 0（ビルド 1 のデータ）・版 1（ビルド 2 のデータ）なら 1 回で版 2 に上げる。
+ * 版 2 なら何もしない。版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では元のデータが残る）。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。
  */
 export async function initSchema(db: Db): Promise<void> {
   const version = await userVersion(db);
+  if (version < 0) throw new Error(`Database version ${version} is not supported`);
   if (version > SCHEMA_VERSION) {
     throw new Error(`Database version ${version} is newer than this app supports (${SCHEMA_VERSION})`);
   }
@@ -163,15 +178,17 @@ export async function initSchema(db: Db): Promise<void> {
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${TABLES.map(() => '?').join(', ')})`,
     TABLES,
   )).length;
-  if (existing !== 0 && existing !== TABLES.length) {
+  // 版 0 は表なし（新規）か 3 つすべて。版 1 は 3 つすべて
+  if (existing !== TABLES.length && !(version === 0 && existing === 0)) {
     throw new Error(`Database version ${version} has ${existing} of ${TABLES.length} tables`);
   }
   // 表の作り直しの間は外部キーを止める（トランザクションの中では切り替えられない）
   await db.exec('PRAGMA foreign_keys = OFF');
   try {
     await inTransaction(db, async () => {
-      if (existing === 0) await db.exec(V1_TABLES);
-      else await migrateV0ToV1(db);
+      if (existing === 0) await db.exec(TABLES_SQL);
+      else if (version === 0) await migrateV0(db);
+      else await migrateV1(db);
       await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
   } finally {

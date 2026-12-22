@@ -1,14 +1,18 @@
-import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Keyboard, Modal, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { useInFieldRow } from './FormGroup';
 import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenHeader } from './ScreenHeader';
 
-type SelectOption<Value extends string> = { value: Value; label: string; description?: string };
+// leading・trailing は行の目印（ListRow と同じ）。accessibilityLabel は目印の意味を言葉で足すときに使う。
+type SelectOption<Value extends string> = {
+  value: Value; label: string; description?: string; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
+};
 
 type OptionSheetProps<Value extends string> = {
   title: string;
@@ -17,11 +21,11 @@ type OptionSheetProps<Value extends string> = {
   options: readonly SelectOption<Value>[];
   onChoose: (value: Value | null) => void;
   onClose: () => void;
-  // emptyLabel があると、先頭に「—」の行（選ばない）を置き、その読み上げのラベルにする。
+  // emptyLabel があると、先頭に「-」の行（選ばない）を置き、その読み上げのラベルにする。
   emptyLabel?: string;
 };
 
-// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、選ばないは「—」。
+// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、選ばないは「-」。
 // 閉じるのは、下へのスワイプか上端の閉じるボタン。
 export function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, emptyLabel }: OptionSheetProps<Value>) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
@@ -31,9 +35,9 @@ export function OptionSheet<Value extends string>({ title, open, value, options,
         <Screen>
           <ScreenHeader title={title} actions={<IconButton icon="close" label="閉じる" tone="textMuted" onPress={onClose} />} />
           <View>
-            {emptyLabel !== undefined && <ListRow title="—" accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />}
+            {emptyLabel !== undefined && <ListRow title="-" accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />}
             {options.map((option) => (
-              <ListRow key={option.value} title={option.label} description={option.description} checked={value === option.value} onPress={() => onChoose(option.value)} />
+              <ListRow key={option.value} title={option.label} description={option.description} leading={option.leading} trailing={option.trailing} accessibilityLabel={option.accessibilityLabel} checked={value === option.value} onPress={() => onChoose(option.value)} />
             ))}
           </View>
         </Screen>
@@ -54,11 +58,16 @@ type SelectFieldProps<Value extends string> = {
 
 export function SelectField<Value extends string>({ label, value, options, onChange, disabled = false, allowEmpty = true, error }: SelectFieldProps<Value>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // 大きな文字では、選んだ値の目印を名前の上に置き、名前に欄の幅を譲る（ListRow と同じ）。
+  const large = fontScale >= theme.layout.stackFontScale;
+  // 2 列の行の中では、枠を列の高さいっぱいに伸ばし、隣の欄と下端をそろえる。
+  const fill = useInFieldRow();
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
   return (
-    <View style={{ gap: theme.space.sm }}>
+    <View style={{ gap: theme.space.sm, flexGrow: fill ? 1 : 0 }}>
       <AppText variant="overline" tone="textMuted">{label}</AppText>
       <Pressable
         accessibilityRole="button"
@@ -68,10 +77,12 @@ export function SelectField<Value extends string>({ label, value, options, onCha
         accessibilityHint={error ? `エラー。${error}。選択肢を開きます` : '選択肢を開きます'}
         accessibilityState={{ disabled, expanded: open }}
         disabled={disabled}
-        onPress={() => setOpen(true)}
+        onPress={() => { Keyboard.dismiss(); setOpen(true); }}
         style={({ pressed }) => ({
+          flexGrow: fill ? 1 : 0,
           minHeight: theme.size.control,
-          paddingHorizontal: theme.space.lg,
+          paddingLeft: theme.space.lg,
+          paddingRight: theme.space.sm,
           paddingVertical: theme.space.sm,
           borderRadius: theme.radius.md,
           borderWidth: theme.borderWidth.regular,
@@ -83,7 +94,10 @@ export function SelectField<Value extends string>({ label, value, options, onCha
           gap: theme.space.sm,
         })}
       >
-        <AppText tone={disabled ? 'disabledText' : selected ? 'text' : 'textMuted'} style={{ flex: 1 }}>{selected?.label ?? '—'}</AppText>
+        <View style={{ flex: 1, flexDirection: large ? 'column' : 'row', alignItems: large ? 'flex-start' : 'center', gap: theme.space.xs }}>
+          {selected?.leading}
+          <AppText tone={disabled ? 'disabledText' : 'text'}>{selected?.label ?? ''}</AppText>
+        </View>
         <Icon name="choose" tone="disabledText" size="small" />
       </Pressable>
       {error && <AppText variant="caption" tone="danger" accessibilityRole="alert">{error}</AppText>}

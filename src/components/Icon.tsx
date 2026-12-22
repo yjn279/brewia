@@ -2,13 +2,14 @@ import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 're
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
 
-type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'field' | 'regular' | 'large' };
+// scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
+type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'field' | 'regular' | 'large'; scale?: number };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
-export function Icon({ name, tone = 'textMuted', size = 'regular' }: IconProps) {
+export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
   const sizes = { small: theme.size.iconSmall, field: theme.size.iconField, regular: theme.size.icon, large: theme.size.iconLarge };
-  return <SymbolView name={theme.icons[name]} tintColor={theme.colors[tone]} size={sizes[size]} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
+  return <SymbolView name={theme.icons[name]} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
 }
 
 type IconButtonProps = {

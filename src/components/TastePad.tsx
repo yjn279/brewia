@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, PanResponder, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { IconButton } from './Icon';
-import { useScrollLock } from './Screen';
-import { describeTaste, sameTaste, spokenTasteState, tasteCenter, tasteFromCell, tasteFromPoint, TASTE_GRID_SIZE, type TasteValue } from './taste';
+import { describeTaste, nearestAngle, sameTaste, spokenTasteState, tasteAfterRelease, tasteAfterTap, tasteCenter, tasteFromCell, tasteFromPoint, tastePolar, TASTE_GRID_SIZE, type TasteValue } from './taste';
 
 type TastePadProps = {
   // label は図のまとまりの読み上げの名前。value は図でいま選んでいる味わい、saved は保存済みの味わい。
@@ -14,27 +12,26 @@ type TastePadProps = {
   saved: TasteValue | null;
   onChange: (value: TasteValue | null) => void;
   disabled?: boolean;
-  // clearable は位置を選んでいるとき、未記録に戻すボタンを出す。
-  clearable?: boolean;
 };
 
 type Point = { x: number; y: number };
 type Size = { width: number; height: number };
+type Polar = { length: number; angle: number };
 type Spring = { stiffness: number; damping: number; mass: number };
-type Motion = { catchUp: Spring; snap: Spring; press: number; stretch: number; stretchMax: number; dragStart: number };
-// 図の外から渡すもの。plot は図の面、radius は丸の半径、lockScroll は画面の縦のスクロールを止める口。
-type MarkInput = {
+type Motion = { follow: Spring; snap: Spring; dragStart: number; turnLimit: number };
+// 図の外から渡すもの。plot は図の面、radius は頭の半径。still は「視差効果を減らす」の設定で、動きを省いて結果の形だけを出す。
+type BlobInput = {
   plot: { current: { getBoundingClientRect: () => { left: number; top: number } } | null };
   size: Size | null;
   disabled: boolean;
-  onChange: (value: TasteValue) => void;
-  lockScroll: (locked: boolean) => void;
+  still: boolean;
+  onChange: (value: TasteValue | null) => void;
   radius: number;
   motion: Motion;
 };
 // 押している間の指。origin は図の左上の画面上の位置、start・point は図の中の押した位置といまの指の位置、
-// from は押す前の丸の位置、cell は指がいまある区画、following は指を動かし始めたか、onFinger は丸の位置を指の位置で直接与えているか。
-type Drag = { origin: Point; start: Point; point: Point; from: TasteValue | null; cell: TasteValue | null; following: boolean; onFinger: boolean };
+// from は押す前の選択、cell は指がいまある区画。
+type Drag = { origin: Point; start: Point; point: Point; from: TasteValue | null; cell: TasteValue };
 
 const indices = Array.from({ length: TASTE_GRID_SIZE }, (_, index) => index);
 
@@ -42,79 +39,104 @@ function selectionHaptic() {
   Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
 }
 
-const spring = (node: Animated.Value | Animated.ValueXY, toValue: number | Point | Animated.ValueXY, config: Spring, overshootClamping = false) =>
+const spring = (node: Animated.Value, toValue: number, config: Spring, overshootClamping = false) =>
   Animated.spring(node, { toValue, ...config, overshootClamping, useNativeDriver: true });
 
-// 図の中の選んだ丸の動き。押すと押した位置へばねで移ってふくらみ、指を動かすと指の真下に付き、動く向きにわずかに伸び、区画を移るたびに触覚を返す。
-// 離すといちばん近い位置へばねで吸い付き、1 回だけ行き過ぎて戻る。図の外の指には、丸は図の縁で止まる。
-// 丸の位置は図の左上からの距離で、position と catchUp の和。引きずっている間は position に指の位置を直接入れ（ばねで追わせない）、
-// 動かし始めた瞬間の丸と指の差を catchUp に入れて、ばねで 0 に戻す。これで、丸は飛ばずに指へ追いつき、そのあとは遅れない。
-// value に合わせて置き直すのは、指が離れているときだけ。
-class Mark {
-  private readonly position = new Animated.ValueXY();
-  private readonly catchUp = new Animated.ValueXY();
-  // scale は 0 で見えず、1 が止まっているときの大きさ。stretch は動く向きの伸びで、直角の向きは同じ割合で縮む。
-  private readonly scale = new Animated.Value(0);
-  private readonly stretch = new Animated.Value(1);
-  private readonly angle = new Animated.Value(0);
-  readonly transform = [
-    { translateX: Animated.add(this.position.x, this.catchUp.x) },
-    { translateY: Animated.add(this.position.y, this.catchUp.y) },
-    { scale: this.scale },
-    { rotate: this.angle.interpolate({ inputRange: [-Math.PI, Math.PI], outputRange: ['-180deg', '180deg'] }) },
-    { scaleX: this.stretch },
-    { scaleY: Animated.divide(1, this.stretch) },
-    { rotate: this.angle.interpolate({ inputRange: [-Math.PI, Math.PI], outputRange: ['180deg', '-180deg'] }) },
-  ];
-  // target は丸が向かっている（止まっている）位置で、null は丸がない。placed は丸を置いたときの図の大きさ。
+// 味わいの塊。図の中心を付け根に、頭が中心から伸びる。形は中心から見た頭の距離（length）と向き（angle）だけで決まり、
+// 中心から頭まで並べた丸を、中心を軸に angle だけ回した層に重ねて 1 つの形に見せる（描くのは BlobShape）。
+// presence は塊の有無（0 で見えず、1 で見える）。
+// 押すと頭が押した位置へ伸び、引きずると指を追い、区画を移るたびに触覚を返す。離すと選んだ位置の中心へ吸い付いて少し揺れ、
+// いま選んでいる位置をタップしたときは中央へ縮んで消える。選択の決まりは tasteAfterRelease。value に合わせて置き直すのは、指が離れているときだけ。
+class Blob {
+  readonly length = new Animated.Value(0);
+  readonly angle = new Animated.Value(0);
+  readonly presence = new Animated.Value(0);
+  // target は選んでいる位置（null は未選択）、aim は頭が向かっている先、placed は置いたときの図の大きさ。
   private target: TasteValue | null = null;
+  private aim: Polar = { length: 0, angle: 0 };
   private placed: Size | null = null;
   private drag: Drag | null = null;
-  private input: MarkInput | null = null;
+  private input: BlobInput | null = null;
+  // 縮んでから伸び直す動きの途中で、ほかの動きが始まったら伸び直さないための番号。
+  private run = 0;
 
   readonly responder = PanResponder.create({
     onStartShouldSetPanResponder: () => this.claimable(),
     onMoveShouldSetPanResponder: () => this.claimable(),
-    // 図に触れている間は、画面のスクロールにも戻るスワイプにも指を渡さない。
+    // 図に触れている間は、ほかの部品に指を渡さない。
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (event) => this.grant(event),
-    onPanResponderMove: (event, gesture) => this.move(event, gesture.vx, gesture.vy),
+    onPanResponderMove: (event) => this.move(event),
     onPanResponderRelease: (event) => this.settle(event),
     onPanResponderTerminate: () => this.settle(null),
   });
 
-  update(input: MarkInput) {
+  update(input: BlobInput) {
     this.input = input;
   }
 
-  // value に丸を合わせる。図が置かれたときと大きさが変わったときは、動かさずに置く。
+  // value に塊を合わせる。図が置かれたときと大きさが変わったときは、動かさずに置く。
   place(value: TasteValue | null) {
     const input = this.input;
     if (input === null || input.size === null || this.drag !== null) return;
-    const { size, motion } = input;
-    if (value === null) {
-      if (this.target !== null) spring(this.scale, 0, motion.snap, true).start();
-      this.target = null;
-      this.placed = size;
-      return;
-    }
+    const { size } = input;
     if (this.placed === size && sameTaste(this.target, value)) return;
-    const center = tasteCenter(value, size.width, size.height);
-    if (this.placed !== size) {
-      this.position.setValue(center);
-      this.scale.setValue(1);
-    } else if (this.target === null) {
-      this.position.setValue(center);
-      spring(this.scale, 1, motion.snap).start();
-    } else {
-      spring(this.position, center, motion.snap).start();
-    }
+    const instant = this.placed !== size;
     this.target = value;
     this.placed = size;
+    if (value === null) this.hide(instant);
+    else this.reach(this.polarOf(tasteCenter(value, size.width, size.height), size), instant ? null : input.motion.snap);
   }
 
   private claimable() {
     return this.input !== null && !this.input.disabled && this.input.size !== null;
+  }
+
+  private polarOf(point: Point, size: Size): Polar {
+    return tastePolar(point.x, point.y, size.width, size.height);
+  }
+
+  private set(node: Animated.Value, toValue: number, config: Spring | null, overshootClamping = false) {
+    if (config === null || this.input?.still) node.setValue(toValue);
+    else spring(node, toValue, config, overshootClamping).start();
+  }
+
+  // 頭を to へ向かわせる。config が null なら動かさずに置く。見えていない・伸びていない塊は向きをそのまま変えて伸ばし、
+  // 伸びた塊の向きを turnLimit より大きく変えるときは、いったん中央へ縮んでから伸び直す。follow は指を追う間で、縮まずに回す。
+  private reach(to: Polar, config: Spring | null, follow = false) {
+    const input = this.input;
+    if (input === null) return;
+    this.run += 1;
+    const run = this.run;
+    const angle = nearestAngle(this.aim.angle, to.angle);
+    const turnLimit = (input.motion.turnLimit * Math.PI) / 180;
+    this.set(this.presence, 1, config, true);
+    if (config === null || input.still || this.aim.length === 0) {
+      this.angle.setValue(angle);
+      this.set(this.length, to.length, config);
+    } else if (!follow && Math.abs(angle - this.aim.angle) > turnLimit) {
+      const spec = config;
+      spring(this.length, 0, input.motion.follow, true).start(({ finished }) => {
+        if (!finished || run !== this.run) return;
+        this.angle.setValue(angle);
+        spring(this.length, to.length, spec).start();
+      });
+    } else {
+      spring(this.angle, angle, config).start();
+      spring(this.length, to.length, config).start();
+    }
+    this.aim = { length: to.length, angle };
+  }
+
+  // 塊を中央へ縮めて消す。
+  private hide(instant: boolean) {
+    const input = this.input;
+    if (input === null) return;
+    this.run += 1;
+    const config = instant ? null : input.motion.snap;
+    this.set(this.length, 0, config, true);
+    this.set(this.presence, 0, config, true);
+    this.aim = { length: 0, angle: this.aim.angle };
   }
 
   private pointOf(event: GestureResponderEvent, origin: Point, size: Size, radius: number): Point {
@@ -122,177 +144,223 @@ class Mark {
     return { x: clamp(event.nativeEvent.pageX - origin.x, size.width), y: clamp(event.nativeEvent.pageY - origin.y, size.height) };
   }
 
+  // 指のある区画が変わったら触覚を返す。動きを省くときは、頭を指の区画の中心に置く。
   private enter(drag: Drag, size: Size) {
     const cell = tasteFromPoint(drag.point.x, drag.point.y, size.width, size.height);
     if (sameTaste(cell, drag.cell)) return;
     drag.cell = cell;
     selectionHaptic();
+    if (this.input?.still) this.reach(this.polarOf(tasteCenter(cell, size.width, size.height), size), null);
   }
 
+  // 押すと、頭が押した位置へ伸びる（動きを省くときは、押した区画の中心に置く）。
   private grant(event: GestureResponderEvent) {
     const input = this.input;
     const element = input?.plot.current;
     if (!input || !input.size || !element) return;
-    input.lockScroll(true);
+    const { size } = input;
     const rect = element.getBoundingClientRect();
     const origin = { x: rect.left, y: rect.top };
-    const point = this.pointOf(event, origin, input.size, input.radius);
-    const drag: Drag = { origin, start: point, point, from: this.target, cell: this.target, following: false, onFinger: false };
-    this.drag = drag;
-    // 押した区画の中心へ、丸がなければその場に現れ、あれば今の位置からばねで移る。
-    const pressed = tasteFromPoint(point.x, point.y, input.size.width, input.size.height);
-    const center = tasteCenter(pressed, input.size.width, input.size.height);
-    this.position.stopAnimation();
-    if (this.target === null) this.position.setValue(center);
-    else spring(this.position, center, input.motion.snap).start();
-    this.target = pressed;
-    spring(this.scale, input.motion.press, input.motion.snap).start();
-    this.enter(drag, input.size);
+    const point = this.pointOf(event, origin, size, input.radius);
+    const pressed = tasteFromPoint(point.x, point.y, size.width, size.height);
+    this.drag = { origin, start: point, point, from: this.target, cell: pressed };
+    if (!sameTaste(pressed, this.target)) selectionHaptic();
+    this.reach(this.polarOf(input.still ? tasteCenter(pressed, size.width, size.height) : point, size), input.motion.snap);
   }
 
-  private move(event: GestureResponderEvent, vx: number, vy: number) {
+  private move(event: GestureResponderEvent) {
     const input = this.input;
     const drag = this.drag;
     if (!input || !input.size || !drag) return;
     drag.point = this.pointOf(event, drag.origin, input.size, input.radius);
-    if (drag.onFinger) this.position.setValue(drag.point);
-    else if (!drag.following && Math.hypot(drag.point.x - drag.start.x, drag.point.y - drag.start.y) >= input.motion.dragStart) {
-      drag.following = true;
-      this.takeFinger(drag, input.motion);
-    }
-    const speed = Math.hypot(vx, vy);
-    if (drag.following && speed > 0) {
-      this.angle.setValue(Math.atan2(vy, vx));
-      this.stretch.setValue(1 + Math.min(speed * input.motion.stretch, input.motion.stretchMax));
-      spring(this.stretch, 1, input.motion.snap).start();
-    }
-    if (drag.following) this.enter(drag, input.size);
+    this.enter(drag, input.size);
+    if (!input.still) this.reach(this.polarOf(drag.point, input.size), input.motion.follow, true);
   }
 
-  // 指が動き始めたら、いまの丸の位置（ネイティブの値）を読んで、その差を catchUp に移し、position を指の位置にする。
-  private takeFinger(drag: Drag, motion: Motion) {
-    this.position.stopAnimation((mark) => {
-      if (this.drag !== drag) return;
-      this.catchUp.stopAnimation((offset) => {
-        if (this.drag !== drag) return;
-        this.catchUp.setValue({ x: mark.x + offset.x - drag.point.x, y: mark.y + offset.y - drag.point.y });
-        this.position.setValue(drag.point);
-        drag.onFinger = true;
-        spring(this.catchUp, { x: 0, y: 0 }, motion.catchUp).start();
-      });
-    });
-  }
-
-  // 離したときは指の区画に吸い付いて選択を渡す。ほかの操作に指を取られたとき（release が null）は、押す前の位置へ戻り、選択は変えない。
+  // 離したときは tasteAfterRelease の選択へ吸い付くか、中央へ縮む。ほかの操作に指を取られたとき（release が null）は、押す前の形へ戻り、選択は変えない。
   private settle(release: GestureResponderEvent | null) {
     const input = this.input;
     const drag = this.drag;
     if (!input || !input.size || !drag) return;
     this.drag = null;
-    input.lockScroll(false);
-    const { width, height } = input.size;
-    const taken = release === null;
-    // 速くはじいた指は move が届く前に離れることがあるので、離した位置でも動いたかを見る。
-    if (release !== null) {
-      drag.point = this.pointOf(release, drag.origin, input.size, input.radius);
-      if (Math.hypot(drag.point.x - drag.start.x, drag.point.y - drag.start.y) >= input.motion.dragStart) drag.following = true;
-    }
-    const end = drag.following ? drag.point : drag.start;
-    const taste = taken ? drag.from : tasteFromPoint(end.x, end.y, width, height);
+    const { size } = input;
+    // 速くはじいた指は move が届く前に離れることがあるので、離した位置で決める。
+    if (release !== null) drag.point = this.pointOf(release, drag.origin, size, input.radius);
+    const taste = release === null
+      ? drag.from
+      : tasteAfterRelease({ from: drag.from, start: drag.start, end: drag.point, dragStart: input.motion.dragStart, width: size.width, height: size.height });
     this.target = taste;
-    spring(this.stretch, 1, input.motion.snap).start();
-    if (taste === null) {
-      this.position.stopAnimation();
-      spring(this.scale, 0, input.motion.snap, true).start();
-      return;
-    }
-    if (drag.following || taken) {
-      this.position.stopAnimation();
-      spring(this.position, tasteCenter(taste, width, height), input.motion.snap).start();
-    }
-    spring(this.scale, 1, input.motion.snap).start();
-    if (!taken) input.onChange(taste);
+    this.placed = size;
+    if (taste === null) this.hide(false);
+    else this.reach(this.polarOf(tasteCenter(taste, size.width, size.height), size), input.motion.snap);
+    if (!sameTaste(taste, drag.from)) input.onChange(taste);
   }
 }
 
-function useMark({ value, disabled, onChange }: { value: TasteValue | null; disabled: boolean; onChange: (value: TasteValue) => void }) {
+// 「視差効果を減らす」の設定。
+function useReduceMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => { if (active) setReduce(enabled); })
+      .catch((cause: unknown) => console.error('視差効果を減らす設定を読めませんでした。', cause));
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+  return reduce;
+}
+
+function useBlob({ value, disabled, onChange }: { value: TasteValue | null; disabled: boolean; onChange: (value: TasteValue | null) => void }) {
   const theme = useTheme();
-  const lockScroll = useScrollLock();
+  const still = useReduceMotion();
   const plot = useRef<ComponentRef<typeof View>>(null);
   const [size, setSize] = useState<Size | null>(null);
-  const [mark] = useState(() => new Mark());
+  const [blob] = useState(() => new Blob());
   const { motion } = theme;
   const radius = theme.size.tasteMark / 2;
   useEffect(() => {
-    mark.update({
-      plot, size, disabled, onChange, lockScroll, radius,
-      motion: { catchUp: motion.tasteCatchUp, snap: motion.tasteSnap, press: motion.tastePress, stretch: motion.tasteStretch, stretchMax: motion.tasteStretchMax, dragStart: motion.tasteDragStart },
+    blob.update({
+      plot, size, disabled, still, onChange, radius,
+      motion: { follow: motion.tasteFollow, snap: motion.tasteSnap, dragStart: motion.tasteDragStart, turnLimit: motion.tasteTurnLimit },
     });
-  }, [mark, size, disabled, onChange, lockScroll, radius, motion]);
-  useEffect(() => { mark.place(value); }, [mark, value, size]);
-  const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: Size } }) =>
-    setSize((current) => current?.width === layout.width && current.height === layout.height ? current : { width: layout.width, height: layout.height });
-  return { plot, onLayout, mark };
+  }, [blob, size, disabled, still, onChange, radius, motion]);
+  useEffect(() => { blob.place(value); }, [blob, value, size]);
+  // 図の枠の大きさは、描くたびに枠から直接読む（配置が済んだ直後に同期で読める）。大きさの知らせ（onLayout）は、図を描き直さずに枠だけが変わったときに使う。
+  // 枠に大きさがないのは起きてはならない状態なので、図を描かずに誤りとして出す。
+  const frame = useRef<ComponentRef<typeof View>>(null);
+  const measure = useCallback(({ width, height }: Size) => {
+    if (!(width > 0 && height > 0)) {
+      console.error('味わいの図の枠に大きさがありません。', { width, height });
+      return;
+    }
+    setSize((current) => current?.width === width && current.height === height ? current : { width, height });
+  }, []);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (!element) throw new Error('味わいの図の枠が置かれていません。');
+    measure(element.getBoundingClientRect());
+  });
+  const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: Size } }) => measure(layout);
+  return { frame, plot, size, onLayout, blob };
+}
+
+// 塊の形。中心に置いた大きさのない層を angle だけ回し、その中の右向きの直線の上に、中心（付け根）から頭まで tasteBeads 個の間を空けて丸を並べる。
+// 丸は隣と大きく重なる同じ色の丸なので、付け根から頭までが切れ目のない 1 つの形に見える。頭の丸はいつも tasteMark の大きさで、
+// 伸びるほど付け根は tasteRoot まで、中ほどは tasteNeck まで細り、くびれた形になる。伸びていないときは、すべての丸が中心に重なった 1 つの丸になる。
+function BlobShape({ blob, size, color }: { blob: Blob; size: Size; color: string }) {
+  const theme = useTheme();
+  const { tasteMark: mark, tasteRoot: root, tasteNeck: neck, tasteReach: reach, tasteBeads: beads } = theme.size;
+  const [shape] = useState(() => {
+    // 伸びきったときの、付け根から t（0〜1）の位置の太さ。付け根から頭へ太さを移しつつ、中ほどを細らせる。
+    const waist = (root + mark) / 2 - neck;
+    const width = (t: number) => root + (mark - root) * t - waist * Math.sin(Math.PI * t);
+    return {
+      layer: [
+        { rotate: blob.angle.interpolate({ inputRange: [0, Math.PI], outputRange: ['0deg', '180deg'] }) },
+        { scale: blob.presence },
+      ],
+      beads: Array.from({ length: beads + 1 }, (_, index) => {
+        const t = index / beads;
+        return [
+          { translateX: Animated.multiply(blob.length, t) },
+          { scale: blob.length.interpolate({ inputRange: [0, reach], outputRange: [1, width(t) / mark], extrapolate: 'clamp' }) },
+        ];
+      }),
+    };
+  });
+  const disc = { position: 'absolute', left: -mark / 2, top: -mark / 2, width: mark, height: mark, borderRadius: theme.radius.full, backgroundColor: color } as const;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: 'absolute', left: size.width / 2, top: size.height / 2, width: 0, height: 0, transform: shape.layer }}
+    >
+      {shape.beads.map((transform, index) => <Animated.View key={index} style={[disc, { transform }]} />)}
+    </Animated.View>
+  );
 }
 
 // 味わいの図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味、右が苦味）。
-// 十字の線が軸、9 つの点が位置、中央の輪が「ちょうどいい」、塗った丸が選んだ位置。押すか引きずって離すと両軸が決まる。
+// 十字の線が軸、9 つの点が位置、中央の輪が「ちょうどいい」。選んだ位置は、中央から伸びた塊の頭で示す（中央を選ぶと伸びない丸）。
+// 押すか引きずって離すと両軸が決まり、選んでいる位置をもう一度押すと未選択に戻る。
 // 選んだ位置は呼び出し元に渡すだけで、保存は呼び出し元が行う。選んだ位置の言葉は画面に出さず、まとまりの読み上げの値で伝える。
 // まとまりの読み上げの要素は 9 つの位置の親にせず、図に重ねた兄弟の要素にする（親にすると 9 つの位置が読み上げから隠れる）。
-export function TastePad({ label, value, saved, onChange, disabled = false, clearable = false }: TastePadProps) {
+export function TastePad({ label, value, saved, onChange, disabled = false }: TastePadProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
-  const { plot: plotRef, onLayout, mark } = useMark({ value, disabled, onChange });
+  const { frame, plot: plotRef, size, onLayout, blob } = useBlob({ value, disabled, onChange });
+  const hold = useRef<ScrollViewInstance>(null);
+  const holdOffset = theme.size.tasteHold;
+  const rest = () => hold.current?.scrollTo({ x: holdOffset, y: holdOffset, animated: false });
+  // 戻したこと自体もスクロールの終わりとして届くので、元の位置にあるときは戻さない。
+  const restIfMoved = ({ nativeEvent: { contentOffset } }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (contentOffset.x !== holdOffset || contentOffset.y !== holdOffset) rest();
+  };
   const axis = (text: string) => <AppText variant="overline" tone="textMuted" style={{ textAlign: 'center' }}>{text}</AppText>;
   const line = { position: 'absolute', backgroundColor: theme.colors.divider } as const;
-  const markSize = theme.size.tasteMark;
-  const plot = (
-    <View
-      ref={plotRef}
-      onLayout={onLayout}
-      {...mark.responder.panHandlers}
-      style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}
+  // 図は、四辺に遊び（tasteHold）を持つ縦横のスクロールの中に置く。図に触れた指は、どの向きに動かしてもまずこのスクロールが取るので、
+  // 本文の縦のスクロールは始まらず、戻るスワイプ（横に動けるスクロールの中では、そのスクロールが指を取らなかったときだけ始まる）も始まらない。
+  // 図の動きは PanResponder が受け取る。スクロールは遊びの中で最大 tasteHold だけ動き、置いたときと指を離したときに、図が枠にちょうど重なる位置へ戻す。
+  const plotArea = size && (
+    <ScrollView
+      ref={hold}
+      style={StyleSheet.absoluteFill}
+      contentContainerStyle={{ width: size.width + 2 * holdOffset, height: size.height + 2 * holdOffset, padding: holdOffset }}
+      bounces={false}
+      scrollsToTop={false}
+      showsHorizontalScrollIndicator={false}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      disableScrollViewPanResponder
+      onContentSizeChange={rest}
+      onScrollEndDrag={restIfMoved}
+      onMomentumScrollEnd={restIfMoved}
     >
-      <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
-      <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
-      {indices.map((row) => (
-        <View key={row} style={{ flex: 1, flexDirection: 'row' }}>
-          {indices.map((column) => {
-            const taste = tasteFromCell(row, column);
-            const center = taste.strength === 0 && taste.bias === 0;
-            const point = center
-              ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
-              : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
-            return (
-              <View
-                key={column}
-                accessible
-                accessibilityRole="button"
-                accessibilityLanguage="ja-JP"
-                accessibilityLabel={describeTaste(taste)}
-                accessibilityState={{ selected: sameTaste(value, taste), disabled }}
-                onAccessibilityTap={() => { if (!disabled) onChange(taste); }}
-                style={{ flex: 1, minWidth: theme.size.tasteCell, minHeight: theme.size.tasteCell, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <View style={[{ borderRadius: theme.radius.full }, point]} />
-              </View>
-            );
-          })}
-        </View>
-      ))}
-      <Animated.View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[{
-          position: 'absolute', left: -markSize / 2, top: -markSize / 2, width: markSize, height: markSize, borderRadius: theme.radius.full,
-          backgroundColor: disabled ? theme.colors.disabledText : theme.colors.primary,
-        }, { transform: mark.transform }]}
-      />
-    </View>
+      <View
+        ref={plotRef}
+        {...blob.responder.panHandlers}
+        style={{ width: size.width, height: size.height, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}
+      >
+        <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
+        <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
+        {indices.map((row) => (
+          <View key={row} style={{ flex: 1, flexDirection: 'row' }}>
+            {indices.map((column) => {
+              const taste = tasteFromCell(row, column);
+              const center = taste.strength === 0 && taste.bias === 0;
+              const selected = sameTaste(value, taste);
+              const point = center
+                ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
+                : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
+              return (
+                <View
+                  key={column}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLanguage="ja-JP"
+                  accessibilityLabel={describeTaste(taste)}
+                  accessibilityHint={selected ? 'もう一度押すと未記録に戻します' : undefined}
+                  accessibilityState={{ selected, disabled }}
+                  onAccessibilityTap={() => { if (!disabled) onChange(tasteAfterTap(value, taste)); }}
+                  style={{ flex: 1, minWidth: theme.size.tasteCell, minHeight: theme.size.tasteCell, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <View style={[{ borderRadius: theme.radius.full }, point]} />
+                </View>
+              );
+            })}
+          </View>
+        ))}
+        <BlobShape blob={blob} size={size} color={disabled ? theme.colors.disabledText : theme.colors.primary} />
+      </View>
+    </ScrollView>
   );
-  const clear = clearable && value !== null;
+  const plot = <View ref={frame} onLayout={onLayout} style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1 }}>{plotArea}</View>;
   return (
     <View>
       <View
@@ -311,14 +379,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false, clea
           {plot}
           {!stacked && axis('苦味')}
         </View>
-        {/* 未記録に戻すボタンは「薄い」の行の右端に置き、図の中心をずらさない。 */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', minHeight: clearable ? theme.size.touch : undefined }}>
-          <View style={{ flex: 1 }} />
-          {axis('薄い')}
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            {clear && <IconButton icon="clear" label="味わいを未記録に戻す" tone="textMuted" disabled={disabled} onPress={() => onChange(null)} />}
-          </View>
-        </View>
+        {axis('薄い')}
         {stacked && (
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', gap: theme.space.sm }}>
             {axis('← 酸味')}
@@ -330,14 +391,12 @@ export function TastePad({ label, value, saved, onChange, disabled = false, clea
   );
 }
 
-// 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にする。
-// 未記録は、選んだ点のない図の右上に強調色の小さな点を添え、「ちょうどいい」（中央が強調色）と見分ける。読み上げは置かれた場所のラベルが担う。
+// 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にし、未記録は 9 つの点がすべて薄い色の図になる。読み上げは置かれた場所のラベルが担う。
 export function TasteGlyph({ value }: { value: TasteValue | null }) {
   const theme = useTheme();
   const dot = { width: theme.size.glyphDot, height: theme.size.glyphDot, borderRadius: theme.radius.full };
   return (
     <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: theme.space.xs, padding: theme.space.sm }}>
-      {value === null && <View style={[dot, { position: 'absolute', top: theme.space.none, right: theme.space.none, backgroundColor: theme.colors.accent }]} />}
       {indices.map((row) => (
         <View key={row} style={{ flexDirection: 'row', gap: theme.space.xs }}>
           {indices.map((column) => {

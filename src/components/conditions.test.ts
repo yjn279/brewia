@@ -33,14 +33,14 @@ describe('抽出条件の入力', () => {
   it('表示の単位と未入力を明示し、挽き目 0 を未入力と区別する', () => {
     expect(conditionFacts(filled)).toEqual([
       { field: 'beanWeight', label: '豆', value: '15', unit: 'g', spokenValue: '15 g', unset: false }, { field: 'waterWeight', label: '湯', value: '250', unit: 'g', spokenValue: '250 g', unset: false },
-      { field: 'grind', label: '挽き目', value: '—', unit: null, spokenValue: '未設定', unset: true }, { field: 'waterTemp', label: '湯温', value: '—', unit: null, spokenValue: '未設定', unset: true },
+      { field: 'grind', label: '挽き目', value: '-', unit: null, spokenValue: '未設定', unset: true }, { field: 'waterTemp', label: '湯温', value: '-', unit: null, spokenValue: '未設定', unset: true },
     ]);
-    expect(conditionFacts({ ...filled, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ field: 'grind', label: '挽き目', value: '0', unit: null, spokenValue: '0', unset: false }, { field: 'waterTemp', label: '湯温', value: '92', unit: '℃', spokenValue: '92 ℃', unset: false }]);
-    expect(conditionFacts(EMPTY_CONDITIONS).map((fact) => fact.value)).toEqual(['—', '—', '—', '—']);
+    expect(conditionFacts({ ...filled, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ field: 'grind', label: '挽き目', value: '0', unit: 'クリック', spokenValue: '0 クリック', unset: false }, { field: 'waterTemp', label: '湯温', value: '92', unit: '℃', spokenValue: '92 ℃', unset: false }]);
+    expect(conditionFacts(EMPTY_CONDITIONS).map((fact) => fact.value)).toEqual(['-', '-', '-', '-']);
   });
-  it('読み上げは「豆 15 g、湯 250 g、挽き目 未設定、湯温 未設定」の形', () => {
+  it('読み上げは「豆 15 g、湯 250 g、挽き目 0 クリック、湯温 92 ℃」の形で、未入力は「未設定」', () => {
     expect(spokenConditions(filled)).toBe('豆 15 g、湯 250 g、挽き目 未設定、湯温 未設定');
-    expect(spokenConditions({ ...filled, grind: 0, waterTemp: 92 })).toBe('豆 15 g、湯 250 g、挽き目 0、湯温 92 ℃');
+    expect(spokenConditions({ ...filled, grind: 0, waterTemp: 92 })).toBe('豆 15 g、湯 250 g、挽き目 0 クリック、湯温 92 ℃');
     expect(spokenConditions(EMPTY_CONDITIONS)).toBe('豆 未設定、湯 未設定、挽き目 未設定、湯温 未設定');
   });
 });

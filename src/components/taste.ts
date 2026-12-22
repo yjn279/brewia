@@ -42,6 +42,37 @@ export function tasteCenter(value: TasteValue, width: number, height: number): {
   return { x: ((column + 0.5) * width) / TASTE_GRID_SIZE, y: ((row + 0.5) * height) / TASTE_GRID_SIZE };
 }
 
+// 図の中心から見た点の位置。length は中心からの距離、angle は右向きを 0 として時計回りに測った角（ラジアン、−π〜π）。
+export function tastePolar(x: number, y: number, width: number, height: number): { length: number; angle: number } {
+  assertArea(width, height);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError('点の位置は有限の数にしてください。');
+  const dx = x - width / 2;
+  const dy = y - height / 2;
+  return { length: Math.hypot(dx, dy), angle: Math.atan2(dy, dx) };
+}
+
+// 角 from から見て、to と同じ向きで差がいちばん小さい角（差は −π〜π）。回して向きを変えるとき、遠回りしないために使う。
+export function nearestAngle(from: number, to: number): number {
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw new RangeError('角は有限の数にしてください。');
+  const turn = 2 * Math.PI;
+  const delta = ((((to - from) % turn) + turn + Math.PI) % turn) - Math.PI;
+  return from + delta;
+}
+
+// 押した位置を押したときの選択。いま選んでいる位置を押すと未選択（null）に戻り、ほかの位置を押すとその位置になる。
+export const tasteAfterTap = (current: TasteValue | null, pressed: TasteValue): TasteValue | null => (sameTaste(current, pressed) ? null : pressed);
+
+// 指を離したときの選択。from は押す前の選択、start・end は押した位置と離した位置（図の左上から）。
+// 押した位置から dragStart（pt）以上動いていれば引きずりで、離した位置の区画を選ぶ（押す前と同じ区画でも選んだまま）。
+// 動いていなければタップで、tasteAfterTap に従う。
+export function tasteAfterRelease({ from, start, end, dragStart, width, height }: {
+  from: TasteValue | null; start: { x: number; y: number }; end: { x: number; y: number }; dragStart: number; width: number; height: number;
+}): TasteValue | null {
+  if (!(Number.isFinite(dragStart) && dragStart > 0)) throw new RangeError('引きずりとみなす距離は正の数にしてください。');
+  if (Math.hypot(end.x - start.x, end.y - start.y) >= dragStart) return tasteFromPoint(end.x, end.y, width, height);
+  return tasteAfterTap(from, tasteFromPoint(start.x, start.y, width, height));
+}
+
 // 一覧の印、詳細の見出し、マスの読み上げで共通の言い表し方。外れている軸の語を、濃さ・偏りの順に「・」でつなぐ。
 export function describeTaste(value: TasteValue | null): string {
   if (value === null) return '味わい未記録';

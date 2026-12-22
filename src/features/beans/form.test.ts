@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormValues, canSaveBean, parseBeanId, validateBeanForm } from './form';
+import { beanFormChanged, beanFormValues, canSaveBean, parseBeanId, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -108,5 +108,26 @@ describe('保存を押せる条件', () => {
     ['価格が整数でない', { ...minimum, price: '1.5' }],
   ])('%s では押せない', (_, values) => {
     expect(canSaveBean(values)).toBe(false);
+  });
+});
+
+describe('書きかけの変更', () => {
+  it('開いたときの値のままなら変更なし', () => {
+    expect(beanFormChanged(beanFormValues())).toBe(false);
+    expect(beanFormChanged(beanFormValues(fullBean), fullBean)).toBe(false);
+  });
+  it.each([
+    ['name', '春の豆2'], ['roaster', ''], ['country', null], ['roast', 'city'], ['process', null],
+    ['region', ''], ['farm', ''], ['variety', ''], ['notes', ''], ['price', '1900'],
+  ] as const)('編集で %s を変えると変更あり', (key, value) => {
+    expect(beanFormChanged({ ...beanFormValues(fullBean), [key]: value }, fullBean)).toBe(true);
+  });
+  it('登録で 1 文字でも入れると変更あり、空白だけでも変更あり', () => {
+    expect(beanFormChanged({ ...beanFormValues(), name: '豆' })).toBe(true);
+    expect(beanFormChanged({ ...beanFormValues(), notes: ' ' })).toBe(true);
+  });
+  it('書き換えて元の値に戻すと変更なし', () => {
+    const edited = { ...beanFormValues(fullBean), price: '1900' };
+    expect(beanFormChanged({ ...edited, price: '1800' }, fullBean)).toBe(false);
   });
 });

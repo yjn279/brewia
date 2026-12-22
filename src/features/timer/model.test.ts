@@ -67,9 +67,9 @@ describe('タイマー画面の状態', () => {
     expect(session.pours).toEqual([FIRST_POUR]);
     expect(completedBrew(second, 151600)).toEqual({
       beanId: 2, startedAt: 1000, ...conditions, durationSec: 151, notes: '',
-      pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 151, water: null }],
+      pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 150, water: null }],
     });
-    expect(completedBrew(advanceSession(second, 40000), 151600).pours[1].end).toBe(39);
+    expect(completedBrew(advanceSession(second, 40000), 151600).pours[1].end).toBe(40);
     expect(() => completedBrew(session, 0)).toThrow();
   });
   it('味わい保存から提案反映へ進み、同じ提案を再反映しない', () => {
@@ -77,7 +77,7 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer(beans, history, beans[0]);
     expect(timerSuggestion(state)).toBeNull();
     const tasted = { ...state, brews: [brew(1, 1, { taste: { strength: 1, bias: -1 } })] };
-    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃かった', change: '湯量を 15 g 増やします', applied: true }, { basis: '前回は酸っぱかった', change: '挽き目を 1 目盛り細かくしてください', applied: false }] });
+    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃かった', change: '湯量を 15 g 増やします', applied: true }, { basis: '前回は酸っぱかった', change: '挽き目を 1 クリック細かくしてください', applied: false }] });
     const applied = applySuggestion(tasted);
     expect(applied.form.waterWeight).toBe('265');
     expect(applySuggestion(applied)).toBe(applied);

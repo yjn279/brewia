@@ -1,12 +1,19 @@
-import type { Bean, Brew, BrewEdit, GuestTaste, InputIssue, Pour, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, GuestTaste, InputIssue, NewBrew, Pour, Taste } from '@/domain/types';
+import { defaultBeanId, defaultConditions } from '@/logic/defaults';
 import type { PourIssue } from '@/logic/pours';
 import { conditionsForm, pourWatersForm, validateConditions, validatePourWaters, type ConditionsErrors, type ConditionsForm } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
 
 // bean は豆なしなら null。date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
-// spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」。
+// spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; spokenDate: string; summary: string; taste: string; spoken: string };
+
+// 記録のタブの「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
+export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], startedAt: number): NewBrew {
+  const beanId = defaultBeanId(beans, brews);
+  return { ...defaultConditions(brews, beanId), beanId, startedAt, durationSec: null, pours: [], notes: '' };
+}
 
 // 記録した時刻を端末の現地時刻で示す。今年なら年を省き「12/20 15:48」、年が違えば「2025/12/20 15:48」。
 function brewDates(timestamp: number, now: number): { date: string; spokenDate: string } {
@@ -28,8 +35,12 @@ function brewDates(timestamp: number, now: number): { date: string; spokenDate: 
 
 const spokenWeight = (label: string, value: number | null) => `${label} ${value === null ? '未設定' : `${value} g`}`;
 
+// 総抽出時間の表示「m:ss」と読み上げ。計っていない（null）ときは表示「-」、読み上げ「未計測」。
+export const durationText = (seconds: number | null) => (seconds === null ? '-' : formatClock(seconds));
+export const spokenDuration = (seconds: number | null) => (seconds === null ? '未計測' : formatClock(seconds));
+
 function spokenBrew(brew: Brew): string {
-  return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${formatClock(brew.durationSec)}`;
+  return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${spokenDuration(brew.durationSec)}`;
 }
 
 // 投目の読み上げの値。「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。

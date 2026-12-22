@@ -1,5 +1,5 @@
 import type { InputIssue, Pour } from '@/domain/types';
-import { durationSeconds, elapsedSeconds } from './timer';
+import { elapsedMs } from './timer';
 
 /** 投目の並びの誤り。index は誤りのある投目（0 始まり）。 */
 export type PourIssue = InputIssue & { index: number }
@@ -10,7 +10,7 @@ const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
  * 投目の並びを検査し、最初の誤りを返す。誤りがなければ null。
  * 注ぎ始めは 0 以上の整数で減らない。注ぎ終わりは注ぎ始め以上。
  * 累計湯量は 0 より大きく、値のあるものどうしで減らず、湯量が入っていればそれ以下。
- * 経過秒は秒未満を切り捨てるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
+ * 記録する秒は丸めるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
  */
 export function pourIssue(pours: readonly Pour[], waterWeight: number | null): PourIssue | null {
   let lastStart = 0;
@@ -58,18 +58,29 @@ export function nextPourStep(pours: readonly Pour[]): PourStep {
 /** 計測の開始で記録する 1 投目の注ぎ始め。 */
 export const FIRST_POUR: Readonly<Pour> = { start: 0, end: null, water: null };
 
+/** 投目に記録する秒の刻み。 */
+export const POUR_STEP_SEC = 5;
+
+/**
+ * 開始時刻から時刻 at までを、最も近い POUR_STEP_SEC の倍数の秒にする（ちょうど中間は切り上げ）。
+ * 時刻が進めば値は減らないので、押した順に記録すれば投目の並びの規則を満たす。
+ */
+export function pourSeconds(startedAt: number, at: number): number {
+  return Math.round(elapsedMs(startedAt, at) / (POUR_STEP_SEC * 1000)) * POUR_STEP_SEC;
+}
+
 /** 投目のボタンを押した時刻 now を、nextPourStep の示すところに記録した並びを返す。元の並びは変えない。 */
 export function advancePours(pours: readonly Pour[], startedAt: number, now: number): Pour[] {
-  const seconds = elapsedSeconds(startedAt, now);
+  const seconds = pourSeconds(startedAt, now);
   const step = nextPourStep(pours);
   if (step.phase === 'start') return [...pours, { start: seconds, end: null, water: null }];
   return pours.map((pour, index) => (index === pours.length - 1 ? { ...pour, end: seconds } : pour));
 }
 
-/** 終了の時刻で、注いでいる投目の注ぎ終わりを記録した並びを返す。注ぎ終わりは総抽出時間と同じ秒になる。 */
+/** 終了の時刻で、注いでいる投目の注ぎ終わりを記録した並びを返す。注ぎ終わりは投目のボタンと同じく丸めた秒。 */
 export function closePours(pours: readonly Pour[], startedAt: number, endedAt: number): Pour[] {
   const last = pours.at(-1);
   if (!last || last.end !== null) return [...pours];
-  const end = durationSeconds(startedAt, endedAt);
+  const end = pourSeconds(startedAt, endedAt);
   return [...pours.slice(0, -1), { ...last, end }];
 }

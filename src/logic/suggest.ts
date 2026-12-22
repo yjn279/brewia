@@ -6,23 +6,23 @@ import { brewsOfBean, latestBrew } from './defaults';
  *
  * 向きの前提（一般的な手挽き・電動ミルに合わせる）:
  * - 挽き目は「数値が小さいほど細かい」。細かくする = 数値を下げる、粗くする = 数値を上げる。
- * - 最小の動きは 1 目盛り（数値 1）。
+ * - 最小の動きは 1 クリック（数値 1）。
  * - 酸味（−1）→ 細かく（抽出を進める）、苦味（+1）→ 粗く（抽出を抑える）。
  */
 export const SUGGEST = {
   /** 当てはめに使う、条件の値が異なる記録の最小数 */
   minDistinctConditions: 3,
-  /** 当てはめの傾きの絶対値がこれ未満なら不安定とみなす（湯量比 1 あたり / 挽き目 1 目盛りあたりの味わいの変化） */
+  /** 当てはめの傾きの絶対値がこれ未満なら不安定とみなす（湯量比 1 あたり / 挽き目 1 クリックあたりの味わいの変化） */
   minSlope: 0.05,
   /** 少数記録方式: 1 回に動かす湯量（g） */
   waterStep: 15,
-  /** 少数記録方式: 1 回に動かす挽き目（目盛り） */
+  /** 少数記録方式: 1 回に動かす挽き目（クリック） */
   grindStep: 1,
   /** 少数記録方式: 補助として 1 回に動かす湯温（℃） */
   tempStep: 1,
   /** 当てはめ方式: 1 回に動かす湯量の上限（g） */
   maxWaterChange: 30,
-  /** 当てはめ方式: 1 回に動かす挽き目の上限（目盛り） */
+  /** 当てはめ方式: 1 回に動かす挽き目の上限（クリック） */
   maxGrindChange: 3,
   /** 挽き目の下限（これ未満には細かくしない） */
   minGrind: 0,
@@ -56,7 +56,7 @@ export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
 
 /**
  * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
- * amount は動く量（g・目盛り・℃）で、量を示せないときは null。
+ * amount は動く量（g・クリック・℃）で、量を示せないときは null。
  * applied は conditions に反映されているか。blocked はその向きにもう動かせないこと。
  */
 export type SuggestedMove = {
@@ -106,7 +106,7 @@ function fitWaterDelta(tasted: TastedBrew[], beanWeight: number, waterWeight: nu
   return delta !== 0 && sign(delta) === sign(strength) ? delta : null;
 }
 
-/** 味の偏りの軸で変える挽き目の差（目盛り）。当てはめが使えなければ null。 */
+/** 味の偏りの軸で変える挽き目の差（クリック）。当てはめが使えなければ null。 */
 function fitGrindDelta(tasted: TastedBrew[], latest: Brew, bias: number): number | null {
   if (latest.grind === null) return null;
   const fit = fitLine(tasted.flatMap((b) => (b.grind === null ? [] : [{ x: b.grind, y: b.taste.bias }])));
@@ -163,7 +163,7 @@ function biasPart(
   const basis = fitDelta === null ? `前回は${sour ? '酸っぱかった' : '苦かった'}` : FITTED_BASIS;
   const direction = sour ? '細かく' : '粗く';
   if (latest.grind === null) {
-    return { change: `挽き目を ${SUGGEST.grindStep} 目盛り${direction}してください`, basis, applied: false, moves: [move('grind', sign(taste.bias) * SUGGEST.grindStep, false)] };
+    return { change: `挽き目を ${SUGGEST.grindStep} クリック${direction}してください`, basis, applied: false, moves: [move('grind', sign(taste.bias) * SUGGEST.grindStep, false)] };
   }
   const delta = fitDelta ?? sign(taste.bias) * SUGGEST.grindStep;
   const grind = latest.grind + delta;
@@ -171,7 +171,7 @@ function biasPart(
     return { change: '挽き目はこれ以上細かくできません', basis, applied: false, moves: [{ field: 'grind', direction: 'down', amount: null, applied: false, blocked: true }] };
   }
   conditions.grind = grind;
-  const base = `挽き目を ${Math.abs(delta)} 目盛り${direction}`;
+  const base = `挽き目を ${Math.abs(delta)} クリック${direction}`;
   // 補助の湯温: 酸味 → 上げる、苦味 → 下げる。範囲を外れるときは動かさない
   if (latest.waterTemp !== null) {
     const temp = latest.waterTemp + sign(-taste.bias) * SUGGEST.tempStep;
