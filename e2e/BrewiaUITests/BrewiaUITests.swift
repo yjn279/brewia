@@ -225,6 +225,14 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// 前回の味わいの図は提案の理由として見せるだけで、押せる要素ではない。
+    func testTimerPreviousTasteIsNotButton() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        XCTAssertTrue(element("前回の味わい").exists)
+        XCTAssertFalse(button("前回の味わい").exists)
+    }
+
     /// タイマーの条件の数字は、キーボードの上の「次の数字」で欄を押さずに続けて入れられ、湯温の「入力を終える」でキーボードが閉じる。入力中の欄はバーの上に見える。
     func testTimerConditionFieldsInSequence() throws {
         try launch(Sample.empty)
