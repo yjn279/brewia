@@ -63,9 +63,9 @@ describe('App Store のスクリーンショット', () => {
 });
 
 describe('eas.json', () => {
-  it('ビルド番号は app.json の数字の文字列 "2" を使い、build の節を持たない', () => {
+  it('ビルド番号は app.json の数字の文字列 "3" を使い、build の節を持たない', () => {
     expect(appJson.expo.ios.buildNumber).toMatch(/^[0-9]+$/);
-    expect(appJson.expo.ios.buildNumber).toBe('2');
+    expect(appJson.expo.ios.buildNumber).toBe('3');
     expect(easJson.cli.appVersionSource).toBe('local');
     expect(easJson).not.toHaveProperty('build');
     expect(easJson.submit.production.ios).toBeDefined();
