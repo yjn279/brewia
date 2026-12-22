@@ -119,6 +119,8 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
           showsHorizontalScrollIndicator={false}
           contentOffset={initialOffset}
           scrollsToTop={false}
+          // キーボードが出ている間も、ページの中の欄やボタンの押下をそのまま通す（別の欄を押すと 1 回で移る）。欄の外を押して閉じるのは各ページの Screen が受け持つ。
+          keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
           onScrollBeginDrag={() => { dragging.current = true; }}
           onScroll={(event) => { if (dragging.current) setDraggedPage(pageAt(event)); }}

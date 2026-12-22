@@ -225,6 +225,32 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// タイマーの条件の数字は、キーボードを出したまま次の欄を押して続けて入れられる。欄を移るあいだキーボードは閉じず、入力中の欄はキーボードの上に見え、どの欄も打ったとおりの値になる。
+    func testTimerConditionFieldsInSequence() throws {
+        try launch(Sample.empty)
+        settled(button("開始"))
+        let entries = [("豆量、グラム", "15"), ("湯量、グラム", "250"), ("挽き目、クリック、数が小さいほど細かい", "18"), ("湯温、度", "92")]
+        type(entries[0].1, into: entries[0].0)
+        for (index, (label, text)) in entries.enumerated() {
+            let target = field(label)
+            if index > 0 {
+                tap(target)
+                waitUntil("「\(label)」が入力中") {
+                    XCTAssertGreaterThan(app.keyboards.count, 0, "「\(label)」へ移るあいだにキーボードが閉じた")
+                    return (target.value(forKey: "hasKeyboardFocus") as? Bool) == true
+                }
+                target.typeText(text)
+            }
+            XCTAssertLessThanOrEqual(settled(target).maxY, app.keyboards.firstMatch.frame.minY, label)
+            XCTAssertEqual(value(target), text, label)
+        }
+        closeKeyboard(besides: entries[entries.count - 1].0)
+        let start = button("開始")
+        settled(start)
+        XCTAssertTrue(start.isEnabled)
+        for (label, text) in entries { XCTAssertEqual(value(field(label)), text, label) }
+    }
+
     /// 前回の味わいの図は提案の理由として見せるだけで、押せる要素ではない。
     func testTimerPreviousTasteIsNotButton() throws {
         try launch(Sample.full)
