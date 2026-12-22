@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, selfNameIssue, spokenDuration, spokenPour, withSavedGuests, type RecordDraft } from './model';
+import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, selfNameIssue, spokenDuration, spokenPour, withSaved, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -189,7 +189,7 @@ describe('1 人分の保存の反映', () => {
     const edited: RecordDraft = { ...recordDraft(brew), notes: '書きかけ', taste, guests: [...brew.guests, { name: 'X', taste: null }, { name: 'Y', taste: null }] };
     const afterY = { ...brew, guests: [...brew.guests, { name: 'Y', taste: null, share: shareY }] };
     const afterX = { ...afterY, guests: [...afterY.guests, { name: 'X', taste: null, share: shareX }] };
-    const reflected = withSavedGuests(withSavedGuests(edited, brew, afterY), afterY, afterX);
+    const reflected = withSaved(withSaved(edited, brew, afterY), afterY, afterX);
     expect(reflected).toEqual({ ...edited, guests: afterX.guests });
     expect(checkRecord(afterX, reflected)).toMatchObject({ changed: true, edit: { notes: '書きかけ', taste, guests: afterX.guests } });
     expect(checkRecord(afterX, { ...reflected, notes: brew.notes, taste: null }).changed).toBe(false);
@@ -199,10 +199,28 @@ describe('1 人分の保存の反映', () => {
     const before = { ...brew, guests: [...brew.guests, { name: 'X', taste: null, share: shareX }] };
     const after = { ...brew, guests: [...brew.guests, { name: 'X', taste, notes: 'X のメモ' }] };
     const edited: RecordDraft = { ...recordDraft(before), guests: [{ name: 'ゲストA', taste: { strength: 0, bias: 0 } }, { name: 'X', taste: null, share: shareX }] };
-    const reflected = withSavedGuests(edited, before, after);
+    const reflected = withSaved(edited, before, after);
     expect(reflected.guests).toEqual([{ name: 'ゲストA', taste: { strength: 0, bias: 0 } }, { name: 'X', taste, notes: 'X のメモ' }]);
     expect(checkRecord(after, { ...reflected, guests: recordDraft(after).guests }).changed).toBe(false);
     expect(checkRecord(after, reflected).edit?.guests).toEqual([{ name: 'ゲストA', taste: { strength: 0, bias: 0 } }, { name: 'X', taste, notes: 'X のメモ' }]);
+  });
+});
+
+describe('ほかの画面で確定した内容の反映', () => {
+  const taste = { strength: 1, bias: -1 };
+  const after: Brew = { ...brew, grind: 5, notes: 'ほかで書いた', taste, pours: [{ start: 0, end: 20, water: 60 }, { start: 30, end: 45, water: 250 }], guests: [] };
+
+  it('書き換えていない項目は保存後の値にし、書き換えた項目は残す', () => {
+    const edited: RecordDraft = { ...recordDraft(brew), notes: '書きかけ' };
+    expect(withSaved(edited, brew, after)).toEqual({ ...recordDraft(after), notes: '書きかけ' });
+    expect(withSaved(recordDraft(brew), brew, after)).toEqual(recordDraft(after));
+  });
+  it('ゲストは、保存で足された人を入れ、取り除かれた人は書き換えていなければ外し、書き換えていれば残す', () => {
+    const added = { ...brew, guests: [...brew.guests, { name: 'X', taste }] };
+    expect(withSaved(recordDraft(brew), brew, added).guests).toEqual(added.guests);
+    expect(withSaved(recordDraft(brew), brew, after).guests).toEqual([]);
+    const retasted: RecordDraft = { ...recordDraft(brew), guests: [{ name: 'ゲストA', taste }] };
+    expect(withSaved(retasted, brew, after).guests).toEqual([{ name: 'ゲストA', taste }]);
   });
 });
 

@@ -115,21 +115,40 @@ const sameGuest = (first: Guest, second: Guest) =>
 const sameGuests = (first: readonly Guest[], second: readonly Guest[]) =>
   first.length === second.length && first.every((guest, index) => sameGuest(guest, second[index]));
 
-// ゲスト 1 人分の保存（入力を頼んだとき、届いたとき）のあと、保存前の抽出 before と保存後の抽出 after を下書きに映す。
-// 保存で変わったゲストは保存後の内容にし、ゲストの並びを保存後の並び（保存していない人は後ろ）にそろえる。ほかの書き換えは残す。
-export function withSavedGuests(draft: RecordDraft, before: Brew, after: Brew): RecordDraft {
-  const drafted = (name: string) => draft.guests.find((guest) => guest.name.trim() === name);
-  const saved = after.guests.map((guest) => {
-    const previous = before.guests.find((candidate) => candidate.name === guest.name);
-    const current = drafted(guest.name);
-    return current !== undefined && previous !== undefined && sameGuest(previous, guest) ? current : { ...guest };
-  });
-  const unsaved = draft.guests.filter((guest) => !after.guests.some((candidate) => candidate.name === guest.name.trim()));
-  return { ...draft, guests: [...saved, ...unsaved] };
-}
-
 const sameList = (first: readonly string[], second: readonly string[]) =>
   first.length === second.length && first.every((value, index) => value === second[index]);
+
+// 保存前の抽出 before に向けて書いた下書きを、保存後の抽出 after に載せ替える。ゲスト 1 人分の保存（入力を頼んだとき、届いたとき）と、
+// ほかの画面で確定した内容の読み直しのあとに使う。下書きで書き換えていない項目は保存後の値にし、書き換えた項目は残す。
+// ゲストは 1 人ずつ扱い、保存で変わった人は保存後の内容、保存で取り除かれた人は下書きで書き換えていなければ外す。
+// 並びは保存後の並び（保存していない人は後ろ）にそろえる。
+export function withSaved(draft: RecordDraft, before: Brew, after: Brew): RecordDraft {
+  const original = recordDraft(before);
+  const saved = recordDraft(after);
+  const conditions = { ...draft.conditions };
+  for (const field of Object.keys(original.conditions) as (keyof ConditionsForm)[]) {
+    if (draft.conditions[field] === original.conditions[field]) conditions[field] = saved.conditions[field];
+  }
+  const savedGuests = after.guests.map((guest) => {
+    const previous = before.guests.find((candidate) => candidate.name === guest.name);
+    const current = draft.guests.find((candidate) => candidate.name.trim() === guest.name);
+    return current !== undefined && previous !== undefined && sameGuest(previous, guest) ? current : { ...guest };
+  });
+  const unsaved = draft.guests.filter((guest) => {
+    const name = guest.name.trim();
+    if (after.guests.some((candidate) => candidate.name === name)) return false;
+    const previous = before.guests.find((candidate) => candidate.name === name);
+    return previous === undefined || !sameGuest(previous, guest);
+  });
+  return {
+    beanId: draft.beanId === original.beanId ? saved.beanId : draft.beanId,
+    conditions,
+    waters: sameList(draft.waters, original.waters) ? saved.waters : draft.waters,
+    notes: draft.notes === original.notes ? saved.notes : draft.notes,
+    taste: sameTaste(draft.taste, original.taste) ? saved.taste : draft.taste,
+    guests: [...savedGuests, ...unsaved],
+  };
+}
 
 const takenIssue = (name: string): InputIssue => ({ text: '追加済み', spoken: `「${name}」はすでに飲んだ人にいます。` });
 

@@ -93,11 +93,12 @@ describe('タイマー画面の状態', () => {
     expect(timerSuggestion(state)?.kind).toBe('keep');
     expect(applySuggestion(state)).toBe(state);
   });
-  it('味わいの状態は、保存した抽出が残っていれば読み直しで保ち（豆は読み直す）、消えていれば用意に戻る', () => {
+  it('味わいの状態は、保存した抽出が残っていれば読み直しで保ち（豆と抽出は今の内容にする）、消えていれば用意に戻る', () => {
     const finished: TimerState = { status: 'finished', bean: beans[1], brew: brew(5, 2), endedAt: 151000, guestNames: ['ゆう'], selfName: null };
     const renamed = { ...beans[1], name: '新しい名前' };
-    expect(restoreTimer({ beans: [beans[0], renamed], brews: [brew(5, 2)], session: null }, finished)).toEqual({ ...finished, bean: renamed });
-    expect(restoreTimer({ beans: [beans[0]], brews: [brew(5, null)], session: null }, finished)).toEqual({ ...finished, bean: null });
+    const tasted = brew(5, 2, { notes: '記録のタブで書いた' });
+    expect(restoreTimer({ beans: [beans[0], renamed], brews: [tasted], session: null }, finished)).toEqual({ ...finished, bean: renamed, brew: tasted });
+    expect(restoreTimer({ beans: [beans[0]], brews: [brew(5, null)], session: null }, finished)).toEqual({ ...finished, bean: null, brew: brew(5, null) });
     expect(restoreTimer({ beans, brews: [brew(1, 1)], session: null }, finished)).toMatchObject({ status: 'ready', bean: beans[0] });
   });
   it('保存済みの計測は開始時刻で識別する（保存のあとに豆が消えて豆なしになっていても）', () => {

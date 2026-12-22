@@ -54,13 +54,13 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
       endedAt: previous.status === 'running' && previous.session.startedAt === session.startedAt ? previous.endedAt : null,
     };
   }
-  // 味わいの状態は、保存した抽出が残っていれば保ち、消されていれば用意に戻す。
+  // 味わいの状態は、保存した抽出が残っていればその今の内容で保ち、消されていれば用意に戻す。
   if (previous.status === 'finished') {
     const saved = brews.find((brew) => brew.id === previous.brew.id);
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, bean };
+      return { ...previous, bean, brew: saved };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。
