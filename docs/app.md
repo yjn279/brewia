@@ -181,7 +181,7 @@
 
 自分の名前は `brewia.db` とは別に、expo-sqlite の kv-store（端末内の SQLite ファイル `ExpoSQLiteStorage`）に鍵 `selfName` の文字列で 1 つだけ置きます。決めていないときは鍵がありません。サーバーへは送りません。
 
-すべてのデータの消去は、`brews`・`beans`・`timer_session` の行を 1 つのトランザクションで消します。途中で失敗すると巻き戻し、何も消えません。版の番号と、番号の採番（`sqlite_sequence`）はそのまま残ります。
+すべてのデータの消去は、`brews`・`beans`・`timer_session` の行を 1 つのトランザクションで消します。途中で失敗すると巻き戻し、何も消えません。版の番号と、番号の採番（`sqlite_sequence`）と、自分の名前はそのまま残ります。
 
 ### 版の管理と移行
 
