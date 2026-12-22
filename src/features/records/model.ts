@@ -115,6 +115,19 @@ const sameGuest = (first: Guest, second: Guest) =>
 const sameGuests = (first: readonly Guest[], second: readonly Guest[]) =>
   first.length === second.length && first.every((guest, index) => sameGuest(guest, second[index]));
 
+// ゲスト 1 人分の保存（入力を頼んだとき、届いたとき）のあと、保存前の抽出 before と保存後の抽出 after を下書きに映す。
+// 保存で変わったゲストは保存後の内容にし、ゲストの並びを保存後の並び（保存していない人は後ろ）にそろえる。ほかの書き換えは残す。
+export function withSavedGuests(draft: RecordDraft, before: Brew, after: Brew): RecordDraft {
+  const drafted = (name: string) => draft.guests.find((guest) => guest.name.trim() === name);
+  const saved = after.guests.map((guest) => {
+    const previous = before.guests.find((candidate) => candidate.name === guest.name);
+    const current = drafted(guest.name);
+    return current !== undefined && previous !== undefined && sameGuest(previous, guest) ? current : { ...guest };
+  });
+  const unsaved = draft.guests.filter((guest) => !after.guests.some((candidate) => candidate.name === guest.name.trim()));
+  return { ...draft, guests: [...saved, ...unsaved] };
+}
+
 const sameList = (first: readonly string[], second: readonly string[]) =>
   first.length === second.length && first.every((value, index) => value === second[index]);
 

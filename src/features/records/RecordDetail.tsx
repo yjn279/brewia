@@ -1,20 +1,23 @@
-import { useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, AppState, Keyboard, Share, View, useWindowDimensions } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import SelfNameStorage from 'expo-sqlite/kv-store';
 import { AppText, BeanChooser, Button, ConditionsEditor, FormGroup, Icon, IconButton, IssueText, Screen, StepLine, TastePad, TextField, useConfirmDiscard } from '@/components';
 import { describeTaste } from '@/components/taste';
-import { deleteBrew, updateBrew } from '@/db';
-import type { Bean, Taste } from '@/domain/types';
+import { deleteBrew, receiveGuest, shareGuest, updateBrew } from '@/db';
+import type { Bean, Brew, Guest, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { NameSheet } from './NameSheet';
-import { checkRecord, durationText, guestNameIssue, recordDraft, selfNameIssue, spokenDuration, spokenPour, type RecordDraft, type RecordEntry } from './model';
+import { checkRecord, durationText, guestNameIssue, recordDraft, selfNameIssue, spokenDuration, spokenPour, withSavedGuests, type RecordDraft, type RecordEntry } from './model';
 import { selfLabel, writeSelfName } from './selfName';
+import { guestState, issueShare, receiveShares, type GuestState, type IssuedShare } from './share';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 欄）、投目と累計湯量、メモ。
 // 自分の名前は、選んでいる自分をもう一度押して変え、「確定」を待たずに端末に置く。
+// ゲストに味わいの入力を頼む（共有の印）と、届いた味わいの取り込みは、「確定」を待たずにそのゲスト 1 人分だけを保存する。
+// 取り込みは画面を開いたときと前面に戻ったときに行い、入力待ちのゲストがいなければ通信しない。
 export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName }: { entry: RecordEntry; beans: Bean[]; guestNames: string[]; selfName: string | null }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -25,10 +28,13 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
   const [selfName, setSelfName] = useState(savedSelfName);
   // sheet は開いている名前の面。guest はゲストを足す面、self は自分の名前を変える面。
   const [sheet, setSheet] = useState<'guest' | 'self' | null>(null);
-  const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
+  const [operation, setOperation] = useState<'save' | 'delete' | 'share' | null>(null);
   const busyRef = useRef(false);
   const busy = operation !== null;
-  const { brew } = entry;
+  // brew は保存済みの抽出。1 人分の保存のたびに保存後の抽出に置き換える。now は入力待ちと期限切れを分ける時刻。
+  const [brew, setBrew] = useState(entry.brew);
+  const brewRef = useRef(entry.brew);
+  const [now, setNow] = useState(Date.now);
   const check = checkRecord(brew, draft);
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
@@ -41,6 +47,66 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
   const setTaste = (value: Taste | null) => setDraft((current) => person === null
     ? { ...current, taste: value }
     : { ...current, guests: current.guests.map((candidate) => (candidate.name === person ? { ...candidate, taste: value } : candidate)) });
+
+  const applySaved = useCallback((after: Brew) => {
+    const before = brewRef.current;
+    brewRef.current = after;
+    setBrew(after);
+    setDraft((current) => withSavedGuests(current, before, after));
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    let receiving = false;
+    async function receive(at: number) {
+      if (receiving) return;
+      receiving = true;
+      const before = brewRef.current;
+      try {
+        const after = await receiveShares(before, at, fetch, receiveGuest);
+        if (mounted && after !== before) applySaved(after);
+      } finally {
+        receiving = false;
+      }
+    }
+    void receive(Date.now());
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return;
+      const at = Date.now();
+      setNow(at);
+      void receive(at);
+    });
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [applySaved]);
+
+  // 受け渡し口を発行し、そのゲストに付けて保存してから、iPhone の共有の画面で入力の URL を送る。
+  async function share(name: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setOperation('share');
+    Keyboard.dismiss();
+    let issued: IssuedShare;
+    try {
+      issued = await issueShare(fetch);
+      applySaved(await shareGuest(brewRef.current.id, name, { id: issued.id, key: issued.key, expiresAt: issued.expiresAt }));
+    } catch (cause) {
+      console.error('味わいの入力を頼めませんでした。', cause);
+      Alert.alert('入力を頼めませんでした', '記録はそのままです。もう一度押してください。', [{ text: '閉じる' }]);
+      return;
+    } finally {
+      busyRef.current = false;
+      setOperation(null);
+    }
+    try {
+      await Share.share({ url: issued.url });
+    } catch (cause) {
+      console.error('共有の画面を開けませんでした。', cause);
+      Alert.alert('共有の画面を開けませんでした', 'もう一度押してください。', [{ text: '閉じる' }]);
+    }
+  }
 
   async function confirm() {
     const edit = check.edit;
@@ -100,12 +166,19 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
     setSheet(null);
   }
 
-  const personButton = (name: string | null, value: Taste | null) => (
+  // 共有の印を出すゲスト。味わいを選んでいず、保存していない人か、入力を頼んだ（待ち・期限切れの）人。
+  const shareable = (candidate: Guest) => candidate.taste === null
+    && (candidate.share !== undefined || !brew.guests.some((saved) => saved.name === candidate.name.trim()));
+
+  // state は、味わいを選んでいないゲストの入力待ち・期限切れ。味わいがあれば普通の見た目にする。
+  const personButton = (name: string | null, value: Taste | null, state: GuestState = 'plain') => (
     <Button
       key={name ?? ''}
       label={name ?? selfLabel(selfName)}
       selected={person === name}
-      accessibilityValue={describeTaste(value)}
+      icon={state === 'plain' ? undefined : state}
+      faded={state === 'expired'}
+      accessibilityValue={state === 'waiting' ? '入力待ち' : state === 'expired' ? '期限切れ' : describeTaste(value)}
       accessibilityHint={name === null ? '選んでいるときに押すと、名前を変えられます' : undefined}
       disabled={busy}
       onPress={() => {
@@ -133,7 +206,14 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
       <View style={{ gap: theme.space.lg }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
           {personButton(null, draft.taste)}
-          {draft.guests.map((candidate) => personButton(candidate.name, candidate.taste))}
+          {draft.guests.map((candidate) => (
+            <View key={candidate.name} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {personButton(candidate.name, candidate.taste, candidate.taste === null ? guestState(candidate, now) : 'plain')}
+              {shareable(candidate) && (
+                <IconButton icon="share" label={`${candidate.name}に味わいの入力を頼む`} disabled={busy} onPress={() => { void share(candidate.name); }} />
+              )}
+            </View>
+          ))}
           <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); setSheet('guest'); }} />
         </View>
         <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
@@ -167,6 +247,9 @@ export function RecordDetail({ entry, beans, guestNames, selfName: savedSelfName
         </FormGroup>
       )}
       <FormGroup>
+        {guest?.notes !== undefined && (
+          <TextField label={`${guest.name}のメモ`} value={guest.notes} multiline editable={false} onChangeText={() => {}} />
+        )}
         <TextField label="メモ" value={draft.notes} multiline editable={!busy}
           onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
       </FormGroup>

@@ -131,7 +131,8 @@ describe('receiveShares', () => {
   });
 
   it.each([
-    ['通信の例外', () => Promise.reject(new Error('offline'))],
+    ['通信の例外', () => Promise.reject(new Error(`offline: ${SHARE_ORIGIN}/api/requests/${waiting.id}`))],
+    ['JSON でない本文', () => new Response(`{"key":"${waiting.key}"`, { status: 200 })],
     ['期限内の 404', () => new Response(null, { status: 404 })],
     ['500', () => new Response(null, { status: 500 })],
     ['味わいが範囲外', () => json(answered({ strength: 2, bias: 0 }, ''), 200)],
@@ -152,5 +153,25 @@ describe('receiveShares', () => {
     ]);
     expect(await repo.getBrew(before.id)).toEqual(saved);
     expect(errors).toHaveBeenCalled();
+    expectNoSecretsLogged();
+  });
+
+  it('保存の失敗も、その人を待ちのまま残し、ログに id・鍵・名前・メモを出さない', async () => {
+    const before = await sharedBrew();
+    await repo.shareGuest(before.id, 'ゲストB', { ...waiting, id: 'd'.repeat(64) });
+    const fetcher = fetcherOf({
+      [waiting.id]: () => json(answered({ strength: 1, bias: 0 }, 'B のメモ'), 200),
+      [other.id]: () => json({ expiresAt: 10_000, answer: null }, 200),
+    });
+    const saved = await receiveShares(before, now, fetcher, repo.receiveGuest);
+    expect(saved).toEqual(before);
+    expect(errors).toHaveBeenCalled();
+    expectNoSecretsLogged();
   });
 });
+
+/** ログに、受け渡し口の場所・id・鍵、ゲストの名前、メモが出ていない。 */
+function expectNoSecretsLogged() {
+  const logged = errors.mock.calls.flat().map((value: unknown) => (value instanceof Error ? `${value.message}\n${value.stack ?? ''}` : String(value))).join('\n');
+  for (const secret of [SHARE_ORIGIN, waiting.id, waiting.key, other.id, other.key, 'ゲスト', 'メモ']) expect(logged).not.toContain(secret);
+}

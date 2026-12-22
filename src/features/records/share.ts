@@ -22,11 +22,28 @@ export type ReceiveGuest = (brewId: number, shareId: string, taste: Taste, notes
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isTasteValue = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= -1 && (value as number) <= 1;
 
+/**
+ * 通信して、決まった状態のときだけ本文を JSON で読む。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
+ * （例外はそのままログに残るため）。
+ */
+async function send(fetcher: Fetcher, url: string, init: RequestInit, status: number, what: string): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetcher(url, init);
+  } catch {
+    throw new Error(`${what} request failed`);
+  }
+  if (response.status !== status) throw new Error(`${what} failed with status ${response.status}`);
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(`${what} returned a body that is not JSON`);
+  }
+}
+
 /** 受け渡し口を発行する。本文は送らない。201 で決まった形のときだけ返し、それ以外は例外。 */
 export async function issueShare(fetcher: Fetcher): Promise<IssuedShare> {
-  const response = await fetcher(`${SHARE_ORIGIN}/api/requests`, { method: 'POST', headers: { 'Content-Length': '0' } });
-  if (response.status !== 201) throw new Error(`Share issue failed with status ${response.status}`);
-  const body: unknown = await response.json();
+  const body = await send(fetcher, `${SHARE_ORIGIN}/api/requests`, { method: 'POST', headers: { 'Content-Length': '0' } }, 201, 'Share issue');
   if (
     !isRecord(body) ||
     typeof body.id !== 'string' ||
@@ -44,11 +61,7 @@ export async function issueShare(fetcher: Fetcher): Promise<IssuedShare> {
 
 /** 受け渡し口に届いた内容を受け取る。200 の決まった形のときだけ返し、それ以外の状態や形の誤りは例外。 */
 export async function fetchShareAnswer(share: GuestShare, fetcher: Fetcher): Promise<ShareAnswer> {
-  const response = await fetcher(`${SHARE_ORIGIN}/api/requests/${share.id}`, {
-    headers: { Authorization: `Bearer ${share.key}` },
-  });
-  if (response.status !== 200) throw new Error(`Share receive failed with status ${response.status}`);
-  const body: unknown = await response.json();
+  const body = await send(fetcher, `${SHARE_ORIGIN}/api/requests/${share.id}`, { headers: { Authorization: `Bearer ${share.key}` } }, 200, 'Share receive');
   if (!isRecord(body) || !('answer' in body)) throw new Error('Share receive returned an unexpected body');
   const { answer } = body;
   if (answer === null) return null;

@@ -104,6 +104,9 @@ const icons = {
   pourStart: 'play.fill',
   pourEnd: 'stop.fill',
   addPerson: 'person.badge.plus',
+  share: 'square.and.arrow.up',
+  waiting: 'hourglass',
+  expired: 'clock.badge.xmark',
   adjust: 'slider.horizontal.3',
   edit: 'pencil',
   delete: 'trash',
@@ -145,7 +148,8 @@ const shared = {
     tastePad: 264, tasteCell: 64, tasteDot: 6, tasteRing: 14, tasteMark: 26, tasteRoot: 20, tasteNeck: 12, tasteReach: 124, tasteBeads: 32, tasteHold: 1, glyphDot: 6, roastSwatch: 14,
   },
   borderWidth: { none: 0, regular: 1 },
-  opacity: { pressed: 0.6, resting: 1, hidden: 0 },
+  // faded は期限の切れたものの薄さ。
+  opacity: { pressed: 0.6, resting: 1, hidden: 0, faded: 0.5 },
   // 味わいの塊の動き。ばねは Animated.spring の stiffness・damping・mass。
   // tasteFollow は、引きずっている間に頭が指の真下へ追いつくばね（減衰比 約 0.8、約 0.1 秒）。
   // tasteSnap は、押した位置へ頭が伸びるとき、離した位置の中心へ頭が吸い付くとき、中央へ縮むときのばね（減衰比 約 0.55）。1 回だけ行き過ぎて戻り、0.5 秒ほどで止まる。

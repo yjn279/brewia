@@ -17,6 +17,8 @@ export type ButtonProps = {
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人など）になる。選択中は強調色の輪郭、選ばれていなければ輪郭なしの控えめな文字。
   selected?: boolean;
+  // faded は期限の切れたものなど、効いていないことを示す薄い見た目。押せることは変わらない。
+  faded?: boolean;
   accessibilityLabel?: string;
   accessibilityValue?: string;
   accessibilityHint?: string;
@@ -25,7 +27,7 @@ export type ButtonProps = {
 
 // 塗りは primary だけ。secondary は細い輪郭と本文の色、quiet は強調色の文字だけ、destructive は危険色の文字だけ。
 export function Button({
-  label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected,
+  label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, faded = false,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
@@ -66,7 +68,7 @@ export function Button({
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       }, style]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, opacity: faded ? theme.opacity.faded : theme.opacity.resting }}>
         {busy && <ActivityIndicator color={theme.colors.disabledText} />}
         {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour || iconOnly ? 'regular' : 'small'} />}
         {!iconOnly && <AppText variant={pour ? 'title' : outlined ? 'label' : 'body'} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}

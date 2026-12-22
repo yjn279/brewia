@@ -133,12 +133,12 @@ function assertGuests(guests: Guest[]): void {
   for (const guest of guests) {
     const name = guest.name.trim();
     if (name === '') throw new Error('Guest name is required');
-    if (names.has(name)) throw new Error(`Guest name is duplicated: ${name}`);
+    if (names.has(name)) throw new Error('Guest name is duplicated');
     names.add(name);
     if (guest.taste !== null) assertTaste(guest.taste);
-    else if (guest.share === undefined) throw new Error(`Guest without taste must have a share: ${name}`);
+    else if (guest.share === undefined) throw new Error('Guest without taste must have a share');
     if (guest.share !== undefined) assertShare(guest.share);
-    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '')) throw new Error(`Guest notes must be a non-empty string: ${name}`);
+    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '')) throw new Error('Guest notes must be a non-empty string');
   }
 }
 
@@ -341,7 +341,7 @@ export function createRepository(db: Db) {
       return changeGuests(id, (guests) => {
         const found = guests.find((guest) => guest.name === trimmed);
         if (found === undefined) return [...guests, { name: trimmed, taste: null, share }];
-        if (found.taste !== null) throw new Error(`Guest already has a taste: ${trimmed}`);
+        if (found.taste !== null) throw new Error('Guest already has a taste');
         return guests.map((guest) => (guest === found ? { ...guest, share } : guest));
       });
     },
@@ -353,7 +353,7 @@ export function createRepository(db: Db) {
     async receiveGuest(id: number, shareId: string, taste: Taste, notes: string): Promise<Brew> {
       return changeGuests(id, (guests) => {
         const found = guests.find((guest) => guest.share?.id === shareId);
-        if (found === undefined) throw new Error(`Guest share not found: ${shareId}`);
+        if (found === undefined) throw new Error('Guest share not found');
         return guests.map((guest) => (guest === found ? { name: guest.name, taste, ...(notes === '' ? {} : { notes }) } : guest));
       });
     },
