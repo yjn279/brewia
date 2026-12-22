@@ -15,7 +15,7 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 
   onChangeText: (value: string) => void;
   // unit は欄の中の右に出す単位。
   unit?: string;
-  // error は入力した値の誤り。輪郭を危険色にし、読み上げで全文を告げ、欄の下に短い語句を 1 行出す。errorText が false なら語句を出さない（呼び出し元が出す）。
+  // error は入力した値の誤り。輪郭を危険色にし、欄の読み上げのヒントで全文を告げ、欄の下に短い語句を 1 行出す。errorText が false なら語句を出さない（呼び出し元が出す）。
   error?: InputIssue;
   errorText?: boolean;
   // missing は埋める必要のある空欄。輪郭を強調色にして示す。
@@ -90,7 +90,7 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
   );
 }
 
-// 入力の誤りの理由。画面には短い語句を 1 行で出し、読み上げは全文にする。
+// 入力の誤りの理由を、画面に短い語句で 1 行出す。全文は誤りのある欄の読み上げが告げるので、この語句は読み上げから隠す。
 export function IssueText({ issue }: { issue: InputIssue }) {
-  return <AppText variant="caption" tone="danger" accessibilityRole="alert" accessibilityLabel={issue.spoken} numberOfLines={1}>{issue.text}</AppText>;
+  return <AppText variant="caption" tone="danger" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" numberOfLines={1}>{issue.text}</AppText>;
 }
