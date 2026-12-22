@@ -85,8 +85,8 @@ export function TextField({ label, mark, value, onChangeText, unit, error, error
             setContentHeight(event.nativeEvent.contentSize.height);
             props.onContentSizeChange?.(event);
           }}
-          // メモ以外の欄は、押した位置によらず、値の末尾から続けて書ける（大きな文字や折り返しで、押した位置が値の途中に当たっても）。
-          onFocus={(event) => { setFocused(true); if (!multiline) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
+          // メモ以外の欄は、押した位置によらず、値の末尾から続けて書ける（大きな文字や折り返しで、押した位置が値の途中に当たっても）。空の欄はカーソルが末尾にあるので送らない。
+          onFocus={(event) => { setFocused(true); if (!multiline && value) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
           style={{
             flex: figure ? undefined : 1,
