@@ -207,6 +207,33 @@ final class BrewiaUITests: AppTestCase {
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "保存") }
     }
 
+    /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せず、提案を反映すると欄の値が変わる。
+    func testTimerConditionFields() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        for label in ["豆量、グラム", "湯温、度"] { checkKeyboard(field: label, button: "開始") }
+        let start = button("開始")
+        replace("湯温、度", with: "200")
+        closeKeyboard(besides: "湯温、度")
+        waitUntil("「開始」を押せない") { start.exists && !start.isEnabled }
+        replace("湯温、度", with: "92")
+        closeKeyboard(besides: "湯温、度")
+        waitUntil("「開始」を押せる") { start.isEnabled }
+        tap(button("提案を反映"))
+        waitUntil("挽き目と湯温が提案の値") {
+            value(field("挽き目、クリック、数が小さいほど細かい")) == "17" && value(field("湯温、度")) == "93"
+        }
+    }
+
+    /// 欄の末尾を押し、今の値を消して text に入れ替える。
+    func replace(_ label: String, with text: String) {
+        let target = field(label)
+        settled(target)
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        waitForKeyboard(true)
+        target.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(target).count) + text)
+    }
+
     /// 入力中の欄はキーボードの上に、キーボードを閉じたあとは下のボタンの上に、全体が見える。
     func checkKeyboard(field label: String, button footer: String) {
         type("1", into: label)

@@ -6,15 +6,7 @@ import { FieldMark } from './ConditionFacts';
 import { Icon } from './Icon';
 import { TextField } from './TextField';
 import { formatClock } from '@/logic/timer';
-import { validateConditions, type ConditionField, type ConditionsForm } from './conditions';
-
-// name は欄の上に出す名前、label は読み上げの名前。
-const fields: { field: ConditionField; name: string; label: string; unit: string; inputMode: 'decimal' }[] = [
-  { field: 'beanWeight', name: '豆量', label: '豆量、グラム', unit: 'g', inputMode: 'decimal' },
-  { field: 'waterWeight', name: '湯量', label: '湯量、グラム', unit: 'g', inputMode: 'decimal' },
-  { field: 'grind', name: '挽き目', label: '挽き目、クリック、数が小さいほど細かい', unit: 'クリック', inputMode: 'decimal' },
-  { field: 'waterTemp', name: '湯温', label: '湯温、度', unit: '℃', inputMode: 'decimal' },
-];
+import { conditionInputs, validateConditions, type ConditionsForm } from './conditions';
 
 // 番号の丸。「何投目」を示す。
 // 直径は theme の badge を下限に、拡大した数字の行の高さと枠が収まる大きさまで広げ、どの文字の大きさでも正円にする。
@@ -104,7 +96,7 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
   const half = { flexGrow: 1, flexBasis: theme.layout.halfBasis };
   return (
     <View style={{ flexDirection: stacked ? 'column' : 'row', flexWrap: stacked ? 'nowrap' : 'wrap', gap: theme.space.lg }}>
-      {fields.map(({ field, name, label, unit, inputMode }) => (
+      {conditionInputs.map(({ field, name, label, unit }) => (
         <View key={field} style={[!stacked && half, { gap: theme.space.sm }]}>
           <TextField
             label={label}
@@ -117,7 +109,7 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
             value={form[field]}
             onChangeText={(value) => onChange({ ...form, [field]: value })}
             unit={unit}
-            inputMode={inputMode}
+            inputMode="decimal"
             editable={!disabled}
             error={errors[field]}
           />
