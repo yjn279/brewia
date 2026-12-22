@@ -14,3 +14,4 @@ export { beanMarks, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { ConditionsEditor, OrdinalBadge, StepLine } from './ConditionsEditor';
 export { ConditionFacts, type Delta } from './ConditionFacts';
 export { useConfirmDiscard } from './useConfirmDiscard';
+export { Fade, useReduceMotion } from './Fade';

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { useReduceMotion } from './Fade';
 import { describeTaste, nearestAngle, sameTaste, spokenTasteState, tasteAfterRelease, tasteAfterTap, tasteCenter, tasteFromCell, tasteFromPoint, tastePolar, TASTE_GRID_SIZE, type TasteValue } from './taste';
 
 type TastePadProps = {
@@ -195,23 +196,6 @@ class Blob {
     else this.reach(this.polarOf(tasteCenter(taste, size.width, size.height), size), input.motion.snap);
     if (!sameTaste(taste, drag.from)) input.onChange(taste);
   }
-}
-
-// 「視差効果を減らす」の設定。
-function useReduceMotion() {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => { if (active) setReduce(enabled); })
-      .catch((cause: unknown) => console.error('視差効果を減らす設定を読めませんでした。', cause));
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return reduce;
 }
 
 function useBlob({ value, disabled, onChange }: { value: TasteValue | null; disabled: boolean; onChange: (value: TasteValue | null) => void }) {

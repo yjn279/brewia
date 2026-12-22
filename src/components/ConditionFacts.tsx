@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 import type { BrewConditions } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { Fade } from './Fade';
 import { Icon } from './Icon';
 import { conditionFacts, spokenConditions, type ConditionField } from './conditions';
 
@@ -35,6 +36,7 @@ type ConditionFactsProps = {
   conditions: BrewConditions;
   deltas?: Partial<Record<ConditionField, Delta>>;
   // onPress があると、まとまり全体が条件の調整を開くボタンになる。
+  // ないと読むだけになり、調整の印と提案の動きは場所を残したまま薄れて消える。用意と計測中で、数字の位置と全体の高さが変わらない。
   onPress?: () => void;
   disabled?: boolean;
 };
@@ -44,42 +46,37 @@ export function ConditionFacts({ conditions, deltas, onPress, disabled = false }
   const theme = useTheme();
   const facts = conditionFacts(conditions);
   const withDeltas = deltas !== undefined && Object.keys(deltas).length > 0;
-  const row = (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}>
-      {facts.map(({ field, value, unit, unset }) => {
-        const delta = deltas?.[field];
-        return (
-          <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
-            <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
-            <AppText>
-              <AppText variant="figure" tone={unset ? 'textMuted' : 'text'}>{value}</AppText>
-              {unit && <AppText variant="caption" tone="textMuted">{` ${unit}`}</AppText>}
-            </AppText>
-            {withDeltas && <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} />}</View>}
-          </View>
-        );
-      })}
-    </View>
-  );
-  if (!onPress) {
-    return <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="抽出条件" accessibilityValue={{ text: spokenConditions(conditions) }}>{row}</View>;
-  }
+  const adjustable = onPress !== undefined;
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={adjustable ? 'button' : 'text'}
       accessibilityLanguage="ja-JP"
       accessibilityLabel="抽出条件"
       accessibilityValue={{ text: spokenConditions(conditions) }}
-      accessibilityHint="条件を調整します"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityHint={adjustable ? '条件を調整します' : undefined}
+      accessibilityState={adjustable ? { disabled } : undefined}
+      disabled={adjustable ? disabled : undefined}
       onPress={onPress}
-      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })}
+      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed && adjustable ? theme.opacity.pressed : theme.opacity.resting })}
     >
-      {row}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: theme.size.touch }}>
-        <Icon name="adjust" tone={disabled ? 'disabledText' : 'accent'} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}>
+        {facts.map(({ field, value, unit, unset }) => {
+          const delta = deltas?.[field];
+          return (
+            <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
+              <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
+              <AppText>
+                <AppText variant="figure" tone={unset ? 'textMuted' : 'text'}>{value}</AppText>
+                {unit && <AppText variant="caption" tone="textMuted">{` ${unit}`}</AppText>}
+              </AppText>
+              {withDeltas && <Fade shown={adjustable} style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} />}</Fade>}
+            </View>
+          );
+        })}
       </View>
+      <Fade shown={adjustable} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: theme.size.touch }}>
+        <Icon name="adjust" tone={disabled ? 'disabledText' : 'accent'} />
+      </Fade>
     </Pressable>
   );
 }
