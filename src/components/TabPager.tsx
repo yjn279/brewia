@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { AppState, Pressable, ScrollView, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBaseTabProps, createStandardRouterNavigator, TabRouter, useFocusEffect, useNavigation, type NavigatorContentProps, type TabNavigationState, type TabRouterOptions } from 'expo-router';
-import { appendMissingPlaceholderTabDescriptors, appendMissingPlaceholderTabRoutes } from 'expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes';
 import { useTheme, type IconName } from '../theme';
 import { Icon } from './Icon';
 
@@ -184,7 +183,23 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
 }
 
 export const TabPager = createStandardRouterNavigator<TabOptions, TabNavigationState<Record<string, object | undefined>>, PagerEvents, object, TabRouterOptions, PagerCreateProps>(TabPagerContent, TabRouter, {
-  processDescriptors: appendMissingPlaceholderTabDescriptors,
-  processState: appendMissingPlaceholderTabRoutes,
+  // まだ開いていないタブにも、名前をキーにした仮のルートと、その中身を用意する。ページは最初から 3 つとも並ぶ。
+  processDescriptors: (descriptors, state, describe) => {
+    const missing = state.routeNames.filter((name) => !state.routes.some((route) => route.name === name));
+    if (missing.length === 0) return descriptors;
+    return { ...descriptors, ...Object.fromEntries(missing.map((name) => [name, describe({ key: undefined, name })])) };
+  },
+  processState: (state, descriptors) => {
+    if (state.routeNames.every((name) => state.routes.some((route) => route.name === name))) return state;
+    const focusedKey = state.routes[state.index]?.key;
+    const routes = state.routeNames.map((name) => {
+      const route = state.routes.find((candidate) => candidate.name === name);
+      if (route) return route;
+      const descriptor = descriptors[name];
+      if (!descriptor) throw new Error(`タブ「${name}」の中身がありません。`);
+      return { ...descriptor.route, key: name, name };
+    });
+    return { ...state, index: Math.max(0, routes.findIndex((route) => route.key === focusedKey)), routes };
+  },
   createProps: createBaseTabProps,
 });
