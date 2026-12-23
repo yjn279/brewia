@@ -1,5 +1,5 @@
 import { themes } from '../theme/tokens';
-import { describeTaste, sameTaste, tasteCell, tasteCorners, tasteFromCell, tasteTracks, validateTaste, TASTE_INDICES, type TasteTracks, type TasteValue } from './taste';
+import { describeTaste, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteSize, validateTaste, TASTE_INDICES, type TasteBeads, type TasteValue } from './taste';
 
 const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => [row, column] as const));
 
@@ -54,63 +54,84 @@ describe('味わいの言い表し方', () => {
   });
 });
 
-describe('行と列の太さ', () => {
-  const { gap, chosen, touch, axis } = themes.light.tasteMap;
-  // 一辺 side の図の中で、比 tracks が占める 3 つの太さ（pt）。
-  const sizes = (tracks: TasteTracks, side: number) => {
-    const total = tracks[0] + tracks[1] + tracks[2];
-    return tracks.map((track) => (track / total) * (side - 2 * gap));
-  };
+const { tasteMap, tasteMark, size, space } = themes.light;
 
-  it('未記録は等分、値があればその行と列が 2 倍になる（iPhone 17 の一辺 328）', () => {
-    const none = tasteTracks({ value: null, chosen });
-    expect(sizes(none.rows, 328)).toEqual([108, 108, 108]);
-    expect(sizes(none.columns, 328)).toEqual([108, 108, 108]);
-    const { rows, columns } = tasteTracks({ value: { strength: 1, bias: 1 }, chosen });
-    expect(sizes(rows, 328)).toEqual([162, 81, 81]);
-    expect(sizes(columns, 328)).toEqual([81, 81, 162]);
+describe('粒の直径', () => {
+  it('未記録は 9 つとも同じ', () => {
+    for (const [row, column] of cells) expect(tasteSize(tasteMap.beads, null, tasteFromCell(row, column))).toBe(104);
   });
 
-  it.each(cells)('(%s, %s) を選ぶと、その面の幅と高さが同じになる', (row, column) => {
-    const { rows, columns } = tasteTracks({ value: tasteFromCell(row, column), chosen });
-    expect(rows[row]).toBe(chosen);
-    expect(columns[column]).toBe(chosen);
-    expect(sizes(rows, 328)[row]).toBeCloseTo(sizes(columns, 328)[column], 9);
+  it.each([
+    [[0, 0], [0, 0], 150], [[0, 0], [0, 1], 84], [[0, 0], [1, 1], 66], [[0, 0], [0, 2], 52], [[0, 0], [1, 2], 44], [[0, 0], [2, 2], 36],
+    [[1, 1], [1, 1], 150], [[1, 1], [2, 1], 84], [[1, 1], [2, 0], 66], [[2, 1], [0, 0], 44], [[2, 1], [0, 1], 52],
+  ])('%j を選ぶと、%j の粒は %s', ([row, column], [otherRow, otherColumn], expected) => {
+    expect(tasteSize(tasteMap.beads, tasteFromCell(row, column), tasteFromCell(otherRow, otherColumn))).toBe(expected);
   });
 
-  it('触れている行と列は少し広がり、選んだ行と列は選んだときの太さのまま', () => {
-    const touched = tasteFromCell(0, 2);
-    expect(tasteTracks({ value: null, chosen, touched, touch })).toEqual({ rows: [touch, 1, 1], columns: [1, 1, touch] });
-    expect(tasteTracks({ value: tasteFromCell(0, 0), chosen, touched, touch })).toEqual({ rows: [chosen, 1, 1], columns: [chosen, 1, touch] });
-  });
-
-  it('いちばん狭い画面（幅 320）と最大の文字でも、どの面も押せる大きさ 44 がある', () => {
-    const narrowest = 320 - 2 * themes.light.space.xl - axis.width * axis.scale - axis.gap;
-    for (const [row, column] of cells) {
-      for (const [touchedRow, touchedColumn] of cells) {
-        const { rows, columns } = tasteTracks({ value: tasteFromCell(row, column), chosen, touched: tasteFromCell(touchedRow, touchedColumn), touch });
-        expect(Math.min(...sizes(rows, narrowest), ...sizes(columns, narrowest))).toBeGreaterThanOrEqual(themes.light.size.touch);
-      }
-    }
-  });
-
-  it('小さな印は、値の面が 14、ほかが 6 になる', () => {
-    const mark = themes.light.tasteMark;
-    const { rows } = tasteTracks({ value: tasteFromCell(1, 1), chosen: mark.chosen });
-    const total = rows[0] + rows[1] + rows[2];
-    expect(rows.map((row) => (row / total) * (mark.size - 2 * mark.gap))).toEqual([6, 14, 6].map((size) => expect.closeTo(size, 9)));
+  it('行の差と列の差を入れ替えても同じ', () => {
+    for (const { beads } of [tasteMap, tasteMark]) for (const [row, column] of cells) expect(beads.sizes[row][column]).toBe(beads.sizes[column][row]);
   });
 });
 
-describe('面の角丸', () => {
-  it('四隅の面は外側の角だけが大きい', () => {
-    expect(tasteCorners(0, 0, 28, 4)).toEqual({ borderTopLeftRadius: 28, borderTopRightRadius: 4, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 });
-    expect(tasteCorners(0, 2, 28, 4)).toEqual({ borderTopLeftRadius: 4, borderTopRightRadius: 28, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 });
-    expect(tasteCorners(2, 0, 28, 4)).toEqual({ borderTopLeftRadius: 4, borderTopRightRadius: 4, borderBottomLeftRadius: 28, borderBottomRightRadius: 4 });
-    expect(tasteCorners(2, 2, 28, 4)).toEqual({ borderTopLeftRadius: 4, borderTopRightRadius: 4, borderBottomLeftRadius: 4, borderBottomRightRadius: 28 });
+describe('粒の中心と押せる範囲の境目', () => {
+  it.each([
+    [null, [52, 164, 276], [0, 108, 220, 328]],
+    [0, [75, 201, 282], [0, 154.5, 249.5, 328]],
+    [1, [42, 164, 286], [0, 86.5, 241.5, 328]],
+    [2, [46, 127, 253], [0, 78.5, 173.5, 328]],
+  ])('選んだ番号 %s', (chosen, centers, edges) => {
+    expect(tasteAxis(tasteMap.beads, chosen)).toEqual({ centers, edges });
   });
 
-  it.each(cells.filter(([row, column]) => row === 1 || column === 1))('(%s, %s) は 4 つの角がそろう', (row, column) => {
-    expect(new Set(Object.values(tasteCorners(row, column, 28, 4)))).toEqual(new Set([4]));
+  it('ふくらんだ粒は、自分の押せる範囲からはみ出さない', () => {
+    for (const chosen of TASTE_INDICES) {
+      const { centers, edges } = tasteAxis(tasteMap.beads, chosen);
+      const radius = tasteMap.beads.sizes[0][0] / 2;
+      expect(centers[chosen] - radius).toBeGreaterThanOrEqual(edges[chosen]);
+      expect(centers[chosen] + radius).toBeLessThanOrEqual(edges[chosen + 1]);
+    }
+  });
+
+  it('いちばん狭い画面（幅 320）と最大の文字でも、押せる範囲は一辺 44 以上ある', () => {
+    const { beads, axis } = tasteMap;
+    const ratio = (320 - 2 * space.xl - axis.width * axis.scale - axis.gap) / beads.side;
+    for (const chosen of [null, ...TASTE_INDICES]) {
+      const { edges } = tasteAxis(beads, chosen);
+      for (const index of TASTE_INDICES) expect((edges[index + 1] - edges[index]) * ratio).toBeGreaterThanOrEqual(size.touch);
+    }
+  });
+});
+
+// 粒どうしのすき間のいちばん小さい値と、正方形からのはみ出しのいちばん大きい値。tagged は名前の札を置く粒。
+function fit(beads: TasteBeads, value: TasteValue | null, tagged: readonly TasteValue[] = []) {
+  const chosen = value === null ? { row: null, column: null } : tasteCell(value);
+  const x = tasteAxis(beads, chosen.column).centers;
+  const y = tasteAxis(beads, chosen.row).centers;
+  const discs = cells.map(([row, column]) => {
+    const taste = tasteFromCell(row, column);
+    const smallest = tagged.some((other) => sameTaste(other, taste)) ? tasteMap.tag.bead : 0;
+    return { x: x[column], y: y[row], radius: Math.max(tasteSize(beads, value, taste), smallest) / 2 };
+  });
+  const gaps = discs.flatMap((disc, index) => discs.slice(index + 1).map((other) => Math.hypot(disc.x - other.x, disc.y - other.y) - disc.radius - other.radius));
+  const outs = discs.flatMap((disc) => [disc.radius - disc.x, disc.radius - disc.y, disc.x + disc.radius - beads.side, disc.y + disc.radius - beads.side]);
+  return { gap: Math.min(...gaps), out: Math.max(...outs) };
+}
+
+describe('粒の重なり', () => {
+  const values = [null, ...cells.map(([row, column]) => tasteFromCell(row, column))];
+
+  it.each(values)('%j のとき、どの粒に札を置いても、粒は 5 以上離れ、正方形に収まる', (value) => {
+    const every = cells.map(([row, column]) => tasteFromCell(row, column));
+    for (const first of every) for (const second of every) for (const third of every) {
+      const { gap, out } = fit(tasteMap.beads, value, [first, second, third]);
+      expect(gap).toBeGreaterThanOrEqual(5);
+      expect(out).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it.each(values)('小さな印でも、%j のとき、粒は重ならず、正方形に収まる', (value) => {
+    const { gap, out } = fit(tasteMark.beads, value);
+    expect(gap).toBeGreaterThan(0);
+    expect(out).toBeLessThanOrEqual(0);
   });
 });

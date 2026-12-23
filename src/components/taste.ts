@@ -1,6 +1,15 @@
 export type TasteValue = { strength: number; bias: number };
-// 行か列の 3 つの太さの比。
-export type TasteTracks = readonly [number, number, number];
+
+// 3×3 の粒の並び。数値は、正方形の一辺が side のときの長さ。
+export type TasteBeads = {
+  side: number;
+  // 未記録のときの、粒の直径と、3 つの行（か列）の中心。
+  even: number;
+  evenCenters: readonly number[];
+  // 味わいがあるときの、直径（選んだ粒からの行の差・列の差で引く）と、3 つの行（か列）の中心（選んだ行か列の番号で引く）。
+  sizes: readonly (readonly number[])[];
+  centers: readonly (readonly number[])[];
+};
 
 const AXIS_LIMIT = 1;
 // 3×3 の行と列の番号。行は上（濃い）から、列は左（酸味）から数える。
@@ -27,26 +36,22 @@ export function tasteCell(value: TasteValue): { row: number; column: number } {
   return { row: AXIS_LIMIT - value.strength, column: value.bias + AXIS_LIMIT };
 }
 
-// 行と列の太さの比。value の行と列は chosen、触れている所（touched）の行と列は touch、ほかは 1。重なる所は chosen にする。
-export function tasteTracks({ value, chosen, touched = null, touch = 1 }: {
-  value: TasteValue | null; chosen: number; touched?: TasteValue | null; touch?: number;
-}): { rows: TasteTracks; columns: TasteTracks } {
-  const at = value && tasteCell(value);
-  const under = touched && tasteCell(touched);
-  const tracks = (axis: 'row' | 'column'): TasteTracks => {
-    const weight = (index: number) => (at?.[axis] === index ? chosen : under?.[axis] === index ? touch : 1);
-    return [weight(0), weight(1), weight(2)];
-  };
-  return { rows: tracks('row'), columns: tracks('column') };
+// 味わいが value のときの、taste の粒の直径。
+export function tasteSize(beads: TasteBeads, value: TasteValue | null, taste: TasteValue): number {
+  validateTaste(taste);
+  if (value === null) return beads.even;
+  validateTaste(value);
+  return beads.sizes[Math.abs(value.strength - taste.strength)][Math.abs(value.bias - taste.bias)];
 }
 
-// 面の 4 つの角丸。3×3 の外側の角にあたる 1 か所だけを outer、ほかを inner にする。
-export const tasteCorners = <Radius>(row: number, column: number, outer: Radius, inner: Radius) => ({
-  borderTopLeftRadius: row === 0 && column === 0 ? outer : inner,
-  borderTopRightRadius: row === 0 && column === 2 ? outer : inner,
-  borderBottomLeftRadius: row === 2 && column === 0 ? outer : inner,
-  borderBottomRightRadius: row === 2 && column === 2 ? outer : inner,
-});
+// 選んだ行（か列）の番号が chosen のときの、3 つの行（か列）の中心と、押せる範囲の境目（両端を含む 4 つ）。
+// 境目は、選んだ行（か列）に並ぶ粒のすき間の真ん中。ふくらんだ粒の端を押しても、隣の粒を押したことにならない。
+export function tasteAxis(beads: TasteBeads, chosen: number | null): { centers: readonly number[]; edges: readonly number[] } {
+  const centers = chosen === null ? beads.evenCenters : beads.centers[chosen];
+  const radius = (index: number) => (chosen === null ? beads.even : beads.sizes[0][Math.abs(index - chosen)]) / 2;
+  const edge = (index: number) => (centers[index] + radius(index) + centers[index + 1] - radius(index + 1)) / 2;
+  return { centers, edges: [0, edge(0), edge(1), beads.side] };
+}
 
 // 全画面と読み上げで共通の言い表し方。外れている軸の語を、濃さ・偏りの順に「、」でつなぐ。
 export function describeTaste(value: TasteValue | null): string {

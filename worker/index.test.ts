@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describeTaste } from '../src/components/taste';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
 
@@ -498,9 +497,7 @@ describe('worker/t.html', () => {
     expect(cells.map(([, strength, bias]) => `${strength},${bias}`)).toEqual(
       [1, 0, -1].flatMap((strength) => [-1, 0, 1].map((bias) => `${strength},${bias}`)),
     );
-    for (const [, strength, bias, label] of cells) {
-      expect(label).toBe(describeTaste({ strength: Number(strength), bias: Number(bias) }));
-    }
+    expect(cells.map(([, , , label]) => label)).toEqual(['濃い・酸味', '濃い', '濃い・苦味', '酸味', 'ちょうどいい', '苦味', '薄い・酸味', '薄い', '薄い・苦味']);
     expect(page.match(/<button\b/g)).toHaveLength(10);
     expect(page.match(/<textarea\b/g)).toHaveLength(1);
     expect(page).not.toMatch(/<(input|select|form)\b/i);

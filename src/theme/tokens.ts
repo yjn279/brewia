@@ -10,8 +10,8 @@ const lightColors = {
   textMuted: '#6B5D52',
   border: '#8F7E70',
   divider: '#E6DED4',
-  // faint は味わいの小さな印の、味わいではない面。accentFaint は、提案を反映するボタンの中の印での同じ面。
-  faint: '#E6DCD0',
+  // faint は味わいの小さな印の、選んでいない粒。accentFaint は、提案を反映するボタンの中の印での同じ粒。
+  faint: '#DCCFC1',
   accentFaint: '#E5BFA4',
   accent: '#97541F',
   primary: '#97541F',
@@ -38,7 +38,7 @@ const darkColors: ThemeColors = {
   textMuted: '#B6A799',
   border: '#7F6F62',
   divider: '#2E2620',
-  faint: '#3A2E25',
+  faint: '#4B3D33',
   accentFaint: '#74503A',
   accent: '#D9A574',
   primary: '#D9A574',
@@ -163,17 +163,20 @@ const shared = {
   // hold は、目盛りを送るスクロールの上下の遊び。ダイヤルに触れた指がこのスクロールに取られ、本文の縦のスクロールが始まらない。左右の遊びは gap。
   // spare は、速く払って描き直しが遅れても目盛りが途切れないように、画面の左右に余らせて描く長さ。
   dial: { height: 76, radius: 20, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
-  // 味わいの図の大きさ（pt）。gap は面のすき間、radius は面の角丸、corner は図の外側の角、circle は選んだ面の角丸（いちばん広い画面でも丸になる大きさ）、goal は真ん中の点の直径。
-  // chosen・touch は、選んだ行と列、触れている行と列の、ほかの行と列に対する太さの比。
-  // axis は軸の言葉で、width は言葉の幅、gap は図までのすき間、scale は拡大の上限。
-  // tag は名前の札で、gap は札のすき間、inset は面の左右の余白、insetRound は選んだ丸の左右の余白、scale は拡大の上限、from は現れ始めの大きさ。
+  // 味わいの図の大きさ（pt）。beads は粒の並び（意味は src/components/taste.ts の TasteBeads）で、正方形の一辺が side のときの値。touch は触れている粒の倍率、goal は真ん中の点の直径。
+  // axis は軸の言葉で、width は言葉の幅、gap は粒までのすき間、scale は拡大の上限。
+  // tag は名前の札で、gap は札のすき間、width・chosenWidth はほかの粒と選んだ粒の上で札を並べる幅、bead は札を置く粒の直径の下限、scale は拡大の上限、from は現れ始めの大きさ。
   tasteMap: {
-    gap: 2, radius: 4, corner: 28, circle: 92, goal: 12, chosen: 2, touch: 1.2,
+    beads: { side: 328, even: 104, evenCenters: [52, 164, 276], sizes: [[150, 84, 52], [84, 66, 44], [52, 44, 36]], centers: [[75, 201, 282], [42, 164, 286], [46, 127, 253]] },
+    touch: 1.08, goal: 12,
     axis: { width: 26, gap: 8, scale: 1.6 },
-    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, inset: 2, insetRound: '11%', scale: 1.23, from: 0.8 },
+    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, width: 84, chosenWidth: 118, bead: 66, scale: 1.23, from: 0.8 },
   },
-  // 味わいの小さな印の大きさ（pt）。名前の意味は tasteMap と同じ。chosen で、味わいの面が 14、ほかの面が 6 になる。
-  tasteMark: { size: 28, gap: 1, radius: 1.5, corner: 4, goal: 4, chosen: 14 / 6 },
+  // 味わいの小さな印の大きさ（pt）。名前の意味は tasteMap と同じ。
+  tasteMark: {
+    beads: { side: 28, even: 8, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
+    goal: 4,
+  },
   radius,
   roastColors,
   typography,
@@ -186,15 +189,16 @@ const shared = {
     tasteDot: 6, roastSwatch: 14,
   },
   borderWidth: { none: 0, regular: 1 },
-  // faded は期限の切れたもの、locked は書き換えられないときの、味わいではない面の薄さ。
+  // faded は期限の切れたもの、locked は味わいを書き換えられないときの、選んでいない粒の薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0, faded: 0.5, locked: 0.35 },
-  // tasteSpring は、味わいの図の行と列の太さと面の丸みを動かすばね（Animated.spring の stiffness・damping・mass）。少し行き過ぎて、0.4 秒ほどで止まる。
-  // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
+  // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
+  // tasteTint は、軸の言葉の色と真ん中の点の透明度が変わる長さ（ミリ秒）。
   // fade は、計測に入るときなどに、要素がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
   // flash は、提案を反映した欄の輪郭が強調色から元に戻るまでの長さ（ミリ秒）。
   motion: {
     tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
-    tasteWord: 150,
+    tastePop: { stiffness: 260, damping: 17, mass: 1 },
+    tasteTint: 150,
     fade: 200,
     flash: 600,
   },
