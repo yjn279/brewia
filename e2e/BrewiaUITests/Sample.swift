@@ -122,6 +122,15 @@ enum Sample {
         return version
     }
 
+    /// work の間、アプリがデータを書き込めないようにする。
+    static func locked(_ work: () throws -> Void) throws {
+        try open { db in
+            XCTAssertEqual(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
+            defer { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) }
+            try work()
+        }
+    }
+
     private static func open(_ work: (OpaquePointer?) throws -> Void) throws {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(file.path, &db), SQLITE_OK, file.path)
