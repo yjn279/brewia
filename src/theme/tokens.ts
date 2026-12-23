@@ -174,6 +174,10 @@ const shared = {
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
+  // 案内の大きさ（pt）。dot・dotCurrent はページの点と、いまのページの点の直径、dotGap は点の間。
+  // gap は 1 文と部品の間で、conditions は条件の数字がタイマーと同じ高さに来る値、clock は時計の余白の分を詰めた値、least は画面が低いときの下限。
+  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の札が現れる間（ミリ秒）。
+  guide: { dot: 6, dotCurrent: 10, dotGap: 8, gap: { conditions: 150, clock: 24, part: 48, least: 24 }, hint: { scale: 1.04, after: 800, every: 3000 }, arrival: 400 },
   radius,
   roastColors,
   typography,
