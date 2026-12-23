@@ -53,9 +53,10 @@ function useCenters([first, second, third]: readonly number[], ratio: number, st
 // 中心を (x, y) に置いた枠。粒に付いて動くが、中身の大きさは変わらない。中身が縮まないよう、枠は図と同じ大きさに取る。width は、中身を並べる幅を決めるとき。
 function At({ x, y, width, children }: { x: Animated.Value | number; y: Animated.Value | number; width?: number; children: ReactNode }) {
   const { side } = useTheme().tasteMap.beads;
+  const frame = { width: width ?? side, height: side };
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden style={{
-      position: 'absolute', left: -(width ?? side) / 2, top: -side / 2, width: width ?? side, height: side, alignItems: 'center', justifyContent: 'center',
+      ...frame, position: 'absolute', left: -frame.width / 2, top: -frame.height / 2, alignItems: 'center', justifyContent: 'center',
       transform: [{ translateX: x }, { translateY: y }],
     }}>
       {children}

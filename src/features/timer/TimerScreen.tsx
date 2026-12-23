@@ -136,7 +136,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   return (
     <>
       <BackBar label="抽出に戻る" disabled={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
-      <View style={{ gap: theme.space.lg }}>
+      <View style={{ gap: theme.space.edge }}>
         <TastingPeople tasting={tasting} />
         <TastingNotes tasting={tasting} />
       </View>
