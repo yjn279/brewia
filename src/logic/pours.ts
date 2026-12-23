@@ -1,11 +1,11 @@
-import type { InputIssue, Pour } from '@/domain/types';
-import { elapsedMs } from './timer';
+import type { Pour } from '@/domain/types';
+import { elapsedMs, formatClock } from './timer';
 
 /** 投目の数字。注ぎ始め・注ぎ終わり・累計湯量。 */
 export type PourField = 'start' | 'end' | 'water'
 
-/** 投目の並びの誤り。index は誤りのある投目（0 始まり）、field はその投目のどの数字の誤りか。 */
-export type PourIssue = InputIssue & { index: number; field: PourField }
+/** 投目の並びの誤り。index は誤りのある投目（0 始まり）、field はその投目のどの数字の誤りか、spoken は読み上げで告げる理由。 */
+export type PourIssue = { index: number; field: PourField; spoken: string }
 
 const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -23,23 +23,23 @@ export function pourIssue(pours: readonly Pour[], waterWeight: number | null, ti
   for (const [index, pour] of pours.entries()) {
     const n = index + 1;
     if (times && (!isSeconds(pour.start) || pour.start < lastStart)) {
-      return { index, field: 'start', text: '注ぎ始めの誤り', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
+      return { index, field: 'start', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
     }
     if (times && lastEnd !== null && pour.start < lastEnd) {
-      return { index, field: 'start', text: '前の投目より前', spoken: `${n} 投目の注ぎ始めを、前の投目の注ぎ終わり以降にしてください。` };
+      return { index, field: 'start', spoken: `${n} 投目の注ぎ始めを、前の投目の注ぎ終わり以降にしてください。` };
     }
     if (times && pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
-      return { index, field: 'end', text: '注ぎ終わりの誤り', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
+      return { index, field: 'end', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
     }
     if (pour.water !== null) {
       if (!(Number.isFinite(pour.water) && pour.water > 0)) {
-        return { index, field: 'water', text: '0 より大きい数', spoken: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
+        return { index, field: 'water', spoken: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
       }
       if (lastWater !== null && pour.water < lastWater) {
-        return { index, field: 'water', text: '前の投目以上', spoken: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
+        return { index, field: 'water', spoken: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
       }
       if (waterWeight !== null && pour.water > waterWeight) {
-        return { index, field: 'water', text: '湯量以下', spoken: `${n} 投目の累計湯量を、湯量以下にしてください。` };
+        return { index, field: 'water', spoken: `${n} 投目の累計湯量を、湯量以下にしてください。` };
       }
       lastWater = pour.water;
     }
@@ -53,6 +53,12 @@ export function pourIssue(pours: readonly Pour[], waterWeight: number | null, ti
 export function assertPours(pours: readonly Pour[], waterWeight: number | null, times = true): void {
   const issue = pourIssue(pours, waterWeight, times);
   if (issue) throw new RangeError(issue.spoken);
+}
+
+/** 投目の読み上げ。「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。 */
+export function spokenPour({ start, end, water }: Pour): string {
+  const span = `${formatClock(start)} から${end === null ? '' : ` ${formatClock(end)}`}`;
+  return `${span}${water === null ? '' : `、累計 ${water} g`}`;
 }
 
 /** 投目のボタンが次に記録するもの。number は何投目か（1 始まり）。 */

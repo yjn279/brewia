@@ -1,20 +1,18 @@
 import { useRef, useState } from 'react';
 import { Alert, Keyboard } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button, CountryFlag, FieldRow, FormGroup, IconButton, RoastSwatch, Screen, ScreenHeader, SelectField, TextField, useConfirmDiscard } from '@/components';
+import { BackBar, Button, CellGroup, CellRow, CountryFlag, IconButton, RoastSwatch, Screen, SelectField, TextField, useConfirmDiscard } from '@/components';
 import { createBean, deleteBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
-// 欄は 4 つの面にまとめる。1) 名前、2) ロースター・生産国｜焙煎度、3) 地域｜農園・品種｜精製方法、4) 価格（半分の幅）・メモ。
-// 必須の名前は先頭の面に 1 つだけ置き、見出しの大きさの文字で、あとからでもよい欄と見分ける。
-// 生産国は名前の前に国旗（ブレンドは国旗の幅を空ける）、焙煎度は名前の前に色の見本を出す。
-const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, label, leading: <CountryFlag country={id} aligned /> }));
-const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, label, leading: <RoastSwatch roast={id} /> }));
-const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, label }));
+const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: label, leading: <CountryFlag country={id} /> }));
+const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
+const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 
+// 豆の登録と編集。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。
 export function BeanForm({ bean }: { bean?: Bean }) {
   const theme = useTheme();
   const [values, setValues] = useState(() => beanFormValues(bean));
@@ -24,7 +22,6 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
   const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
-  // 空の名前は欄の輪郭と保存を押せない見た目で示し、入力した価格の誤りは欄に示す。
   const priceError = result.valid ? undefined : result.errors.price;
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -85,36 +82,25 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   return (
     <Screen footer={<Button label="保存" busy={operation === 'save'} disabled={busy || !savable} onPress={() => { void save(); }} />}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <ScreenHeader
-        back={{ label: '戻る', onPress: () => router.back(), disabled: busy }}
-        actions={bean && <IconButton icon="delete" label="この豆を削除" tone="danger" disabled={busy} onPress={confirmDelete} />}
-      />
-      <FormGroup>
-        <TextField label="名前" accessibilityHint="必須" missing={values.name.trim() === ''} prominent value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
-      </FormGroup>
-      <FormGroup>
+      <BackBar disabled={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" disabled={busy} onPress={confirmDelete} />} />
+      <CellGroup>
+        <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
-        <FieldRow>
-          <SelectField label="生産国" value={values.country} options={countryOptions} onChange={(value) => change('country', value)} disabled={busy} />
-          <SelectField label="焙煎度" value={values.roast} options={roastOptions} onChange={(value) => change('roast', value)} disabled={busy} />
-        </FieldRow>
-      </FormGroup>
-      <FormGroup>
-        <FieldRow>
+        <CellRow>
+          <SelectField label="生産国" value={values.country} options={countryOptions} mark={values.country && <CountryFlag country={values.country} />} onChange={(value) => change('country', value)} disabled={busy} />
+          <SelectField label="焙煎度" value={values.roast} options={roastOptions} mark={values.roast && <RoastSwatch roast={values.roast} />} onChange={(value) => change('roast', value)} disabled={busy} />
+        </CellRow>
+        <CellRow>
           <TextField label="地域" value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
           <TextField label="農園" value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
-        </FieldRow>
-        <FieldRow>
+        </CellRow>
+        <CellRow>
           <TextField label="品種" value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
           <SelectField label="精製方法" value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
-        </FieldRow>
-      </FormGroup>
-      <FormGroup>
-        <FieldRow>
-          <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
-        </FieldRow>
-        <TextField label="メモ" value={values.notes} onChangeText={(value) => change('notes', value)} multiline editable={!busy} />
-      </FormGroup>
+        </CellRow>
+        <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
+        <TextField label="メモ" value={values.notes} onChangeText={(value) => change('notes', value)} memo editable={!busy} />
+      </CellGroup>
     </Screen>
   );
 }

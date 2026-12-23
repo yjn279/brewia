@@ -289,7 +289,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false, ref 
     if (contentOffset.x !== holdOffset || contentOffset.y !== holdOffset) rest();
   };
   const axis = (text: string) => <AppText variant="overline" tone="textMuted" style={{ textAlign: 'center' }}>{text}</AppText>;
-  const line = { position: 'absolute', backgroundColor: theme.colors.divider } as const;
+  const line = { position: 'absolute', backgroundColor: theme.colors.faint } as const;
   // 図は、四辺に遊び（tasteHold）を持つ縦横のスクロールの中に置く。図に触れた指は、どの向きに動かしてもまずこのスクロールが取るので、
   // 本文の縦のスクロールは始まらず、戻るスワイプ（横に動けるスクロールの中では、そのスクロールが指を取らなかったときだけ始まる）も始まらない。
   // 図の動きは PanResponder が受け取る。スクロールは遊びの中で最大 tasteHold だけ動き、置いたときと指を離したときに、図が枠にちょうど重なる位置へ戻す。
@@ -311,7 +311,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false, ref 
       <View
         ref={plotRef}
         {...blob.responder.panHandlers}
-        style={{ width: size.width, height: size.height, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}
+        style={{ width: size.width, height: size.height, borderRadius: theme.radius.pad, backgroundColor: theme.colors.surface }}
       >
         <View accessible={false} style={[line, { left: theme.space.lg, right: theme.space.lg, top: '50%', height: theme.borderWidth.regular }]} />
         <View accessible={false} style={[line, { top: theme.space.lg, bottom: theme.space.lg, left: '50%', width: theme.borderWidth.regular }]} />
@@ -322,8 +322,8 @@ export function TastePad({ label, value, saved, onChange, disabled = false, ref 
               const center = taste.strength === 0 && taste.bias === 0;
               const selected = sameTaste(value, taste);
               const point = center
-                ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }
-                : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.border };
+                ? { width: theme.size.tasteRing, height: theme.size.tasteRing, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.tickMajor, backgroundColor: theme.colors.surface }
+                : { width: theme.size.tasteDot, height: theme.size.tasteDot, backgroundColor: theme.colors.tickMajor };
               return (
                 <View
                   key={column}
@@ -342,7 +342,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false, ref 
             })}
           </View>
         ))}
-        <BlobShape blob={blob} size={size} color={disabled ? theme.colors.disabledText : theme.colors.primary} />
+        <BlobShape blob={blob} size={size} color={disabled ? theme.colors.disabledText : theme.colors.accent} />
       </View>
     </ScrollView>
   );
@@ -378,16 +378,17 @@ export function TastePad({ label, value, saved, onChange, disabled = false, ref 
 }
 
 // 一覧で使う小さな味わいの図。選んだ位置の点だけを強調色にし、未記録は 9 つの点がすべて薄い色の図になる。読み上げは置かれた場所のラベルが担う。
-export function TasteGlyph({ value }: { value: TasteValue | null }) {
+// 図のまわりの余白は置く側が決める。tinted は提案を反映するボタンの中の図で、薄い点をその面に合わせた色にする。
+export function TasteGlyph({ value, tinted = false }: { value: TasteValue | null; tinted?: boolean }) {
   const theme = useTheme();
   const dot = { width: theme.size.glyphDot, height: theme.size.glyphDot, borderRadius: theme.radius.full };
   return (
-    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: theme.space.xs, padding: theme.space.sm }}>
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: theme.space.xs }}>
       {indices.map((row) => (
         <View key={row} style={{ flexDirection: 'row', gap: theme.space.xs }}>
           {indices.map((column) => {
             const selected = sameTaste(value, tasteFromCell(row, column));
-            return <View key={column} style={[dot, { backgroundColor: selected ? theme.colors.accent : theme.colors.faint }]} />;
+            return <View key={column} style={[dot, { backgroundColor: selected ? theme.colors.accent : tinted ? theme.colors.accentFaint : theme.colors.faint }]} />;
           })}
         </View>
       ))}

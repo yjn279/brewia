@@ -152,10 +152,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
           })}
         </ScrollView>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)} style={{
-          flexDirection: 'row', backgroundColor: theme.colors.background,
-          borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.divider,
-          paddingTop: theme.space.sm, paddingBottom: Math.max(insets.bottom, theme.space.sm),
-          paddingLeft: insets.left, paddingRight: insets.right,
+          flexDirection: 'row', paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right,
         }}>
           {pages.map((route, index) => {
             const { title, icon } = descriptors[route.key].options;
@@ -173,12 +170,9 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
                   if (index !== focused) actions.navigate(route.name, route.params);
                 }}
                 // 押した時点で選択中の印が移るので、押している間に薄くしない（移った印が薄く見えないように）。
-                style={{
-                  flex: 1, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-                  paddingHorizontal: theme.space.xs, paddingVertical: theme.space.xs,
-                }}
+                style={{ flex: 1, height: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}
               >
-                <Icon name={icon} tone={marked ? 'accent' : 'textMuted'} />
+                <Icon name={icon} tone={marked ? 'text' : 'tab'} size="tab" />
               </Pressable>
             );
           })}

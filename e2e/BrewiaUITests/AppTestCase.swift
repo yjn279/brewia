@@ -42,6 +42,11 @@ class AppTestCase: XCTestCase {
         return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", label, types)).firstMatch
     }
 
+    /// 数字の面を選ぶと主ボタンの上に出るダイヤル。選んでいる数字と同じ名前を持つ。
+    func dial(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType != %d", label, XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
     func value(_ element: XCUIElement) -> String { element.value as? String ?? "" }
 
     // MARK: 待つ
@@ -134,9 +139,35 @@ class AppTestCase: XCTestCase {
 
     /// 欄の左の余白を押して、キーボードを閉じる。
     func closeKeyboard(besides label: String, file: StaticString = #filePath, line: UInt = #line) {
-        let frame = settled(field(label), file: file, line: line)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: frame.midY)).tap()
+        tap(x: 6, y: settled(field(label), file: file, line: line).midY)
         waitForKeyboard(false, file: file, line: line)
+    }
+
+    func tap(x: CGFloat, y: CGFloat) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+    }
+
+    /// 数字の面を押して選び、ダイヤルを出す。
+    func select(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let number = button(label)
+        reveal(number)
+        tap(number, file: file, line: line)
+        waitUntil("「\(label)」のダイヤルが出る", file: file, line: line) { number.isSelected && dial(label).exists }
+    }
+
+    /// 数字を選び（選んでいればそのまま）、ダイヤルの右端か左端を 1 回ずつ押して steps 目盛り動かす。負なら減らす。ダイヤルは出したままにする。
+    func turn(_ label: String, by steps: Int, file: StaticString = #filePath, line: UInt = #line) {
+        if !button(label).isSelected { select(label, file: file, line: line) }
+        let frame = settled(dial(label), file: file, line: line)
+        for _ in 0..<abs(steps) { tap(x: steps < 0 ? frame.minX + 26 : frame.maxX - 26, y: frame.midY) }
+    }
+
+    /// 数字を選び、右端の印で未入力に戻す。ダイヤルは閉じる。
+    func clear(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        if !button(label).isSelected { select(label, file: file, line: line) }
+        let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label)を")).firstMatch
+        tap(clear, file: file, line: line)
+        waitUntil("「\(label)」のダイヤルが閉じる", file: file, line: line) { !clear.exists && !dial(label).exists }
     }
 
     /// 画面の明るさの平均（0 が黒、1 が白）。

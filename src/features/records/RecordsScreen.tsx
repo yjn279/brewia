@@ -2,24 +2,15 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph, useTextScale } from '@/components';
+import { AppText, Button, EmptyState, Loading, Screen, ScreenTitle, TasteGlyph } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
-import { useTheme, type IconName } from '@/theme';
+import { useTheme } from '@/theme';
 import { clearAll, createBrew, listBeans, listBrews, loadTimerSession } from '@/db';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
 import { writeSelfName } from './selfName';
 
-// 一覧の行の値。項目の印と数字を並べる。
-function Stat({ icon, value, unit }: { icon: IconName; value: string; unit?: string }) {
-  const theme = useTheme();
-  const scale = useTextScale('caption');
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-      <Icon name={icon} size="field" tone="text" scale={scale} />
-      <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{unit ? `${value} ${unit}` : value}</AppText>
-    </View>
-  );
-}
+// 一覧の重さの文字。未入力は「-」。
+const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);
 
 // beanCount は豆の数、running は計測中の状態があるか。すべてのデータの消去で使う。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; entries: RecordEntry[]; beanCount: number; running: boolean };
@@ -106,17 +97,17 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   }, []));
 
   return (
-    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="記録を追加" size="large" busy={operation === 'add'} disabled={operation === 'clear'} onPress={() => { void add(); }} />}>
-      <ScreenHeader title="記録" />
+    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="記録を追加" busy={operation === 'add'} disabled={operation === 'clear'} onPress={() => { void add(); }} />}>
+      <ScreenTitle title="記録" />
       {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <>
         <AppText tone="danger" accessibilityRole="alert">記録を読み込めませんでした。もう一度読み込んでください。</AppText>
-        <Button label="もう一度読み込む" variant="secondary" onPress={onReload} />
+        <Button label="もう一度読み込む" tone="surface" onPress={onReload} />
       </>}
       {state.status === 'ready' && (state.entries.length === 0 ? (
         <EmptyState icon="records" />
       ) : (
-        <View style={{ gap: theme.space.xs }}>
+        <View>
           {state.entries.map(({ brew, bean, date, spoken }) => (
             <Pressable
               key={brew.id}
@@ -126,28 +117,28 @@ function RecordsList({ onReload }: { onReload: () => void }) {
               accessibilityHint="記録を開きます"
               onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
               style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', gap: theme.space.lg, paddingVertical: theme.space.sm, minHeight: theme.size.largeControl,
+                flexDirection: 'row', alignItems: 'center', minHeight: theme.size.row, paddingVertical: theme.space.sm,
                 opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
               })}
             >
-              <View style={{ flex: 1, gap: theme.space.xs }}>
-                <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'baseline', gap: theme.space.sm }}>
+              <View style={{ width: theme.size.glyphColumn, alignItems: 'flex-start' }}><TasteGlyph value={brew.taste} /></View>
+              <View style={{ flex: 1, gap: theme.space.hair }}>
+                <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', columnGap: theme.space.sm }}>
                   <AppText variant="label" oneLine name style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>
-                  <AppText variant="caption" tone="textMuted" style={{ fontVariant: ['tabular-nums'] }}>{date}</AppText>
+                  <AppText variant="caption" tone="textMuted">{date}</AppText>
                 </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.space.lg, rowGap: theme.space.xs }}>
-                  <Stat icon="beanWeight" value={brew.beanWeight === null ? '-' : String(brew.beanWeight)} unit={brew.beanWeight === null ? undefined : 'g'} />
-                  <Stat icon="waterWeight" value={brew.waterWeight === null ? '-' : String(brew.waterWeight)} unit={brew.waterWeight === null ? undefined : 'g'} />
-                  <Stat icon="duration" value={durationText(brew.durationSec)} />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
+                  {[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)].map((fact, index) => (
+                    <AppText key={index} variant="caption" tone="textMuted" style={{ minWidth: theme.size.fact }}>{fact}</AppText>
+                  ))}
                 </View>
               </View>
-              <TasteGlyph value={brew.taste} />
             </Pressable>
           ))}
         </View>
       ))}
       {state.status === 'ready' && (state.entries.length > 0 || state.beanCount > 0 || state.running) && (
-        <Button label="すべてのデータを消去" variant="destructive" busy={operation === 'clear'} disabled={operation === 'add'}
+        <Button label="すべてのデータを消去" tone="danger" size="small" busy={operation === 'clear'} disabled={operation === 'add'}
           accessibilityHint="豆・記録・計測中の状態をすべて消します"
           onPress={() => confirmClear(state.beanCount, state.entries.length, state.running)} />
       )}

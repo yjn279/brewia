@@ -1,20 +1,22 @@
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { Icon } from './Icon';
 
-export type ButtonProps = {
+type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'quiet' | 'destructive';
-  size?: 'regular' | 'large';
+  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
+  tone?: 'primary' | 'accent' | 'surface' | 'danger';
+  // small は人の名前など、主ボタンより小さいボタン。
+  size?: 'large' | 'small';
   disabled?: boolean;
   // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
   busy?: boolean;
   icon?: IconName;
   // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
   iconOnly?: boolean;
-  // selected があると、選ぶボタン（飲んだ人など）になる。選択中は強調色の輪郭、選ばれていなければ輪郭なしの控えめな文字。
+  // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
   // faded は期限の切れたものなど、効いていないことを示す薄い見た目。押せることは変わらない。
   faded?: boolean;
@@ -24,28 +26,17 @@ export type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-// 塗りは primary だけ。secondary は細い輪郭と本文の色、quiet は強調色の文字だけ、destructive は危険色の文字だけ。
+// 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
 export function Button({
-  label, onPress, variant = 'primary', size = 'regular', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, faded = false,
+  label, onPress, tone = 'primary', size = 'large', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, faded = false,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
   const disabled = disabledProp || busy;
-  const appearances: Record<NonNullable<ButtonProps['variant']>, { backgroundColor: string; borderColor: string; tone: TextTone }> = {
-    primary: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary, tone: 'onPrimary' },
-    secondary: { backgroundColor: 'transparent', borderColor: theme.colors.border, tone: 'text' },
-    quiet: { backgroundColor: 'transparent', borderColor: 'transparent', tone: 'accent' },
-    destructive: { backgroundColor: 'transparent', borderColor: 'transparent', tone: 'danger' },
-  };
-  const choice = selected !== undefined;
-  const appearance = choice
-    ? { backgroundColor: 'transparent', borderColor: selected ? theme.colors.accent : 'transparent', tone: selected ? 'text' : 'textMuted' } as const
-    : appearances[variant];
-  const outlined = choice || variant === 'primary' || variant === 'secondary';
-  const textVariant = outlined ? 'label' : 'body';
-  // アイコンは文字と同じ倍率で大きくする。
-  const scale = useTextScale(textVariant);
-  const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl };
+  const quiet = tone === 'danger';
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', surface: 'text', danger: 'danger' } as const)[tone];
+  const variant = quiet ? 'overline' : 'button';
+  const scale = useTextScale(variant);
   return (
     <Pressable
       accessibilityRole="button"
@@ -57,23 +48,17 @@ export function Button({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [{
-        minHeight: heights[size],
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
+        minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
+        paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
-        borderWidth: theme.borderWidth.regular,
-        paddingHorizontal: iconOnly ? theme.space.lg : outlined ? theme.space.xl : theme.space.sm,
-        paddingVertical: theme.space.sm,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: disabled && variant === 'primary' ? theme.colors.disabledSurface : appearance.backgroundColor,
-        borderColor: disabled && outlined && appearance.borderColor !== 'transparent' ? theme.colors.disabledSurface : appearance.borderColor,
-        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+        backgroundColor: quiet ? 'transparent' : disabled ? theme.colors.disabledSurface : theme.colors[tone],
+        opacity: pressed ? theme.opacity.pressed : faded ? theme.opacity.faded : theme.opacity.resting,
       }, style]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, opacity: faded ? theme.opacity.faded : theme.opacity.resting }}>
-        {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={iconOnly ? 'regular' : 'small'} scale={scale} />}
-        {!iconOnly && <AppText variant={textVariant} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}
-      </View>
+      {busy && <ActivityIndicator color={theme.colors.disabledText} />}
+      {icon && !busy && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={scale} />}
+      {!iconOnly && <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>}
     </Pressable>
   );
 }

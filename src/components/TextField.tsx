@@ -1,106 +1,89 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
-import { AppText } from './AppText';
-import { useInFieldRow } from './FormGroup';
+import { AppText, useTextScale } from './AppText';
+import { CellSurface } from './Cell';
 import { useScreenFocus } from './Screen';
 
-type TextFieldProps = Omit<TextInputProps, 'style' | 'value' | 'defaultValue' | 'onChangeText' | 'allowFontScaling' | 'maxFontSizeMultiplier' | 'placeholder' | 'placeholderTextColor'> & {
-  // label は読み上げの名前。mark がなければ欄の名前として欄の上に出す。
+type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'accessibilityLabel' | 'accessibilityHint'> & {
+  // label は面の上に出す名前。読み上げの名前を変えるときは accessibilityLabel を渡す。
   label: string;
-  // mark は欄の上に label の代わりに出す名前（アイコンと名前など）。null なら何も出さない（呼び出し元が名前を出す）。
-  mark?: ReactNode;
   value: string;
   onChangeText: (value: string) => void;
-  // unit は欄の中の右に出す単位。
+  // memo は改行を入れられる高い欄。
+  memo?: boolean;
+  // unit は値のすぐ右に出す単位。
   unit?: string;
-  // error は入力した値の誤り。輪郭を危険色にし、欄の読み上げのヒントで全文を告げ、欄の下に短い語句を 1 行出す。errorText が false なら語句を出さない（呼び出し元が出す）。
+  // required は埋める必要のある欄。値を太くし、空のあいだは名前を本文の色で太く出す。
+  required?: boolean;
+  // error は入力した値の誤り。値を危険色にし、面の右上に短い語句を出す。全文は読み上げが告げる。
   error?: InputIssue;
-  errorText?: boolean;
-  // missing は埋める必要のある空欄。輪郭を強調色にして示す。
-  missing?: boolean;
-  // prominent は面の中でいちばん先に埋める欄。入力の文字を見出しの大きさにする。
-  prominent?: boolean;
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
   revealRange?: RefObject<HostInstance | null>;
 };
 
-export function TextField({ label, mark, value, onChangeText, unit, error, errorText = true, missing = false, prominent = false, revealRange, multiline = false, editable = true, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+// 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
+// 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
+export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, revealRange, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
-  // 2 列の行の中では、枠を列の高さいっぱいに伸ばし、隣の欄と下端をそろえる。
-  const fill = useInFieldRow();
-  const [contentHeight, setContentHeight] = useState(0);
   const input = useRef<TextInputInstance>(null);
   // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
   useEffect(() => {
-    if (!focused) return;
-    reportFocus(true, revealRange?.current);
-    return () => reportFocus(false);
+    const view = revealRange?.current ?? input.current;
+    if (!focused || !view) return;
+    reportFocus(true, view);
+    return () => reportFocus(false, view);
   }, [focused, reportFocus, revealRange]);
-  // 2 列の行の中の 1 行の欄は、長い値を折り返して全体を見せる（改行は入れない）。
-  const wrap = fill && !multiline;
-  const lines = multiline || wrap;
-  // 1 行の欄に行の高さを付けると文字が下に寄るので、文字の大きさと太さだけを使う。
-  const variant = prominent ? 'title' : 'body';
+  const nameScale = useTextScale('caption');
+  const variant = required ? 'label' : 'body';
   const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
+  const nameHeight = theme.typography.caption.lineHeight * nameScale + theme.space.hair;
+  // 標準の文字で、名前と 1 行の値が面の上下の中央に収まる余白。
+  const inset = (theme.size.field - theme.typography.caption.lineHeight - theme.space.hair - lineHeight) / 2;
+  const missing = required && value.trim() === '';
   return (
-    <View style={{ gap: theme.space.sm, flexGrow: fill ? 1 : 0 }}>
-      {mark === undefined ? <AppText variant="overline" tone="textMuted">{label}</AppText> : mark}
-      <View style={{
-        flexGrow: fill ? 1 : 0,
-        flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center',
-        borderRadius: theme.radius.md, borderWidth: theme.borderWidth.regular,
-        borderColor: error ? theme.colors.danger : focused || missing ? theme.colors.accent : theme.colors.border,
-        backgroundColor: editable ? theme.colors.background : theme.colors.disabledSurface,
-        paddingRight: unit ? theme.space.lg : theme.space.none,
-      }}>
-        <TextInput
-          {...props}
-          ref={input}
-          value={value}
-          onChangeText={wrap ? (text) => onChangeText(text.replace(/[\r\n]+/g, ' ')) : onChangeText}
-          multiline={lines}
-          submitBehavior={wrap ? 'blurAndSubmit' : props.submitBehavior}
-          editable={editable}
-          accessibilityLanguage="ja-JP"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
-          accessibilityState={{ disabled: !editable }}
-          allowFontScaling
-          maxFontSizeMultiplier={theme.maxFontScale[variant]}
-          selectionColor={theme.colors.accent}
-          keyboardAppearance={theme.scheme}
-          scrollEnabled={!lines}
-          onContentSizeChange={(event) => {
-            setContentHeight(event.nativeEvent.contentSize.height);
-            props.onContentSizeChange?.(event);
-          }}
-          // メモ以外の欄は、押した位置によらず、値の末尾から続けて書ける（大きな文字や折り返しで、押した位置が値の途中に当たっても）。
-          onFocus={(event) => { setFocused(true); if (!multiline) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
-          onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-          style={{
-            flex: 1,
-            // 伸ばした枠の中では、折り返す欄も枠の高さいっぱいに広げ、押せる範囲を枠と一致させる（文字は上に寄せ、1 行なら欄の上下の中央に出る）。
-            alignSelf: wrap ? 'stretch' : 'auto',
-            fontSize, fontWeight, lineHeight: lines ? lineHeight : undefined,
-            minHeight: Math.max(multiline ? theme.size.multiline : theme.size.control, lines ? contentHeight : 0),
-            paddingHorizontal: theme.space.lg,
-            paddingVertical: wrap ? (theme.size.control - lineHeight) / 2 : theme.space.sm,
-            color: editable ? theme.colors.text : theme.colors.disabledText,
-            textAlignVertical: lines ? 'top' : 'center',
-          }}
-        />
-        {unit && <AppText tone="textMuted" accessibilityElementsHidden>{unit}</AppText>}
+    <View style={{ flexGrow: 1 }}>
+      <CellSurface />
+      <TextInput
+        {...props}
+        ref={input}
+        value={value}
+        onChangeText={memo ? onChangeText : (text) => onChangeText(text.replace(/[\r\n]+/g, ' '))}
+        multiline
+        submitBehavior={memo ? 'newline' : 'blurAndSubmit'}
+        scrollEnabled={false}
+        accessibilityLanguage="ja-JP"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
+        allowFontScaling
+        maxFontSizeMultiplier={theme.maxFontScale[variant]}
+        selectionColor={theme.colors.text}
+        keyboardAppearance={theme.scheme}
+        onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
+        onBlur={() => setFocused(false)}
+        style={{
+          flexGrow: 1, minHeight: memo ? theme.size.memo : theme.size.field,
+          paddingHorizontal: theme.space.lg, paddingTop: inset + nameHeight, paddingBottom: inset,
+          fontSize, fontWeight, lineHeight, color: error ? theme.colors.danger : theme.colors.text, textAlignVertical: 'top',
+        }}
+      />
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', top: inset, left: theme.space.lg, right: theme.space.lg, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : 'textMuted'}>{label}</AppText>
+        {error && <AppText variant="caption" tone="danger">{error.text}</AppText>}
       </View>
-      {error && errorText && <IssueText issue={error} />}
+      {/* 値と同じ位置に、空なら「-」を、単位があれば見えない値に続けて単位を重ねる。欄の placeholder は読み上げの名前に混ざるので使わない。 */}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', top: inset + nameHeight, left: theme.space.lg, flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
+        {value === '' && !focused && <AppText variant={variant}>-</AppText>}
+        {unit !== undefined && value !== '' && <>
+          <AppText variant={variant} style={{ opacity: theme.opacity.hidden }}>{value}</AppText>
+          <AppText variant="caption" tone="textMuted">{unit}</AppText>
+        </>}
+      </View>
     </View>
   );
-}
-
-// 入力の誤りの理由を、画面に短い語句で 1 行出す。全文は誤りのある欄の読み上げが告げるので、この語句は読み上げから隠す。
-export function IssueText({ issue }: { issue: InputIssue }) {
-  return <AppText variant="caption" tone="danger" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" numberOfLines={1}>{issue.text}</AppText>;
 }

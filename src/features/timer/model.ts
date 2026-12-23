@@ -1,15 +1,14 @@
-import type { Bean, Brew, NewBrew, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, NewBrew, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/logic/defaults';
 import { advancePours, closePours } from '@/logic/pours';
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
-import { conditionValue, conditionsForm, type ConditionField, type ConditionsForm } from '@/components/conditions';
-import type { Delta } from '@/components/ConditionFacts';
+import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
-// bean は選んだ豆。豆なしは null。
+// bean は選んだ豆（豆なしは null）、conditions はいまの条件。
 export type ReadyState = {
-  status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean | null; form: ConditionsForm;
+  status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean | null; conditions: BrewConditions;
   defaultsKey: string; appliedSuggestionKey: string | null;
 };
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null };
@@ -35,7 +34,7 @@ export function prepareTimer(beans: Bean[], brews: Brew[], bean: Bean | null, pr
   const preserve = previous !== undefined && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey;
   return {
     status: 'ready', beans, brews, bean, defaultsKey,
-    form: preserve ? previous.form : conditionsForm(defaults),
+    conditions: preserve ? previous.conditions : defaults,
     appliedSuggestionKey: preserve ? previous.appliedSuggestionKey : null,
   };
 }
@@ -76,52 +75,48 @@ export function timerSuggestion(state: ReadyState) {
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
 }
 
-// 提案の動く項目を、条件の数字の下に描く動きにする。動く項目がない提案は undefined で、動きの行を持たない。
-// 動かせない項目と手元で合わせる項目は、欄の値によらず出す。手元で合わせる項目は変える量を添える。
-// 反映できる項目は、反映した後（applied）なら反映済みにする。反映する前は、いまの欄の値から反映したあとの値への向きと、その値を添える。
-// 欄の値が提案と同じ項目は変わらないので、欄が空か誤りのある項目は比べるもとがないので、出さない。
-export function suggestionDeltas(suggestion: Suggestion, form: ConditionsForm, applied: boolean): Partial<Record<ConditionField, Delta>> | undefined {
-  const moves = suggestion.changes.flatMap((change) => change.moves);
-  if (moves.length === 0) return undefined;
+// 提案の動く項目を、条件の面に描く動きにする。
+// 反映できる項目は、反映する前（applied が false）で、いまの値が提案の値と違うときだけ、いまの値から提案の値への向きと、提案の値を出す。未入力の項目は、比べるもとがないので出さない。
+// 動かせない項目と手元で合わせる項目は、いまの値にも反映にもよらず出す。
+export function suggestionDeltas(suggestion: Suggestion, conditions: BrewConditions, applied: boolean): Partial<Record<ConditionField, Delta>> {
   const deltas: Partial<Record<ConditionField, Delta>> = {};
-  const after = conditionsForm(suggestion.conditions);
-  for (const move of moves) {
-    if (move.blocked) deltas[move.field] = { direction: move.direction, value: null, look: 'blocked' };
-    else if (!move.applied) deltas[move.field] = { direction: move.direction, value: move.amount === null ? null : String(move.amount), look: 'manual' };
-    else if (applied) deltas[move.field] = { direction: move.direction, value: after[move.field], look: 'applied' };
-    else {
-      const current = conditionValue(form, move.field);
-      const target = suggestion.conditions[move.field];
-      if (current !== null && target !== null && current !== target) {
-        deltas[move.field] = { direction: current < target ? 'up' : 'down', value: after[move.field], look: 'pending' };
-      }
+  for (const move of suggestion.changes.flatMap((change) => change.moves)) {
+    if (move.blocked || !move.applied) {
+      deltas[move.field] = { direction: move.direction, amount: move.amount, look: move.blocked ? 'blocked' : 'manual' };
+      continue;
     }
+    const current = conditions[move.field];
+    const target = suggestion.conditions[move.field];
+    if (applied || current === null || target === null || current === target) continue;
+    deltas[move.field] = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
   }
   return deltas;
 }
 
-// 「反映」のボタンを出すか。反映する前で、反映できる項目のどれかが欄で提案の値と違う（空や誤りを含む）ときだけ出す。
-// 押しても欄が変わらないときは出さない。
-export function suggestionApplicable(suggestion: Suggestion, form: ConditionsForm, applied: boolean): boolean {
-  return !applied && suggestion.kind !== 'keep' && suggestion.changes.flatMap((change) => change.moves)
-    .some((move) => move.applied && !move.blocked && conditionValue(form, move.field) !== suggestion.conditions[move.field]);
-}
-
-// 提案の読み上げ。変更点ごとに「変える内容、根拠」を並べ、反映後は「反映済み」を足す。
-export function spokenSuggestion(suggestion: Suggestion, applied: boolean): string {
-  const lines = suggestion.changes.map(({ change, basis }) => `${change}、${basis}`);
-  return [...lines, ...(applied ? ['反映済み'] : [])].join('。');
+// 提案の読み上げ。いま出している動きと同じ向きと値を、根拠と一緒に並べる。伝えることがなければ空。
+export function spokenSuggestion(suggestion: Suggestion, deltas: Partial<Record<ConditionField, Delta>>): string {
+  return suggestion.changes.flatMap(({ change, basis, applied, moves }) => {
+    if (!applied || suggestion.kind === 'keep') return [`${change}、${basis}`];
+    const shown = conditionFields.flatMap(({ field, name, unit }) => {
+      const delta = moves.some((move) => move.field === field) ? deltas[field] : undefined;
+      return delta === undefined ? [] : [`${name}を ${spokenDelta(delta, unit)}`];
+    });
+    return shown.length === 0 ? [] : [`${shown.join('、')}、${basis}`];
+  }).join('。');
 }
 
 // 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。
-export function editCondition(state: TimerState, field: ConditionField, value: string): TimerState {
-  return state.status === 'ready' ? { ...state, form: { ...state.form, [field]: value } } : state;
+export function editCondition(state: TimerState, field: ConditionField, value: number | null): TimerState {
+  return state.status === 'ready' ? { ...state, conditions: { ...state.conditions, [field]: value } } : state;
 }
 
+// 提案を反映する。変わるのは、変わったあとの値を出している項目だけで、ほかの項目は手で書き換えた値のまま残す。反映は提案ごとに 1 回。
 export function applySuggestion(state: ReadyState): ReadyState {
   const suggestion = timerSuggestion(state);
-  if (!suggestion || suggestion.kind === 'keep' || suggestion.key === state.appliedSuggestionKey) return state;
-  return { ...state, form: conditionsForm(suggestion.conditions), appliedSuggestionKey: suggestion.key };
+  if (!suggestion) return state;
+  const pending = Object.entries(suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey)).filter(([, delta]) => delta.look === 'pending');
+  if (pending.length === 0) return state;
+  return { ...state, conditions: { ...state.conditions, ...Object.fromEntries(pending.map(([field, { amount }]) => [field, amount])) }, appliedSuggestionKey: suggestion.key };
 }
 
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。

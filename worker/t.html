@@ -6,8 +6,8 @@
 <meta name="robots" content="noindex">
 <title>Brewia</title>
 <style>
-:root{color-scheme:light dark;--bg:#F0E9E0;--surface:#FFFDFA;--text:#211813;--muted:#6B5D52;--border:#8F7E70;--divider:#E6DED4;--accent:#97541F;--on-accent:#FFFAF4;--danger:#A3352B;--disabled-bg:#E2D9CE;--disabled-text:#675A4F}
-@media(prefers-color-scheme:dark){:root{--bg:#14100D;--surface:#261F1A;--text:#F3ECE4;--muted:#B6A799;--border:#7F6F62;--divider:#2E2620;--accent:#D9A574;--on-accent:#1A120C;--danger:#F0A08F;--disabled-bg:#29211C;--disabled-text:#BBAC9E}}
+:root{color-scheme:light dark;--bg:#FFFCF8;--surface:#F4EDE3;--text:#2B1A11;--muted:#746357;--border:#8D7B6D;--divider:#DCCFC1;--accent:#AD4C18;--primary:#2B1A11;--on-primary:#FFF8F0;--danger:#A3352B;--disabled-bg:#EFE6DB;--disabled-text:#746357}
+@media(prefers-color-scheme:dark){:root{--bg:#15100C;--surface:#2A2019;--text:#F6ECE1;--muted:#B7A698;--border:#9A897B;--divider:#4B3D33;--accent:#EC9A5E;--primary:#F2E4D4;--on-primary:#24160E;--danger:#F0A08F;--disabled-bg:#241B15;--disabled-text:#A89789}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0 auto;max-width:28rem;padding:2rem 1rem 3rem;font:17px/24px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
@@ -30,9 +30,9 @@ svg{flex:none}
 #count.over{color:var(--danger)}
 textarea{display:block;width:100%;min-height:120px;padding:12px 16px;font:inherit;font-size:17px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;resize:vertical}
 textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
-.send{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 24px;font:inherit;font-weight:600;color:var(--on-accent);background:var(--accent);border:0;border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.send{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;padding:0 24px;font:inherit;font-weight:600;color:var(--on-primary);background:var(--primary);border:0;border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .send:disabled{color:var(--disabled-text);background:var(--disabled-bg);cursor:default}
-.send.sent:disabled{color:var(--on-accent);background:var(--accent)}
+.send.sent:disabled{color:var(--on-primary);background:var(--primary)}
 .error{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 0;color:var(--danger);font-size:15px}
 .gone{display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:4rem;color:var(--muted);text-align:center}
 .gone p{margin:0}

@@ -1,56 +1,71 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
+import { Dial } from './Dial';
 
 type ScreenProps = {
   children: ReactNode;
+  // header は本文の上に固定する部分（タイマーの時計）、footer は下の帯（主ボタン）。
+  header?: ReactNode;
   footer?: ReactNode;
   edges?: Edge[];
   contentStyle?: StyleProp<ViewStyle>;
   focus?: ScreenFocus;
 };
 
-// 本文で見せる範囲。key は範囲を決め直すたびに変える。range は範囲の上端と下端の要素で、null なら本文の上端。animated は送る動きを付けるか。
-type ScreenFocus = {
-  key: string;
-  range: readonly [RefObject<HostInstance | null>, RefObject<HostInstance | null>] | null;
-  animated: boolean;
-};
+// 本文を送る位置。key が変わるたびに決め直す。latest がなければ本文の上端。
+// latest は下端まで見せたい並び（投目）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
+// それを超えるときは、pin なら並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、pin でなければ本文の上端から見せる。latest の子は 1 行ずつの要素。
+type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: boolean };
 
-type ReportFocus = (focused: boolean, target?: HostInstance | null) => void;
+// 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
+type ReportFocus = (focused: boolean, view: HostInstance) => void;
 
 const FocusContext = createContext<ReportFocus | null>(null);
 
 // この画面の下端から端末の画面の下端までの高さ。タブのページでは下のタブの帯の高さで、Screen の中に開く面には 0 を渡す。
 export const BelowScreenContext = createContext(0);
 
-// 入力欄が、置かれた Screen に入力の始まりと終わりを伝える。target は入力中に見せる範囲で、省略すると入力中の欄そのもの。
+// 文字の欄と数字の面が、置かれた Screen に入力の始まりと終わりを伝える。
 export function useScreenFocus() {
   const report = useContext(FocusContext);
   if (!report) throw new Error('入力欄は Screen の中に置いてください。');
   return report;
 }
 
-// 本文はスクロールし、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。
-// 本文に続きがあるときは footer の上に区切り線を出し、スクロールの目印も一度見せる。
+// ダイヤルで決めている数字。id は数字の面ごとの印。
+type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'onChange'>;
+// 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ばれている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
+// keep は、指を離したのが数字の面の上なので、画面が選択を外さないようにする。
+type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void; keep: () => void };
+
+const DialContext = createContext<ScreenDial | null>(null);
+
+export function useScreenDial() {
+  const dial = useContext(DialContext);
+  if (!dial) throw new Error('数字の面は Screen の中に置いてください。');
+  return dial;
+}
+
+// 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
+// 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。
+// 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
-// キーボードが出ている間は本文の下に、キーボードがこの画面に重なる高さぶんの余白を足し、この画面の入力中の欄（または欄が指定した範囲）が、キーボードか footer に隠れるなら、見えるまで本文を送る。
+// 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
-// focus の key が変わると、範囲の上下に余白（space.lg）を残して範囲が見える位置まで本文を送る。範囲が枠に入りきらなければ、範囲の上端を枠の上端に合わせる。
-// そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。最初の 1 回は動きを付けない。
+// focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
-export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle, focus }: ScreenProps) {
+export function Screen({ children, header, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle, focus }: ScreenProps) {
   const theme = useTheme();
   const scroll = useRef<ScrollViewInstance>(null);
-  const [metrics, setMetrics] = useState({ viewport: 0, content: 0, offset: 0 });
-  const overflowing = metrics.content > metrics.viewport;
-  const more = metrics.content - metrics.offset - metrics.viewport > theme.space.xs;
-  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const [overflowing, setOverflowing] = useState(false);
+  const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardHeightNow = useRef(0);
   const below = useContext(BelowScreenContext);
-  const { paddingBottom = theme.space.xxl, ...container } = { flexGrow: 1, paddingHorizontal: theme.space.xl, paddingTop: theme.space.lg, gap: theme.space.xl, ...StyleSheet.flatten(contentStyle) };
+  const { paddingBottom = theme.space.lg, ...container } = { flexGrow: 1, paddingHorizontal: theme.space.edge, ...StyleSheet.flatten(contentStyle) };
   if (typeof paddingBottom !== 'number') throw new Error('本文の下の余白は数で指定してください。');
   const root = useRef<HostInstance>(null);
   // 本文の枠の下端（この画面の上端から）。footer の上端にあたる。
@@ -66,44 +81,46 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
   // キーボードが閉じきってから、本文がまだ止まっていない間。入力を始めた直後（キーボードが出る前）の止まりでは手放さないため。
   const closed = useRef(false);
   const inner = useRef<HostInstance>(null);
-  // 合わせている範囲。key が変わったときに決め、本文を指で動かすか入力を始めると手放す。
-  const focusing = useRef<{ key: string | null; focus: ScreenFocus | null; animated: boolean }>({ key: null, focus: null, animated: false });
+  // 合わせている位置。key が変わったときに決め、本文を指で動かすか入力を始めると手放す。
+  const focusing = useRef<{ key: string | null; focus: ScreenFocus | null }>({ key: null, focus: null });
+  // 行の上端を枠の上端に合わせるときに要る本文の高さ。並びが短くても、前の文字を送り切れるようにする。
+  const [reach, setReach] = useState(0);
   const align = useCallback(() => {
-    const { focus: current, animated } = focusing.current;
+    const current = focusing.current.focus;
     if (!current) return;
-    const scrollTo = (y: number) => { if (y !== offset.current) scroll.current?.scrollTo({ y, animated }); };
-    if (!current.range) return scrollTo(0);
-    const [top, bottom] = current.range.map((range) => range.current);
-    const base = inner.current;
-    if (!top || !bottom || !base) return;
-    const margin = theme.space.lg;
-    top.measureLayout(base, (_x, topY) => {
-      bottom.measureLayout(base, (_bottomX, bottomY, _width, height) => {
-        scrollTo(Math.max(0, Math.min(topY - margin, bottomY + height + margin - sizes.current.viewport)));
-      });
-    });
-  }, [theme]);
+    const scrollTo = (y: number) => { if (y !== offset.current) scroll.current?.scrollTo({ y, animated: false }); };
+    const base = inner.current?.getBoundingClientRect();
+    const rows = current.latest?.current;
+    if (!base || !rows) { setReach(0); return scrollTo(0); }
+    const { viewport } = sizes.current;
+    const { bottom } = rows.getBoundingClientRect();
+    const hidden = bottom - base.top - viewport;
+    const fits = hidden <= (current.slack ?? 0);
+    if (fits || !current.pin) { setReach(0); return scrollTo(fits ? Math.max(0, hidden) : 0); }
+    const y = Array.from(rows.children, (row) => row.getBoundingClientRect().top - base.top).find((top) => top >= hidden) ?? hidden;
+    setReach(y + viewport);
+    scrollTo(y);
+  }, []);
   useLayoutEffect(() => {
     if (!focus || focus.key === focusing.current.key) return;
-    focusing.current = { key: focus.key, focus, animated: focus.animated && focusing.current.key !== null };
+    focusing.current = { key: focus.key, focus };
     align();
   });
-  // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に誤りの語句 1 行ぶんと余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
+  // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
   // シートの中では位置がシートの上端からの値になるので、キーボードの上端も、この画面の下端から、その下にある高さ（BelowScreenContext）を差し引いて求める。
   const show = useCallback(() => {
     const range = target.current;
     if (!range) return;
-    const margin = theme.space.sm + theme.typography.caption.lineHeight * fontScale + theme.space.lg;
     root.current?.measureInWindow((_rootX, rootY, _rootWidth, rootHeight) => {
       range.measureInWindow((_x, y, _width, height) => {
         const visibleBottom = Math.min(rootY + viewportBottom.current, rootY + rootHeight - Math.max(0, keyboardHeightNow.current - below));
-        const hidden = y + height + margin - visibleBottom;
+        const hidden = y + height + theme.space.sm - visibleBottom;
         if (hidden <= 0) return;
         offset.current = Math.max(0, Math.min(offset.current + hidden, sizes.current.content - sizes.current.viewport));
         scroll.current?.scrollTo({ y: offset.current, animated: false });
       });
     });
-  }, [theme, fontScale, below]);
+  }, [theme, below]);
   // 本文が止まったときに呼ぶ。キーボードが閉じきったあとなら、直前まで入力していた欄を見せて手放す。
   const settle = useCallback(() => {
     if (!closed.current) return;
@@ -111,7 +128,7 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
     show();
     target.current = null;
   }, [show]);
-  // 入力中に、本文の枠や大きさが変わったとき（キーボードの余白が反映された、誤りの語句が出た）に呼ぶ。
+  // 入力中に、本文の枠や大きさが変わったとき（キーボードの余白が反映された、ダイヤルが出た）に呼ぶ。
   const reveal = useCallback(() => { if (typing.current) show(); }, [show]);
   useEffect(() => {
     const change = Keyboard.addListener('keyboardWillChangeFrame', ({ endCoordinates }) => {
@@ -127,65 +144,89 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
     });
     return () => { change.remove(); hide.remove(); };
   }, [windowHeight, show]);
-  const reportFocus = useCallback<ReportFocus>((focused, range) => {
-    typing.current = focused;
-    if (!focused) return;
+  const reportFocus = useCallback<ReportFocus>((focused, view) => {
+    // 文字の欄から数字へ移ったときなどに、前の入力の終わりが、次の入力の始まりより後に届くことがある。
+    if (!focused) { if (target.current === view) typing.current = false; return; }
+    typing.current = true;
     focusing.current.focus = null;
     closed.current = false;
-    target.current = range ?? TextInput.State.currentlyFocusedInput() ?? null;
+    target.current = view;
     show();
   }, [show]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [number, setNumber] = useState<DialNumber | null>(null);
+  // 数字の面かダイヤルの上で指を離した。離した知らせは内側から外側へ伝わるので、内側で印を付け、いちばん外側で読んで消す。
+  // 伝わるのを途中で止めると、外側のスクロールが触れられたままだと思い込み、次に押した面の指を取ってしまう。
+  const kept = useRef(false);
+  const dial = useMemo<ScreenDial>(() => ({
+    selected, select: setSelected, show: setNumber, leave: (id) => setSelected((current) => (current === id ? null : current)), keep: () => { kept.current = true; },
+  }), [selected]);
+  const release = () => {
+    if (!kept.current) setSelected(null);
+    kept.current = false;
+  };
+  useFocusEffect(useCallback(() => () => setSelected(null), []));
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
+  const measured = () => {
+    setOverflowing(sizes.current.content > sizes.current.viewport);
+    align();
+    reveal();
+  };
   return (
     <FocusContext value={reportFocus}>
-      <BelowScreenContext value={0}>
-        <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
-          <ScrollView
-            ref={scroll}
-            innerViewRef={inner}
-            contentContainerStyle={{ ...container, paddingBottom: paddingBottom + Math.max(0, keyboardHeight - below) }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            automaticallyAdjustContentInsets={false}
-            contentInsetAdjustmentBehavior="never"
-            scrollEventThrottle={16}
-            onLayout={(event) => {
-              const { y, height } = event.nativeEvent.layout;
-              viewportBottom.current = y + height;
-              sizes.current.viewport = height;
-              setMetrics((current) => ({ ...current, viewport: height }));
-              align();
-              reveal();
-            }}
-            onContentSizeChange={(_, content) => {
-              sizes.current.content = content;
-              setMetrics((current) => ({ ...current, content }));
-              align();
-              reveal();
-            }}
-            onScrollBeginDrag={() => { scrolling.current = true; focusing.current.focus = null; }}
-            onScrollEndDrag={(event) => {
-              // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
-              const { contentOffset, velocity } = event.nativeEvent;
-              const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
-              if (!resting) return;
-              scrolling.current = false;
-              settle();
-            }}
-            onMomentumScrollBegin={() => { scrolling.current = true; }}
-            onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
-            onScroll={(event) => { const y = event.nativeEvent.contentOffset.y; offset.current = y; setMetrics((current) => ({ ...current, offset: y })); }}
-          >
-            {children}
-          </ScrollView>
-          {footer && (
-            <View style={{
-              paddingHorizontal: theme.space.xl, paddingTop: theme.space.sm, paddingBottom: theme.space.lg, gap: theme.space.sm, backgroundColor: theme.colors.background,
-              borderTopWidth: theme.borderWidth.regular, borderTopColor: more ? theme.colors.divider : theme.colors.background,
-            }}>{footer}</View>
-          )}
-        </SafeAreaView>
-      </BelowScreenContext>
+      <DialContext value={dial}>
+        <BelowScreenContext value={0}>
+          <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
+            {header && <View style={{ paddingHorizontal: theme.space.edge }}>{header}</View>}
+            <ScrollView
+              ref={scroll}
+              innerViewRef={inner}
+              contentContainerStyle={{ ...container, minHeight: reach, paddingBottom: paddingBottom + Math.max(0, keyboardHeight - below) }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              automaticallyAdjustContentInsets={false}
+              contentInsetAdjustmentBehavior="never"
+              scrollEventThrottle={16}
+              onLayout={({ nativeEvent: { layout: { y, height } } }) => {
+                viewportBottom.current = y + height;
+                sizes.current.viewport = height;
+                measured();
+              }}
+              onContentSizeChange={(_, content) => {
+                sizes.current.content = content;
+                measured();
+              }}
+              onScrollBeginDrag={() => { scrolling.current = true; focusing.current.focus = null; }}
+              onScrollEndDrag={(event) => {
+                // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
+                const { contentOffset, velocity } = event.nativeEvent;
+                const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
+                if (!resting) return;
+                scrolling.current = false;
+                settle();
+              }}
+              onMomentumScrollBegin={() => { scrolling.current = true; }}
+              onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
+              onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+            >
+              {children}
+            </ScrollView>
+            {footer && (
+              <View style={{
+                paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, gap: theme.space.md,
+                paddingBottom: theme.space.md + (edges.includes('bottom') ? theme.size.touch : theme.space.none),
+              }}>
+                {number !== null && number.id === selected && (
+                  <View onTouchEnd={dial.keep}>
+                    <Dial kind={number.kind} label={number.label} value={number.value} onChange={number.onChange} />
+                  </View>
+                )}
+                {footer}
+              </View>
+            )}
+          </SafeAreaView>
+        </BelowScreenContext>
+      </DialContext>
     </FocusContext>
   );
 }
