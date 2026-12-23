@@ -171,6 +171,9 @@ const shared = {
     beads: { side: 28, even: 8, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
     goal: 4,
   },
+  // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
+  // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
+  qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
   radius,
   roastColors,
   typography,

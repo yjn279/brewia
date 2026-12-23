@@ -12,6 +12,7 @@ export { SelectField } from './SelectField';
 export { BeanChooser } from './BeanChooser';
 export { ListRow } from './ListRow';
 export { TasteMap, TasteMark } from './TasteMap';
+export { QrCode } from './QrCode';
 export { beanRow, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { useConfirmDiscard } from './useConfirmDiscard';
 export { Fade } from './Fade';
