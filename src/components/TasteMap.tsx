@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
@@ -30,8 +30,10 @@ function haptic(feedback: Promise<void>) {
 type Moving = { motion: { stiffness: number; damping: number; mass: number } | number; still: boolean; from?: number; useNativeDriver?: boolean };
 
 // target へ動く値。ばねで動いている途中に行き先が変わると、その速さのまま新しい先へ向かう。
+// still では、行き先に置いた値を描き直しと同時に渡し、すべての粒を同じコマで切り替える（1 つずつ書き換えると、途中の並びが一瞬見える）。
 function useMoving(target: number, { motion, still, from = target, useNativeDriver = true }: Moving): Animated.Value {
   const [value] = useState(() => new Animated.Value(from));
+  const settled = useMemo(() => new Animated.Value(target), [target]);
   const heading = useRef(from);
   useEffect(() => {
     if (heading.current === target) return;
@@ -40,7 +42,7 @@ function useMoving(target: number, { motion, still, from = target, useNativeDriv
     else if (typeof motion === 'number') Animated.timing(value, { toValue: target, duration: motion, useNativeDriver }).start();
     else Animated.spring(value, { toValue: target, ...motion, useNativeDriver }).start();
   }, [value, target, motion, still, useNativeDriver]);
-  return value;
+  return still ? settled : value;
 }
 
 // 3 つの行（か列）の中心。
