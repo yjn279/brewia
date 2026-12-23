@@ -546,12 +546,14 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せない。
-    /// 提案は、変わる項目の欄の真下に変わったあとの値を出し、反映すると欄の値がその値になって、反映のボタンと値の予告が消える。
+    /// 提案は、変わる項目の欄の真下に、いまの欄の値から見た向きと変わったあとの値を出す。欄が提案と同じ値か誤りなら出さず、行の高さは変わらない。
+    /// 反映できる項目がすべて提案と同じなら反映のボタンを出さない。反映すると欄の値がその値になって、反映のボタンと値の予告が消える。
     func testTimerConditionFields() throws {
         try launch(Sample.full)
-        settled(button("開始"))
+        let start = button("開始")
+        let footer = settled(start)
         let grind = "挽き目、クリック、数が小さいほど細かい"
-        for (name, label, after) in [("挽き目", grind, "17 クリック"), ("湯温", "湯温、度", "93 ℃")] {
+        for (name, label, after) in [("挽き目", grind, "17 クリック に下げる"), ("湯温", "湯温、度", "93 ℃ に上げる")] {
             let mark = element("\(name)の提案")
             XCTAssertEqual(value(mark), after, name)
             let below = settled(field(label))
@@ -562,13 +564,27 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(element("豆量の提案").exists)
         XCTAssertFalse(element("湯量の提案").exists)
         for label in ["豆量、グラム", "湯温、度"] { checkKeyboard(field: label, button: "開始") }
-        let start = button("開始")
         replace("湯温、度", with: "200")
         closeKeyboard(besides: "湯温、度")
-        waitUntil("「開始」を押せない") { start.exists && !start.isEnabled }
-        replace("湯温、度", with: "92")
+        waitUntil("「開始」を押せず、湯温の提案が消える") { start.exists && !start.isEnabled && !element("湯温の提案").exists }
+        for (text, after) in [("95", "93 ℃ に下げる"), ("90", "93 ℃ に上げる")] {
+            replace("湯温、度", with: text)
+            closeKeyboard(besides: "湯温、度")
+            waitUntil("湯温 \(text) で、提案が「\(after)」") { value(element("湯温の提案")) == after }
+        }
+        XCTAssertTrue(start.isEnabled)
+        replace("湯温、度", with: "93")
         closeKeyboard(besides: "湯温、度")
-        waitUntil("「開始」を押せる") { start.isEnabled }
+        waitUntil("湯温の提案だけが消え、挽き目の提案と反映のボタンは残る") {
+            !element("湯温の提案").exists && element("挽き目の提案").exists && button("提案を反映").exists
+        }
+        replace(grind, with: "17")
+        closeKeyboard(besides: grind)
+        waitUntil("挽き目の提案と反映のボタンが消える") { !element("挽き目の提案").exists && !button("提案を反映").exists }
+        XCTAssertEqual(settled(start), footer, "提案が消えても「開始」の位置と大きさが変わらない")
+        replace(grind, with: "18")
+        closeKeyboard(besides: grind)
+        waitUntil("挽き目の提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && button("提案を反映").exists }
         tap(button("提案を反映"))
         waitUntil("挽き目と湯温が提案の値で、反映のボタンと値の予告が消える") {
             value(field(grind)) == "17" && value(field("湯温、度")) == "93"

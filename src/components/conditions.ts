@@ -43,6 +43,13 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp } };
 }
 
+// 1 つの欄の数。空欄と、誤りのある値は null。
+export function conditionValue(form: ConditionsForm, field: ConditionField): number | null {
+  const result = validateConditions(form);
+  if (!result.valid && result.errors[field]) return null;
+  return numberInput(form[field]);
+}
+
 // 投目 1 つ分の欄。注ぎ始め・注ぎ終わりは「分:秒」、累計湯量は g の、入力のままの文字。
 export type PourForm = { start: string; end: string; water: string };
 

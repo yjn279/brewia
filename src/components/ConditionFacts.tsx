@@ -12,18 +12,18 @@ export function FieldMark({ field, scale }: { field: ConditionField; scale?: num
 }
 
 // 提案が示す、項目の数字の動き。value は矢印に添える数字で、示さないときは null。
-// pending は反映できる変更で、反映したあとの値を添える。applied は反映済みで、欄の値が置き換わったので何も出さない。
+// pending は反映できる変更で、いまの欄の値から見た向きと、反映したあとの値を添える。applied は反映済みで、欄の値が置き換わったので何も出さない。
 // manual は条件に入らず手元で合わせる変更で、変える量を添える。blocked はもう動かせないこと。
 export type Delta = { direction: 'up' | 'down'; value: string | null; look: 'pending' | 'applied' | 'manual' | 'blocked' };
 
-// 強調色の矢印と数字。手元で合わせる変更と、もう動かせないことは輪郭で囲む。読み上げは項目の名前と、変わったあとの値か変え方。
+// 強調色の矢印と数字。手元で合わせる変更と、もう動かせないことは輪郭で囲む。読み上げは項目の名前と、変わったあとの値への向きか変え方。
 function DeltaMark({ delta, name, unit, fixed }: { delta: Delta; name: string; unit: string; fixed: boolean }) {
   const theme = useTheme();
   const outlined = delta.look === 'manual' || delta.look === 'blocked';
   const amount = delta.value === null ? '' : ` ${delta.value} ${unit}`;
   const spoken = delta.look === 'blocked' ? 'これ以上動かせない'
     : delta.look === 'manual' ? `${delta.direction === 'up' ? '増やす' : '減らす'}${amount}`
-    : amount.trim();
+    : `${amount.trim()} に${delta.direction === 'up' ? '上げる' : '下げる'}`;
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${name}の提案`} accessibilityValue={{ text: spoken }} style={{
       flexDirection: 'row', alignItems: 'center', gap: theme.space.xs, paddingHorizontal: theme.space.sm,
@@ -37,6 +37,7 @@ function DeltaMark({ delta, name, unit, fixed }: { delta: Delta; name: string; u
 
 type ConditionFactsProps = {
   form: ConditionsForm;
+  // deltas があると、数字の下に提案の動きの行を持つ。動きを出さない項目も、行の高さは残す。
   deltas?: Partial<Record<ConditionField, Delta>>;
   // onChange があると、4 つの数字がその場で書き換えられる欄になり、誤りのある欄は輪郭が危険色になる。
   // ないと読むだけの数字になり、提案の動きは場所を残したまま薄れて消える。どちらでも、数字の位置と全体の高さは変わらない。
@@ -53,7 +54,7 @@ export function ConditionFacts({ form, deltas, onChange, fixed = false }: Condit
   const editable = onChange !== undefined;
   const result = editable ? validateConditions(form) : null;
   const errors = result && !result.valid ? result.errors : {};
-  const withDeltas = deltas !== undefined && Object.keys(deltas).length > 0;
+  const withDeltas = deltas !== undefined;
   const maxScale = fixed ? 1 : undefined;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.xs }}>

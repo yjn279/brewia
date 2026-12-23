@@ -1,7 +1,7 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { advanceSession, applySuggestion, completedBrew, editCondition, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type TimerState } from './model';
+import { advanceSession, applySuggestion, completedBrew, editCondition, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionApplicable, suggestionDeltas, timerSuggestion, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -125,30 +125,55 @@ describe('タイマー画面の状態', () => {
 });
 
 describe('提案の見せ方', () => {
-  const ready = (taste: Brew['taste'], extra: Partial<Brew> = {}) => {
+  const prepared = (taste: Brew['taste'], extra: Partial<Brew> = {}) => {
     const state = restoreTimer({ beans, brews: [brew(1, 1, { taste, grind: 10, waterTemp: 92, ...extra })], session: null });
     if (state.status !== 'ready') throw new Error('準備の状態になりません');
     const suggestion = timerSuggestion(state);
     if (!suggestion) throw new Error('提案がありません');
-    return suggestion;
+    return { form: state.form, suggestion };
   };
+  const ready = (taste: Brew['taste'], extra: Partial<Brew> = {}) => prepared(taste, extra).suggestion;
   it('反映できる項目は、反映したあとの値を添え、反映前と反映後で見た目を変える', () => {
-    const suggestion = ready({ strength: 1, bias: -1 });
-    expect(suggestionDeltas(suggestion, false)).toEqual({
+    const { form, suggestion } = prepared({ strength: 1, bias: -1 });
+    expect(suggestionDeltas(suggestion, form, false)).toEqual({
       waterWeight: { direction: 'up', value: '265', look: 'pending' },
       grind: { direction: 'down', value: '9', look: 'pending' },
       waterTemp: { direction: 'up', value: '93', look: 'pending' },
     });
-    expect(suggestionDeltas(suggestion, true).waterWeight).toEqual({ direction: 'up', value: '265', look: 'applied' });
+    expect(suggestionDeltas(suggestion, form, true)?.waterWeight).toEqual({ direction: 'up', value: '265', look: 'applied' });
   });
-  it('挽き目が未設定なら手元で合わせる量、動かせなければ不可の印、豆量は向きだけ', () => {
-    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: null }), true)).toEqual({ grind: { direction: 'down', value: '1', look: 'manual' } });
-    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: 0 }), false)).toEqual({ grind: { direction: 'down', value: null, look: 'blocked' } });
-    expect(suggestionDeltas(ready({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 }), false)).toEqual({ beanWeight: { direction: 'up', value: null, look: 'manual' } });
+  it('反映できる項目の向きは、いまの欄の値から反映したあとの値へ向き、同じ・空・誤りの欄には出さない', () => {
+    const { form, suggestion } = prepared({ strength: 0, bias: -1 });
+    const waterTemp = (value: string) => suggestionDeltas(suggestion, { ...form, waterTemp: value }, false)?.waterTemp;
+    expect(waterTemp('95')).toEqual({ direction: 'down', value: '93', look: 'pending' });
+    expect(waterTemp('90')).toEqual({ direction: 'up', value: '93', look: 'pending' });
+    expect(waterTemp('93')).toBeUndefined();
+    expect(waterTemp('')).toBeUndefined();
+    expect(waterTemp('200')).toBeUndefined();
+    expect(suggestionDeltas(suggestion, { ...form, waterTemp: '93' }, false)?.grind).toEqual({ direction: 'down', value: '9', look: 'pending' });
+    expect(suggestionDeltas(suggestion, { ...form, waterTemp: '95' }, true)?.waterTemp).toEqual({ direction: 'up', value: '93', look: 'applied' });
+  });
+  it('反映のボタンは、反映する前で、反映すると欄が変わるときだけ出す', () => {
+    const { form, suggestion } = prepared({ strength: 0, bias: -1 });
+    expect(suggestionApplicable(suggestion, form, false)).toBe(true);
+    expect(suggestionApplicable(suggestion, { ...form, waterTemp: '93' }, false)).toBe(true);
+    expect(suggestionApplicable(suggestion, { ...form, grind: '9', waterTemp: '93' }, false)).toBe(false);
+    expect(suggestionApplicable(suggestion, { ...form, grind: '9', waterTemp: '' }, false)).toBe(true);
+    expect(suggestionApplicable(suggestion, form, true)).toBe(false);
+    expect(suggestionApplicable(ready({ strength: 0, bias: 0 }), form, false)).toBe(false);
+  });
+  it('挽き目が未設定なら手元で合わせる量、動かせなければ不可の印、豆量は向きだけで、欄の値によらない', () => {
+    const manual = prepared({ strength: 0, bias: -1 }, { grind: null });
+    expect(suggestionDeltas(manual.suggestion, manual.form, true)?.grind).toEqual({ direction: 'down', value: '1', look: 'manual' });
+    expect(suggestionDeltas(manual.suggestion, { ...manual.form, grind: '5' }, false)?.grind).toEqual({ direction: 'down', value: '1', look: 'manual' });
+    const blocked = prepared({ strength: 0, bias: -1 }, { grind: 0 });
+    expect(suggestionDeltas(blocked.suggestion, { ...blocked.form, grind: '3' }, false)).toEqual({ grind: { direction: 'down', value: null, look: 'blocked' } });
+    const bean = prepared({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 });
+    expect(suggestionDeltas(bean.suggestion, bean.form, false)).toEqual({ beanWeight: { direction: 'up', value: null, look: 'manual' } });
   });
   it('続けるときは差分がなく、読み上げで続けることを伝える', () => {
     const suggestion = ready({ strength: 0, bias: 0 });
-    expect(suggestionDeltas(suggestion, false)).toEqual({});
+    expect(suggestionDeltas(suggestion, { beanWeight: '15', waterWeight: '250', grind: '10', waterTemp: '92' }, false)).toBeUndefined();
     expect(spokenSuggestion(suggestion, false)).toBe('この条件を続けます、前回はちょうどよかった');
   });
   it('読み上げは変更点の文と根拠を並べ、反映後は反映済みを足す', () => {
