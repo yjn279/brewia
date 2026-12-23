@@ -24,13 +24,14 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: タブと計測
 
+    /// 3 つのタブを移れて、下の帯の「開始」と 2 つの「追加」が同じ位置と大きさに並ぶ。
     func testTabs() throws {
         try launch(Sample.full)
-        settled(button("開始"))
+        let start = settled(button("開始"))
         openTab("豆")
-        settled(button("豆を追加"))
+        XCTAssertEqual(settled(button("豆を追加")), start, "豆の「追加」が「開始」と同じ位置と大きさ")
         openTab("記録")
-        settled(button("記録を追加"))
+        XCTAssertEqual(settled(button("記録を追加")), start, "記録の「追加」が「開始」と同じ位置と大きさ")
         openTab("タイマー")
         settled(button("開始"))
     }
@@ -44,12 +45,23 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// 計測中の投目のボタンと「終了」が、「開始」と同じ上端・下端に並び、2 つを合わせた左右の端が「開始」と同じ。「終了」は間を空けて右に狭く並ぶ。
+    func assertAligned(pour: CGRect, finish: CGRect, start: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+        for (name, frame) in [("投目のボタン", pour), ("「終了」", finish)] {
+            XCTAssertEqual(frame.minY, start.minY, accuracy: 1, "\(name) の上端が「開始」と同じ", file: file, line: line)
+            XCTAssertEqual(frame.maxY, start.maxY, accuracy: 1, "\(name) の下端が「開始」と同じ", file: file, line: line)
+        }
+        XCTAssertEqual(pour.minX, start.minX, accuracy: 1, "投目のボタンの左端が「開始」と同じ", file: file, line: line)
+        XCTAssertEqual(finish.maxX, start.maxX, accuracy: 1, "「終了」の右端が「開始」と同じ", file: file, line: line)
+        XCTAssertTrue(finish.minX > pour.maxX && finish.width < pour.width, "「終了」が投目のボタンの右に、間を空けて狭く並ぶ", file: file, line: line)
+    }
+
     /// 投目が 5 つでも、計測中は時計と最新の投目が、「終了」の直後は味わいの図の全体が見え、「確定」のあとは本文の上端から見える。
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
         XCTAssertEqual(value(element("使う豆")), "なし")
         let steady = [element("使う豆"), element(containing: "経過時間"), element("抽出条件")]
-        settled(button("開始"))
+        let start = settled(button("開始"))
         let before = steady.map(\.frame)
         tap("開始")
         let pour = settled(button("1 投目の注ぎ終わり"))
@@ -57,8 +69,7 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(part.frame.minY, frame.minY, accuracy: 1, "「開始」の前後で \(part.label) の位置が変わらない")
             XCTAssertEqual(part.frame.height, frame.height, accuracy: 1, "「開始」の前後で \(part.label) の高さが変わらない")
         }
-        let finish = settled(button("終了して保存"))
-        XCTAssertTrue(finish.minY < pour.maxY && pour.minY < finish.maxY && finish.minX > pour.maxX && finish.width < pour.width, "「終了」が投目のボタンの右に小さく並ぶ")
+        assertAligned(pour: pour, finish: settled(button("終了して保存")), start: start)
         tap("1 投目の注ぎ終わり")
         tap("2 投目の注ぎ始め")
         tap("2 投目の注ぎ終わり")
@@ -421,12 +432,13 @@ final class BrewiaUITests: AppTestCase {
             // 提案の出る見本の豆で計測に入り、2 投目を注ぎ始めたところを撮る。
             app.terminate()
             app.launch()
-            settled(button("開始"))
+            let start = settled(button("開始"))
             waitUntil("提案の出る豆を選んでいる") { value(element("使う豆")).hasPrefix("イルガチェフェ G1") && element("次の一杯").exists }
             tap("開始")
             tap("1 投目の注ぎ終わり")
             tap("2 投目の注ぎ始め")
             capture("running", showing: button("2 投目の注ぎ終わり"))
+            assertAligned(pour: settled(button("2 投目の注ぎ終わり")), finish: settled(button("終了して保存")), start: start)
             assertShown([element(containing: "経過時間"), element("2 投目")], above: button("2 投目の注ぎ終わり"))
             // 終了して、同じ画面に味わいの部分が出たところの、はじめと終わり（メモ）を撮る。
             tap("終了して保存")
