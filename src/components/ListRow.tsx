@@ -15,11 +15,12 @@ type ListRowProps = {
   // checked は選ぶ一覧の行で、選択中かどうか。選択中はチェックの印で示す。
   checked?: boolean;
   accessibilityLabel?: string;
+  accessibilityValue?: string;
   accessibilityHint?: string;
 };
 
 // 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
-export function ListRow({ title, description, leading, trailing, onPress, checked, accessibilityLabel, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, description, leading, trailing, onPress, checked, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const scale = useTextScale('label');
   return (
@@ -27,6 +28,7 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityValue={accessibilityValue === undefined ? undefined : { text: accessibilityValue }}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ selected: checked }}
       onPress={onPress}

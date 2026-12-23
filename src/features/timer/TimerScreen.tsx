@@ -1,46 +1,22 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, StyleSheet, View, Pressable, useWindowDimensions, type HostInstance } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Icon, Loading, NumberCell, PourTable, Screen, SurfaceAppears, TasteMark } from '@/components';
-import { describeTaste } from '@/components/taste';
+import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
 import * as db from '@/db';
+import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew } from '@/domain/types';
-import { TastingNotes, TastingPeople, TastingSheets, useTasting, type Tasting } from '@/features/records/Tasting';
+import { TastingNotes, TastingPeople, useTasting, type Tasting } from '@/features/records/Tasting';
 import { dialStarts } from '@/logic/dial';
-import { nextPourStep } from '@/logic/pours';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
 import { previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
+import { NextCup } from './NextCup';
+import { PourButton } from './PourButton';
 import { saveTasting } from './storage';
 import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
-
-// 前回の味わいの小さな印と、提案の反映。反映できる変更があるときは、印を中に置いた全幅のボタンにする。反映すると面と文字が薄れて消え、印だけが残る。
-// 提案どおりに続けるときは、続けるアイコンを添える。変わる項目と値は条件の面が示す。
-// 印と「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。
-function NextCup({ previous, spoken, keep, applicable, onApply }: { previous: Brew; spoken: string; keep: boolean; applicable: boolean; onApply: () => void }) {
-  const theme = useTheme();
-  return (
-    <View style={{ minHeight: theme.size.apply, justifyContent: 'center' }}>
-      {([['次の一杯', spoken], ['前回の味わい', describeTaste(previous.taste)]] as const).map(([label, value]) => value !== '' && (
-        <View key={label} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }} pointerEvents="none" style={StyleSheet.absoluteFill} />
-      ))}
-      <Fade style={StyleSheet.absoluteFill}>
-        {applicable && (
-          <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel="提案を反映" onPress={onApply}
-            style={({ pressed }) => ({ flex: 1, borderRadius: theme.radius.full, backgroundColor: theme.colors.accentSurface, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })} />
-        )}
-      </Fade>
-      <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.md }}>
-        <TasteMark value={previous.taste} tinted={applicable} />
-        {keep && <Icon name="keep" tone="accent" />}
-        <Fade>{applicable && <AppText variant="button" tone="accent" accessibilityElementsHidden>反映</AppText>}</Fade>
-      </View>
-    </View>
-  );
-}
 
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆、条件、その下に用意では前回の味わいと提案、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、提案の動き、前回の味わいと提案が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
@@ -67,7 +43,7 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
         </Fade>
         <Fade style={!ready && { position: 'absolute', top: 0, left: 0, right: 0 }}>
           {previous && (
-            <NextCup previous={previous} spoken={suggestion ? spokenSuggestion(suggestion, deltas) : ''} keep={suggestion?.kind === 'keep'}
+            <NextCup taste={tasteOf(previous, SELF_ID)} spoken={suggestion ? spokenSuggestion(suggestion, deltas) : ''} keep={suggestion?.kind === 'keep'}
               applicable={Object.values(deltas).some((delta) => delta.look === 'pending')} onApply={timer.apply} />
           )}
         </Fade>
@@ -81,7 +57,7 @@ type Confirm = { saving: boolean; disabled: boolean };
 
 // 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいを 1 つの下書きで持ち、2 つのページで分けて書く。
 // 抽出の確定（page が brew）は、計測中と同じ並びで抽出の内容を直す。味の評価のページ（page が taste）は、左上の「抽出に戻る」の山形の下に、
-// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ、名前の面）を置く。
+// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ）を置く。
 // 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
 // 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
 // 抽出の確定で保存した抽出は、以後の比べの基準にする。
@@ -90,7 +66,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void;
 }) {
   const theme = useTheme();
-  const tasting = useTasting(state.brew, state.selfName);
+  const tasting = useTasting(state.brew, state.people);
   const { brew, applySaved, draft, check, operation, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
   const leave = () => (page === 'brew' ? setPage('taste') : timer.next());
@@ -135,16 +111,14 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
     <>
       <BackBar label="抽出に戻る" disabled={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
       <View style={{ gap: theme.space.edge }}>
-        <TastingPeople tasting={tasting} />
+        <TastingPeople tasting={tasting} bean={state.bean} />
         <TastingNotes tasting={tasting} />
       </View>
-      <TastingSheets tasting={tasting} guestNames={state.guestNames} />
     </>
   );
 }
 
 // 計測中の下の帯。「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
-// 投目のボタンは、押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。注いでいる最中だけ強調色にし、画面をほとんど見ずに見分けられるようにする。
 // 「終了」は投目のボタンより幅が狭く、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
 // 保存の間の押下は useTimer が受け流すので、押せない見た目にしない。保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function RunningControls({ state, failed, disabled, onPour, onFinish }: { state: RunningState; failed: boolean; disabled: boolean; onPour: () => void; onFinish: () => void }) {
@@ -152,12 +126,9 @@ function RunningControls({ state, failed, disabled, onPour, onFinish }: { state:
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= theme.layout.stackFontScale;
   if (failed) return <Button label="保存を再試行" disabled={disabled} onPress={onFinish} />;
-  const { number, phase } = nextPourStep(state.session.pours);
-  const starting = phase === 'start';
   return (
     <View style={{ flexDirection: 'row', gap: theme.space.xxl }}>
-      <Button label={`${number}投目`} accessibilityLabel={`${number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
-        icon={starting ? 'pourStart' : 'pourEnd'} tone={starting ? 'primary' : 'accent'} disabled={disabled} onPress={onPour} style={{ flex: 1 }} />
+      <PourButton pours={state.session.pours} disabled={disabled} onPress={onPour} style={{ flex: 1 }} />
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={large ? undefined : 'finish'} tone="surface" disabled={disabled} onPress={onFinish} style={{ width: theme.size.finish }} />
     </View>

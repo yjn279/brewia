@@ -41,25 +41,32 @@ export type BrewConditions = {
 export type Pour = { start: number; end: number | null; water: number | null }
 
 /**
- * 味わい。2 軸は同時に記録する。0 は「ちょうどいい」であり、未記録（Brew.taste が null）とは別。
+ * 味わい。2 軸は同時に記録する。0 は「ちょうどいい」であり、未記録とは別。
  * strength: −1 薄い・0・+1 濃い、bias: −1 酸味・0・+1 苦味。どちらも整数の 3 値。
  */
 export type Taste = { strength: number; bias: number }
 
-/**
- * 味わいの入力を頼んだ受け渡し口。id は 64 桁の 16 進、key は受け取りに使う鍵、expiresAt は期限（エポックミリ秒）。
- * 入力を頼む URL は端末に残さない。
- */
-export type GuestShare = { id: string; key: string; expiresAt: number }
+/** ある味わいを選んだ回数。 */
+export type TasteCount = { taste: Taste; count: number }
+
+/** 飲む人。自分も 1 人として持つ。名前は全員の中で重ならず（空の自分は「自分」として比べる）、空でよいのは自分だけ。counts はこれまでに選んだ味わいと、その回数。 */
+export type Person = { id: number; name: string; counts: TasteCount[] }
+
+/** 1 つの抽出の、1 人の味わい。notes は招待のページで書かれたその人のメモで、なければ空。 */
+export type PersonTaste = { personId: number; taste: Taste; notes: string }
 
 /**
- * 一緒に飲んだ人。名前は抽出の中で重ならない。味わいが null でよいのは、入力を頼んで待っている（share がある）ときだけ。
- * notes は受け取ったその人のメモで、空でなければ持つ。
+ * 一緒に飲んだ人が味わいを書けるページへの、抽出 1 つにつき 1 つの招待。
+ * id は 64 桁の 16 進、url は相手に渡すページの URL、key は回答の受け取りに使う鍵、expiresAt は期限（エポックミリ秒）。
+ * receivedAt は、取り込んだ回答のうちいちばん新しいものの書かれた時刻（まだなければ 0）。これより後に書かれた回答だけを取り込む。
  */
-export type Guest = { name: string; taste: Taste | null; notes?: string; share?: GuestShare }
+export type Invite = { id: string; url: string; key: string; expiresAt: number; receivedAt: number }
 
-/** ゲストのメモの長さの上限（コードポイントの数）。受け渡し口の上限と同じ。 */
-export const GUEST_NOTES_MAX_LENGTH = 500;
+/** 招待に届いた回答。id は書いた端末ごとの 64 桁の 16 進で、書き直しても変わらない。answeredAt は書かれた時刻（エポックミリ秒）。 */
+export type InviteAnswer = { id: string; name: string; taste: Taste; notes: string; answeredAt: number }
+
+/** 招待のページで書けるメモの長さの上限（コードポイントの数）。 */
+export const ANSWER_NOTES_MAX_LENGTH = 500;
 
 export type NewBrew = BrewConditions & {
   /** 豆なしは null */
@@ -72,22 +79,24 @@ export type NewBrew = BrewConditions & {
   notes: string
 }
 
-/** 抽出の記録。taste は自分の味わい（未記録は null）。 */
+/** 抽出の記録。tastes は味わいを記録した人だけを、足した順に持つ。invite は招待を作っていなければ null。 */
 export type Brew = NewBrew & {
   id: number
-  taste: Taste | null
-  guests: Guest[]
+  tastes: PersonTaste[]
+  invite: Invite | null
 }
 
-/** 記録の画面で書き換えられる内容。開始時刻は変えない。 */
+/**
+ * 記録の画面で書き換えられる内容。開始時刻は変えない。
+ * tastes は書き換える人の味わいで、null なら未記録に戻す。並んでいない人の味わいには触れない。
+ */
 export type BrewEdit = BrewConditions & {
   beanId: number | null
   /** 総抽出時間（秒）。計っていない抽出は null */
   durationSec: number | null
   pours: Pour[]
   notes: string
-  taste: Taste | null
-  guests: Guest[]
+  tastes: { personId: number; taste: Taste | null }[]
 }
 
 /** 計測中の状態。経過時間は常に現在時刻 − startedAt から求める。 */

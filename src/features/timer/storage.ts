@@ -1,4 +1,4 @@
-import type { Bean, Brew, BrewEdit, NewBrew, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, NewBrew, Person, TimerSession } from '@/domain/types';
 import { checkRecord, withSaved, type RecordDraft } from '@/features/records/model';
 import { completedBrew, restoreTimer, savedSessionBrew, type TimerSnapshot, type TimerState } from './model';
 
@@ -7,6 +7,7 @@ export const SAVED_NOTICE = '抽出を保存しました';
 type TimerStorage = {
   listBeans: () => Promise<Bean[]>;
   listBrews: () => Promise<Brew[]>;
+  listPeople: () => Promise<Person[]>;
   loadTimerSession: () => Promise<TimerSession | null>;
   clearTimerSession: () => Promise<void>;
   createBrew: (input: NewBrew) => Promise<Brew>;
@@ -16,12 +17,13 @@ type TimerStorage = {
 export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
   const beans = await storage.listBeans();
   const brews = await storage.listBrews();
+  const people = await storage.listPeople();
   let session = await storage.loadTimerSession();
   if (session && savedSessionBrew(brews, session)) {
     await storage.clearTimerSession();
     session = null;
   }
-  return { beans, brews, session };
+  return { beans, brews, people, session };
 }
 
 // 「確定」のあとの次の一杯の用意。前の用意を引き継がずに作り直す。

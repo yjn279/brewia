@@ -1,3 +1,4 @@
+import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew, BrewConditions, Taste } from '@/domain/types';
 import { brewsOfBean, latestBrew } from './defaults';
 
@@ -190,14 +191,14 @@ function biasPart(
 
 /**
  * 選んだ豆の記録から、次の一杯の条件を提案する。他の豆の記録は使わない。豆なし（null）は豆なしの抽出だけを使う。
- * 味わいは自分の味わいだけを使い、ゲストの味わいは使わない。
+ * 味わいは自分の味わいだけを使い、一緒に飲んだ人の味わいは使わない。
  * 最新の抽出の味わいが未記録、または抽出がなければ null（提案なし）。
  */
 export function suggestNext(brews: readonly Brew[], beanId: number | null): Suggestion | null {
   const own = brewsOfBean(brews, beanId);
   const latest = latestBrew(own);
-  if (!latest?.taste) return null;
-  const taste = latest.taste;
+  const taste = latest && tasteOf(latest, SELF_ID);
+  if (!latest || !taste) return null;
 
   const conditions: BrewConditions = {
     beanWeight: latest.beanWeight,
@@ -213,7 +214,10 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null): Sugg
     };
   }
 
-  const tasted = own.filter((b): b is TastedBrew => b.taste !== null);
+  const tasted = own.flatMap((b): TastedBrew[] => {
+    const ownTaste = tasteOf(b, SELF_ID);
+    return ownTaste === null ? [] : [{ ...b, taste: ownTaste }];
+  });
   const changes = [
     strengthPart(taste, latest, conditions, tasted),
     biasPart(taste, latest, conditions, tasted),

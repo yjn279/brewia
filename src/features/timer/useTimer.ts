@@ -1,13 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import SelfNameStorage from 'expo-sqlite/kv-store';
 import * as db from '@/db';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
-import { readSelfName } from '@/features/records/selfName';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { advanceSession, applySuggestion, editCondition, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, nextTimer, readTimer, SAVED_NOTICE } from './storage';
@@ -115,8 +113,7 @@ export function useTimer() {
       haptic('impact');
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
-      const [guestNames, selfName] = await Promise.all([db.listGuestNames(), readSelfName(SelfNameStorage)]);
-      update({ status: 'finished', bean: value.bean, brew, guestNames, selfName });
+      update({ status: 'finished', bean: value.bean, brew, people: await db.listPeople() });
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
   // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。

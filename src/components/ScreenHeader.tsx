@@ -4,13 +4,13 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { IconButton } from './Icon';
 
-// 一覧と、下から出る面の上端。画面の見出しと、右に置くアイコンのボタン。
+// 一覧と、下から出る面の上端。画面の見出しと、右に置くアイコンのボタン。アイコンの右端を本文の右端にそろえる。
 export function ScreenTitle({ title, action }: { title?: string; action?: ReactNode }) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: theme.size.touch, marginTop: theme.space.sm, marginBottom: theme.space.md }}>
       <AppText variant="title" accessibilityRole="header">{title ?? ''}</AppText>
-      {action}
+      <View style={{ marginRight: (theme.size.icon - theme.size.touch) / 2 }}>{action}</View>
     </View>
   );
 }
