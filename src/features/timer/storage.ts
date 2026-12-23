@@ -25,7 +25,7 @@ export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
 }
 
 // 「確定」のあとの次の一杯の用意。前の用意を引き継がずに作り直す。
-// current は処理を始める時点の状態で、先に積まれた読み直しで味わいの状態でなくなっていれば、そのまま返す。
+// current は処理を始める時点の状態で、先に積まれた読み直しで終了後の状態でなくなっていれば、そのまま返す。
 export async function nextTimer(storage: TimerStorage, current: TimerState): Promise<TimerState> {
   if (current.status !== 'finished') return current;
   return restoreTimer(await readTimer(storage));
@@ -38,16 +38,17 @@ export async function finishTimer(storage: TimerStorage, session: TimerSession, 
   return brew;
 }
 
-// 味わいの状態の「確定」の保存。before は下書きを書き始めた（最後に読み直した）抽出。
+// 抽出の確定と味の評価のページの「確定」の保存。before は下書きを書き始めた（最後に読み直した）抽出。
 // 保存されている今の抽出を読み、下書きを載せ替えて、タイマーで書き換えた項目だけを今の内容に重ねて保存する。書き換えが残らなければ保存しない。
+// 返すのは保存後の抽出（保存しなければ今の抽出）で、使う側はこれを以後の比べの基準にする。
 export async function saveTasting(
   storage: { getBrew: (id: number) => Promise<Brew | null>; updateBrew: (id: number, edit: BrewEdit) => Promise<Brew> },
   before: Brew, draft: RecordDraft,
-): Promise<void> {
+): Promise<Brew> {
   const latest = await storage.getBrew(before.id);
   if (latest === null) throw new Error('抽出の記録が見つかりません。');
   const { changed, edit } = checkRecord(latest, withSaved(draft, before, latest));
-  if (!changed) return;
+  if (!changed) return latest;
   if (edit === null) throw new Error('抽出の記録の入力に誤りがあります。');
-  await storage.updateBrew(latest.id, edit);
+  return storage.updateBrew(latest.id, edit);
 }

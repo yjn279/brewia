@@ -55,7 +55,7 @@ export function useTimer() {
 
   usePageLoad(refresh);
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
-  // 味わいの状態も、図を指で引いたときに隣のタブへ移らないよう、同じくページを変えない。
+  // 終了後の状態（抽出の確定と味の評価のページ）も、図を指で引いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
 
   const edit = (field: ConditionField, value: string) => {
@@ -113,12 +113,12 @@ export function useTimer() {
       const brew = await finishTimer(db, value.session, endedAt);
       haptic('impact');
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
-      // 同じ画面のまま、保存した抽出の味わいを書く状態にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
+      // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
       const [guestNames, selfName] = await Promise.all([db.listGuestNames(), readSelfName(SelfNameStorage)]);
       update({ status: 'finished', bean: value.bean, brew, guestNames, selfName });
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
-  // 味わいの状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
+  // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
     if (current.current.status !== 'finished') return;
     enqueue(async () => {

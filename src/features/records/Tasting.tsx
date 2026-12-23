@@ -11,7 +11,7 @@ import { checkRecord, guestNameIssue, recordDraft, selfNameIssue, withSaved, typ
 import { selfLabel, writeSelfName } from './selfName';
 import { guestState, issueShare, receiveShares, type GuestState, type IssuedShare } from './share';
 
-// 1 つの抽出の味わいを書く部分。記録の画面とタイマーの画面の両方で使う。
+// 1 つの抽出の味わいを書く部分。記録の画面とタイマーの味の評価のページの両方で使う。
 // 書いている内容（下書き）と保存済みの抽出を持ち、描くのは「飲んだ人と図」「メモ」「名前の面」の 3 つに分けて、置き場所を使う側が決める。
 // 自分の名前は、選んでいる自分をもう一度押して変え、「確定」を待たずに端末に置く。
 // ゲストに味わいの入力を頼む（共有の印）と、届いた味わいの取り込みは、「確定」を待たずにそのゲスト 1 人分だけを保存する。
@@ -24,6 +24,8 @@ export type Operation = 'save' | 'delete' | 'share';
 export type Tasting = {
   // brew は保存済みの抽出。1 人分の保存と、使う側からの読み直しのたびに、新しい抽出に置き換える。
   brew: Brew;
+  // 保存した抽出を受け取り、以後の比べの基準にする。下書きのうち書き換えていない項目は、その内容に合わせる。
+  applySaved: (after: Brew) => void;
   draft: RecordDraft;
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
   check: RecordCheck;
@@ -146,7 +148,7 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   }
 
   return {
-    brew, draft, setDraft, check, operation, busy: operation !== null, begin, end, share, rename,
+    brew, applySaved, draft, setDraft, check, operation, busy: operation !== null, begin, end, share, rename,
     selfName, person, setPerson, guest, sheet, setSheet, now,
   };
 }
