@@ -790,6 +790,104 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    // MARK: 案内
+
+    /// 初回は案内から始まり、5 ページを通して、前のページの値と味わいが次のページで使われる。終えるとタイマーになり、名前のほかは残らず、次の起動では出ない。
+    func testGuide() throws {
+        try launchGuide()
+        XCTAssertFalse(button("開始").exists)
+        turn("挽き目", by: 1)
+        let cell = button("挽き目").frame, reel = dial("挽き目").frame
+        XCTAssertEqual(reel.minY - cell.maxY, 12, accuracy: 1, "ダイヤルが数字のすぐ下に出る")
+        drag(from: CGPoint(x: reel.midX + 60, y: reel.midY), to: CGPoint(x: reel.midX - 60, y: reel.midY), seconds: 0.4)
+        Thread.sleep(forTimeInterval: 2)
+        waitForGuide(page: 1)
+        let grind = Int(value(button("挽き目")).prefix { $0.isNumber })!
+        XCTAssertGreaterThan(grind, 19, "ダイヤルを引くと、ページではなく値が動く")
+        tap(button("次へ"))
+        waitForGuide(page: 2)
+        for number in 1...3 {
+            tap(button("\(number) 投目の注ぎ始め"))
+            tap(button("\(number) 投目の注ぎ終わり"))
+        }
+        waitUntil("3 投目で終わる") { element("3 投目").exists && !button("3 投目の注ぎ始め").isEnabled }
+        let clock = element(containing: "経過時間").label
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(element(containing: "経過時間").label, clock)
+        // 指で送っても、ページが進む。
+        let blank = app.frame.height * 0.78
+        drag(from: CGPoint(x: app.frame.width * 0.9, y: blank), to: CGPoint(x: app.frame.width * 0.1, y: blank), seconds: 0.3)
+        waitForGuide(page: 3)
+        tap(button("酸味"))
+        waitUntil("酸味が選ばれている") { selectedTastes == ["酸味"] }
+        tap(button("次へ"))
+        waitForGuide(page: 4)
+        XCTAssertEqual(value(element("挽き目の提案")), "\(grind - 1) クリック に下げる")
+        XCTAssertEqual(value(element("湯温の提案")), "93 ℃ に上げる")
+        tap("提案を反映")
+        waitUntil("提案が反映される") { !button("提案を反映").exists && !element("湯温の提案").exists }
+        XCTAssertEqual(value(button("挽き目")), "\(grind - 1) クリック")
+        XCTAssertEqual(value(button("湯温")), "93 度")
+        tap(button("次へ"))
+        waitForGuide(page: 5)
+        waitUntil("「とばす」が消える") { !button("とばす").exists }
+        type("けんと\n", into: "名前")
+        waitForKeyboard(false)
+        tap(button("招待の QR コード"))
+        waitUntil("一緒に飲んだ人が加わる") { value(button("酸味")) == "けんと" && value(button("濃い")) == "はるか" && value(button("苦味")) == "ゆい" }
+        XCTAssertFalse(button("招待の QR コード").exists)
+        tap(button("はじめる"))
+        settled(button("開始"))
+        XCTAssertEqual(value(button("挽き目")), "未設定")
+        openTab("記録")
+        settled(button("記録を追加"))
+        XCTAssertEqual(records.count, 0)
+        tap("自分と一緒に飲む人")
+        settled(button("使い方"))
+        XCTAssertEqual(value(field("名前")), "けんと")
+        XCTAssertFalse(button("はるか").exists)
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+    }
+
+    /// 途中で閉じると、次の起動で 1 ページ目から出る。飛ばすとタイマーになり、次の起動では出ない。
+    func testSkipGuide() throws {
+        try launchGuide()
+        tap(button("次へ"))
+        waitForGuide(page: 2)
+        app.terminate()
+        app.launch()
+        waitForGuide(page: 1)
+        skipGuide()
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+        XCTAssertFalse(button("とばす").exists)
+    }
+
+    /// 案内を終えたことがなくても、豆か記録があれば出ない。「使い方」からは開け、終えても飛ばしても自分の画面へ戻る。
+    func testGuideFromSelf() throws {
+        try launch(Sample.full + "DELETE FROM brews;")
+        settled(button("開始"))
+        try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;")
+        settled(button("開始"))
+        openTab("記録")
+        tap("自分と一緒に飲む人")
+        tap("使い方")
+        waitForGuide(page: 1)
+        tap(button("とばす"))
+        settled(button("使い方"))
+        tap("使い方")
+        for page in 1...4 {
+            waitForGuide(page: page)
+            tap(button("次へ"))
+        }
+        waitForGuide(page: 5)
+        tap(button("はじめる"))
+        settled(button("使い方"))
+    }
+
     // MARK: 画像
 
     /// 主な画面を、明るい表示と暗い表示で撮る。長い画面は終わりも撮る。

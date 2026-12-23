@@ -15,11 +15,32 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。
+    /// アプリを止め、データを入れ直して起動する。空のデータでは案内から始まるので、飛ばしてタイマーを出す。
     func launch(_ sample: String) throws {
         app.terminate()
         try Sample.install(sample)
         app.launch()
+        if sample.isEmpty { skipGuide() }
+    }
+
+    /// アプリを入れた直後の状態で起動し、案内の 1 ページ目を出す。
+    func launchGuide(file: StaticString = #filePath, line: UInt = #line) throws {
+        app.terminate()
+        try Sample.install(Sample.empty)
+        app.launch()
+        waitForGuide(page: 1, file: file, line: line)
+    }
+
+    /// 案内の page ページ目で止まるまで待つ。
+    func waitForGuide(page: Int, file: StaticString = #filePath, line: UInt = #line) {
+        settled(element("5 ページ中 \(page) ページ目"), file: file, line: line)
+        settled(button(page == 5 ? "はじめる" : "次へ"), file: file, line: line)
+    }
+
+    /// 案内を飛ばして、タイマーが出るのを待つ。
+    func skipGuide(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("とばす"), file: file, line: line)
+        settled(button("開始"), file: file, line: line)
     }
 
     // MARK: 要素
