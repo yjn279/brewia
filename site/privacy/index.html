@@ -3,47 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFCF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15100C" media="(prefers-color-scheme: dark)">
 <title>プライバシーポリシー - Brewia</title>
 <style>
-:root{color-scheme:light dark;--bg:#F0E9E0;--text:#211813;--muted:#6B5D52;--accent:#97541F}
-@media(prefers-color-scheme:dark){:root{--bg:#14100D;--text:#F3ECE4;--muted:#B6A799;--accent:#D9A574}}
-body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;color:var(--text);background:var(--bg)}
-h1{font-size:1.5rem;margin:2rem 0 .25rem}
-h2{font-size:1.1rem;margin:2.25rem 0 .25rem;padding-left:.6rem;border-left:.3rem solid var(--accent)}
-h3{font-size:1rem;margin:1.5rem 0 .25rem}
+:root{color-scheme:light dark;--bg:#FFFCF8;--text:#2B1A11;--muted:#746357}
+@media(prefers-color-scheme:dark){:root{--bg:#15100C;--text:#F6ECE1;--muted:#B7A698}}
+body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:17px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
+h1{font-size:2rem;line-height:1.4;margin:1.5rem 0 .25rem}
+h2{font-size:1.25rem;line-height:1.5;margin:2.5rem 0 .25rem}
+h3{font-size:1.0625rem;margin:1.5rem 0 .25rem}
 p,ul,ol{margin:.5rem 0}
-li{margin:.25rem 0}
-nav{display:flex;gap:1.25rem;font-size:.9rem}
-.meta{color:var(--muted);font-size:.9rem}
-a{color:var(--accent);text-underline-offset:.1em}
+ul,ol{padding-left:1.5rem}
+li{margin:.375rem 0}
+nav,.meta{font-size:.8125rem;color:var(--muted)}
+a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <nav><a href="../">サポート</a></nav>
 <h1>プライバシーポリシー</h1>
-<p class="meta">Brewia（運営者: yjn279）　施行日: 2026年12月22日</p>
+<p class="meta">Brewia（運営者: yjn279）　施行日: 2026年12月24日</p>
 
 <h2>収集する情報</h2>
-<p>Brewia は、利用状況を収集しません。アカウント登録、広告、解析、行動の追跡はありません。運営者が受け取るのは、共有の機能を使ったときに、一緒に飲んだ人が入力した味わいとメモだけです。共有の機能を使わなければ、アプリから運営者へデータは送られません。</p>
+<p>Brewia は、利用状況を収集しません。アカウント登録、広告、解析、行動の追跡はありません。運営者が預かるのは、一緒に飲んだ人に味わいを書いてもらう招待の機能を使ったときに、招待された人が Web ページで書いて送ったものだけです。招待を使わなければ、アプリから運営者へデータは送られません。</p>
 
-<h2>保存したもの</h2>
-<p>登録した豆の情報、抽出の記録（日時、総抽出時間、豆量、湯量、挽き目、湯温、投目、メモ、自分の味わい、一緒に飲んだ人の名前と味わい）は、お使いの iPhone の中に保存されます。共有の機能で受け取った味わいとメモも、受け取ったあとは同じく iPhone の中に保存されます。名前、豆、抽出の条件は、運営者には届きません。</p>
+<h2>iPhone の中の記録</h2>
+<p>登録した豆の情報、抽出の記録（日時、総抽出時間、豆量、湯量、挽き目、湯温、投目、メモ、味わい）、自分と一緒に飲んだ人の名前、作った招待は、お使いの iPhone の中に保存されます。招待された人が書いた名前・味わい・メモも、受け取ったあとは iPhone の中に保存されます。</p>
+
+<h2>招待</h2>
+<p>招待は、一杯ごとに作る URL と、その QR コードです。受け取った人は、アプリがなくても、Web ページで名前・味わい・メモを書いて送れます。送った内容は、運営者が Cloudflare 上に置く受け渡し口で預かり、招待した人のアプリが受け取ります。</p>
+<ul>
+<li>受け渡し口に置くのは、招待された人が書いた名前・味わい・メモ、書いた時刻、書き直しを見分ける番号と、招待の期限、受け取るアプリを確かめるための値だけです。番号は、Web ページがその端末で招待ごとに作る乱数から作り、ほかの目的には使いません。</li>
+<li>預かった内容は、招待を作ってから最長 7 日で受け渡し口から消えます。Cloudflare は障害から復旧するために、変更の履歴をさらに最長 30 日保つことがあります。受け渡し口は、この履歴から内容を取り出す仕組みを持ちません。</li>
+<li>預かった内容を受け取るのは、招待を作ったアプリだけです。ほかの招待された人のページには出ません。</li>
+<li>だれの、どの豆の一杯かは、URL の「#」のあとに入ります。この部分はサーバーに送られませんが、URL を受け取った人には見えます。抽出のそのほかの記録は、受け渡し口にも、招待された人にも送りません。</li>
+<li>Web ページは、書いた名前・味わい・メモと、書き直しに使う番号を、書いた人の端末のブラウザの中にも残します。開き直したときに書き直せるようにするためで、ブラウザでこのサイトのデータを消すと消えます。Cookie は使いません。</li>
+</ul>
 
 <h2>外部への接続</h2>
-<p>Brewia が通信するのは、共有の機能を使ったときだけです。共有の機能では、一緒に飲んだ人に味わいの入力を頼む URL を発行し、相手がそのページで入力した味わいとメモを、運営者が Cloudflare 上に置く受け渡し口を通してアプリが受け取ります。</p>
-<ul>
-<li>受け渡し口に置くのは、一緒に飲んだ人が入力した味わいとメモ、入力した時刻だけです。名前、豆、抽出の条件は送りません。</li>
-<li>置いたものは、URL の発行から最長 7 日で Cloudflare から消えます。</li>
-<li>Cloudflare は通信の処理のために IP アドレスを扱います。受け渡し口は、大量の送信を防ぐために回数を数える目的にだけ使い、保存しません。</li>
-<li>共有の機能を使わない人のデータは、アプリから外へ送られません。</li>
-</ul>
-<p>このほかの外部のサービスや SDK は組み込んでいません。</p>
+<p>アプリが通信するのは、招待を作るときと、招待を出している一杯の画面を開いているあいだだけです。</p>
+<p>Cloudflare は通信の処理のために IP アドレスを扱います。受け渡し口は、大量の送信を防ぐために回数を数える目的にだけ使い、保存しません。このほかの外部のサービスや SDK は組み込んでいません。</p>
 
 <h2>バックアップ</h2>
 <p>保存した記録は、iCloud や PC への iPhone のバックアップに、Apple の仕組みによって含まれることがあります。</p>
 
 <h2>削除</h2>
-<p>アプリ内で豆や記録を削除すると、その内容が端末から消えます。アプリを削除すると、保存した記録はすべて消えます。共有の機能で受け渡し口に置かれた味わいとメモは、記録やアプリを削除しても、URL の発行から最長 7 日で消えるまで残ります。運営者は記録を持っていないため、消えた記録を復元できません。</p>
+<p>アプリ内で豆や記録を削除すると、その内容が端末から消えます。アプリを削除すると、保存した記録はすべて消えます。受け渡し口で預かっている内容は、記録やアプリを削除しても、招待を作ってから最長 7 日で消えるまで残ります。運営者は iPhone の中の記録を持っていないため、消えた記録を復元できません。</p>
 
 <h2>お問い合わせ</h2>
 <p><a href="https://github.com/yjn279/brewia/issues">https://github.com/yjn279/brewia/issues</a> へお寄せください。Issues に書いた内容は GitHub 上で公開されます。個人情報は書かないでください。</p>
