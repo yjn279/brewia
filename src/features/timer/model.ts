@@ -76,12 +76,15 @@ export function timerSuggestion(state: ReadyState) {
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
 }
 
-// 提案の動く項目を、条件の数字の下に描く差分にする。applied は提案を反映した後か。
+// 提案の動く項目を、条件の数字の下に描く動きにする。applied は提案を反映した後か。
+// 反映できる項目は反映したあとの値、手元で合わせる項目は変える量を添える。
 export function suggestionDeltas(suggestion: Suggestion, applied: boolean): Partial<Record<ConditionField, Delta>> {
   const deltas: Partial<Record<ConditionField, Delta>> = {};
+  const after = conditionsForm(suggestion.conditions);
   for (const move of suggestion.changes.flatMap((change) => change.moves)) {
     const look = move.blocked ? 'blocked' : !move.applied ? 'manual' : applied ? 'applied' : 'pending';
-    deltas[move.field] = { direction: move.direction, amount: move.amount, look };
+    const value = look === 'blocked' ? null : move.applied ? after[move.field] : move.amount === null ? null : String(move.amount);
+    deltas[move.field] = { direction: move.direction, value, look };
   }
   return deltas;
 }

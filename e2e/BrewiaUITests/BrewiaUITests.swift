@@ -545,10 +545,22 @@ final class BrewiaUITests: AppTestCase {
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "保存") }
     }
 
-    /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せず、提案を反映すると欄の値が提案の値になる。
+    /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せない。
+    /// 提案は、変わる項目の欄の真下に変わったあとの値を出し、反映すると欄の値がその値になって、反映のボタンと値の予告が消える。
     func testTimerConditionFields() throws {
         try launch(Sample.full)
         settled(button("開始"))
+        let grind = "挽き目、クリック、数が小さいほど細かい"
+        for (name, label, after) in [("挽き目", grind, "17 クリック"), ("湯温", "湯温、度", "93 ℃")] {
+            let mark = element("\(name)の提案")
+            XCTAssertEqual(value(mark), after, name)
+            let below = settled(field(label))
+            XCTAssertGreaterThanOrEqual(mark.frame.minY, below.maxY, name)
+            // 欄の数字（単位を除く）と左右が重なる。
+            XCTAssertTrue(mark.frame.minX < below.maxX && mark.frame.maxX > below.minX, name)
+        }
+        XCTAssertFalse(element("豆量の提案").exists)
+        XCTAssertFalse(element("湯量の提案").exists)
         for label in ["豆量、グラム", "湯温、度"] { checkKeyboard(field: label, button: "開始") }
         let start = button("開始")
         replace("湯温、度", with: "200")
@@ -558,8 +570,9 @@ final class BrewiaUITests: AppTestCase {
         closeKeyboard(besides: "湯温、度")
         waitUntil("「開始」を押せる") { start.isEnabled }
         tap(button("提案を反映"))
-        waitUntil("挽き目と湯温が提案の値") {
-            value(field("挽き目、クリック、数が小さいほど細かい")) == "17" && value(field("湯温、度")) == "93"
+        waitUntil("挽き目と湯温が提案の値で、反映のボタンと値の予告が消える") {
+            value(field(grind)) == "17" && value(field("湯温、度")) == "93"
+                && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
         }
     }
 

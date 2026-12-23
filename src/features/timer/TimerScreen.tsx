@@ -34,8 +34,8 @@ function PreviousTaste({ previous }: { previous: Brew }) {
   );
 }
 
-// 前回の味わいと次の一杯。続けるときは続ける印、反映できる変更があれば反映のボタンを添える。
-// 変える量は条件の数字の近くの矢印が示すので、「次の一杯」の読み上げの要素は場所を取らずに行の下に重ねる。
+// 前回の味わいと次の一杯。続けるときは続ける印、反映できる変更があれば反映するまで反映のボタンを添える。
+// 変わる項目と値は条件の数字の下の矢印が示すので、「次の一杯」の読み上げの要素は場所を取らずに行の下に重ねる。
 function NextCup({ previous, suggestion, applied, disabled, onApply }: {
   previous: Brew; suggestion: ReturnType<typeof timerSuggestion>; applied: boolean; disabled: boolean; onApply: () => void;
 }) {
