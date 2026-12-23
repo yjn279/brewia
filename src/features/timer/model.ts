@@ -13,10 +13,10 @@ export type ReadyState = {
   defaultsKey: string; appliedSuggestionKey: string | null;
 };
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null };
-// 終了して抽出を保存したあと、同じ画面で味わいを書いている状態。brew は保存した抽出、endedAt は終了の時刻。
+// 終了して抽出を保存したあと、同じ画面で抽出の内容を直し、味わいを書いている状態。brew は保存した抽出。
 // guestNames は過去に使ったゲストの名前、selfName は自分の名前。端末には残さず、開き直すと用意に戻る。
 export type FinishedState = {
-  status: 'finished'; bean: Bean | null; brew: Brew; endedAt: number; guestNames: string[]; selfName: string | null;
+  status: 'finished'; bean: Bean | null; brew: Brew; guestNames: string[]; selfName: string | null;
 };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 

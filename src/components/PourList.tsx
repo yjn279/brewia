@@ -43,12 +43,14 @@ export function PourList({ pours, onChange, issue = null, live = false }: PourLi
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const editable = onChange !== undefined;
-  const water = { width: stacked ? undefined : theme.size.pourWater, opacity: live ? 0 : 1 };
+  // 累計湯量の列。見出しと欄を列の中ほど（積むときは左端）にそろえ、欄は数字の桁に合わせた幅にする。
+  const water = { width: stacked ? undefined : theme.size.pourWater, alignItems: stacked ? 'flex-start' : 'center', opacity: live ? 0 : 1 } as const;
   const errorOf = (index: number, field: PourField) => (issue?.index === index && issue.field === field ? issue : undefined);
   return (
     <View>
-      <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[water, { alignSelf: stacked ? 'flex-start' : 'flex-end' }]}>累計湯量</AppText>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[water, { alignSelf: stacked ? 'flex-start' : 'flex-end' }]}>
+        <AppText variant="overline" tone="textMuted">累計湯量</AppText>
+      </View>
       {pours.map((pour, index) => {
         const n = index + 1;
         const current = live && pour.end === '';

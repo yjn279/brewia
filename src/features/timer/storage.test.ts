@@ -36,7 +36,7 @@ describe('計測の保存と復旧', () => {
   it('「確定」のあとは、先に読み直しが積まれていても味わいの状態から用意に戻り、用意ならそのまま', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const finished: TimerState = { status: 'finished', bean: (await repository.listBeans())[0], brew, endedAt: 151000, guestNames: [], selfName: null };
+    const finished: TimerState = { status: 'finished', bean: (await repository.listBeans())[0], brew, guestNames: [], selfName: null };
     const refreshed = restoreTimer(await readTimer(repository), finished);
     expect(refreshed).toEqual(finished);
     const ready = await nextTimer(repository, refreshed);
@@ -51,6 +51,18 @@ describe('計測の保存と復旧', () => {
     await repository.updateBrew(brew.id, { ...brew, taste: { strength: 1, bias: -1 }, grind: 5, guests });
     await saveTasting(repository, brew, draft);
     expect(await repository.getBrew(brew.id)).toMatchObject({ notes: 'タイマーで書いた', taste: { strength: 1, bias: -1 }, grind: 5, guests });
+  });
+  it('「確定」は、タイマーで直した総抽出時間・条件・投目を保存し、記録のタブで先に確定した投目の数字を消さない', async () => {
+    await repository.saveTimerSession(session);
+    const brew = await finishTimer(repository, session, 151000);
+    const initial = recordDraft(brew);
+    const draft = {
+      ...initial, duration: '2:00', conditions: { ...initial.conditions, waterTemp: '90' },
+      pours: [{ ...initial.pours[0], start: '0:10', end: '0:30' }],
+    };
+    await repository.updateBrew(brew.id, { ...brew, pours: [{ start: 0, end: 150, water: 200 }] });
+    await saveTasting(repository, brew, draft);
+    expect(await repository.getBrew(brew.id)).toMatchObject({ durationSec: 120, waterTemp: 90, pours: [{ start: 10, end: 30, water: 200 }] });
   });
   it('「確定」は、同じ項目を両方で書き換えたらタイマーの内容にし、タイマーで書き換えがなければ保存しない', async () => {
     await repository.saveTimerSession(session);
