@@ -62,9 +62,7 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
       <View style={{ marginTop: theme.space.xs }}>
         <Fade>
           {brew.pours !== null && (
-            <View ref={pours}>
-              <PourTable pours={brew.pours} waterWeight={brew.waterWeight} live={live} issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting && (tasting.busy || disabled)} />
-            </View>
+            <PourTable ref={pours} pours={brew.pours} waterWeight={brew.waterWeight} live={live} issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting && (tasting.busy || disabled)} />
           )}
         </Fade>
         <Fade style={!ready && { position: 'absolute', top: 0, left: 0, right: 0 }}>
@@ -178,10 +176,10 @@ export default function TimerScreen() {
   const running = state.status === 'running' ? state : null;
   // 終了の保存に失敗した。
   const failed = running !== null && running.endedAt !== null && !busy;
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意と味の評価のページは上端、計測中と抽出の確定は、いちばん新しい投目まで。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意と味の評価のページと、失敗の知らせがあるときは上端、計測中と抽出の確定は、いちばん新しい投目まで。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の名前が切れずに送れるのは、名前の上の余白まで。
   const pours = useRef<HostInstance>(null);
-  const focus = running ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.edge + theme.space.lg, pin: true }
+  const focus = timer.error ? { key: 'error' } : running ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.edge + theme.space.lg, pin: true }
     : state.status === 'finished' ? (page === 'taste' ? { key: `taste-${state.brew.id}` } : { key: `finished-${state.brew.id}`, latest: pours, slack: theme.size.clockTop })
     : { key: state.status };
   const footer = running ? <RunningControls state={running} failed={failed} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />

@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import { Keyboard, Pressable, View, type HostInstance } from 'react-native';
 import { dialSpecs, dialText, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
-import { AppText } from './AppText';
+import { AppText, useTextScale } from './AppText';
 import { CellSurface } from './Cell';
 import { spokenDelta, type Delta } from './conditions';
 import { Fade } from './Fade';
@@ -37,12 +37,13 @@ type NumberCellProps = {
 // 提案の矢印と数字。反映できる変更は強調色、条件に入れられない変更は名前と同じ色で出す。
 function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: string; unit: string; selected: boolean }) {
   const theme = useTheme();
+  const scale = useTextScale('button');
   const pending = delta.look === 'pending';
   const tone: TextTone = selected ? (pending ? 'onPrimary' : 'selectedMuted') : pending ? 'accent' : 'textMuted';
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit) }}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.hair }}>
-      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size="mark" />
+      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size="mark" scale={scale} />
       {delta.amount !== null && <AppText variant="button" tone={tone}>{delta.amount}</AppText>}
     </View>
   );
@@ -82,7 +83,7 @@ export function NumberCell({
   const clock = variant === 'clock';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
-    <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && ((event) => event.stopPropagation())}>
+    <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!selected ? 'surface' : error ? 'danger' : 'primary'} />
       <Pressable
         accessibilityRole={onChange ? 'button' : 'text'}
