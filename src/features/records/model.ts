@@ -1,4 +1,4 @@
-import type { Bean, Brew, BrewEdit, Guest, InputIssue, NewBrew, Pour, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, Guest, InputIssue, NewBrew, Taste } from '@/domain/types';
 import { defaultBeanId, defaultConditions } from '@/logic/defaults';
 import type { PourIssue } from '@/logic/pours';
 import { conditionsForm, pourForms, validateConditions, validatePours, type ConditionsErrors, type ConditionsForm, type PourForm } from '@/components/conditions';
@@ -41,12 +41,6 @@ export const spokenDuration = (seconds: number | null) => (seconds === null ? '�
 
 function spokenBrew(brew: Brew): string {
   return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${spokenDuration(brew.durationSec)}`;
-}
-
-// 投目の読み上げの値。「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。
-export function spokenPour(pour: Pour): string {
-  const span = `${formatClock(pour.start)} から${pour.end === null ? '' : ` ${formatClock(pour.end)}`}`;
-  return `${span}${pour.water === null ? '' : `、累計 ${pour.water} g`}`;
 }
 
 export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.now()): RecordEntry {
@@ -184,7 +178,8 @@ export function selfNameIssue(guests: readonly Guest[], name: string): InputIssu
 }
 
 // 書いている内容を、保存済みの抽出と比べて検査する。
-// 投目の並びは、投目（時刻か累計湯量）か湯量を書き換えたときだけ検査する。移した記録が並びの規則を満たさなくても、ほかの書き換えは保存できる。
+// 投目の並びは、投目（時刻か累計湯量）か湯量を書き換えたときだけ検査し、時刻の規則は時刻を書き換えたときだけ検査する。
+// 保存済みの投目が並びの規則を満たさない記録でも、触れていない数字の規則には止められず、ほかの書き換えを保存できる。
 export function checkRecord(brew: Brew, draft: RecordDraft): RecordCheck {
   const initial = recordDraft(brew);
   const guests = savedGuests(draft.guests);
@@ -204,7 +199,8 @@ export function checkRecord(brew: Brew, draft: RecordDraft): RecordCheck {
   if (conditions.valid) {
     const poursTouched = !samePours(draft.pours, initial.pours) || conditions.conditions.waterWeight !== brew.waterWeight;
     if (poursTouched) {
-      const result = validatePours(draft.pours, conditions.conditions.waterWeight);
+      const times = draft.pours.some((pour, index) => pour.start !== initial.pours[index].start || pour.end !== initial.pours[index].end);
+      const result = validatePours(draft.pours, conditions.conditions.waterWeight, times);
       if (result.valid) pours = result.pours;
       else errors.pour = result.issue;
     }

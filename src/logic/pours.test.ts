@@ -97,5 +97,11 @@ describe('投目の並びの検査', () => {
   ] as const)('%s は拒否し、どの数字の誤りかと、画面の語句と読み上げの全文を返す', (_, pours, waterWeight, index, field, text, spoken) => {
     expect(pourIssue(pours, waterWeight)).toEqual({ index, field, text, spoken });
     expect(() => assertPours(pours, waterWeight)).toThrow(new RangeError(spoken));
+  });  it('時刻を確かめないときは、時刻の誤りを通し、累計湯量の誤りだけを返す', () => {
+    const reversed = [pour(0, 30, 50), pour(25, 20, 100)];
+    expect(pourIssue(reversed, 250)).toMatchObject({ index: 1, field: 'start' });
+    expect(pourIssue(reversed, 250, false)).toBeNull();
+    expect(pourIssue(reversed, 80, false)).toMatchObject({ index: 1, field: 'water' });
+    expect(() => assertPours(reversed, 250, false)).not.toThrow();
   });
 });

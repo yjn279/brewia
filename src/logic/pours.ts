@@ -14,20 +14,21 @@ const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
  * 注ぎ始めは 0 以上の整数で減らず、前の投目の注ぎ終わり（記録があれば）以上。注ぎ終わりは注ぎ始め以上。
  * 累計湯量は 0 より大きく、値のあるものどうしで減らず、湯量が入っていればそれ以下。
  * 前後が逆の時刻は、後ろ側の数字の誤りとする。記録する秒は丸めるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
+ * times が false なら時刻の規則は確かめず、累計湯量だけを確かめる。保存済みの時刻を書き換えずに、累計湯量か湯量だけを書き換えるときに使う。
  */
-export function pourIssue(pours: readonly Pour[], waterWeight: number | null): PourIssue | null {
+export function pourIssue(pours: readonly Pour[], waterWeight: number | null, times = true): PourIssue | null {
   let lastStart = 0;
   let lastEnd: number | null = null;
   let lastWater: number | null = null;
   for (const [index, pour] of pours.entries()) {
     const n = index + 1;
-    if (!isSeconds(pour.start) || pour.start < lastStart) {
+    if (times && (!isSeconds(pour.start) || pour.start < lastStart)) {
       return { index, field: 'start', text: '注ぎ始めの誤り', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
     }
-    if (lastEnd !== null && pour.start < lastEnd) {
+    if (times && lastEnd !== null && pour.start < lastEnd) {
       return { index, field: 'start', text: '前の投目より前', spoken: `${n} 投目の注ぎ始めを、前の投目の注ぎ終わり以降にしてください。` };
     }
-    if (pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
+    if (times && pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
       return { index, field: 'end', text: '注ぎ終わりの誤り', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
     }
     if (pour.water !== null) {
@@ -48,9 +49,9 @@ export function pourIssue(pours: readonly Pour[], waterWeight: number | null): P
   return null;
 }
 
-/** 誤りがあれば、その内容で例外にする。 */
-export function assertPours(pours: readonly Pour[], waterWeight: number | null): void {
-  const issue = pourIssue(pours, waterWeight);
+/** 誤りがあれば、その内容で例外にする。times は pourIssue と同じ。 */
+export function assertPours(pours: readonly Pour[], waterWeight: number | null, times = true): void {
+  const issue = pourIssue(pours, waterWeight, times);
   if (issue) throw new RangeError(issue.spoken);
 }
 

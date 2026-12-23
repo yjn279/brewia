@@ -51,6 +51,12 @@ export function pourForms(pours: readonly Pour[]): PourForm[] {
   return pours.map((pour) => ({ start: clockText(pour.start), end: clockText(pour.end), water: text(pour.water) }));
 }
 
+// 投目の読み上げの値。「m:ss から m:ss」、注ぎ終わりが空欄なら「m:ss から」。累計湯量があれば「、累計 x g」を足す。
+export function spokenPour(form: PourForm): string {
+  const span = `${form.start} から${form.end === '' ? '' : ` ${form.end}`}`;
+  return `${span}${form.water === '' ? '' : `、累計 ${form.water} g`}`;
+}
+
 type PoursResult = { valid: true; pours: Pour[] } | { valid: false; issue: PourIssue };
 
 const clockIssue = (index: number, field: 'start' | 'end', name: string): PourIssue =>
@@ -58,7 +64,8 @@ const clockIssue = (index: number, field: 'start' | 'end', name: string): PourIs
 
 // 投目の欄を検査し、投目の並びにする。注ぎ終わりと累計湯量の空欄は未記録（null）、注ぎ始めの空欄は誤り。
 // waterWeight は同じ画面の湯量（未入力は null）。誤りは最初の 1 つを、その投目の位置（0 始まり）とどの数字かと一緒に返す。
-export function validatePours(forms: readonly PourForm[], waterWeight: number | null): PoursResult {
+// times が false なら、時刻の並びの規則は確かめない（pourIssue と同じ）。
+export function validatePours(forms: readonly PourForm[], waterWeight: number | null, times = true): PoursResult {
   const next: Pour[] = [];
   for (const [index, form] of forms.entries()) {
     const start = parseClock(form.start);
@@ -70,7 +77,7 @@ export function validatePours(forms: readonly PourForm[], waterWeight: number | 
     if (water !== null && !(water > 0)) return { valid: false, issue: { index, field: 'water', text: '0 より大きい数', spoken: `${index + 1} 投目の累計湯量は 0 より大きい数で入力してください。` } };
     next.push({ start, end, water });
   }
-  const issue = pourIssue(next, waterWeight);
+  const issue = pourIssue(next, waterWeight, times);
   return issue ? { valid: false, issue } : { valid: true, pours: next };
 }
 

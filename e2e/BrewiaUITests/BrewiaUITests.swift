@@ -204,13 +204,15 @@ final class BrewiaUITests: AppTestCase {
         let count = records.count
         tap("記録を追加")
         settled(button("確定"))
-        XCTAssertEqual(value(element("総抽出時間")), "未計測")
-        XCTAssertFalse(element("1 投目").exists)
+        XCTAssertEqual(value(field("総抽出時間")), "")
+        XCTAssertFalse(field("1 投目の注ぎ始めの時刻").exists)
+        replace("総抽出時間", with: "230")
+        closeKeyboard(besides: "総抽出時間")
         tap(button("濃い"))
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("未計測。濃い"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("2:30。濃い"), records.firstMatch.label)
     }
 
     func testClearAllData() throws {
@@ -240,6 +242,56 @@ final class BrewiaUITests: AppTestCase {
             openTab("タイマー")
             settled(button("開始"))
         }
+    }
+
+    /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をその場の欄で書き換えて確定すると、開き直したときにその値が出る。
+    /// 時刻の欄は数字だけを打ち、打つたびに「分:秒」の形で出る。
+    func testEditBrewInRecord() throws {
+        try launch(Sample.full)
+        openRecord("イルガチェフェ")
+        let total = field("総抽出時間")
+        replace("総抽出時間", with: "")
+        for (character, shown) in zip("125", ["0:01", "0:12", "1:25"]) {
+            total.typeText(String(character))
+            waitUntil("総抽出時間が「\(shown)」") { value(total) == shown }
+        }
+        closeKeyboard(besides: "総抽出時間")
+        let edits = [("湯温、度", "90"), ("1 投目の注ぎ終わりの時刻", "20"), ("2 投目の累計湯量、グラム", "160")]
+        for (label, text) in edits {
+            replace(label, with: text)
+            closeKeyboard(besides: label)
+        }
+        let expected = ["総抽出時間": "1:25", "湯温、度": "90", "1 投目の注ぎ終わりの時刻": "0:20", "2 投目の累計湯量、グラム": "160"]
+        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+        tap("確定")
+        settled(button("記録を追加"))
+        openRecord("イルガチェフェ")
+        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+    }
+
+    /// 記録の画面で投目の時刻の前後を逆にすると、「確定」を押せない。直すと押せる。
+    /// 誤りを示すのは後ろ側の欄の輪郭と読み上げのヒントで（XCUITest はヒントを読めないので、画像 record-pour-error に残す）、画面に理由の文は出さない。
+    func testRecordPourTimeError() throws {
+        try launch(Sample.full)
+        openRecord("イルガチェフェ")
+        let confirm = button("確定")
+        // 1 投目の注ぎ始めを注ぎ終わり（0:15）より後にする。
+        replace("1 投目の注ぎ始めの時刻", with: "20")
+        closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
+        waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
+        shot("record-pour-error")
+        // 1 投目の注ぎ終わりを、2 投目の注ぎ始め（0:45）より後にする。
+        replace("1 投目の注ぎ終わりの時刻", with: "50")
+        closeKeyboard(besides: "1 投目の注ぎ終わりの時刻")
+        waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
+        replace("1 投目の注ぎ終わりの時刻", with: "30")
+        closeKeyboard(besides: "1 投目の注ぎ終わりの時刻")
+        waitUntil("「確定」を押せる") { confirm.isEnabled }
+        tap(confirm)
+        settled(button("記録を追加"))
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(field("1 投目の注ぎ始めの時刻")), "0:20")
+        XCTAssertEqual(value(field("1 投目の注ぎ終わりの時刻")), "0:30")
     }
 
     // MARK: 味わいの図
@@ -317,7 +369,7 @@ final class BrewiaUITests: AppTestCase {
     func testRecordFieldsAboveKeyboard() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
-        for label in ["湯温、度", "2 投目の累計湯量、グラム", "メモ"] { checkKeyboard(field: label, button: "確定") }
+        for label in ["総抽出時間", "湯温、度", "2 投目の注ぎ始めの時刻", "2 投目の累計湯量、グラム", "メモ"] { checkKeyboard(field: label, button: "確定") }
     }
 
     func testBeanFieldsAboveKeyboard() throws {
@@ -369,13 +421,16 @@ final class BrewiaUITests: AppTestCase {
         for (label, text) in entries { XCTAssertEqual(value(field(label)), text, label) }
     }
 
-    /// 欄の末尾を押し、今の値を消して text に入れ替える。
+    /// 欄の末尾を押し、今の値を消して text に入れ替える。消す字と打つ字は 1 字ずつ typeText を呼び、人が続けて押せる間隔で打つ。
+    /// 時刻の欄は 1 字消すと数字が 1 桁減るので、値が空になるまで消す。
     func replace(_ label: String, with text: String) {
         let target = field(label)
+        reveal(target)
         settled(target)
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         waitForKeyboard(true)
-        target.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(target).count) + text)
+        for _ in 0..<value(target).count where !value(target).isEmpty { target.typeText(XCUIKeyboardKey.delete.rawValue) }
+        for character in text { target.typeText(String(character)) }
     }
 
     /// 入力中の欄はキーボードの上に、キーボードを閉じたあとは下のボタンの上に、全体が見える。
@@ -448,7 +503,9 @@ final class BrewiaUITests: AppTestCase {
         openRecord("サンプルブレンド")
         XCTAssertEqual(value(button("そうた")), "苦味")
         XCTAssertEqual(value(button("みなみ")), "薄い・酸味")
-        XCTAssertEqual(value(element("2 投目")), "0:45 から 1:00、累計 150 g")
+        for (label, shown) in [("2 投目の注ぎ始めの時刻", "0:45"), ("2 投目の注ぎ終わりの時刻", "1:00"), ("2 投目の累計湯量、グラム", "150")] {
+            XCTAssertEqual(value(field(label)), shown, label)
+        }
     }
 
     // MARK: 画像

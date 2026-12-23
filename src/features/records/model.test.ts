@@ -1,5 +1,5 @@
 import type { Bean, Brew } from '@/domain/types';
-import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, selfNameIssue, spokenDuration, spokenPour, withSaved, type RecordDraft } from './model';
+import { brewEdit, checkRecord, durationText, guestNameIssue, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, selfNameIssue, spokenDuration, withSaved, type RecordDraft } from './model';
 
 const bean: Bean = {
   id: 1, name: 'ケニア', roaster: 'いつもの店', country: null, region: '', farm: '', variety: '',
@@ -43,11 +43,6 @@ describe('記録の表示', () => {
   });
   it('ロースターが空の豆は、読み上げで名前のあとにロースターを挟まない', () => {
     expect(recordEntry(brew, { ...bean, roaster: '' }).spoken).toContain(`。${bean.name}。豆 15.5 g`);
-  });
-  it('投目の読み上げは「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」、累計湯量があれば足す', () => {
-    expect(spokenPour({ start: 0, end: 20, water: null })).toBe('0:00 から 0:20');
-    expect(spokenPour({ start: 65, end: null, water: null })).toBe('1:05 から');
-    expect(spokenPour({ start: 30, end: 90, water: 150.5 })).toBe('0:30 から 1:30、累計 150.5 g');
   });
   it('時刻の新しい順、同時刻なら id の大きい順にし、元の配列を変えない', () => {
     const original = [brew, { ...brew, id: 3, startedAt: brew.startedAt + 1 }, { ...brew, id: 2 }];
@@ -178,6 +173,16 @@ describe('記録の画面の検査', () => {
     expect(result.edit?.pours).toEqual(migrated.pours);
     const migratedDraft = recordDraft(migrated);
     expect(checkRecord(migrated, { ...migratedDraft, pours: migratedDraft.pours.map((pour, index) => (index === 1 ? { ...pour, water: '320' } : pour)) }).edit).toBeNull();
+  });
+  it('保存済みの時刻が前後逆の記録は、時刻に触れなければ累計湯量と湯量も書き換えて保存でき、時刻を書き換えると前後逆の欄を誤りにする', () => {
+    const reversed = { ...brew, pours: [{ start: 0, end: 40, water: 50 }, { start: 30, end: 45, water: 200 }] };
+    const reversedDraft = recordDraft(reversed);
+    const watered = checkRecord(reversed, {
+      ...reversedDraft, conditions: { ...reversedDraft.conditions, waterWeight: '260' }, pours: reversedDraft.pours.map((pour, index) => (index === 1 ? { ...pour, water: '240' } : pour)),
+    });
+    expect(watered).toMatchObject({ changed: true, errors: { pour: null }, edit: { waterWeight: 260, pours: [reversed.pours[0], { ...reversed.pours[1], water: 240 }] } });
+    expect(checkRecord(reversed, { ...reversedDraft, pours: reversedDraft.pours.map((pour, index) => (index === 1 ? { ...pour, end: '0:50' } : pour)) }))
+      .toMatchObject({ edit: null, errors: { pour: { index: 1, field: 'start' } } });
   });
   it('待っている人は確定しても受け渡し口ごと保存に残り、書き換えに数えない', () => {
     const share = { id: 'a'.repeat(64), key: 'k', expiresAt: 10_000 };

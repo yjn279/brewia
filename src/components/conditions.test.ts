@@ -1,7 +1,7 @@
 import { EMPTY_CONDITIONS } from '@/logic/defaults';
 import type { Pour } from '@/domain/types';
 import type { PourField } from '@/logic/pours';
-import { conditionsForm, pourForms, validateConditions, validatePours, type PourForm } from './conditions';
+import { conditionsForm, pourForms, spokenPour, validateConditions, validatePours, type PourForm } from './conditions';
 
 const empty = () => conditionsForm(EMPTY_CONDITIONS);
 const filled = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null };
@@ -39,6 +39,10 @@ describe('投目の欄の入力', () => {
   const at = (index: number, change: Partial<PourForm>) => forms.map((form, position) => (position === index ? { ...form, ...change } : form));
   it('欄は投目の順で、時刻は「分:秒」、未記録の注ぎ終わりと未入力の累計湯量は空欄', () => {
     expect(forms).toEqual([{ start: '0:00', end: '0:20', water: '50' }, { start: '0:30', end: '', water: '' }]);
+  });
+  it('投目の読み上げは「m:ss から m:ss」、注ぎ終わりが未記録なら「m:ss から」、累計湯量があれば足す', () => {
+    expect(pourForms([{ start: 0, end: 20, water: null }, { start: 65, end: null, water: null }, { start: 30, end: 90, water: 150.5 }]).map(spokenPour))
+      .toEqual(['0:00 から 0:20', '1:05 から', '0:30 から 1:30、累計 150.5 g']);
   });
   it('書き換えなければ元の並びに戻り、累計湯量は全角も読む', () => {
     expect(validatePours(forms, 250)).toEqual({ valid: true, pours });

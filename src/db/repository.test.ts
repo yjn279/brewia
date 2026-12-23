@@ -223,6 +223,19 @@ describe('brews', () => {
     await expect(direct.updateBrew(brew.id, { ...editOf(saved), pours: [broken[0], { ...broken[1], water: 120 }] })).rejects.toThrow();
   });
 
+  it('保存済みの時刻が前後逆の記録（前の版で作った記録）でも、時刻を変えなければ累計湯量と湯量を書き換えられ、時刻を変えると拒否する', async () => {
+    const db = await createTestDb();
+    const direct = createRepository(db);
+    const brew = await direct.createBrew(brewOf(null, 1));
+    const reversed = [{ start: 0, end: 40, water: 50 }, { start: 30, end: 45, water: 200 }];
+    await db.run('UPDATE brews SET pours = ? WHERE id = ?', [JSON.stringify(reversed), brew.id]);
+    const stored = await direct.getBrew(brew.id);
+    if (!stored) throw new Error('抽出がありません');
+    const watered = [reversed[0], { ...reversed[1], water: 240 }];
+    expect(await direct.updateBrew(brew.id, { ...editOf(stored), waterWeight: 260, pours: watered })).toMatchObject({ waterWeight: 260, pours: watered });
+    await expect(direct.updateBrew(brew.id, { ...editOf(stored), pours: [reversed[0], { ...reversed[1], end: 50 }] })).rejects.toThrow();
+  });
+
   it.each([
     ['空の名前', [{ name: ' ', taste: { strength: 0, bias: 0 } }]],
     ['重なる名前（前後の空白を除いて）', [{ name: 'A', taste: { strength: 0, bias: 0 } }, { name: ' A', taste: { strength: 1, bias: 0 } }]],

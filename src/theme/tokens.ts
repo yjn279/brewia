@@ -166,7 +166,7 @@ const shared = {
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
-  layout: { stackFontScale: 1.4, nameFitLength: 12, halfBasis: '40%' },
+  layout: { stackFontScale: 1.4, nameFitLength: 12 },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
