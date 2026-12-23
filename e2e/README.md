@@ -28,7 +28,7 @@ E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testG
 
 `testScreens` か `testGuideScreens` が「dark の表示、になりません」で落ちたら、シミュレータが外観の切り替えを受け付けていません。`xcrun simctl shutdown 'Brewia iPhone 17'` で止めてから流し直します。
 
-テストは全部で 20 分ほどです。アプリの中身が変わっていれば、その前にビルドが 4〜9 分かかります。前のビルドと同じなら飛ばします。どうしても作り直すときは `~/Library/Caches/brewia-e2e/` を消します。
+テストは全部で 30 分ほどです。アプリの中身が変わっていれば、その前にビルドが 4〜9 分かかります。前のビルドと同じなら飛ばします。どうしても作り直すときは `~/Library/Caches/brewia-e2e/` を消します。
 
 ## テストの直し方
 
