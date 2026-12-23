@@ -1,6 +1,10 @@
-// 味わいの受け渡し口。/api/* と /t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
-// 入力ページ（/t）の HTML は Worker に文字列として取り込み、そのまま返す。
+// 味わいの受け渡し口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
+// 入力ページの HTML は Worker に文字列として取り込む。
+import invitePage from './i.html';
+import { type Invite, type Taste, constantTimeEqual } from './invite';
 import inputPage from './t.html';
+
+export { Invite } from './invite';
 
 type KVNamespace = {
   get(key: string): Promise<string | null>;
@@ -11,7 +15,15 @@ type RateLimiter = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 };
 
+// Durable Object の公開メソッドは、呼び出し側からはすべて Promise を返す。
+type InviteStub = {
+  [Method in 'create' | 'isOpen' | 'read' | 'write']: (
+    ...args: Parameters<Invite[Method]>
+  ) => Promise<Awaited<ReturnType<Invite[Method]>>>;
+};
+
 export type Env = {
+  INVITES: { getByName(name: string): InviteStub };
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
@@ -32,9 +44,10 @@ const ID_PATTERN = /^[0-9a-f]{64}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY_BYTES = 4096;
 const MAX_NOTES_LENGTH = 500;
+const MAX_NAME_LENGTH = 20;
 
 type Answer = {
-  taste: { strength: number; bias: number };
+  taste: Taste;
   notes: string;
   answeredAt: number;
 };
@@ -66,16 +79,6 @@ function randomSecret(): string {
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-// 一致する文字の数で時間が変わらないよう、長い方の長さまで途中で抜けずに比べる。
-function constantTimeEqual(a: string, b: string): boolean {
-  const length = Math.max(a.length, b.length);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < length; i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  }
-  return diff === 0;
 }
 
 // 回数の上限を IP ごとに確かめる。通れば null、止めるなら応答を返す。
@@ -165,7 +168,7 @@ function isAxis(value: unknown): value is number {
   return Number.isInteger(value) && (value === -1 || value === 0 || value === 1);
 }
 
-function parseTaste(value: unknown): Answer['taste'] | null {
+function parseTaste(value: unknown): Taste | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const keys = Object.keys(value).sort();
   if (keys.length !== 2 || keys[0] !== 'bias' || keys[1] !== 'strength') return null;
@@ -214,14 +217,94 @@ async function answer(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+// 招待の入力ページ。応答ごとの nonce を付けた、ページの中のスクリプトと見た目だけを動かし、通信はこの Worker にだけ許す。
+function showInvitePage(): Response {
+  const nonce = randomSecret();
+  const policy = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ];
+  return new Response(invitePage.replaceAll('{{nonce}}', nonce), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': policy.join('; '),
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+async function createInvite(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.ISSUE_LIMITER);
+  if (limited) return limited;
+  const token = randomSecret();
+  const key = randomSecret();
+  const id = await sha256Hex(token);
+  const expiresAt = Date.now() + TTL_SECONDS * 1000;
+  await env.INVITES.getByName(id).create(await sha256Hex(key), expiresAt);
+  return json({ id, url: `${new URL(request.url).origin}/i#${token}`, key, expiresAt }, 201);
+}
+
+async function readInvite(request: Request, env: Env, id: string): Promise<Response> {
+  const authorization = request.headers.get('Authorization');
+  if (!ID_PATTERN.test(id) || !authorization?.startsWith('Bearer ')) return notFound();
+  const keyHash = await sha256Hex(authorization.slice('Bearer '.length));
+  const invite = await env.INVITES.getByName(id).read(keyHash);
+  return invite ? json(invite, 200) : notFound();
+}
+
+async function checkInvite(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.ANSWER_LIMITER);
+  if (limited) return limited;
+  const body = await readBody(request, ['token']);
+  if (!body || typeof body.token !== 'string') return badRequest();
+  if (!TOKEN_PATTERN.test(body.token)) return notFound();
+  const open = await env.INVITES.getByName(await sha256Hex(body.token)).isOpen();
+  return open ? new Response(null, { status: 204 }) : notFound();
+}
+
+async function answerInvite(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.ANSWER_LIMITER);
+  if (limited) return limited;
+  const body = await readBody(request, ['token', 'answer', 'name', 'taste', 'notes']);
+  if (!body) return badRequest();
+  const { token, answer, name, notes } = body;
+  if (typeof token !== 'string' || typeof answer !== 'string' || typeof name !== 'string' || typeof notes !== 'string') {
+    return badRequest();
+  }
+  const taste = parseTaste(body.taste);
+  const trimmed = name.trim();
+  const nameLength = [...trimmed].length;
+  if (!taste || !TOKEN_PATTERN.test(answer) || nameLength === 0 || nameLength > MAX_NAME_LENGTH || [...notes].length > MAX_NOTES_LENGTH) {
+    return badRequest();
+  }
+  if (!TOKEN_PATTERN.test(token)) return notFound();
+  const invite = env.INVITES.getByName(await sha256Hex(token));
+  const result = await invite.write({ id: await sha256Hex(answer), name: trimmed, taste, notes });
+  if (result === 'gone') return notFound();
+  return new Response(null, { status: result === 'full' ? 409 : 204 });
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
+  if (pathname === '/i' && request.method === 'GET') return showInvitePage();
   if (pathname === '/t' && request.method === 'GET') {
     return new Response(inputPage, {
       status: 200,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' },
     });
   }
+  if (pathname === '/api/invites' && request.method === 'POST') return createInvite(request, env);
+  if (pathname === '/api/invites/check' && request.method === 'POST') return checkInvite(request, env);
+  if (pathname === '/api/invites/answer' && request.method === 'POST') return answerInvite(request, env);
+  const reading = pathname.match(/^\/api\/invites\/([^/]+)$/);
+  if (reading && request.method === 'GET') return readInvite(request, env, reading[1]);
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
   if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);

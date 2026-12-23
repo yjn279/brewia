@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFCF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15100C" media="(prefers-color-scheme: dark)">
 <title>サポート - Brewia</title>
 <style>
-:root{color-scheme:light dark;--bg:#F0E9E0;--text:#211813;--muted:#6B5D52;--accent:#97541F}
-@media(prefers-color-scheme:dark){:root{--bg:#14100D;--text:#F3ECE4;--muted:#B6A799;--accent:#D9A574}}
-body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue",sans-serif;color:var(--text);background:var(--bg)}
-h1{font-size:1.5rem;margin:2rem 0 .25rem}
-h2{font-size:1.1rem;margin:2.25rem 0 .25rem;padding-left:.6rem;border-left:.3rem solid var(--accent)}
-h3{font-size:1rem;margin:1.5rem 0 .25rem}
+:root{color-scheme:light dark;--bg:#FFFCF8;--text:#2B1A11;--muted:#746357}
+@media(prefers-color-scheme:dark){:root{--bg:#15100C;--text:#F6ECE1;--muted:#B7A698}}
+body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:17px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
+h1{font-size:2rem;line-height:1.4;margin:1.5rem 0 .25rem}
+h2{font-size:1.25rem;line-height:1.5;margin:2.5rem 0 .25rem}
+h3{font-size:1.0625rem;margin:1.5rem 0 .25rem}
 p,ul,ol{margin:.5rem 0}
-li{margin:.25rem 0}
-nav{display:flex;gap:1.25rem;font-size:.9rem}
-.meta{color:var(--muted);font-size:.9rem}
-a{color:var(--accent);text-underline-offset:.1em}
+ul,ol{padding-left:1.5rem}
+li{margin:.375rem 0}
+nav,.meta{font-size:.8125rem;color:var(--muted)}
+a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -26,17 +28,26 @@ a{color:var(--accent);text-underline-offset:.1em}
 <h2>使い方</h2>
 <ol>
 <li>「タイマー」タブで「開始」を押します。豆の登録も、条件の入力もなしで始められます。「開始」を押した時点が 1 投目の注ぎ始めです。</li>
-<li>計測中は、大きなボタンを押すたびに「注ぎ終わり」と「次の投目の注ぎ始め」が交互に残ります。▶ が注ぎ始め、■ が注ぎ終わりです。</li>
-<li>「終了」を押すと抽出が保存され、その一杯の記録が開きます。3×3 の味わいの図で 1 マスを選び、「確定」を押します。上が濃い・下が薄い、左が酸味・右が苦味で、真ん中が「ちょうどいい」です。</li>
-<li>一緒に飲んだ人がいれば、人の ＋ のアイコンで名前を足し、その人の味わいも選んで「確定」します。前に使った名前は一覧から選べます。</li>
-<li>豆・豆量・湯量・挽き目・湯温・各投目の湯量・メモも、記録の画面であとから書けます。豆は「豆」タブ（コーヒー豆のアイコン）の右上の ＋ で登録します。</li>
-<li>次にタイマーを開くと、条件の数字の下に次の一杯の変え方が矢印と量で出ます。たとえば湯の下の「↑ 15」は湯量を 15 g 増やす、挽き目の下の「↓ 1」は 1 目盛り細かくする、という意味です。「反映」を押すと数字が新しい値になります。輪郭で囲んだ矢印は、淹れるときに手元で合わせる変更です。提案は、その豆の自分の味わいだけにもとづきます。</li>
-<li>タブは左から 豆・タイマー・記録 で、画面を左右にスワイプしても移れます。</li>
+<li>計測中は、「1投目」「2投目」と出るボタンを押すたびに、注ぎ終わりと次の投目の注ぎ始めが交互に残ります。</li>
+<li>「終了」を押すと抽出が保存されます。時間・条件・投目の数字は、押してから下の目盛りを左右に回すと直せます。「確定」で次へ進みます。</li>
+<li>3×3 に並んだ粒から、味わいに近い 1 つを押します。上が濃い・下が薄い、左が酸味・右が苦味で、真ん中が「どちらもちょうどいい」です。「確定」を押すと、メモと一緒に残ります。</li>
+<li>一緒に飲んだ人がいれば、名前の並びの右端にある、人を足すアイコンを押します。その人の代わりに味わいを選ぶときは、名前を選ぶか書いて足します。本人に書いてもらうときは「招待する」を押し、出てきた QR コードを読み取ってもらうか、「リンクを送る」でリンクを送ります。</li>
+<li>次にタイマーを開くと、条件の数字の右上に、次の一杯で変えるとよい向きの矢印と新しい値が出ます。「反映」を押すと、その値になります。提案は、その豆の自分の味わいだけにもとづきます。</li>
+<li>豆は「豆」タブの「追加」で登録します。これまでの抽出は「記録」タブから開いて、あとから書き直せます。</li>
 </ol>
 
 <h2>よくある質問</h2>
+<h3>招待された人には何が必要ですか</h3>
+<p>スマートフォンのブラウザだけです。アプリもアカウントも要りません。開いたページで名前・味わい・メモを書いて「送る」を押すと、その一杯の記録に加わります。同じ端末で開き直すと、書き直して送り直せます。</p>
+
+<h3>招待はいつまで使えますか</h3>
+<p>作ってから 7 日間です。1 つの招待に 20 人まで書けます。過ぎたときは、新しい招待を作ってください。</p>
+
+<h3>招待した人の味わいが出ません</h3>
+<p>通信できる場所で、その一杯の記録を開いてください。書いた内容は、招待を作ってから 7 日のあいだに記録を開いたときに受け取ります。</p>
+
 <h3>提案が出ません</h3>
-<p>選んだ豆の最新の抽出に自分の味わいがないと、提案は出ません。タイマーの小さな味わいの図か、「記録」タブの行を押して記録を開き、味わいを選んで「確定」してください。</p>
+<p>選んだ豆の最新の抽出に自分の味わいがないと、提案は出ません。「記録」タブからその抽出を開き、味わいを選んで「確定」してください。</p>
 
 <h3>アプリを閉じても計測は続きますか</h3>
 <p>続きます。開始時刻を保存しているため、アプリを開き直すと経過時間が合った状態で再開します。</p>
