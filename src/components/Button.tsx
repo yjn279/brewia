@@ -7,8 +7,7 @@ export type ButtonProps = {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'quiet' | 'destructive';
-  // pour は計測中の投目のボタン。背が高く、アイコンと文字を大きくする。
-  size?: 'regular' | 'large' | 'pour';
+  size?: 'regular' | 'large';
   disabled?: boolean;
   // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
   busy?: boolean;
@@ -43,11 +42,10 @@ export function Button({
     ? { backgroundColor: 'transparent', borderColor: selected ? theme.colors.accent : 'transparent', tone: selected ? 'text' : 'textMuted' } as const
     : appearances[variant];
   const outlined = choice || variant === 'primary' || variant === 'secondary';
-  const pour = size === 'pour';
-  const textVariant = pour ? 'title' : outlined ? 'label' : 'body';
+  const textVariant = outlined ? 'label' : 'body';
   // アイコンは文字と同じ倍率で大きくする。
   const scale = useTextScale(textVariant);
-  const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl, pour: theme.size.pourControl };
+  const heights = { regular: outlined ? theme.size.control : theme.size.touch, large: theme.size.largeControl };
   return (
     <Pressable
       accessibilityRole="button"
@@ -73,7 +71,7 @@ export function Button({
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, opacity: faded ? theme.opacity.faded : theme.opacity.resting }}>
         {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={pour || iconOnly ? 'regular' : 'small'} scale={scale} />}
+        {icon && !busy && <Icon name={icon} tone={disabled ? 'disabledText' : appearance.tone} size={iconOnly ? 'regular' : 'small'} scale={scale} />}
         {!iconOnly && <AppText variant={textVariant} tone={disabled ? 'disabledText' : appearance.tone} style={{ textAlign: 'center' }}>{label}</AppText>}
       </View>
     </Pressable>

@@ -174,25 +174,25 @@ function FinishedTasting({ state, timer, confirmRef, setConfirm, pad }: {
   );
 }
 
-// 計測中の下の帯。投目のボタン（主、残りの幅いっぱい）と、その横に輪郭の「終了」を置く。
-// 投目のボタンは注ぎ始めが塗りと注ぐ印、注ぎ終わりが輪郭と一時停止の印で、画面をほとんど見ずに見分けられる。押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
+// 計測中の下の帯。「開始」と同じ高さと左右の端に、投目のボタン（主、残りの幅いっぱい）と、その右に輪郭の「終了」を並べる。
+// 投目のボタンは注ぎ始めが塗りと注ぐ印、注ぎ終わりが輪郭と一時停止の印で、画面をほとんど見ずに見分けられる。文字が大きいときは印を出さず、塗りと輪郭で見分ける。押すたびに注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
 // 保存の間の押下は useTimer が受け流すので、投目のボタンは押せない見た目にしない。
-// 「終了」は投目のボタンより小さく、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは投目のボタンの下に右寄せで積む。
+// 「終了」は投目のボタンより幅が狭く、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは、1 行に収まるよう「終了」を停止の印だけにする。
 // 保存に失敗したあとは、同じ場所が「保存を再試行」になる。
 function RunningControls({ state, disabled, onPour, onFinish }: { state: RunningState; disabled: boolean; onPour: () => void; onFinish: () => void }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale >= theme.layout.stackFontScale;
+  const large = fontScale >= theme.layout.stackFontScale;
   const step = nextPourStep(state.session.pours);
   const starting = step.phase === 'start';
   const saving = state.endedAt !== null;
   return (
-    <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', gap: theme.space.xxl }}>
+    <View style={{ flexDirection: 'row', gap: theme.space.xxl }}>
       <Button label={`${step.number}投目`} accessibilityLabel={`${step.number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`}
-        icon={starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="pour"
-        disabled={disabled || saving} onPress={onPour} style={{ flex: stacked ? undefined : 1 }} />
-      <Button label={saving ? '保存を再試行' : '終了'} accessibilityLabel={saving ? '保存を再試行' : '終了して保存'} icon="finish" variant="secondary"
-        disabled={disabled} onPress={onFinish} accessibilityHint="計測を終了し、抽出を記録します" style={{ alignSelf: stacked ? 'flex-end' : 'center' }} />
+        icon={large ? undefined : starting ? 'pourStart' : 'pourEnd'} variant={starting ? 'primary' : 'secondary'} size="large"
+        disabled={disabled || saving} onPress={onPour} style={{ flex: 1 }} />
+      <Button label={saving ? '保存を再試行' : '終了'} accessibilityLabel={saving ? '保存を再試行' : '終了して保存'} icon="finish" iconOnly={large} variant="secondary" size="large"
+        disabled={disabled} onPress={onFinish} accessibilityHint="計測を終了し、抽出を記録します" />
     </View>
   );
 }
