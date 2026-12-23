@@ -72,8 +72,10 @@ function Bead({ x, y, size, from = size, largest, ratio, color, chosen, touched 
   chosen: boolean; touched?: boolean; still: boolean;
 }) {
   const { motion, tasteMap } = useTheme();
-  const scale = useMoving((size / largest) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: from / largest });
-  const diameter = largest * ratio;
+  // 端が画素の途中に来ると円の端が平らに見えるので、止まったときの直径を画素の偶数倍にそろえる。
+  const whole = (length: number) => 2 * PixelRatio.roundToNearestPixel((length * ratio) / 2);
+  const diameter = whole(largest);
+  const scale = useMoving((whole(size) / diameter) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: whole(from) / diameter });
   return (
     <Animated.View style={{
       position: 'absolute', left: -diameter / 2, top: -diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
