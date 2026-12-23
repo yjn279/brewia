@@ -1,6 +1,6 @@
 # Brewia
 
-Brewia は、コーヒーの抽出を投目ごとに計り、終われば開くその一杯の記録で味わいを 3×3 の図から選び、次の一杯の条件を提案する iOS アプリです。豆の登録も条件の入力もなしで計り始められ、一緒に飲んだ人の味わいも同じ記録に残せます。データは端末内の SQLite に保存し、アカウントは使いません。通信するのは、一緒に飲んだ人に味わいの入力を頼む共有の機能だけで、その入力の受け渡しは Cloudflare Worker を通ります。
+Brewia は、コーヒーの抽出を投目ごとに計り、終われば開くその一杯の記録で味わいを 3×3 の図から選び、次の一杯の条件を提案する iOS アプリです。豆の登録も条件の入力もなしで計り始められ、一緒に飲んだ人の味わいも同じ記録に残せます。データは端末内の SQLite に保存し、アカウントは使いません。通信するのは、一緒に飲んだ人に Web ページで味わいを書いてもらう招待の機能だけで、書いた内容の受け渡しは Cloudflare Worker を通ります。
 
 - 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
 - 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake` を使います。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
@@ -51,5 +51,5 @@ scripts/release.sh 0.2.0
 ## 公開用の素材
 
 - アイコン `assets/icon.png`（1024×1024、透過なし、sRGB）とスプラッシュ `assets/splash.png`（明るい表示）・`assets/splash-dark.png`（暗い表示）は、味わいの図で「酸味」の粒がふくらんだ形で、粒の大きさと色は `src/theme/tokens.ts` の `tasteMap` と味わいの色に合わせています。アイコンはエスプレッソ色の地に暗い表示の色、スプラッシュは透過の地に明暗それぞれの色で描いています。スプラッシュの背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。
-- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口（`worker/index.ts`、入力ページ `worker/t.html`）を受け持ちます。受け渡し口は Workers KV と Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、共有の機能を使ったときだけ一緒に飲んだ人の入力を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
+- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口（`worker/`）を受け持ちます。受け渡し口は Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
 - App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。どちらも、`eas.json` の提出設定が読む App Store Connect の API キーの環境変数 `ASC_KEY_PATH`（キーのファイルの場所）・`ASC_KEY_ID`・`ASC_ISSUER_ID` が要ります。`eas.json` の `ascAppId` は、App Store Connect に登録したアプリの ID です。スクリーンショットは `store/apple/screenshot/ja/` に画面サイズごと（`APP_IPHONE_67` は 1320×2868、`APP_IPHONE_61` は 1206×2622）に 5 枚ずつ置き、`store.config.json` の `screenshots` に登録しています。

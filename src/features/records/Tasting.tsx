@@ -226,7 +226,7 @@ export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean 
         {drinkers.map((drinker) => {
           const selected = drinker.personId === personId;
           return (
-            <Appear key={drinker.personId} moves={arrived.includes(drinker.personId)}>
+            <Appear key={drinker.personId} moves={arrived.includes(drinker.personId)} style={{ maxWidth: '100%' }}>
               <Button size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
                 accessibilityValue={describeTaste(drinker.taste)} disabled={busy} onPress={() => setPersonId(drinker.personId)} />
             </Appear>

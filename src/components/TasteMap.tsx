@@ -250,10 +250,12 @@ export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
           const at = centers.map((center) => PixelRatio.roundToNearestPixel((center * side) / size));
           return (
             <>
-              {cells.map(({ key, row, column, taste }) => (
-                <Bead key={key} x={at[column]} y={at[row]} color={tasteColors[row][column]} size={historySize(tasteHistory, counts, taste)} from={least} largest={most}
-                  ratio={side / size} chosen still={still} />
-              ))}
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }]}>
+                {cells.map(({ key, row, column, taste }) => (
+                  <Bead key={key} x={at[column]} y={at[row]} color={tasteColors[row][column]} size={historySize(tasteHistory, counts, taste)} from={least} largest={most}
+                    ratio={side / size} chosen still={still} />
+                ))}
+              </View>
               {historySize(tasteHistory, counts, CENTER) >= goalFrom && <At x={at[1]} y={at[1]}><Goal size={goal} /></At>}
               <AxisWords x={at} y={at} axisX={axisX} axisY={axisY} chosen={{ row: null, column: null }} still={still} />
             </>

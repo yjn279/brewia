@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
 
+jest.mock('cloudflare:workers', () => ({ DurableObject: class {} }), { virtual: true });
+
 const root = join(__dirname, '..');
 
 afterEach(() => {
@@ -31,6 +33,11 @@ function fake(): Fake {
   const store = new Map<string, string>();
   const ttls: number[] = [];
   const env: Env = {
+    INVITES: {
+      getByName: () => {
+        throw new Error('前の版の道筋は招待を使わない');
+      },
+    },
     REQUESTS: {
       get: async (key) => store.get(key) ?? null,
       put: async (key, value, { expirationTtl }) => {
@@ -79,8 +86,13 @@ describe('wrangler.jsonc', () => {
     expect(config.main).toBe('worker/index.ts');
     expect(config.assets).toEqual({
       directory: './site',
-      run_worker_first: ['/api/*', '/t'],
+      run_worker_first: ['/api/*', '/i', '/t'],
     });
+  });
+
+  it('招待は、無料プランで使える SQLite の Durable Object に置く', () => {
+    expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }] });
+    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }]);
   });
 
   it('KV は binding だけで ID を持たない', () => {
@@ -474,9 +486,11 @@ describe('開いたときの確認', () => {
 });
 
 describe('site/robots.txt', () => {
-  it('入力ページと API を検索に載せない', () => {
+  it('前の版の入力ページと API を検索に載せない', () => {
     const robots = readFileSync(join(root, 'site', 'robots.txt'), 'utf8');
     expect(robots).toMatch(/^User-agent: \*$/m);
+    // 招待のページは、共有したときに題名と画像が出るように読ませ、noindex のヘッダーで検索から外す。
+    expect(robots).not.toMatch(/^Disallow: \/i/m);
     expect(robots).toMatch(/^Disallow: \/t$/m);
     expect(robots).toMatch(/^Disallow: \/api$/m);
   });

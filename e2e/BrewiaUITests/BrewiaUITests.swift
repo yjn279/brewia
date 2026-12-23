@@ -15,6 +15,19 @@ final class BrewiaUITests: AppTestCase {
         settled(button("どちらもちょうどいい"), file: file, line: line)
     }
 
+    /// 記録の一覧から、自分の画面を開く。
+    func openSelf(file: StaticString = #filePath, line: UInt = #line) {
+        openTab("記録", file: file, line: line)
+        tap("自分と一緒に飲む人", file: file, line: line)
+        settled(button("使い方"), file: file, line: line)
+    }
+
+    /// 欄の文字をすべて消して打ち直し、キーボードの「完了」で決める。
+    func rename(to name: String, file: StaticString = #filePath, line: UInt = #line) {
+        type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(field("名前")).count) + name + "\n", into: "名前", file: file, line: line)
+        waitForKeyboard(false, file: file, line: line)
+    }
+
     /// 画面の中ほどから右へ、1 秒で引く（これより速い合成の指は、まれに戻る操作として扱われない）。
     func swipeBack(from element: XCUIElement) {
         let y = settled(element).midY
@@ -142,8 +155,8 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 終了して抽出を確定したら、味の評価のページで飲んだ人を足して入力を頼む印が出る。図を左右に引いてもタブは変わらない。
-    /// 何も書かずに「確定」すると次の一杯の用意に戻り、味わいはあとから記録の画面で書ける。共有の印は押さない（押すと発行する）。
+    /// 終了して抽出を確定したら、味の評価のページで飲んだ人を足せる。図を左右に引いてもタブは変わらない。
+    /// 何も書かずに「確定」すると次の一杯の用意に戻り、味わいはあとから記録の画面で書ける。
     func testTasteAfterFinish() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
@@ -152,11 +165,10 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(field("メモ").exists)
         reveal(button("飲んだ人を追加"))
         tap("飲んだ人を追加")
-        type("ゆう", into: "名前")
+        type("ゆう", into: "新しい名前")
         tap(button("追加"))
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
-        XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
         reveal(button("薄い"))
         let center = settled(button("どちらもちょうどいい"))
         for taste in ["苦味", "酸味"] {
@@ -408,21 +420,31 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         let count = records.count
+        openSelf()
         let clear = button("すべてのデータを消去")
         reveal(clear)
         tap(clear)
         tap("キャンセル")
         settled(clear)
+        tap("戻る")
+        settled(button("記録を追加"))
         XCTAssertEqual(records.count, count)
+        openSelf()
+        reveal(clear)
         tap(clear)
         tap("消去する")
+        waitUntil("一緒に飲む人がいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
+        tap("戻る")
         for relaunched in [false, true] {
             if relaunched {
                 app.terminate()
                 app.launch()
+                // アプリを入れた直後と同じように、案内から始まる。
+                waitForGuide(page: 1)
+                skipGuide()
                 openTab("記録")
             }
-            waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 && !clear.exists }
+            waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
             openTab("豆")
             settled(button("豆を追加"))
             XCTAssertFalse(element(containing: "珈琲店").exists)
@@ -725,41 +747,106 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertLessThanOrEqual(settled(field(label)).maxY, button(footer).frame.minY, label)
     }
 
-    /// 飲んだ人を足す面では、入力中も「追加」の全体がキーボードの上に見え、足した人の図に替わり、その人に味わいの入力を頼む印が出る。
-    func testAddGuest() throws {
+    // MARK: 人と招待
+
+    /// 新しい名前で足した人も、これまでの人も、飲んだ人に加わって選ばれ、確定すると残る。この一杯にいる人と同じ名前は足せない。
+    func testAddPeople() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
+        let confirm = button("確定").frame
         tap("飲んだ人を追加")
-        type("ゆう", into: "名前")
+        XCTAssertEqual(settled(button("招待する")), confirm, "「招待する」が「確定」と同じ位置と大きさ")
+        XCTAssertFalse(button("自分").isHittable, "この一杯にいる人は並ばない")
+        type("自分", into: "新しい名前")
+        waitUntil("「追加」が出る") { button("追加").exists }
+        XCTAssertFalse(button("追加").isEnabled, "同じ名前は足せない")
+        type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "ゆう", into: "新しい名前")
         XCTAssertLessThanOrEqual(settled(button("追加")).maxY, app.keyboards.firstMatch.frame.minY)
         tap(button("追加"))
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
-        XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
+        tap(button("濃い"))
+        tap("飲んだ人を追加")
+        tap(button("はるか"))
+        settled(button("飲んだ人を追加"))
+        waitUntil("「はるか」が選ばれている") { button("はるか").isSelected && selectedTastes == [] }
+        tap(button("苦味"))
+        tap("確定")
+        openRecord("ニエリ")
+        XCTAssertEqual(value(button("ゆう")), "濃い")
+        XCTAssertEqual(value(button("はるか")), "苦味")
     }
 
-    /// 味わいの入力を頼んだ人は、入力待ち・期限切れ・届いた人で見分けられ、届いた人のメモを読める。共有の印は押さない（押すと発行する）。
-    func testSharedGuests() throws {
-        try launch(Sample.full + Sample.sharing)
-        openRecord("イルガチェフェ")
-        XCTAssertEqual(value(button("ゆい")), "入力待ち")
-        XCTAssertEqual(value(button("りく")), "期限切れ")
-        XCTAssertEqual(value(button("はるか")), "濃い")
-        XCTAssertTrue(button("ゆいに味わいの入力を頼む").exists)
-        XCTAssertTrue(button("りくに味わいの入力を頼む").exists)
-        XCTAssertFalse(button("はるかに味わいの入力を頼む").exists)
-        XCTAssertFalse(element("はるかのメモ").exists)
+    /// 名前を直すと、一覧とすべての記録に及ぶ。同じ名前と空の名前は保存しない。戻るだけでも保存される。
+    func testRenamePeople() throws {
+        try launch(Sample.full)
+        openSelf()
+        XCTAssertEqual(value(element("これまでの味わい")).components(separatedBy: "が 1 回").count - 1, 6)
         tap(button("はるか"))
-        waitUntil("「はるか」が選ばれている") { button("はるか").isSelected }
-        XCTAssertEqual(value(element("はるかのメモ")), "もう少し甘いと好き")
-        XCTAssertTrue(field("メモ").isEnabled)
+        settled(button("はるかを削除"))
+        XCTAssertEqual(value(element("これまでの味わい")), "濃いが 2 回")
+        rename(to: "そうた")
+        XCTAssertEqual(value(field("名前")), "はるか")
+        rename(to: "")
+        XCTAssertEqual(value(field("名前")), "はるか")
+        rename(to: "遥")
+        settled(button("遥を削除"))
+        tap("戻る")
+        settled(button("遥"))
+        XCTAssertFalse(button("はるか").exists)
+        // キーボードを閉じずに戻っても保存される。
+        type("けんと", into: "名前")
+        tap("戻る")
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("けんと")), "酸味")
+        XCTAssertEqual(value(button("遥")), "濃い")
+        XCTAssertFalse(button("自分").exists)
+    }
+
+    /// 人を消すと、その人の名前と味わいが消え、抽出の記録は残る。
+    func testDeletePerson() throws {
+        try launch(Sample.full)
+        openTab("記録")
+        settled(button("記録を追加"))
+        let labels = records.allElementsBoundByIndex.map(\.label)
+        openSelf()
+        tap(button("そうた"))
+        tap("そうたを削除")
+        tap("キャンセル")
+        tap("そうたを削除")
+        tap("削除する")
+        settled(button("みなみ"))
+        waitUntil("一覧から消える") { !button("そうた").exists }
+        tap("戻る")
+        settled(button("記録を追加"))
+        XCTAssertEqual(records.allElementsBoundByIndex.map(\.label), labels)
+        openRecord("サンプルブレンド")
+        XCTAssertEqual(value(button("みなみ")), "薄い、酸味")
+        XCTAssertFalse(button("そうた").exists)
+    }
+
+    /// 招待を出しているあいだは、人を足すボタンがそれを示し、面を開くとすぐ QR コードとリンクを送るボタンが出る。
+    func testInvite() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.invited)
+        app.launch()
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("飲んだ人を追加")), "招待中")
+        tap("飲んだ人を追加")
+        settled(button("リンクを送る"))
+        XCTAssertTrue(element("招待の QR コード").exists)
+        XCTAssertTrue(button("そうた").exists)
+        tap("リンクを送る")
+        waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
     }
 
     // MARK: データの移行
 
-    /// 版 1 のデータが、いまの版へ欠けずに移る。
+    /// 版 1 のデータが、いまの版へ欠けずに移る。飲んだ人は 1 人ずつの人になり、味わいの届いていない人も人としては残る。
     func testMigrationFromVersion1() throws {
-        try launch(Sample.full + Sample.running)
+        try launch(Sample.full + Sample.asked + Sample.running)
         settled(button("終了して保存"))
         XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         XCTAssertGreaterThan(try Sample.version(), 1)
@@ -782,6 +869,16 @@ final class BrewiaUITests: AppTestCase {
         ]
         // 行の読み上げは「日時。」のあとに内容が続く。
         XCTAssertEqual(records.allElementsBoundByIndex.map { $0.label.drop { $0 != "。" }.dropFirst() }.map(String.init), expected)
+        openSelf()
+        XCTAssertEqual(["はるか", "りく", "そうた", "みなみ"].map { value(button($0)) }, ["濃いが 2 回", "未記録", "苦味が 1 回", "薄い、酸味が 1 回"])
+        tap("戻る")
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("はるか")), "濃い")
+        XCTAssertFalse(button("りく").exists)
+        XCTAssertFalse(element("はるかのメモ").exists)
+        tap(button("はるか"))
+        waitUntil("はるかのメモが出る") { value(element("はるかのメモ")) == "もう少し甘いと好き" }
+        tap("戻る")
         openRecord("サンプルブレンド")
         XCTAssertEqual(value(button("そうた")), "苦味")
         XCTAssertEqual(value(button("みなみ")), "薄い、酸味")
@@ -842,8 +939,7 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, 0)
-        tap("自分と一緒に飲む人")
-        settled(button("使い方"))
+        openSelf()
         XCTAssertEqual(value(field("名前")), "けんと")
         XCTAssertFalse(button("はるか").exists)
         app.terminate()
@@ -872,8 +968,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;")
         settled(button("開始"))
-        openTab("記録")
-        tap("自分と一緒に飲む人")
+        openSelf()
         tap("使い方")
         waitForGuide(page: 1)
         tap(button("とばす"))
@@ -894,7 +989,7 @@ final class BrewiaUITests: AppTestCase {
     func testScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
-            try launch(Sample.full + Sample.sharing)
+            try launch(Sample.full + Sample.asked)
             settled(button("開始"))
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
             func capture(_ name: String, showing element: XCUIElement) {
@@ -918,7 +1013,26 @@ final class BrewiaUITests: AppTestCase {
             capture("timer-dial", showing: dial("湯量"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))
+            openSelf()
+            capture("self", showing: button("使い方"))
+            tap(button("はるか"))
+            capture("person", showing: button("はるかを削除"))
+            tap("戻る")
+            tap("戻る")
             captureDetail("record", footer: "確定")
+            reveal(button("飲んだ人を追加"))
+            tap("飲んだ人を追加")
+            capture("invite-none", showing: button("招待する"))
+            // 招待を出しているときの、飲んだ人の並びと、招待の面を撮る。
+            app.terminate()
+            try Sample.update(Sample.invited)
+            app.launch()
+            openRecord("イルガチェフェ")
+            capture("record-invited", showing: button("確定"))
+            tap("飲んだ人を追加")
+            capture("invite", showing: button("リンクを送る"))
+            type("みさき", into: "新しい名前")
+            capture("invite-typing", showing: button("追加"))
             app.terminate()
             app.launch()
             openTab("豆")
@@ -953,6 +1067,18 @@ final class BrewiaUITests: AppTestCase {
             reveal(field("メモ"))
             scroll(app.frame.height * 0.4)
             capture("taste-end", showing: button("確定"))
+            // 案内の 5 ページと、招待の QR コードが 3×3 に替わったところを撮る。
+            try launchGuide()
+            capture("guide-1", showing: button("次へ"))
+            for page in 2...5 {
+                tap(button("次へ"))
+                waitForGuide(page: page)
+                capture("guide-\(page)", showing: button(page == 5 ? "はじめる" : "次へ"))
+            }
+            reveal(button("招待の QR コード"))
+            tap(button("招待の QR コード"))
+            waitUntil("一緒に飲んだ人が加わる") { value(button("苦味")) == "ゆい" }
+            capture("guide-people", showing: button("はじめる"))
         }
     }
 }

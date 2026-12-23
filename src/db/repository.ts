@@ -15,7 +15,7 @@ import {
   type Taste,
   type TimerSession,
 } from '../domain/types';
-import { personLabel, SELF_ID } from '../domain/people';
+import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { availableName, inTransaction, type Db } from './db';
 
@@ -165,8 +165,15 @@ export function createRepository(db: Db) {
     return brew;
   }
 
+  /** 画面に出る名前が、id のほかの人と同じなら例外。 */
+  async function assertNameFree(name: string, id: number | null): Promise<void> {
+    const others = await db.all<PersonRow>('SELECT * FROM people WHERE id IS NOT ?', [id]);
+    if (isNameTaken(others, personLabel({ name: name.trim() }))) throw new Error('Person name is taken');
+  }
+
   /** 人を足して、その id を返す。名前が空か、すでにいる人と同じなら例外。 */
   async function insertPerson(name: string): Promise<number> {
+    await assertNameFree(name, null);
     return (await db.run('INSERT INTO people (name, created_at) VALUES (?, ?)', [name.trim(), Date.now()])).lastInsertId;
   }
 
@@ -258,6 +265,7 @@ export function createRepository(db: Db) {
 
     /** 名前の前後の空白を除いて変える。すべての記録の名前が変わる。空にできるのは自分だけで、ほかの人と同じ名前なら例外。 */
     async renamePerson(id: number, name: string): Promise<void> {
+      await assertNameFree(name, id);
       const { changes } = await db.run('UPDATE people SET name = ? WHERE id = ?', [name.trim(), id]);
       assertChanged(changes, 'Person', id);
     },

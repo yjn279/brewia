@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, BackBar, Button, CellGroup, Icon, IconButton, ListRow, Loading, Screen, TasteHistory, TasteHistoryMark, TextField } from '@/components';
 import { describeHistory } from '@/components/taste';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
-import { personOf, sameNameIssue, SELF_ID } from '@/domain/people';
+import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { clearGuideDone } from '@/features/guide/done';
 import { useTheme } from '@/theme';
@@ -50,6 +51,7 @@ export function PersonScreen({ id }: { id: number }) {
 
 function PersonDetail({ id, people, data, onChanged }: { id: number; people: Person[]; data: string[]; onChanged: () => Promise<void> }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
@@ -94,10 +96,11 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
   }
 
   const lead = { width: theme.size.glyphColumn - theme.space.sm };
+  // 主ボタンがないので、本文を画面の下端まで送る。
   return (
-    <Screen>
+    <Screen edges={['top', 'left', 'right']} contentStyle={{ paddingBottom: insets.bottom + theme.space.lg }}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={!self && <IconButton icon="delete" label={`${person.name}を削除`} disabled={busy} onPress={confirmDelete} />}>
+      <BackBar disabled={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} disabled={busy} onPress={confirmDelete} />}>
         {self && <AppText tone="textMuted" accessibilityRole="header">自分</AppText>}
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
@@ -133,17 +136,23 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
 export function NameField({ person, others, disabled, onRenamed }: { person: Person; others: Person[]; disabled: boolean; onRenamed: () => Promise<void> }) {
   const theme = useTheme();
   const [name, setName] = useState(person.name);
-  const issue = sameNameIssue(others, name);
+  // 保存した（保存している）名前。欄の外を押して画面を離れたときに、同じ名前を続けて保存しない。
+  const saved = useRef(person.name);
+  // 自分の名前を空にすると「自分」と出るので、「自分」という人がいれば空にもできない。ほかの人の空の名前は、誤りにせず元に戻す。
+  const issue = person.id === SELF_ID || name.trim() !== '' ? sameNameIssue(others, personLabel({ name: name.trim() })) : null;
 
   async function save() {
     const next = name.trim();
-    if (next === person.name || issue !== null || (next === '' && person.id !== SELF_ID)) {
-      setName(person.name);
+    const before = saved.current;
+    if (next === before || issue !== null || (next === '' && person.id !== SELF_ID)) {
+      setName(before);
       return;
     }
+    saved.current = next;
     try {
       await renamePerson(person.id, next);
     } catch (cause) {
+      saved.current = before;
       console.error('名前を保存できませんでした。', cause);
       Alert.alert('名前を保存できませんでした', 'もう一度名前を決めてください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
       return;

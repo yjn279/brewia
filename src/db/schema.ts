@@ -1,4 +1,4 @@
-import { SELF_ID } from '../domain/people';
+import { personLabel, SELF_ID } from '../domain/people';
 import type { Pour, Taste } from '../domain/types';
 import { availableName, inTransaction, type Db } from './db';
 
@@ -108,11 +108,11 @@ type OldGuest = { name: string; taste: Taste | null; notes?: string };
 
 /**
  * 版 1〜3 のゲストを、古い抽出から順に人と味わいにする。同じ名前は 1 人にまとめ、足した時刻はその人が最初に出てくる抽出の開始時刻にする。
- * 自分と同じ名前のゲストと、1 つの抽出の中で重なる名前のゲストは、名前の後ろに番号を付けた別の人にして、味わいを失わない。
+ * 自分と同じ名前（自分の名前を決めていなければ「自分」）のゲストと、1 つの抽出の中で重なる名前のゲストは、名前の後ろに番号を付けた別の人にして、味わいを失わない。
  * 味わいのないゲストは、人だけを残す。
  */
 async function migrateGuests(db: Db, selfName: string): Promise<void> {
-  const ids = new Map(selfName === '' ? [] : [[selfName, SELF_ID]]);
+  const ids = new Map([[personLabel({ name: selfName }), SELF_ID]]);
   const rows = await db.all<{ id: number; started_at: number; guests: string }>(`SELECT id, started_at, guests FROM brews_old WHERE guests <> '[]' ORDER BY started_at, id`);
   for (const { id: brewId, started_at: startedAt, guests } of rows) {
     const taken = new Set<number | undefined>([SELF_ID]);
