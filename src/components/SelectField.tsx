@@ -10,10 +10,9 @@ import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenTitle } from './ScreenHeader';
 
-type ChoiceCellProps<Value extends string> = Omit<OptionSheetProps<Value>, 'open' | 'onClose' | 'title'> & {
-  // label は読み上げの名前、title は選択肢の一覧の見出し、spoken は選んでいる値の読み上げ。
+type ChoiceCellProps<Value extends string> = Omit<OptionSheetProps<Value>, 'open' | 'onClose'> & {
+  // label は読み上げの名前、spoken は選んでいる値の読み上げ。
   label: string;
-  title: string;
   spoken: string;
   // name は面の上に出す名前。なければ値だけの面にする。
   name?: string;
@@ -24,7 +23,7 @@ type ChoiceCellProps<Value extends string> = Omit<OptionSheetProps<Value>, 'open
 };
 
 // 押すと選択肢の一覧が開く面。右の上下の山形で、選び直せることを示す。children は選んでいる値。
-export function ChoiceCell<Value extends string>({ label, title, spoken, name, disabled = false, locked = false, children, onChoose, ...sheet }: ChoiceCellProps<Value>) {
+export function ChoiceCell<Value extends string>({ label, spoken, name, disabled = false, locked = false, children, onChoose, ...sheet }: ChoiceCellProps<Value>) {
   const theme = useTheme();
   const scale = useTextScale('body');
   const [open, setOpen] = useState(false);
@@ -53,7 +52,7 @@ export function ChoiceCell<Value extends string>({ label, title, spoken, name, d
           <Fade>{!locked && <Icon name="choose" size="mark" scale={scale} />}</Fade>
         </View>
       </Pressable>
-      {!locked && <OptionSheet {...sheet} title={title} open={open} onClose={() => setOpen(false)} onChoose={(value) => { onChoose(value); setOpen(false); }} />}
+      {!locked && <OptionSheet {...sheet} open={open} onClose={() => setOpen(false)} onChoose={(value) => { onChoose(value); setOpen(false); }} />}
     </View>
   );
 }
