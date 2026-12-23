@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Animated, Modal, Share, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, TextField } from '@/components';
+import { Alert, Animated, Share, StyleSheet, View } from 'react-native';
+import { Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, Sheet, TextField } from '@/components';
 import { useLoop } from '@/components/Fade';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Invite } from '@/domain/types';
@@ -15,11 +14,9 @@ type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => vo
 // 名前を決めるか、これまでの人を押すと、その人が加わって閉じる。招待は主ボタンで作り、できていればそのまま QR コードを出す。
 export function InviteSheet({ open, ...props }: InviteSheetProps & { open: boolean }) {
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
-      <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={props.onClose}>
-        <InviteBody {...props} />
-      </SafeAreaProvider>
-    </Modal>
+    <Sheet open={open} onClose={props.onClose}>
+      <InviteBody {...props} />
+    </Sheet>
   );
 }
 

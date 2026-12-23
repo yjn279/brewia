@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
+import { AppText, BackBar, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
 import { haptic } from '@/components/haptic';
 import * as db from '@/db';
 import type { Brew } from '@/domain/types';
+import { BeanChooser } from '@/features/beans/BeanChooser';
 import { TastingPart, useTasting, type Tasting } from '@/features/records/Tasting';
 import { previousTaste } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
@@ -39,7 +40,7 @@ function TimerBody({ state, timer, pours, landing, tasting }: {
     <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake report={timer.report} />}
       <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
-        landing={landing} locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
+        landing={landing} locked={!ready} disabled={disabled} onChoose={timer.selectBean} />
       <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting && (tasting.busy || disabled)} />
       <View style={{ marginTop: theme.space.xs }}>
         <Fade>

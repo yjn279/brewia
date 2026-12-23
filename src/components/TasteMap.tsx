@@ -46,6 +46,9 @@ function useMoving(target: number, { motion, still, from = target, useNativeDriv
   return still ? settled : value;
 }
 
+// 図の粒の、止まったときの直径。端が画素の途中に来ると円の端が平らに見えるので、画素の偶数倍にそろえる。
+const diameterOf = (length: number) => 2 * PixelRatio.roundToNearestPixel(length / 2);
+
 // 3 つの行（か列）の中心。
 function useCenters([first, second, third]: readonly number[], ratio: number, still: boolean) {
   const moving = { motion: useTheme().motion.tasteSpring, still };
@@ -74,8 +77,9 @@ function Bead({ x, y, size, from = size, largest, ratio, color, chosen, touched 
   chosen: boolean; touched?: boolean; still: boolean;
 }) {
   const { motion, tasteMap } = useTheme();
-  const scale = useMoving((size / largest) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: from / largest });
-  const diameter = largest * ratio;
+  const whole = (length: number) => diameterOf(length * ratio);
+  const diameter = whole(largest);
+  const scale = useMoving((whole(size) / diameter) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: whole(from) / diameter });
   return (
     <Animated.View style={{
       position: 'absolute', left: -diameter / 2, top: -diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
@@ -172,7 +176,7 @@ function Beads({ people, selected, onChange, disabled = false, bead, side, axisX
   const y = useCenters(rows.centers, ratio, still);
   const drinkers = (taste: TasteValue) => people.filter((candidate) => sameTaste(candidate.taste, taste));
   const tagged = (taste: TasteValue) => (people.length > 1 ? drinkers(taste) : []);
-  const diameter = (taste: TasteValue) => Math.max(tasteSize(beads, value, taste), tagged(taste).length > 0 ? tag.bead : 0);
+  const beadSize = (taste: TasteValue) => Math.max(tasteSize(beads, value, taste), tagged(taste).length > 0 ? tag.bead : 0);
   const choose = (taste: TasteValue) => {
     if (sameTaste(value, taste)) return;
     haptic(sameTaste(taste, CENTER) ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
@@ -183,9 +187,12 @@ function Beads({ people, selected, onChange, disabled = false, bead, side, axisX
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }]}>
         {cells.map(({ key, row, column, taste }) => (
           <Bead key={key} x={x[column]} y={y[row]} color={theme.tasteColors[row][column]}
-            size={diameter(taste)} largest={beads.sizes[0][0]} ratio={ratio} chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} still={still} />
+            size={beadSize(taste)} largest={beads.sizes[0][0]} ratio={ratio} chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} still={still} />
         ))}
-        {own && <Disc ref={bead} x={columns.centers[own.column] * ratio} y={rows.centers[own.row] * ratio} size={diameter(tasteFromCell(own.row, own.column)) * ratio} />}
+        {own && (
+          <Disc ref={bead} x={PixelRatio.roundToNearestPixel(columns.centers[own.column] * ratio)} y={PixelRatio.roundToNearestPixel(rows.centers[own.row] * ratio)}
+            size={diameterOf(beadSize(tasteFromCell(own.row, own.column)) * ratio)} />
+        )}
       </View>
       <At x={x[1]} y={y[1]}>
         <Fade>
