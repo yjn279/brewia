@@ -1,4 +1,5 @@
 import { openDatabaseAsync } from 'expo-sqlite';
+import Settings from 'expo-sqlite/kv-store';
 import type { Db } from './db';
 import { initSchema } from './schema';
 
@@ -14,7 +15,7 @@ async function open(): Promise<Db> {
     },
     all: (sql, params = []) => native.getAllAsync(sql, params),
   };
-  await initSchema(db);
+  await initSchema(db, Settings);
   return db;
 }
 

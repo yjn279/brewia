@@ -1,10 +1,13 @@
-import type { Pour } from '../domain/types';
-import { inTransaction, type Db } from './db';
+import { SELF_ID } from '../domain/people';
+import type { Pour, Taste } from '../domain/types';
+import { availableName, inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
-const BREWS_TABLE = `
+// 抽出と、飲む人と、その味わい。自分の名前だけは空でよく、ほかは空にできず、全員の中で重ならない。
+// 抽出か人を消すと、その味わいも消える。人を消しても抽出は残る。
+const BREW_TABLES = `
   CREATE TABLE brews (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bean_id INTEGER REFERENCES beans(id) ON DELETE SET NULL,
@@ -16,13 +19,26 @@ const BREWS_TABLE = `
     water_temp REAL,
     pours TEXT NOT NULL,
     notes TEXT NOT NULL DEFAULT '',
-    taste_strength INTEGER CHECK (taste_strength BETWEEN -1 AND 1),
-    taste_bias INTEGER CHECK (taste_bias BETWEEN -1 AND 1),
-    guests TEXT NOT NULL DEFAULT '[]',
-    CHECK ((taste_strength IS NULL) = (taste_bias IS NULL))
+    invite TEXT
   );
   CREATE INDEX brews_bean_id ON brews(bean_id);
   CREATE INDEX brews_started_at ON brews(started_at);
+  CREATE TABLE people (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE CHECK (length(name) > 0 OR id = ${SELF_ID}),
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE tastes (
+    brew_id INTEGER NOT NULL REFERENCES brews(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    strength INTEGER NOT NULL CHECK (strength BETWEEN -1 AND 1),
+    bias INTEGER NOT NULL CHECK (bias BETWEEN -1 AND 1),
+    notes TEXT NOT NULL DEFAULT '',
+    answer_id TEXT,
+    PRIMARY KEY (brew_id, person_id),
+    UNIQUE (brew_id, answer_id)
+  );
+  CREATE INDEX tastes_person_id ON tastes(person_id);
 `;
 
 const TABLES_SQL = `
@@ -41,14 +57,15 @@ const TABLES_SQL = `
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
-  ${BREWS_TABLE}
+  ${BREW_TABLES}
   CREATE TABLE timer_session (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL
   );
 `;
 
-const TABLES = ['beans', 'brews', 'timer_session'];
+/** 版 0〜3 の表。 */
+const OLD_TABLES = ['beans', 'brews', 'timer_session'];
 
 /** 版 0 のラップ 1 件 { number, seconds, water }。形が違えば例外。 */
 type V0Lap = { number: number; seconds: number; water: number | null }
@@ -73,85 +90,74 @@ function lapsToPours(laps: unknown, where: string): Pour[] {
     .map((lap) => ({ start: lap.seconds, end: null, water: lap.water }));
 }
 
-type V0BrewRow = {
-  id: number
-  bean_id: number
-  started_at: number
-  duration_sec: number
-  bean_weight: number
-  water_weight: number
-  grind: number | null
-  water_temp: number | null
-  laps: string
-  notes: string
-  taste_strength: number | null
-  taste_bias: number | null
+/** 版 0 の抽出と計測中の状態のラップを、版 1 からの投目の形に書き換える。予定の注湯の手順は捨てる。計測中の豆が消えていれば豆なしにする。 */
+async function convertLaps(db: Db): Promise<void> {
+  for (const { id, laps } of await db.all<{ id: number; laps: string }>('SELECT id, laps FROM brews')) {
+    await db.run('UPDATE brews SET pours = ? WHERE id = ?', [JSON.stringify(lapsToPours(JSON.parse(laps), `brew ${id}`)), id]);
+  }
+  const sessions = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
+  if (!sessions[0]) return;
+  const { laps, ...old } = JSON.parse(sessions[0].data) as Record<string, unknown>;
+  const beanExists = (await db.all('SELECT id FROM beans WHERE id = ?', [old.beanId as number])).length === 1;
+  const session = { ...old, beanId: beanExists ? old.beanId : null, pours: lapsToPours(laps, 'timer session') };
+  await db.run('UPDATE timer_session SET data = ? WHERE id = 1', [JSON.stringify(session)]);
 }
+
+/** 版 1〜3 の抽出が持つゲスト。味わいがないのは、入力を頼んで待っていた人。 */
+type OldGuest = { name: string; taste: Taste | null; notes?: string };
 
 /**
- * brews をいまの版の形に作り直す。元の表を brews_old に移して索引を消し、新しい表と索引を作り、copy で行を写してから元の表を消す。
- * 番号の続き（sqlite_sequence）は元の表のものを引き継ぎ、消した抽出の番号を使い回さない。
+ * 版 1〜3 のゲストを、古い抽出から順に人と味わいにする。同じ名前は 1 人にまとめ、足した時刻はその人が最初に出てくる抽出の開始時刻にする。
+ * 自分と同じ名前のゲストと、1 つの抽出の中で重なる名前のゲストは、名前の後ろに番号を付けた別の人にして、味わいを失わない。
+ * 味わいのないゲストは、人だけを残す。
  */
-async function rebuildBrews(db: Db, copy: () => Promise<void>): Promise<void> {
-  await db.exec('ALTER TABLE brews RENAME TO brews_old; DROP INDEX brews_bean_id; DROP INDEX brews_started_at;');
-  await db.exec(BREWS_TABLE);
-  await copy();
-  await db.exec(`
-    DELETE FROM sqlite_sequence WHERE name = 'brews';
-    UPDATE sqlite_sequence SET name = 'brews' WHERE name = 'brews_old';
-    DROP TABLE brews_old;
-  `);
+async function migrateGuests(db: Db, selfName: string): Promise<void> {
+  const ids = new Map(selfName === '' ? [] : [[selfName, SELF_ID]]);
+  const rows = await db.all<{ id: number; started_at: number; guests: string }>(`SELECT id, started_at, guests FROM brews_old WHERE guests <> '[]' ORDER BY started_at, id`);
+  for (const { id: brewId, started_at: startedAt, guests } of rows) {
+    const taken = new Set<number | undefined>([SELF_ID]);
+    for (const { name: guestName, taste, notes = '' } of JSON.parse(guests) as OldGuest[]) {
+      const name = await availableName(guestName.trim(), (candidate) => taken.has(ids.get(candidate)));
+      const id = ids.get(name) ?? (await db.run('INSERT INTO people (name, created_at) VALUES (?, ?)', [name, startedAt])).lastInsertId;
+      ids.set(name, id);
+      taken.add(id);
+      if (taste === null) continue;
+      await db.run('INSERT INTO tastes (brew_id, person_id, strength, bias, notes) VALUES (?, ?, ?, ?, ?)', [brewId, id, taste.strength, taste.bias, notes]);
+    }
+  }
 }
 
-async function assertForeignKeys(db: Db): Promise<void> {
+const KEPT_COLUMNS = 'id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes';
+
+/**
+ * 版 0〜3 → 版 4。brews を作り直して味わいを人ごとの表に分け、自分の名前を人として入れる。
+ * 番号の続き（sqlite_sequence）は元の表のものを引き継ぎ、消した抽出の番号を使い回さない。
+ * beans は作り直さないので、豆の外部キーの連鎖で抽出が消えることはない。
+ */
+async function migrate(db: Db, version: number, selfName: string): Promise<void> {
+  if (version === 0) await convertLaps(db);
+  await db.exec(`
+    ALTER TABLE brews RENAME TO brews_old;
+    DROP INDEX brews_bean_id;
+    DROP INDEX brews_started_at;
+    ${BREW_TABLES}
+    INSERT INTO brews (${KEPT_COLUMNS}) SELECT ${KEPT_COLUMNS} FROM brews_old;
+    DELETE FROM sqlite_sequence WHERE name = 'brews';
+    UPDATE sqlite_sequence SET name = 'brews' WHERE name = 'brews_old';
+  `);
+  await insertSelf(db, selfName);
+  await db.exec(`
+    INSERT INTO tastes (brew_id, person_id, strength, bias)
+    SELECT id, ${SELF_ID}, taste_strength, taste_bias FROM brews_old WHERE taste_strength IS NOT NULL ORDER BY id;
+  `);
+  if (version > 0) await migrateGuests(db, selfName);
+  await db.exec('DROP TABLE brews_old');
   const broken = await db.all('PRAGMA foreign_key_check');
   if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
 }
 
-/**
- * 版 0 → いまの版。brews を作り直し（豆は null 可で豆を消すと豆なし、豆量・湯量・総抽出時間は null 可、投目とゲストの味わいの列）、
- * ラップを投目に移し、予定の注湯の手順は捨て、ゲストの味わいは空で始める。計測中の状態も同じ規則で移す。
- * beans は作り直さないので、豆の外部キーの連鎖で抽出が消えることはない。
- */
-async function migrateV0(db: Db): Promise<void> {
-  const rows = await db.all<V0BrewRow>('SELECT * FROM brews ORDER BY id');
-  await rebuildBrews(db, async () => {
-    for (const row of rows) {
-      const pours = lapsToPours(JSON.parse(row.laps), `brew ${row.id}`);
-      await db.run(
-        `INSERT INTO brews (id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
-        [row.id, row.bean_id, row.started_at, row.duration_sec, row.bean_weight, row.water_weight, row.grind, row.water_temp,
-          JSON.stringify(pours), row.notes, row.taste_strength, row.taste_bias],
-      );
-    }
-  });
-
-  const sessions = await db.all<{ data: string }>('SELECT data FROM timer_session WHERE id = 1');
-  if (sessions[0]) {
-    const old = JSON.parse(sessions[0].data) as Record<string, unknown>;
-    const beanExists = (await db.all('SELECT id FROM beans WHERE id = ?', [old.beanId as number])).length === 1;
-    const session = {
-      beanId: beanExists ? old.beanId : null,
-      startedAt: old.startedAt,
-      beanWeight: old.beanWeight,
-      waterWeight: old.waterWeight,
-      grind: old.grind,
-      waterTemp: old.waterTemp,
-      pours: lapsToPours(old.laps, 'timer session'),
-    };
-    await db.run('UPDATE timer_session SET data = ? WHERE id = 1', [JSON.stringify(session)]);
-  }
-
-  await assertForeignKeys(db);
-}
-
-const BREW_COLUMNS = 'id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes, taste_strength, taste_bias, guests';
-
-/** 版 1 → いまの版。brews を作り直して総抽出時間を null 可にし、すべての行と列をそのまま写す。beans と計測中の状態は触れない。 */
-async function migrateV1(db: Db): Promise<void> {
-  await rebuildBrews(db, () => db.exec(`INSERT INTO brews (${BREW_COLUMNS}) SELECT ${BREW_COLUMNS} FROM brews_old`));
-  await assertForeignKeys(db);
+async function insertSelf(db: Db, name: string): Promise<void> {
+  await db.run('INSERT INTO people (id, name, created_at) VALUES (?, ?, ?)', [SELF_ID, name, Date.now()]);
 }
 
 async function userVersion(db: Db): Promise<number> {
@@ -159,12 +165,17 @@ async function userVersion(db: Db): Promise<number> {
   return rows[0].user_version;
 }
 
+/** 版 3 までの自分の名前を置いていた、データベースの外の置き場所。 */
+export type OldSettings = { getItemAsync: (key: string) => Promise<string | null>; removeItemAsync: (key: string) => Promise<unknown> };
+const OLD_SELF_NAME = 'selfName';
+
 /**
- * 起動のたびに呼ぶ。版を見て、新規なら版 3 の表を作り、版 0（ビルド 1 のデータ）・版 1（ビルド 2 のデータ）・版 2 なら 1 回で版 3 に上げる。
- * 版 2 は表も行もそのままで、版の番号だけを上げる（版 2 のゲストの形はそのまま版 3 の正しい形）。版 3 なら何もしない。版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では元のデータが残る）。
+ * 起動のたびに呼ぶ。版を見て、新規なら版 4 の表を作り、版 0〜3 なら 1 つのトランザクションで版 4 に上げる。版 4 なら何もしない。
+ * 版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では、元のデータと、データベースの外の自分の名前が残る）。
+ * 外の自分の名前は、版 4 に移し終えてから消す。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。
  */
-export async function initSchema(db: Db): Promise<void> {
+export async function initSchema(db: Db, settings: OldSettings): Promise<void> {
   const version = await userVersion(db);
   if (version < 0) throw new Error(`Database version ${version} is not supported`);
   if (version > SCHEMA_VERSION) {
@@ -175,23 +186,26 @@ export async function initSchema(db: Db): Promise<void> {
     return;
   }
   const existing = (await db.all<{ name: string }>(
-    `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${TABLES.map(() => '?').join(', ')})`,
-    TABLES,
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${OLD_TABLES.map(() => '?').join(', ')})`,
+    OLD_TABLES,
   )).length;
-  // 版 0 は表なし（新規）か 3 つすべて。版 1・2 は 3 つすべて
-  if (existing !== TABLES.length && !(version === 0 && existing === 0)) {
-    throw new Error(`Database version ${version} has ${existing} of ${TABLES.length} tables`);
+  // 版 0 は表なし（新規）か 3 つすべて。版 1〜3 は 3 つすべて
+  if (existing !== OLD_TABLES.length && !(version === 0 && existing === 0)) {
+    throw new Error(`Database version ${version} has ${existing} of ${OLD_TABLES.length} tables`);
   }
+  const selfName = (await settings.getItemAsync(OLD_SELF_NAME) ?? '').trim();
   // 表の作り直しの間は外部キーを止める（トランザクションの中では切り替えられない）
   await db.exec('PRAGMA foreign_keys = OFF');
   try {
     await inTransaction(db, async () => {
-      if (existing === 0) await db.exec(TABLES_SQL);
-      else if (version === 0) await migrateV0(db);
-      else if (version === 1) await migrateV1(db);
+      if (existing === 0) {
+        await db.exec(TABLES_SQL);
+        await insertSelf(db, selfName);
+      } else await migrate(db, version, selfName);
       await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
   } finally {
     await db.exec('PRAGMA foreign_keys = ON');
   }
+  await settings.removeItemAsync(OLD_SELF_NAME);
 }

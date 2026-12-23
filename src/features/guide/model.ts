@@ -1,3 +1,4 @@
+import { SELF_ID } from '@/domain/people';
 import type { BrewConditions, Pour, Taste } from '@/domain/types';
 import { prepareTimer, type ReadyState } from '@/features/timer/model';
 import { advancePours, FIRST_POUR } from '@/logic/pours';
@@ -25,7 +26,7 @@ const SOUR: Taste = { strength: 0, bias: -1 };
 
 // 練習の条件と味わいを前回の一杯とみなした、次の一杯の用意。
 export function practiceTimer(conditions: BrewConditions, taste: Taste | null): ReadyState {
-  return prepareTimer([], [{ ...conditions, id: 0, beanId: null, startedAt: 0, durationSec: null, pours: [], notes: '', taste: taste ?? SOUR, guests: [] }], null);
+  return prepareTimer([], [{ ...conditions, id: 0, beanId: null, startedAt: 0, durationSec: null, pours: [], notes: '', tastes: [{ personId: SELF_ID, taste: taste ?? SOUR, notes: '' }], invite: null }], null);
 }
 
 // 一緒に飲んだ人の見本。自分と同じ名前の人は出さない。

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CellGroup, CellRow, ConditionCells, Fade, NumberCell, PourTable, QrCode, TasteMap, TextField } from '@/components';
+import { CellRow, ConditionCells, Fade, NumberCell, PourTable, QrCode, TasteMap } from '@/components';
 import { conditionFields, type ConditionField } from '@/components/conditions';
-import type { BrewConditions, Taste } from '@/domain/types';
+import { personLabel, SELF_ID, tasteOf } from '@/domain/people';
+import type { BrewConditions, Person, Taste } from '@/domain/types';
+import { NameField } from '@/features/people/PersonScreen';
+import { SITE_URL } from '@/features/records/invite';
 import { Clock } from '@/features/timer/Clock';
-import { applySuggestion, editCondition, spokenSuggestion, suggestionDeltas, timerSuggestion, type ReadyState } from '@/features/timer/model';
+import { applySuggestion, editCondition, previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type ReadyState } from '@/features/timer/model';
 import { NextCup } from '@/features/timer/NextCup';
 import { PourButton } from '@/features/timer/PourButton';
 import { dialStarts } from '@/logic/dial';
@@ -16,8 +19,6 @@ import { Page } from './Page';
 
 // どのページも同じ決まり。current はこのページで止まっていること、hint は最初に触る部品をふくらませること。onTouch は、その部品に触れたときに呼ぶ。
 export type PageState = { current: boolean; hint: boolean; onTouch: () => void };
-
-const SITE = 'https://brewia.yjn279.workers.dev/';
 
 function haptic(feedback: Promise<void>) {
   feedback.catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
@@ -76,12 +77,12 @@ export function PoursPage({ current, hint, onTouch }: PageState) {
 }
 
 // 3 ページ目。飲んだ味わいを 3×3 から選ぶ。
-export function TastePage({ current, hint, onTouch, name, taste, onChange }: PageState & { name: string; taste: Taste | null; onChange: (taste: Taste | null) => void }) {
+export function TastePage({ current, hint, onTouch, self, taste, onChange }: PageState & { self: Person; taste: Taste | null; onChange: (taste: Taste | null) => void }) {
   const theme = useTheme();
   return (
     <Page say="飲んだら、1 回押す" gap={theme.guide.gap.part} current={current}>
       <View onTouchStart={onTouch}>
-        <TasteMap people={[{ name, taste }]} selected={0} onChange={onChange} />
+        <TasteMap people={[{ name: personLabel(self), taste }]} selected={0} onChange={onChange} />
         {hint && taste === null && <BeadHint />}
       </View>
     </Page>
@@ -107,8 +108,9 @@ function BeadHint() {
 export function NextPage({ current, hint, onTouch, conditions, taste }: PageState & { conditions: BrewConditions; taste: Taste | null }) {
   const theme = useTheme();
   const [state, setState] = useState<ReadyState>(() => practiceTimer(conditions, taste));
+  const previous = previousBrew(state);
   const suggestion = timerSuggestion(state);
-  if (!suggestion) throw new Error('練習の味わいがありません。');
+  if (!previous || !suggestion) throw new Error('練習の一杯がありません。');
   const deltas = suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey);
   const applicable = Object.values(deltas).some((delta) => delta.look === 'pending');
   const apply = () => {
@@ -122,7 +124,7 @@ export function NextPage({ current, hint, onTouch, conditions, taste }: PageStat
         <ConditionCells conditions={state.conditions} deltas={deltas} onChange={(field, value) => setState((before) => editCondition(before, field, value) as ReadyState)} />
         <Hint on={hint && applicable}>
           <View onTouchStart={onTouch}>
-            <NextCup taste={state.brews[0].taste} spoken={spokenSuggestion(suggestion, deltas)} keep={suggestion.kind === 'keep'} applicable={applicable} onApply={apply} />
+            <NextCup taste={tasteOf(previous, SELF_ID)} spoken={spokenSuggestion(suggestion, deltas)} keep={suggestion.kind === 'keep'} applicable={applicable} onApply={apply} />
           </View>
         </Hint>
       </View>
@@ -131,13 +133,14 @@ export function NextPage({ current, hint, onTouch, conditions, taste }: PageStat
 }
 
 // 5 ページ目。QR コードを押すと、同じ所が 3×3 に替わり、一緒に飲んだ人の名前の札が 1 つずつ現れる。
-export function PeoplePage({ current, hint, onTouch, name, onRename, taste, onChange }: PageState & {
-  name: string; onRename: (name: string) => void; taste: Taste | null; onChange: (taste: Taste | null) => void;
+// 名前は練習ではなく、「自分」の画面と同じ欄で、同じように保存する。others は一緒に飲む人。
+export function PeoplePage({ current, hint, onTouch, self, others, onRenamed, taste, onChange }: PageState & {
+  self: Person; others: Person[]; onRenamed: () => Promise<void>; taste: Taste | null; onChange: (taste: Taste | null) => void;
 }) {
   const theme = useTheme();
   const [invited, setInvited] = useState(false);
   const [arrived, setArrived] = useState(0);
-  const friends = practiceFriends(name);
+  const friends = practiceFriends(self.name);
   const waiting = invited && arrived < friends.length;
   useEffect(() => {
     if (!waiting) return;
@@ -147,11 +150,11 @@ export function PeoplePage({ current, hint, onTouch, name, onRename, taste, onCh
     }, theme.guide.arrival);
     return () => clearTimeout(timer);
   }, [waiting, arrived, theme]);
-  const people = [{ name: name || '自分', taste }, ...friends.map((friend, index) => (index < arrived ? friend : { ...friend, taste: null }))];
+  const people = [{ name: personLabel(self), taste }, ...friends.map((friend, index) => (index < arrived ? friend : { ...friend, taste: null }))];
   return (
     <Page say="一緒に飲んだ人も書ける" gap={theme.guide.gap.part} current={current}>
       <View style={{ gap: theme.space.xl }}>
-        <CellGroup><TextField label="名前" value={name} onChangeText={onRename} returnKeyType="done" /></CellGroup>
+        <NameField key={self.name} person={self} others={others} disabled={false} onRenamed={onRenamed} />
         {/* 3×3 に替わっても上の部品が動かないように、3×3 の入る正方形を初めから空けておく。 */}
         <View style={{ aspectRatio: 1 }}>
           <Fade appears>{invited && <TasteMap people={people} selected={0} onChange={onChange} />}</Fade>
@@ -159,7 +162,7 @@ export function PeoplePage({ current, hint, onTouch, name, onRename, taste, onCh
             {!invited && (
               <Hint on={hint}>
                 <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel="招待の QR コード" onTouchStart={onTouch} onPress={() => setInvited(true)}>
-                  <QrCode value={SITE} />
+                  <QrCode value={SITE_URL} />
                 </Pressable>
               </Hint>
             )}

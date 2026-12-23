@@ -18,9 +18,19 @@ export function createRawTestDb(): Db {
   };
 }
 
+/** テスト専用: 版 3 までの自分の名前の置き場所。selfName が null なら決めていない。 */
+export function createTestSettings(selfName: string | null = null) {
+  const items = new Map(selfName === null ? [] : [['selfName', selfName]]);
+  return {
+    items,
+    getItemAsync: async (key: string) => items.get(key) ?? null,
+    removeItemAsync: async (key: string) => items.delete(key),
+  };
+}
+
 /** テスト専用: いまの版の表を作ったメモリ上のデータベース。 */
 export async function createTestDb(): Promise<Db> {
   const db = createRawTestDb();
-  await initSchema(db);
+  await initSchema(db, createTestSettings());
   return db;
 }

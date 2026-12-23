@@ -1,11 +1,13 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Animated, Keyboard, Pressable, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, Button, Fade } from '@/components';
 import { BelowScreenContext } from '@/components/Screen';
-import type { Taste } from '@/domain/types';
+import { listPeople } from '@/db';
+import { personOf, SELF_ID } from '@/domain/people';
+import type { Person, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { markGuideDone } from './done';
 import { PRACTICE_CONDITIONS } from './model';
@@ -31,7 +33,14 @@ export default function GuideScreen() {
   const [footerHeight, setFooterHeight] = useState(0);
   const [conditions, setConditions] = useState(PRACTICE_CONDITIONS);
   const [taste, setTaste] = useState<Taste | null>(null);
-  const [name, setName] = useState('');
+  // 読み込むまでは、名前を決めていない自分だけとみなす。
+  const [people, setPeople] = useState<Person[]>([{ id: SELF_ID, name: '', counts: [] }]);
+  const self = personOf(people, SELF_ID);
+  const loadPeople = useCallback(async () => {
+    try { setPeople(await listPeople()); }
+    catch (cause) { console.error('名前を読み込めませんでした。', cause); }
+  }, []);
+  useFocusEffect(useCallback(() => { void loadPeople(); }, [loadPeople]));
 
   const settle = ({ nativeEvent: { contentOffset } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const next = Math.min(Math.max(Math.round(contentOffset.x / width), 0), PAGES - 1);
@@ -67,9 +76,9 @@ export default function GuideScreen() {
   const pages: ReactNode[] = [
     <NumbersPage key={visit(0)} {...stateOf(0)} conditions={conditions} onChange={(field, value) => setConditions((before) => ({ ...before, [field]: value }))} />,
     <PoursPage key={visit(1)} {...stateOf(1)} />,
-    <TastePage key="taste" {...stateOf(2)} name={name || '自分'} taste={taste} onChange={setTaste} />,
+    <TastePage key="taste" {...stateOf(2)} self={self} taste={taste} onChange={setTaste} />,
     <NextPage key={JSON.stringify([visit(3), conditions, taste])} {...stateOf(3)} conditions={conditions} taste={taste} />,
-    <PeoplePage key="people" {...stateOf(4)} name={name} onRename={setName} taste={taste} onChange={setTaste} />,
+    <PeoplePage key="people" {...stateOf(4)} self={self} others={people.filter(({ id }) => id !== SELF_ID)} onRenamed={loadPeople} taste={taste} onChange={setTaste} />,
   ];
   const last = page === PAGES - 1;
   return (

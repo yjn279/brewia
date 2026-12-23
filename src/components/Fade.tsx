@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme } from '../theme';
 
 // 「視差効果を減らす」の設定。
@@ -41,4 +41,42 @@ export function Fade({ appears = false, style, children }: { appears?: boolean; 
       {content}
     </Animated.View>
   );
+}
+
+// 現れたときに、薄く小さい形から元の形になる。moves が false なら動かさない。「視差効果を減らす」では動かさずに出す。
+export function Appear({ moves = true, style, children }: { moves?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { motion, opacity } = useTheme();
+  const still = useReduceMotion();
+  const [shown] = useState(() => new Animated.Value(moves ? 0 : 1));
+  useEffect(() => {
+    if (still) { shown.setValue(1); return; }
+    const animation = Animated.timing(shown, { toValue: 1, duration: motion.fade, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [shown, still, motion]);
+  return (
+    <Animated.View style={[style, {
+      opacity: shown.interpolate({ inputRange: [0, 1], outputRange: [opacity.hidden, opacity.resting] }),
+      transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [motion.appearFrom, 1] }) }],
+    }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+// running のあいだ、period ミリ秒かけて 0 から 1 へ進むことを繰り返す値。止まっている間と、「視差効果を減らす」では null。
+export function useLoop(period: number, running: boolean): Animated.Value | null {
+  const still = useReduceMotion();
+  const moving = running && !still;
+  const [value] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!moving) return;
+    const animation = Animated.loop(Animated.timing(value, { toValue: 1, duration: period, easing: Easing.linear, useNativeDriver: true }));
+    animation.start();
+    return () => {
+      animation.stop();
+      value.setValue(0);
+    };
+  }, [value, period, moving]);
+  return moving ? value : null;
 }

@@ -127,8 +127,6 @@ const icons = {
   finish: 'stop.fill',
   addPerson: 'person.badge.plus',
   share: 'square.and.arrow.up',
-  waiting: 'hourglass',
-  expired: 'clock.badge.xmark',
   delete: 'trash',
   selected: 'checkmark',
   keep: 'equal.circle',
@@ -141,6 +139,8 @@ const icons = {
   blocked: 'nosign',
   back: 'chevron.left',
   choose: 'chevron.up.chevron.down',
+  self: 'person.crop.circle',
+  help: 'questionmark.circle',
 } as const;
 
 export type IconName = keyof typeof icons;
@@ -159,18 +159,25 @@ const shared = {
   dial: { height: 76, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
   // 味わいの図の大きさ（pt）。beads は粒の並び（意味は src/components/taste.ts の TasteBeads）で、正方形の一辺が side のときの値。touch は触れている粒の倍率、goal は真ん中の点の直径。
   // axis は軸の言葉で、width は言葉の幅、gap は粒までのすき間、scale は拡大の上限。
-  // tag は名前の札で、gap は札のすき間、width・chosenWidth はほかの粒と選んだ粒の上で札を並べる幅、bead は札を置く粒の直径の下限、scale は拡大の上限、from は現れ始めの大きさ。
+  // tag は名前の札で、gap は札のすき間、width・chosenWidth はほかの粒と選んだ粒の上で札を並べる幅、bead は札を置く粒の直径の下限、scale は拡大の上限。
   tasteMap: {
     beads: { side: 328, even: 104, evenCenters: [52, 164, 276], sizes: [[150, 84, 52], [84, 66, 44], [52, 44, 36]], centers: [[75, 201, 282], [42, 164, 286], [46, 127, 253]] },
     touch: 1.08, goal: 12,
     axis: { width: 26, gap: 8, scale: 1.6 },
-    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, width: 84, chosenWidth: 118, bead: 66, scale: 1.23, from: 0.8 },
+    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, width: 84, chosenWidth: 118, bead: 66, scale: 1.23 },
   },
   // 味わいの小さな印の大きさ（pt）。名前の意味は tasteMap と同じ。
   tasteMark: {
     beads: { side: 28, even: 8, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
     goal: 4,
   },
+  // これまでの味わいの図と、一覧に添えるその小さな印の大きさ（pt）。side は粒を並べる正方形の一辺、centers は 3 つの行（か列）の中心。
+  // 粒の直径は、一度も選んでいなければ least、いちばん多く選んだ味わいで most。goal は真ん中の点の直径で、真ん中の粒が goalFrom 以上のときだけ出す。
+  tasteHistory: { side: 256, centers: [43, 128, 213], least: 10, most: 82, goal: 12, goalFrom: 36 },
+  tasteHistoryMark: { side: 28, centers: [4, 14, 24], least: 3, most: 9 },
+  // 招待を出しているあいだ、人を足すボタンに並ぶ 3 つの点。size は直径、gap は間、width はボタンの幅、low は薄いときの不透明度、
+  // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
+  waiting: { size: 5, gap: 4, width: 80, low: 0.3, period: 1400, lag: 1 / 7 },
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
@@ -194,16 +201,20 @@ const shared = {
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
-  // faded は期限の切れたもの、locked は味わいを書き換えられないときの、選んでいない粒の薄さ。
-  opacity: { pressed: 0.6, resting: 1, hidden: 0, faded: 0.5, locked: 0.35 },
+  // locked は味わいを書き換えられないときの、選んでいない粒の薄さ。
+  opacity: { pressed: 0.6, resting: 1, hidden: 0, locked: 0.35 },
   // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
   // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
-  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
+  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものが現れ始めるときの大きさの倍率。
+  // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
     tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
     tastePop: { stiffness: 260, damping: 17, mass: 1 },
     tasteWord: 150,
     fade: 200,
+    appearFrom: 0.8,
+    pulse: 800,
+    pulseLow: 0.5,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
