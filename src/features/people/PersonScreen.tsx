@@ -4,6 +4,7 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, BackBar, Button, CellGroup, Icon, IconButton, ListRow, Loading, Screen, TasteHistory, TasteHistoryMark, TextField } from '@/components';
+import { haptic } from '@/components/haptic';
 import { describeHistory } from '@/components/taste';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
@@ -153,7 +154,7 @@ export function NameField({ person, others, disabled, onRenamed }: { person: Per
       Alert.alert('名前を保存できませんでした', 'もう一度名前を決めてください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
       return;
     }
-    Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.selectionAsync());
     await onRenamed();
   }
   const latest = useRef(save);

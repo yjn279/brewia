@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
+import { Alert, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Button, EmptyState, IconButton, Loading, Screen, ScreenTitle, TasteMark } from '@/components';
+import { SurfacePressable } from '@/components/Cell';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme } from '@/theme';
 import { createBrew, listBeans, listBrews } from '@/db';
@@ -75,17 +76,15 @@ function RecordsList({ onReload }: { onReload: () => void }) {
       ) : (
         <View>
           {state.entries.map(({ brew, bean, date, spoken }) => (
-            <Pressable
+            <SurfacePressable
               key={brew.id}
+              look="row"
               accessibilityRole="button"
               accessibilityLanguage="ja-JP"
               accessibilityLabel={spoken}
               accessibilityHint="記録を開きます"
               onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
-              style={({ pressed }) => ({
-                flexDirection: 'row', alignItems: 'center', minHeight: theme.size.row, paddingVertical: theme.space.sm,
-                opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-              })}
+              style={{ flexDirection: 'row', alignItems: 'center', minHeight: theme.size.row, paddingVertical: theme.space.sm }}
             >
               <View style={{ width: theme.size.glyphColumn, alignItems: 'flex-start' }}><TasteMark value={tasteOf(brew, SELF_ID)} /></View>
               <View style={{ flex: 1, gap: theme.space.hair }}>
@@ -99,7 +98,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
                   ))}
                 </View>
               </View>
-            </Pressable>
+            </SurfacePressable>
           ))}
         </View>
       ))}

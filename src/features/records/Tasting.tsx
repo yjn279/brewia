@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { Appear, AppText, Button, CellGroup, TasteMap, TextField } from '@/components';
 import type { ConditionField } from '@/components/conditions';
 import { useLoop } from '@/components/Fade';
+import { haptic } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
 import { createPerson, getBrew, listPeople, receiveAnswers, saveInvite } from '@/db';
 import { personLabel, personOf, SELF_ID } from '@/domain/people';
@@ -53,10 +54,6 @@ export type Tasting = {
   // arrived は、招待の回答であとから加わった人。
   arrived: readonly number[];
 };
-
-function haptic(feedback: Promise<void>) {
-  feedback.catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-}
 
 export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
@@ -235,7 +232,11 @@ function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null 
           return (
             <Appear key={drinker.personId} moves={arrived.includes(drinker.personId)} style={{ maxWidth: '100%' }}>
               <Button size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
-                accessibilityValue={describeTaste(drinker.taste)} busy={busy} onPress={() => setPersonId(drinker.personId)} />
+                accessibilityValue={describeTaste(drinker.taste)} busy={busy} onPress={() => {
+                  if (selected) return;
+                  setPersonId(drinker.personId);
+                  haptic(Haptics.selectionAsync());
+                }} />
             </Appear>
           );
         })}

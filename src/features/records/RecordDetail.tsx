@@ -2,6 +2,7 @@ import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, ConditionCells, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
+import { haptic } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean, Person } from '@/domain/types';
 import { dialStarts } from '@/logic/dial';
@@ -31,7 +32,7 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
       end();
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
     AccessibilityInfo.announceForAccessibility('保存しました');
     allowLeave();
     router.back();

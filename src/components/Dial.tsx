@@ -5,6 +5,7 @@ import { dialCycle, dialPosition, dialSpan, dialSpecs, dialText, dialTick, dialV
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useReduceMotion } from './Fade';
+import { haptic } from './haptic';
 import { Icon } from './Icon';
 
 type DialProps = {
@@ -92,7 +93,7 @@ class Reel {
   private report(value: number) {
     if (value === this.value) return;
     this.value = value;
-    Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.selectionAsync());
     this.input.onChange(value);
   }
 

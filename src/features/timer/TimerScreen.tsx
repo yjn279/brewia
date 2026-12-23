@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
+import { haptic } from '@/components/haptic';
 import * as db from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew } from '@/domain/types';
@@ -82,7 +83,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
       end();
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
     AccessibilityInfo.announceForAccessibility('保存しました');
     applySaved(saved);
     leave();

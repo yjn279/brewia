@@ -3,6 +3,7 @@ import { AccessibilityInfo, PixelRatio, Pressable, StyleSheet, View, useWindowDi
 import * as Haptics from 'expo-haptics';
 import { CellRow, ConditionCells, Fade, Icon, NumberCell, PourTable, QrCode, TasteMap, TasteMark } from '@/components';
 import { conditionFields, type ConditionField } from '@/components/conditions';
+import { haptic } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
 import { personLabel, SELF_ID, tasteOf } from '@/domain/people';
 import type { BrewConditions, Person, Taste } from '@/domain/types';
@@ -20,10 +21,6 @@ import { Page } from './Page';
 
 // どのページも同じ決まり。current はこのページで止まっていること、hint は最初に触る部品をふくらませること。onTouch は、その部品に触れたときに呼ぶ。
 export type PageState = { current: boolean; hint: boolean; onTouch: () => void };
-
-function haptic(feedback: Promise<void>) {
-  feedback.catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-}
 
 // 1 ページ目。条件の数字を押して、ダイヤルで決める。
 export function NumbersPage({ current, hint, onTouch, conditions, onChange }: PageState & { conditions: BrewConditions; onChange: (field: ConditionField, value: number | null) => void }) {

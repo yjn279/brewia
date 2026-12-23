@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Animated, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
+import { useReduceMotion } from './Fade';
 import { Icon, Spinner } from './Icon';
 
 type ButtonProps = {
@@ -28,7 +29,10 @@ type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
+// 押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
   label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, icon, iconOnly = false, selected, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
@@ -37,9 +41,20 @@ export function Button({
   const quiet = tone === 'danger';
   const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger' } as const)[tone];
   const variant = quiet ? 'overline' : 'button';
-  const scale = useTextScale(variant);
+  const textScale = useTextScale(variant);
+  const still = useReduceMotion();
+  const sinks = !quiet && !still;
+  const [pressed, setPressed] = useState(false);
+  const [scale] = useState(() => new Animated.Value(1));
+  const { motion } = theme;
+  const press = (down: boolean) => {
+    setPressed(down);
+    if (!sinks) return;
+    (down ? Animated.timing(scale, { toValue: motion.press.scale, duration: motion.press.duration, useNativeDriver: true })
+      : Animated.spring(scale, { toValue: 1, ...motion.tastePop, useNativeDriver: true })).start();
+  };
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel}
@@ -48,16 +63,19 @@ export function Button({
       accessibilityState={{ busy, selected }}
       disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [{
+      onPressIn={() => press(true)}
+      onPressOut={() => press(false)}
+      style={[{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
         minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
         backgroundColor: quiet ? 'transparent' : disabled ? theme.colors.disabledSurface : theme.colors[tone],
-        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+        opacity: pressed && !sinks ? theme.opacity.pressed : theme.opacity.resting,
+        transform: [{ scale }],
       }, style]}
     >
-      {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={scale} />}
+      {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />}
       {mark}
       {!iconOnly && (
         <View style={{ flexShrink: 1 }}>
@@ -67,6 +85,6 @@ export function Button({
           <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
         </View>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }

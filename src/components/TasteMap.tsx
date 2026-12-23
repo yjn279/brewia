@@ -5,6 +5,7 @@ import type { TasteCount } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Appear, Fade, useReduceMotion } from './Fade';
+import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { describeHistory, describeTaste, historySize, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteCount, tasteSize, TASTE_INDICES, type TasteValue } from './taste';
 
@@ -22,10 +23,6 @@ type TasteMapProps = {
 const CENTER: TasteValue = { strength: 0, bias: 0 };
 const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ key: `${row}-${column}`, row, column, taste: tasteFromCell(row, column) })));
 const AnimatedText = Animated.createAnimatedComponent(AppText);
-
-function haptic(feedback: Promise<void>) {
-  feedback.catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-}
 
 // motion は、ばねか、一定の時間（ミリ秒）。still は「視差効果を減らす」の設定で、動かさずに切り替える。
 // from は出始めの値。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。

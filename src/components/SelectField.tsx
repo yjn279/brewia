@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Modal, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface } from './Cell';
+import { CellSurface, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
 import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
@@ -33,7 +33,8 @@ export function ChoiceCell<Value extends string>({ label, spoken, name, trailing
   return (
     <View style={{ flexGrow: 1 }}>
       <CellSurface shown={!locked} />
-      <Pressable
+      <SurfacePressable
+        look={locked ? 'none' : 'cell'}
         accessibilityRole={locked ? 'text' : 'button'}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
@@ -42,7 +43,7 @@ export function ChoiceCell<Value extends string>({ label, spoken, name, trailing
         accessibilityState={locked ? undefined : { disabled, expanded: open }}
         disabled={locked ? undefined : disabled}
         onPress={locked ? undefined : () => { Keyboard.dismiss(); setOpen(true); }}
-        style={({ pressed }) => [StyleSheet.absoluteFill, { opacity: pressed && !locked ? theme.opacity.pressed : theme.opacity.resting }]}
+        style={StyleSheet.absoluteFill}
       />
       <View pointerEvents="none" style={{
         flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.xs,

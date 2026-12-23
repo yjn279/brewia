@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
+import { SurfacePressable } from './Cell';
 import { Icon } from './Icon';
 
 type ListRowProps = {
@@ -24,7 +25,8 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
   const theme = useTheme();
   const scale = useTextScale('label');
   return (
-    <Pressable
+    <SurfacePressable
+      look="row"
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel ?? title}
@@ -32,10 +34,10 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       accessibilityHint={accessibilityHint}
       accessibilityState={{ selected: checked }}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, minHeight: description === undefined ? theme.size.button : theme.size.row,
-        paddingVertical: theme.space.sm, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-      })}
+        paddingVertical: theme.space.sm,
+      }}
     >
       {leading !== undefined && <View style={{ minWidth: theme.size.leading - theme.space.sm }}>{leading}</View>}
       <View style={{ flex: 1 }}>
@@ -44,6 +46,6 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       </View>
       {trailing}
       {checked !== undefined && <View style={{ minWidth: theme.size.iconSmall * scale }}>{checked && <Icon name="selected" tone="text" size="small" scale={scale} />}</View>}
-    </Pressable>
+    </SurfacePressable>
   );
 }
