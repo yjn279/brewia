@@ -3,7 +3,7 @@ import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions,
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { useReduceMotion } from './Fade';
+import { Fade, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
 import { describeTaste, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteSize, TASTE_INDICES, type TasteValue } from './taste';
 
@@ -79,17 +79,10 @@ function Bead({ x, y, size, largest, ratio, color, chosen, touched, disabled, st
   );
 }
 
-// 真ん中の粒の点。
-function Goal({ shown, still }: { shown: boolean; still: boolean }) {
-  const { colors, motion, opacity, radius, tasteMap: { goal } } = useTheme();
-  const visible = useMoving(shown ? opacity.resting : opacity.hidden, { motion: motion.tasteTint, still });
-  return <Animated.View style={{ width: goal, height: goal, borderRadius: radius.full, backgroundColor: colors.tasteGoal, opacity: visible }} />;
-}
-
 // 軸の言葉。選んだ行か列の言葉だけが濃くなる。
 function AxisWord({ word, hot, still }: { word: string; hot: boolean; still: boolean }) {
   const { colors, motion, tasteMap } = useTheme();
-  const tone = useMoving(hot ? 1 : 0, { motion: motion.tasteTint, still, useNativeDriver: false });
+  const tone = useMoving(hot ? 1 : 0, { motion: motion.tasteWord, still, useNativeDriver: false });
   const color = tone.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.text] });
   return <AnimatedText variant="overline" maxScale={tasteMap.axis.scale} style={{ color }}>{word}</AnimatedText>;
 }
@@ -105,25 +98,6 @@ function NameTag({ name, selected, still }: { name: string; selected: boolean; s
       opacity: shown, transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [tag.from, 1] }) }],
     }}>
       <AppText variant="overline" tone={selected ? 'onPrimary' : 'text'} maxScale={tag.scale} numberOfLines={1}>{name}</AppText>
-    </Animated.View>
-  );
-}
-
-// 味わいを消すボタン。
-function ClearButton({ shown, still, onPress }: { shown: boolean; still: boolean; onPress: () => void }) {
-  const { motion, opacity, size } = useTheme();
-  const visible = useMoving(shown ? opacity.resting : opacity.hidden, { motion: motion.fade, still });
-  return (
-    <Animated.View pointerEvents={shown ? 'auto' : 'none'} accessibilityElementsHidden={!shown} style={{ opacity: visible }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLanguage="ja-JP"
-        accessibilityLabel="味わいを消す"
-        onPress={onPress}
-        style={({ pressed }) => ({ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', opacity: pressed ? opacity.pressed : opacity.resting })}
-      >
-        <Icon name="clear" tone="tickMajor" size="clear" />
-      </Pressable>
     </Animated.View>
   );
 }
@@ -153,7 +127,7 @@ export function TasteMap(props: TasteMapProps) {
 // 粒の上に、粒に付いて動く点・言葉・札を重ね、その上に押せる範囲を敷く。押せる範囲は動かさず、味わいが変わったときに置き直す。
 function Beads({ people, selected, onChange, disabled = false, side, axisX, axisY }: TasteMapProps & { side: number; axisX: number; axisY: number }) {
   const theme = useTheme();
-  const { beads, tag } = theme.tasteMap;
+  const { beads, goal, tag } = theme.tasteMap;
   const still = useReduceMotion();
   const [touched, setTouched] = useState<TasteValue | null>(null);
   const person = people[selected];
@@ -180,7 +154,11 @@ function Beads({ people, selected, onChange, disabled = false, side, axisX, axis
             chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} disabled={disabled} still={still} />
         ))}
       </View>
-      <At x={x[1]} y={y[1]}><Goal shown={!disabled && tagged(CENTER).length === 0} still={still} /></At>
+      <At x={x[1]} y={y[1]}>
+        <Fade>
+          {!disabled && tagged(CENTER).length === 0 && <View style={{ width: goal, height: goal, borderRadius: theme.radius.full, backgroundColor: theme.colors.tasteGoal }} />}
+        </Fade>
+      </At>
       <At x={axisX} y={y[0]}><AxisWord word="濃い" hot={chosen.row === 0} still={still} /></At>
       <At x={axisX} y={y[2]}><AxisWord word="薄い" hot={chosen.row === 2} still={still} /></At>
       <At x={x[0]} y={axisY}><AxisWord word="酸味" hot={chosen.column === 0} still={still} /></At>
@@ -211,9 +189,22 @@ function Beads({ people, selected, onChange, disabled = false, side, axisX, axis
           }}
         />
       ))}
-      <View style={{ position: 'absolute', left: axisX - theme.size.touch / 2, top: axisY - theme.size.touch / 2 }}>
-        <ClearButton shown={value !== null && !disabled} still={still} onPress={() => { haptic(Haptics.selectionAsync()); onChange(null); }} />
-      </View>
+      <Fade style={{ position: 'absolute', left: axisX - theme.size.touch / 2, top: axisY - theme.size.touch / 2 }}>
+        {value !== null && !disabled && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLanguage="ja-JP"
+            accessibilityLabel="味わいを消す"
+            onPress={() => { haptic(Haptics.selectionAsync()); onChange(null); }}
+            style={({ pressed }) => ({
+              width: theme.size.touch, height: theme.size.touch, alignItems: 'center', justifyContent: 'center',
+              opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+            })}
+          >
+            <Icon name="clear" tone="tickMajor" size="clear" />
+          </Pressable>
+        )}
+      </Fade>
     </>
   );
 }

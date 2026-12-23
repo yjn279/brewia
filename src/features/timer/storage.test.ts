@@ -3,7 +3,7 @@ import { createTestDb } from '@/db/testing';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { advanceSession, completedBrew, restoreTimer, timerSuggestion, type TimerState } from './model';
-import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
+import { brewEdit, checkRecord, withSaved } from '@/features/records/model';
 import { finishTimer, nextTimer, readTimer, saveTasting } from './storage';
 
 let repository: Repository;
@@ -40,13 +40,13 @@ describe('計測の保存と復旧', () => {
     const refreshed = restoreTimer(await readTimer(repository), finished);
     expect(refreshed).toEqual(finished);
     const ready = await nextTimer(repository, refreshed);
-    expect(ready).toMatchObject({ status: 'ready', bean: finished.bean, form: { waterWeight: '250' } });
+    expect(ready).toMatchObject({ status: 'ready', bean: finished.bean, conditions: { waterWeight: 250 } });
     expect(await nextTimer(repository, ready)).toBe(ready);
   });
   it('「確定」は、タイマーで書き換えた項目だけを保存し、記録のタブで先に確定した内容を消さない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const draft = { ...recordDraft(brew), notes: 'タイマーで書いた' };
+    const draft = { ...brewEdit(brew), notes: 'タイマーで書いた' };
     const guests = [{ name: 'ゆう', taste: { strength: 0, bias: 1 } }];
     await repository.updateBrew(brew.id, { ...brew, taste: { strength: 1, bias: -1 }, grind: 5, guests });
     await saveTasting(repository, brew, draft);
@@ -55,10 +55,10 @@ describe('計測の保存と復旧', () => {
   it('「確定」は、タイマーで直した総抽出時間・条件・投目を保存し、記録のタブで先に確定した投目の数字を消さない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const initial = recordDraft(brew);
+    const initial = brewEdit(brew);
     const draft = {
-      ...initial, duration: '2:00', conditions: { ...initial.conditions, waterTemp: '90' },
-      pours: [{ ...initial.pours[0], start: '0:10', end: '0:30' }],
+      ...initial, durationSec: 120, waterTemp: 90,
+      pours: [{ ...initial.pours[0], start: 10, end: 30 }],
     };
     await repository.updateBrew(brew.id, { ...brew, pours: [{ start: 0, end: 150, water: 200 }] });
     await saveTasting(repository, brew, draft);
@@ -69,16 +69,16 @@ describe('計測の保存と復旧', () => {
     const brew = await finishTimer(repository, session, 151000);
     const edited = await repository.updateBrew(brew.id, { ...brew, notes: '記録のタブで書いた' });
     const update = jest.spyOn(repository, 'updateBrew');
-    await saveTasting(repository, brew, recordDraft(brew));
+    await saveTasting(repository, brew, brewEdit(brew));
     expect(update).not.toHaveBeenCalled();
-    await saveTasting(repository, brew, { ...recordDraft(brew), notes: 'タイマーで書いた' });
+    await saveTasting(repository, brew, { ...brewEdit(brew), notes: 'タイマーで書いた' });
     expect(await repository.getBrew(brew.id)).toEqual({ ...edited, notes: 'タイマーで書いた' });
   });
   it('抽出の確定の「確定」は保存後の抽出を返し、それを基準にすると、味の評価のページで何も書かない「確定」は書き込まない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const initial = recordDraft(brew);
-    const draft = { ...initial, conditions: { ...initial.conditions, waterTemp: '90' } };
+    const initial = brewEdit(brew);
+    const draft = { ...initial, waterTemp: 90 };
     const saved = await saveTasting(repository, brew, draft);
     expect(saved).toEqual(await repository.getBrew(brew.id));
     expect(saved.waterTemp).toBe(90);
@@ -92,7 +92,7 @@ describe('計測の保存と復旧', () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
     await repository.deleteBrew(brew.id);
-    await expect(saveTasting(repository, brew, { ...recordDraft(brew), notes: 'タイマーで書いた' })).rejects.toThrow('見つかりません');
+    await expect(saveTasting(repository, brew, { ...brewEdit(brew), notes: 'タイマーで書いた' })).rejects.toThrow('見つかりません');
     expect(await repository.listBrews()).toHaveLength(0);
   });
   it('抽出保存失敗では、計測状態を消去しない', async () => {

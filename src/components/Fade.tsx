@@ -19,12 +19,15 @@ export function useReduceMotion() {
   return reduce;
 }
 
-// 場所を残したまま、中身を短い不透明度の動きで出し入れする。消えている間は押せず、読み上げにも出ない。
-// initial は出始めの見え方。shown と違えば、出始めから shown へ動く。「視差効果を減らす」では動かさずに切り替える。
-export function Fade({ shown, initial = shown, style, children }: { shown: boolean; initial?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+// 中身を、短い不透明度の動きで出し入れする。children が空（null か false）になると、直前の中身が場所を残したまま薄れて消える。
+// 消えた中身は押せず、読み上げにも出ない。部品が現れたときの中身は動かさずに出し、appears なら薄く現れる。「視差効果を減らす」では動かさずに切り替える。
+export function Fade({ appears = false, style, children }: { appears?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const theme = useTheme();
   const still = useReduceMotion();
-  const [opacity] = useState(() => new Animated.Value(initial ? theme.opacity.resting : theme.opacity.hidden));
+  const shown = children !== null && children !== false;
+  const [content, setContent] = useState(children);
+  if (shown && content !== children) setContent(children);
+  const [opacity] = useState(() => new Animated.Value(shown && !appears ? theme.opacity.resting : theme.opacity.hidden));
   useEffect(() => {
     const target = shown ? theme.opacity.resting : theme.opacity.hidden;
     if (still) { opacity.setValue(target); return; }
@@ -35,7 +38,7 @@ export function Fade({ shown, initial = shown, style, children }: { shown: boole
   return (
     <Animated.View style={[style, { opacity }]} pointerEvents={shown ? 'auto' : 'none'}
       accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}>
-      {children}
+      {content}
     </Animated.View>
   );
 }

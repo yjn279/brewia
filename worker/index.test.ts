@@ -520,8 +520,8 @@ describe('worker/t.html', () => {
 
   it('明暗の色がアプリの色と一致する', () => {
     const names = {
-      bg: 'background', surface: 'surface', text: 'text', muted: 'textMuted', border: 'border', divider: 'divider',
-      accent: 'primary', 'on-accent': 'onPrimary', danger: 'danger', 'disabled-bg': 'disabledSurface', 'disabled-text': 'disabledText',
+      bg: 'background', surface: 'surface', text: 'text', muted: 'textMuted', border: 'tickMajor', divider: 'faint',
+      accent: 'accent', primary: 'primary', 'on-primary': 'onPrimary', danger: 'danger', 'disabled-bg': 'disabledSurface', 'disabled-text': 'disabledText',
     } as const;
     const [light, dark] = [/^:root\{color-scheme:light dark;([^}]+)\}$/m, /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m].map((pattern) => {
       const block = page.match(pattern)?.[1] ?? '';
