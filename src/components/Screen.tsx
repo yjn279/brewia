@@ -11,7 +11,7 @@ type ScreenProps = {
   // header は本文の上に固定する部分（タイマーの時計）、footer は下の帯（主ボタン）。
   header?: ReactNode;
   footer?: ReactNode;
-  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を薄く消し、本文を下端まで広げる。
+  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を消し、本文を下端まで広げる。
   footerIdle?: boolean;
   edges?: Edge[];
   contentStyle?: StyleProp<ViewStyle>;
@@ -53,7 +53,7 @@ export function useScreenDial() {
 }
 
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
-// 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。footer が出入りするときは、下に本文が続いて見えるまま、帯が 1 枚で薄く現れて消える。
+// 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。用のない footer（footerIdle）は薄く消え、用ができると薄く現れる。そのあいだも、帯の下には本文が続いて見える。
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
@@ -225,16 +225,18 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                   </View>
                 </View>
               )}
-              <Fade style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-                {banded && (
-                  <View style={{
-                    paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0),
-                    backgroundColor: theme.colors.background,
-                  }}>
-                    {footer}
-                  </View>
-                )}
-              </Fade>
+              {footer && (
+                <Fade style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                  {banded && (
+                    <View style={{
+                      paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0),
+                      backgroundColor: theme.colors.background,
+                    }}>
+                      {footer}
+                    </View>
+                  )}
+                </Fade>
+              )}
             </View>
           </SafeAreaView>
         </BelowScreenContext>
