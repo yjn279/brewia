@@ -58,6 +58,20 @@ describe('beans', () => {
     expect(await repo.listBeans()).toHaveLength(1);
   });
 
+  it('最後に淹れた時刻と登録した時刻の、新しいほうを比べて新しい順に並べる', async () => {
+    const names = async () => (await repo.listBeans()).map(({ name }) => name);
+    const [a, b, c] = [await repo.createBean({ ...bean, name: 'A' }), await repo.createBean({ ...bean, name: 'B' }), await repo.createBean({ ...bean, name: 'C' })];
+    expect(await names()).toEqual(['C', 'B', 'A']);
+    const future = Date.now() + 1_000_000;
+    await repo.createBrew(brewOf(b.id, future));
+    await repo.createBrew(brewOf(a.id, future + 1));
+    // 登録より前の抽出と、その豆のほかの抽出より前の抽出では、並びが変わらない。
+    await repo.createBrew(brewOf(c.id, 1));
+    await repo.createBrew(brewOf(b.id, 2));
+    await repo.createBrew(brewOf(null, future + 2));
+    expect(await names()).toEqual(['A', 'B', 'C']);
+  });
+
   it('ロースターが空の豆を登録・編集でき、読むと空のロースター', async () => {
     const created = await repo.createBean({ ...bean, roaster: '　' });
     expect(created.roaster).toBe('');

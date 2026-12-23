@@ -4,14 +4,14 @@ import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
 import { haptic } from '@/components/haptic';
 import * as db from '@/db';
-import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew } from '@/domain/types';
 import { TastingPart, useTasting, type Tasting } from '@/features/records/Tasting';
+import { previousTaste } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
+import { spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { saveTasting } from './storage';
@@ -26,7 +26,6 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
   const theme = useTheme();
   const ready = state.status === 'ready' ? state : null;
   const disabled = timer.busy || timer.loadFailed;
-  const previous = ready ? previousBrew(ready) : undefined;
   const suggestion = ready && timerSuggestion(ready);
   const deltas = suggestion ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
@@ -34,7 +33,8 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake report={timer.report} />}
-      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} previous={previous && tasteOf(previous, SELF_ID)} locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
+      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
+        locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
       <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting && (tasting.busy || disabled)} />
       <View style={{ marginTop: theme.space.xs }}>
         <Fade>

@@ -1,4 +1,5 @@
-import type { Bean, Brew, BrewConditions } from '@/domain/types';
+import { SELF_ID, tasteOf } from '@/domain/people';
+import type { Bean, Brew, BrewConditions, Taste } from '@/domain/types';
 
 /** すべて未入力の抽出条件。 */
 export const EMPTY_CONDITIONS: Readonly<BrewConditions> = {
@@ -29,6 +30,12 @@ export function latestBrew(brews: readonly Brew[]): Brew | undefined {
 /** 選んだ豆（豆なしは null で、豆なしの抽出を 1 つの豆のように扱う）の抽出。 */
 export function brewsOfBean(brews: readonly Brew[], beanId: number | null): Brew[] {
   return brews.filter((b) => b.beanId === beanId);
+}
+
+/** 選んだ豆（豆なしを含む）の前回の抽出の、自分の味わい。未記録は null、抽出がなければ undefined。 */
+export function previousTaste(brews: readonly Brew[], beanId: number | null): Taste | null | undefined {
+  const previous = latestBrew(brewsOfBean(brews, beanId));
+  return previous && tasteOf(previous, SELF_ID);
 }
 
 /**

@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, ConditionCells, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { haptic } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
-import type { Bean, Person } from '@/domain/types';
+import type { Bean, Brew, Person } from '@/domain/types';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import type { RecordEntry } from './model';
@@ -12,7 +12,7 @@ import { TastingPart, useTasting } from './Tasting';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えがあるときだけ出る「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、戻る・日時・削除、豆、味わいの部分（飲んだ人、図、メモ）、総抽出時間と条件、投目。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
-export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; beans: Bean[]; people: Person[] }) {
+export function RecordDetail({ entry, beans, brews, people }: { entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[] }) {
   const theme = useTheme();
   const tasting = useTasting(entry.brew, people);
   const { brew, draft, setDraft, setNumber, setPour, check, busy, begin, end } = tasting;
@@ -71,7 +71,7 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
         <View style={{ gap: theme.space.lg }}>
-          <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
+          <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
           <TastingPart tasting={tasting} bean={bean} />
         </View>
         <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>

@@ -422,6 +422,34 @@ final class BrewiaUITests: AppTestCase {
         settled(element(containing: "テスト豆2。テスト焙煎所。エチオピア"))
     }
 
+    /// 豆の一覧と豆を選ぶ一覧は、最後に淹れた順（淹れていない豆は登録した時刻で比べる）に並び、行が前回の味わいを持つ。
+    func testBeanOrder() throws {
+        try launch(Sample.full + "DELETE FROM brews WHERE bean_id = 5;")
+        let beans = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店", "。サンプル焙煎所"))
+        let expected = [
+            "イルガチェフェ G1。架空珈琲店。エチオピア。ライト。前回の味わい、酸味",
+            "サンタ・ロサ。サンプル焙煎所。コロンビア。フルシティ。前回の味わい、濃い、苦味",
+            "サンプルブレンド。架空珈琲店。ブレンド。ミディアム。前回の味わい、薄い",
+            "ニエリ AA。サンプル焙煎所。ケニア。シティ。前回の味わい、未記録",
+            "ブラジル ショコラ。架空珈琲店。ブラジル。フレンチ",
+        ]
+        openTab("豆")
+        settled(button("豆を追加"))
+        XCTAssertEqual(beans.allElementsBoundByIndex.map(\.label), expected)
+        openTab("タイマー")
+        tap(button("使う豆"))
+        settled(button("なし"))
+        XCTAssertEqual(beans.allElementsBoundByIndex.map(\.label), expected)
+        // 前に淹れた豆で淹れると、その豆がいちばん上に来る。
+        tap(button(expected[3]))
+        tap("開始")
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        openTab("豆")
+        waitUntil("淹れた豆がいちばん上に来る") { beans.firstMatch.label == expected[3] }
+    }
+
     // MARK: 記録
 
     func testAddRecordAfterwards() throws {

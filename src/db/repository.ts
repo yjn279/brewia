@@ -205,9 +205,11 @@ export function createRepository(db: Db) {
 
   return {
     // 豆
-    /** 登録の新しい順。 */
+    /** 最後に淹れた時刻と登録した時刻の、新しいほうを比べて新しい順。 */
     async listBeans(): Promise<Bean[]> {
-      const rows = await db.all<BeanRow>('SELECT * FROM beans ORDER BY created_at DESC, id DESC');
+      const rows = await db.all<BeanRow>(`
+        SELECT beans.* FROM beans LEFT JOIN brews ON brews.bean_id = beans.id
+        GROUP BY beans.id ORDER BY MAX(beans.created_at, COALESCE(MAX(brews.started_at), beans.created_at)) DESC, beans.id DESC`);
       return rows.map(toBean);
     },
 
