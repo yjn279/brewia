@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
-import type { TimerSession } from '@/domain/types';
+import type { Bean, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
@@ -43,13 +43,15 @@ export function useTimer() {
     });
   }, [report]);
 
-  const refresh = useCallback(() => {
+  // 端末から読んだ状態にする。読めなければ、次に読めるまで計測の操作を受け付けない。
+  const load = useCallback((read: () => Promise<TimerState>) => {
     enqueue(async () => {
-      setLoadFailed(true);
-      update(restoreTimer(await readTimer(db), current.current));
+      try { update(await read()); }
+      catch (cause) { setLoadFailed(true); throw cause; }
       setLoadFailed(false);
     }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
   }, [enqueue, update]);
+  const refresh = useCallback(() => load(async () => restoreTimer(await readTimer(db), current.current)), [load]);
 
   usePageLoad(refresh);
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
@@ -60,14 +62,12 @@ export function useTimer() {
     const next = editCondition(current.current, field, value);
     if (next !== current.current) update(next);
   };
-  // id が null なら豆なし。
-  const selectBean = (id: string | null) => {
+  // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。
+  const selectBean = (bean: Bean | null, beans: Bean[]) => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const bean = id === null ? null : value.beans.find((candidate) => String(candidate.id) === id);
-    if (bean === undefined) throw new Error('選択した豆が見つかりません。');
     if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
-    update(prepareTimer(value.beans, value.brews, bean));
+    update(prepareTimer(beans, value.brews, bean));
     setError(null);
   };
   const apply = () => {
@@ -118,12 +118,7 @@ export function useTimer() {
   };
   // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
-    if (current.current.status !== 'finished') return;
-    enqueue(async () => {
-      setLoadFailed(true);
-      update(await nextTimer(db, current.current));
-      setLoadFailed(false);
-    }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
+    if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
   };
   return { state, busy, error, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, next, report };
 }

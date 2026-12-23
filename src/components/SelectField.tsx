@@ -1,36 +1,42 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Pressable, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface } from './Cell';
+import { CellSurface, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
 import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
 import { Screen } from './Screen';
 import { ScreenTitle } from './ScreenHeader';
+import { Sheet } from './Sheet';
 
-type ChoiceCellProps<Value extends string> = Omit<OptionSheetProps<Value>, 'open' | 'onClose'> & {
+type ChoiceCellProps = {
   // label は読み上げの名前、spoken は選んでいる値の読み上げ。
   label: string;
   spoken: string;
-  // name は面の上に出す名前。なければ値だけの面にする。
-  name?: string;
+  // name は値の上に出す名前。
+  name: string;
+  // trailing は山形の左に添える印。読み上げの要素を持てる。
+  trailing?: ReactNode;
   disabled?: boolean;
-  // locked は選び直せない間（計測中と抽出の確定）。文字は同じ位置のまま、面と山形だけが薄れて消える。
+  // locked は選び直せない間（計測中と抽出の確定）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
+  // sheet は、押すと下から出す、選択肢の面。
+  sheet: (state: { open: boolean; onClose: () => void }) => ReactNode;
   children: ReactNode;
 };
 
-// 押すと選択肢の一覧が開く面。右の上下の山形で、選び直せることを示す。children は選んでいる値。
-export function ChoiceCell<Value extends string>({ label, spoken, name, disabled = false, locked = false, children, onChoose, ...sheet }: ChoiceCellProps<Value>) {
+// 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
+// 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
+export function ChoiceCell({ label, spoken, name, trailing, disabled = false, locked = false, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body');
   const [open, setOpen] = useState(false);
   return (
     <View style={{ flexGrow: 1 }}>
       <CellSurface shown={!locked} />
-      <Pressable
+      <SurfacePressable
+        look={locked ? 'none' : 'cell'}
         accessibilityRole={locked ? 'text' : 'button'}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
@@ -39,57 +45,50 @@ export function ChoiceCell<Value extends string>({ label, spoken, name, disabled
         accessibilityState={locked ? undefined : { disabled, expanded: open }}
         disabled={locked ? undefined : disabled}
         onPress={locked ? undefined : () => { Keyboard.dismiss(); setOpen(true); }}
-        style={({ pressed }) => ({
-          flexGrow: 1, justifyContent: 'center', gap: theme.space.hair,
-          minHeight: name === undefined ? theme.size.bean : theme.size.field, paddingVertical: theme.space.sm,
-          paddingLeft: theme.space.lg, paddingRight: name === undefined ? theme.space.lg : theme.space.md,
-          opacity: pressed && !locked ? theme.opacity.pressed : theme.opacity.resting,
-        })}
-      >
-        {name !== undefined && <AppText variant="caption" tone="textMuted">{name}</AppText>}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
-          <Fade>{!locked && <Icon name="choose" size="mark" scale={scale} />}</Fade>
+        style={StyleSheet.absoluteFill}
+      />
+      <View pointerEvents="none" style={{
+        flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.xs,
+        minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.lg,
+      }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, gap: theme.space.hair }}>
+          <AppText variant="caption" tone="textMuted">{name}</AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
         </View>
-      </Pressable>
-      {!locked && <OptionSheet {...sheet} open={open} onClose={() => setOpen(false)} onChoose={(value) => { onChoose(value); setOpen(false); }} />}
+        <Fade>
+          {!locked && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md }}>
+              {trailing}
+              <Icon name="choose" size="mark" scale={scale} />
+            </View>
+          )}
+        </Fade>
+      </View>
+      {!locked && sheet({ open, onClose: () => setOpen(false) })}
     </View>
   );
 }
 
 // 選択肢。行の見え方は ListRow と同じ。
 type SelectOption<Value extends string> = {
-  value: Value; title: string; description?: string; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
+  value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
 };
 
-type OptionSheetProps<Value extends string> = {
-  title: string;
-  open: boolean;
-  value: Value | null;
-  options: readonly SelectOption<Value>[];
-  onChoose: (value: Value | null) => void;
-  onClose: () => void;
-  // emptyLabel は、先頭に置く「-」の行（選ばない）の読み上げのラベル。
-  emptyLabel: string;
-};
-
-// 選択肢を下から出す一覧。選ぶと閉じる。見出しは項目の 1 語、選択中はチェックの印、選ばないは「-」。
-// 閉じるのは、下へのスワイプか上端の閉じるボタン。
-function OptionSheet<Value extends string>({ title, open, value, options, onChoose, onClose, emptyLabel }: OptionSheetProps<Value>) {
+// 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、選ばないは先頭の「-」で、emptyLabel がその読み上げのラベル。footer は下の帯（主ボタン）。
+export function OptionList<Value extends string>({ title, value, options, emptyLabel, footer, onChoose, onClose }: {
+  title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyLabel: string; footer?: ReactNode;
+  onChoose: (value: Value | null) => void; onClose: () => void;
+}) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   const marked = options.some((option) => option.leading !== undefined);
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        <Screen>
-          <ScreenTitle title={title} action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
-          <ListRow title="-" leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
-          {options.map(({ value: optionValue, ...row }) => (
-            <ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
-          ))}
-        </Screen>
-      </SafeAreaProvider>
-    </Modal>
+    <Screen footer={footer}>
+      <ScreenTitle title={title} action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
+      <ListRow title="-" leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
+      {options.map(({ value: optionValue, ...row }) => (
+        <ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
+      ))}
+    </Screen>
   );
 }
 
@@ -100,7 +99,11 @@ export function SelectField<Value extends string>({ label, value, options, mark,
   const selected = options.find((option) => option.value === value);
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
   return (
-    <ChoiceCell label={label} title={label} name={label} spoken={selected?.title ?? '未選択'} value={value} options={options} emptyLabel="未選択" disabled={disabled} onChoose={onChange}>
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? '未選択'} disabled={disabled} sheet={({ open, onClose }) => (
+      <Sheet open={open} onClose={onClose}>
+        <OptionList title={label} value={value} options={options} emptyLabel="未選択" onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
+      </Sheet>
+    )}>
       {mark}
       <AppText name>{selected?.title ?? '-'}</AppText>
     </ChoiceCell>

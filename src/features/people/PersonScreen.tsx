@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, BackBar, Button, CellGroup, Icon, IconButton, ListRow, Loading, Screen, TasteHistory, TasteHistoryMark, TextField } from '@/components';
+import { haptic } from '@/components/haptic';
 import { describeHistory } from '@/components/taste';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
@@ -51,17 +51,15 @@ export function PersonScreen({ id }: { id: number }) {
 
 function PersonDetail({ id, people, data, onChanged }: { id: number; people: Person[]; data: string[]; onChanged: () => Promise<void> }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
-  const [operation, setOperation] = useState<'delete' | 'clear' | null>(null);
-  const busy = operation !== null;
+  const [busy, setBusy] = useState(false);
 
   // 人の削除か、すべてのデータの消去。消せたら done を行い、消せなければそのことを知らせる。
-  async function remove(next: 'delete' | 'clear', work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
+  async function remove(work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
     if (busy) return;
-    setOperation(next);
+    setBusy(true);
     try {
       await work();
       await done();
@@ -69,7 +67,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
       console.error(`${failure[0]}。`, cause);
       Alert.alert(...failure, [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
     } finally {
-      setOperation(null);
+      setBusy(false);
     }
   }
 
@@ -77,7 +75,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     Keyboard.dismiss();
     Alert.alert(`${person.name}を削除しますか？`, `${person.name}の味わいとメモも消えます。抽出の記録は残ります。`, [
       { text: 'キャンセル', style: 'cancel' },
-      { text: '削除する', style: 'destructive', onPress: () => { void remove('delete', () => deletePerson(id), () => router.back(), ['削除できませんでした', 'もう一度削除してください。']); } },
+      { text: '削除する', style: 'destructive', onPress: () => { void remove(() => deletePerson(id), () => router.back(), ['削除できませんでした', 'もう一度削除してください。']); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
@@ -85,7 +83,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     Keyboard.dismiss();
     Alert.alert('すべてのデータを消去しますか？', `${data.join('、')}を消去します。元に戻すことはできません。`, [
       { text: 'キャンセル', style: 'cancel' },
-      { text: '消去する', style: 'destructive', onPress: () => { void remove('clear', clear, onChanged, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); } },
+      { text: '消去する', style: 'destructive', onPress: () => { void remove(clear, onChanged, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
@@ -95,12 +93,10 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     await clearAll();
   }
 
-  const lead = { width: theme.size.glyphColumn - theme.space.sm };
-  // 主ボタンがないので、本文を画面の下端まで送る。
   return (
-    <Screen edges={['top', 'left', 'right']} contentStyle={{ paddingBottom: insets.bottom + theme.space.lg }}>
+    <Screen>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} disabled={busy} onPress={confirmDelete} />}>
+      <BackBar busy={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}>
         {self && <AppText tone="textMuted" accessibilityRole="header">自分</AppText>}
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
@@ -114,7 +110,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
             <AppText variant="caption" tone="textMuted" accessibilityRole="header">一緒に飲む人</AppText>
             <View>
               {others.map((other) => (
-                <ListRow key={other.id} title={other.name} leading={<View style={lead}><TasteHistoryMark counts={other.counts} /></View>}
+                <ListRow key={other.id} title={other.name} leading={<TasteHistoryMark counts={other.counts} />}
                   accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
               ))}
             </View>
@@ -122,8 +118,8 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
         )}
         {self && (
           <View style={{ gap: theme.space.sm }}>
-            <ListRow title="使い方" leading={<View style={lead}><View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View></View>} onPress={() => router.push('/guide')} />
-            {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={operation === 'clear'} onPress={confirmClear} />}
+            <ListRow title="使い方" leading={<View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View>} onPress={() => router.push('/guide')} />
+            {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
           </View>
         )}
       </View>
@@ -157,7 +153,7 @@ export function NameField({ person, others, disabled, onRenamed }: { person: Per
       Alert.alert('名前を保存できませんでした', 'もう一度名前を決めてください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
       return;
     }
-    Haptics.selectionAsync().catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.selectionAsync());
     await onRenamed();
   }
   const latest = useRef(save);

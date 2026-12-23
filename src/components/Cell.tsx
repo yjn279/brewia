@@ -1,5 +1,5 @@
-import { Children, createContext, useContext, type ReactNode } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Children, createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Animated, Pressable, StyleSheet, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useTheme } from '../theme';
 import { Fade } from './Fade';
 
@@ -33,4 +33,25 @@ export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolea
       {shown && <View style={{ flex: 1, borderRadius: theme.radius.inner, backgroundColor: theme.colors[tone] }} />}
     </Fade>
   );
+}
+
+// 押しているあいだだけ面の色が変わる、押せる範囲。look は変わり方で、cell は面の色を濃くし、row は面のない一覧の行の後ろに左右へ少し広い面を出し、
+// none は変えない（選んでいる濃い面と、読むだけのとき）。
+export function SurfacePressable({ look, children, ...props }: Omit<PressableProps, 'children'> & { look: 'cell' | 'row' | 'none'; children?: ReactNode }) {
+  return <Pressable {...props}>{({ pressed }) => <>{look !== 'none' && <PressedSurface pressed={pressed} look={look} />}{children}</>}</Pressable>;
+}
+
+// 文字の後ろに敷く面。押すとすぐに出て、離すと薄れて消える。
+function PressedSurface({ pressed, look }: { pressed: boolean; look: 'cell' | 'row' }) {
+  const { colors, motion, opacity, radius, space } = useTheme();
+  const [shown] = useState(() => new Animated.Value(opacity.hidden));
+  useLayoutEffect(() => {
+    if (pressed) { shown.setValue(opacity.resting); return; }
+    const animation = Animated.timing(shown, { toValue: opacity.hidden, duration: motion.fade, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [pressed, shown, motion, opacity]);
+  const surface = look === 'cell' ? { borderRadius: radius.inner, backgroundColor: colors.surfacePressed }
+    : { left: -space.md, right: -space.md, borderRadius: radius.outer, backgroundColor: colors.surface };
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, surface, { opacity: shown }]} />;
 }

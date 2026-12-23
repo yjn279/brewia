@@ -1,5 +1,6 @@
 import type { Bean, Brew } from '@/domain/types';
-import { defaultBeanId, defaultConditions, EMPTY_CONDITIONS, latestBrew } from './defaults';
+import { SELF_ID } from '@/domain/people';
+import { defaultBeanId, defaultConditions, EMPTY_CONDITIONS, latestBrew, previousTaste } from './defaults';
 
 function brew(id: number, beanId: number | null, startedAt: number, over: Partial<Brew> = {}): Brew {
   return {
@@ -21,6 +22,18 @@ function brew(id: number, beanId: number | null, startedAt: number, over: Partia
 
 const bean = (id: number, createdAt: number): Bean => ({
   id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt, updatedAt: createdAt,
+});
+
+describe('previousTaste', () => {
+  it('その豆の直近の抽出の、自分の味わいだけを返し、未記録（null）と抽出なし（undefined）を分ける', () => {
+    const taste = { strength: 1, bias: -1 };
+    const rated = (personId: number) => ({ tastes: [{ personId, taste, notes: '' }] });
+    const brews = [brew(1, 1, 200, rated(SELF_ID)), brew(2, 1, 100), brew(3, 2, 100, rated(SELF_ID)), brew(4, 2, 200, rated(2)), brew(5, null, 300, rated(SELF_ID))];
+    expect(previousTaste(brews, 1)).toEqual(taste);
+    expect(previousTaste(brews, 2)).toBeNull();
+    expect(previousTaste(brews, 3)).toBeUndefined();
+    expect(previousTaste(brews, null)).toEqual(taste);
+  });
 });
 
 describe('defaultConditions', () => {

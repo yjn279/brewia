@@ -3,10 +3,10 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, beanRow, Button, EmptyState, ListRow, Loading, Screen, ScreenTitle } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
-import { listBeans } from '@/db';
-import type { Bean } from '@/domain/types';
+import { listBeans, listBrews } from '@/db';
+import type { Bean, Brew } from '@/domain/types';
 
-type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[] };
+type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[]; brews: Brew[] };
 
 export default function BeansScreen() {
   const [attempt, setAttempt] = useState(0);
@@ -22,8 +22,8 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     let active = true;
     async function load() {
       try {
-        const beans = await listBeans();
-        if (active) setState({ status: 'ready', beans });
+        const [beans, brews] = await Promise.all([listBeans(), listBrews()]);
+        if (active) setState({ status: 'ready', beans, brews });
       } catch (error) {
         console.error('豆の一覧の読み込みに失敗しました', error);
         if (active) setState({ status: 'error' });
@@ -46,7 +46,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
       ) : (
         <View>
           {state.beans.map((bean) => (
-            <ListRow key={bean.id} {...beanRow(bean)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+            <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
           ))}
         </View>
       ))}

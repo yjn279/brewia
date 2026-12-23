@@ -1,11 +1,13 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { Keyboard, Pressable, View, type HostInstance } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface } from './Cell';
+import { CellSurface, SurfacePressable } from './Cell';
 import { spokenDelta, type Delta } from './conditions';
 import { Fade } from './Fade';
+import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
 
@@ -76,6 +78,7 @@ export function NumberCell({
     Keyboard.dismiss();
     if (value === null) onChange?.(start);
     dial.select(id);
+    haptic(Haptics.selectionAsync());
   };
   const spec = dialSpecs[kind];
   const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : live ? 'accent' : 'text';
@@ -85,7 +88,8 @@ export function NumberCell({
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!selected ? 'surface' : error ? 'danger' : 'primary'} />
-      <Pressable
+      <SurfacePressable
+        look={selected || !onChange ? 'none' : 'cell'}
         accessibilityRole={onChange ? 'button' : 'text'}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
@@ -94,13 +98,12 @@ export function NumberCell({
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
-        style={({ pressed }) => ({
+        style={{
           flexGrow: 1, justifyContent: 'center', paddingVertical: clock ? theme.space.none : theme.space.sm,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: { figure: theme.size.condition, number: name === undefined ? theme.size.touch : theme.size.field, clock: theme.size.clock }[variant],
           paddingHorizontal: variant === 'number' ? theme.size.pourInset : theme.space.lg,
-          opacity: pressed && onChange ? theme.opacity.pressed : theme.opacity.resting,
-        })}
+        }}
       >
         {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
@@ -109,7 +112,7 @@ export function NumberCell({
           </AppText>
           {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone}>{unit}</AppText>}
         </View>
-      </Pressable>
+      </SurfacePressable>
       <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.lg }}>
         {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
       </Fade>

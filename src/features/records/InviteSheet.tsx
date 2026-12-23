@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Animated, Modal, Share, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, TextField } from '@/components';
+import { Alert, Animated, Share, StyleSheet, View } from 'react-native';
+import { Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, Sheet, TextField } from '@/components';
 import { useLoop } from '@/components/Fade';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Invite } from '@/domain/types';
@@ -15,11 +14,9 @@ type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => vo
 // 名前を決めるか、これまでの人を押すと、その人が加わって閉じる。招待は主ボタンで作り、できていればそのまま QR コードを出す。
 export function InviteSheet({ open, ...props }: InviteSheetProps & { open: boolean }) {
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
-      <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={props.onClose}>
-        <InviteBody {...props} />
-      </SafeAreaProvider>
-    </Modal>
+    <Sheet open={open} onClose={props.onClose}>
+      <InviteBody {...props} />
+    </Sheet>
   );
 }
 
@@ -57,11 +54,11 @@ function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
         <CellGroup>
           <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
             onSubmitEditing={() => { if (issue === null) void add(name); }}
-            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" disabled={busy || issue !== null} onPress={() => { void add(name); }} />} />
+            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" busy={busy} disabled={issue !== null} onPress={() => { void add(name); }} />} />
         </CellGroup>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
           {people.filter(({ id }) => !isPresent(id)).map((person) => (
-            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} disabled={busy} onPress={() => { void add(personLabel(person)); }} />
+            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} busy={busy} onPress={() => { void add(personLabel(person)); }} />
           ))}
         </View>
       </View>

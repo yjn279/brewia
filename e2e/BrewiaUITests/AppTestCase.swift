@@ -95,6 +95,13 @@ class AppTestCase: XCTestCase {
         return frame
     }
 
+    /// 2 つの枠が同じ位置と大きさ。座標の変換で出る、画面の 1 画素に満たない端数は見ない。
+    func assertSameFrame(_ frame: CGRect, _ expected: CGRect, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        for side in [\CGRect.minX, \.minY, \.width, \.height] {
+            XCTAssertEqual(frame[keyPath: side], expected[keyPath: side], accuracy: 0.1, message, file: file, line: line)
+        }
+    }
+
     func waitForKeyboard(_ shown: Bool, file: StaticString = #filePath, line: UInt = #line) {
         waitUntil(shown ? "キーボードが出る" : "キーボードが閉じる", file: file, line: line) { (app.keyboards.count > 0) == shown }
     }

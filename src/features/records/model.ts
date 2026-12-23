@@ -6,9 +6,9 @@ import { conditionFields } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
 
-// bean は豆なしなら null。date は画面の短い日時、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
+// bean は豆なしなら null。date と time は画面の短い日付と時刻、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
 // spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
-export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; spokenDate: string; summary: string; taste: string; spoken: string };
+export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
 // 記録のタブの「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
 export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], startedAt: number): NewBrew {
@@ -16,8 +16,8 @@ export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], starte
   return { ...defaultConditions(brews, beanId), beanId, startedAt, durationSec: null, pours: [], notes: '' };
 }
 
-// 記録した時刻を端末の現地時刻で示す。今年なら年を省き「12/20 15:48」、年が違えば「2025/12/20 15:48」。
-function brewDates(timestamp: number, now: number): { date: string; spokenDate: string } {
+// 記録した日付と時刻を端末の現地時刻で示す。日付は、今年なら年を省き「12/20」、年が違えば「2025/12/20」。
+function brewDates(timestamp: number, now: number): { date: string; time: string; spokenDate: string } {
   const date = new Date(timestamp);
   const today = new Date(now);
   if (!Number.isFinite(date.getTime())) throw new RangeError('抽出の日時が正しくありません。');
@@ -29,7 +29,8 @@ function brewDates(timestamp: number, now: number): { date: string; spokenDate: 
   const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   const sameYear = year === today.getFullYear();
   return {
-    date: `${sameYear ? '' : `${year}/`}${month}/${day} ${time}`,
+    date: `${sameYear ? '' : `${year}/`}${month}/${day}`,
+    time,
     spokenDate: `${sameYear ? '' : `${year}年`}${month}月${day}日 ${time}`,
   };
 }

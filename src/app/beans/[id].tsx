@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AppText, BackBar, Button, Loading, Screen } from '@/components';
 import { getBean } from '@/db';
 import type { Bean } from '@/domain/types';
-import { BeanForm } from '@/features/beans/BeanForm';
+import { BeanScreen } from '@/features/beans/BeanScreen';
 import { parseBeanId } from '@/features/beans/form';
 
 type LoadState = { status: 'loading' } | { status: 'ready'; bean: Bean } | { status: 'error'; message: string };
@@ -34,7 +34,7 @@ function BeanLoader({ id, onRetry }: { id: string | string[] | undefined; onRetr
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <BeanForm bean={state.bean} />;
+  if (state.status === 'ready') return <BeanScreen bean={state.bean} />;
   return (
     <Screen>
       <BackBar onBack={() => router.back()} />

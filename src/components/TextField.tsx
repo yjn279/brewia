@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
+import { Pressable, TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -11,7 +11,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
   label: string;
   value: string;
   onChangeText: (value: string) => void;
-  // memo は改行を入れられる高い欄。
+  // memo は改行を入れられる欄。
   memo?: boolean;
   // unit は値のすぐ右に出す単位。
   unit?: string;
@@ -27,6 +27,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
 
 // 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
 // 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
+// 末尾から書けるように、入力していない欄を押した指は、面が受け取って文字の欄を選ぶ。文字の欄に直に届くと、iOS がカーソルを押した位置に置き、末尾へ動かす指示が効かないことがある。
 export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
@@ -42,17 +43,17 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const nameScale = useTextScale('caption');
   const variant = required ? 'label' : 'body';
   const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
+  const inset = theme.size.fieldInset;
   const nameHeight = theme.typography.caption.lineHeight * nameScale + theme.space.hair;
-  // 標準の文字で、名前と 1 行の値が面の上下の中央に収まる余白。
-  const inset = (theme.size.field - theme.typography.caption.lineHeight - theme.space.hair - lineHeight) / 2;
   const missing = required && value.trim() === '';
   // 右の余白。右端にボタンがあれば、その分を空ける。
   const right = action ? theme.size.touch + theme.space.xs : theme.space.lg;
   return (
-    <View style={{ flexGrow: 1 }}>
+    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} style={{ flexGrow: 1 }}>
       <CellSurface />
       <TextInput
         {...props}
+        pointerEvents={focused || memo ? 'auto' : 'none'}
         ref={input}
         value={value}
         onChangeText={memo ? onChangeText : (text) => onChangeText(text.replace(/[\r\n]+/g, ' '))}
@@ -69,7 +70,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
         onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={{
-          flexGrow: 1, minHeight: memo ? theme.size.memo : theme.size.field,
+          flexGrow: 1, minHeight: theme.size.field,
           paddingLeft: theme.space.lg, paddingRight: right, paddingTop: inset + nameHeight, paddingBottom: inset,
           fontSize, fontWeight, lineHeight, color: error ? theme.colors.danger : theme.colors.text, textAlignVertical: 'top',
         }}
@@ -89,6 +90,6 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         </>}
       </View>
       {action && <View style={{ position: 'absolute', right: theme.space.xs, top: 0, bottom: 0, justifyContent: 'center' }}>{action}</View>}
-    </View>
+    </Pressable>
   );
 }

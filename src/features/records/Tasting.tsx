@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Animated, AppState, Keyboard, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { AccessibilityInfo, Alert, Animated, AppState, Keyboard, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Appear, AppText, Button, CellGroup, TasteMap, TextField } from '@/components';
 import type { ConditionField } from '@/components/conditions';
 import { useLoop } from '@/components/Fade';
+import { haptic } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
 import { createPerson, getBrew, listPeople, receiveAnswers, saveInvite } from '@/db';
 import { personLabel, personOf, SELF_ID } from '@/domain/people';
@@ -16,12 +17,10 @@ import { checkRecord, recordDraft, withSaved, type RecordCheck, type RecordDraft
 import { issueInvite, liveInvite, receiveInvite } from './invite';
 
 // 1 つの抽出の味わいを書く部分。記録の画面とタイマーの味の評価のページの両方で使う。
-// 書いている内容（下書き）と保存済みの抽出を持ち、描くのは「飲んだ人と図」と「メモ」に分けて、置き場所を使う側が決める。
+// 書いている内容（下書き）と保存済みの抽出は useTasting が持ち、TastingPart が、飲んだ人の並び・味わいの図・メモを描く。
 // 招待を作ることと、招待の回答の取り込みは、「確定」を待たずに保存し、ほかの書きかけには触れない。
 // 使う側が保存済みの抽出か人を読み直して渡し直すと、下書きのうち書き換えていない項目をその内容に合わせる。
-// 処理中（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
-
-export type Operation = 'save' | 'delete' | 'add';
+// 処理（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
 
 /** 画面が前にあるあいだ、招待の回答を受け取りに行く間隔（ミリ秒）。 */
 const RECEIVE_INTERVAL = 10_000;
@@ -38,10 +37,9 @@ export type Tasting = {
   setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
   setPour: (index: number, field: PourField, value: number | null) => void;
   check: RecordCheck;
-  operation: Operation | null;
   busy: boolean;
   // 処理を始める。ほかの処理中なら始めずに false を返す。
-  begin: (operation: Operation) => boolean;
+  begin: () => boolean;
   end: () => void;
   // personId は味わいを選んでいる人。
   personId: number;
@@ -57,14 +55,10 @@ export type Tasting = {
   arrived: readonly number[];
 };
 
-function haptic(feedback: Promise<void>) {
-  feedback.catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
-}
-
 export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
-  const [operation, setOperation] = useState<Operation | null>(null);
+  const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [brew, setBrew] = useState(initial);
   const brewRef = useRef(initial);
@@ -83,15 +77,15 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)),
   }));
 
-  const begin = useCallback((next: Operation) => {
+  const begin = useCallback(() => {
     if (busyRef.current) return false;
     busyRef.current = true;
-    setOperation(next);
+    setBusy(true);
     return true;
   }, []);
   const end = useCallback(() => {
     busyRef.current = false;
-    setOperation(null);
+    setBusy(false);
   }, []);
 
   const applySaved = useCallback((after: Brew, nextPeople: readonly Person[] = peopleRef.current) => {
@@ -164,7 +158,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
   }
 
   async function addPerson(name: string) {
-    if (!begin('add')) return false;
+    if (!begin()) return false;
     try {
       let person = people.find((candidate) => personLabel(candidate) === name);
       if (!person) {
@@ -185,7 +179,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
   }
 
   return {
-    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), operation, busy: operation !== null, begin, end,
+    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
     personId, setPersonId, addPerson, invite, inviting, createInvite, receive, arrived,
   };
 }
@@ -211,8 +205,18 @@ function WaitingDots() {
   );
 }
 
-// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。bean は招待に添える豆。
-export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
+// bean は招待に添える豆。bead は、図の自分の粒の位置を測るための枠。
+export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
+  return (
+    <View style={{ gap: useTheme().space.edge }}>
+      <TastingPeople tasting={tasting} bean={bean} bead={bead} />
+      <TastingNotes tasting={tasting} />
+    </View>
+  );
+}
+
+// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。
+function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invite, arrived, busy } = tasting;
   const [adding, setAdding] = useState(false);
@@ -228,21 +232,25 @@ export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean 
           return (
             <Appear key={drinker.personId} moves={arrived.includes(drinker.personId)} style={{ maxWidth: '100%' }}>
               <Button size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
-                accessibilityValue={describeTaste(drinker.taste)} disabled={busy} onPress={() => setPersonId(drinker.personId)} />
+                accessibilityValue={describeTaste(drinker.taste)} busy={busy} onPress={() => {
+                  if (selected) return;
+                  setPersonId(drinker.personId);
+                  haptic(Haptics.selectionAsync());
+                }} />
             </Appear>
           );
         })}
         <Button size="small" tone="surface" icon="addPerson" iconOnly mark={invite && <WaitingDots />} label="飲んだ人を追加" accessibilityValue={invite ? '招待中' : undefined}
-          disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} style={invite && { minWidth: theme.waiting.width, paddingHorizontal: theme.space.md }} />
+          busy={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} style={invite && { minWidth: theme.waiting.width, paddingHorizontal: theme.space.md }} />
       </View>
-      <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} />
+      <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} bead={bead} />
       <InviteSheet open={adding} tasting={tasting} bean={bean} onClose={() => { setAdding(false); void tasting.receive(); }} />
     </View>
   );
 }
 
 // 選んでいる人が招待のページで書いたメモ（読むだけ）と、自分のメモの欄。
-export function TastingNotes({ tasting }: { tasting: Tasting }) {
+function TastingNotes({ tasting }: { tasting: Tasting }) {
   const theme = useTheme();
   const { brew, people, personId, draft, setDraft, busy } = tasting;
   const answered = brew.tastes.find((item) => item.personId === personId)?.notes;
