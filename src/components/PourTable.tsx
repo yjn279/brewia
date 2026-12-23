@@ -1,4 +1,5 @@
-import { View, useWindowDimensions } from 'react-native';
+import type { Ref } from 'react';
+import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Pour } from '@/domain/types';
 import { pourEndStart, pourWaterStart } from '@/logic/dial';
 import { spokenPour, type PourField, type PourIssue } from '@/logic/pours';
@@ -18,13 +19,15 @@ type PourTableProps = {
   waterWeight: number | null;
   // live は計測が進んでいること。注いでいる投目は、番号と注ぎ始めを強調色にし、注ぎ終わりの代わりに強調色の点を出す。
   live?: boolean;
+  // ref は並びの全体。子は、列の名前と投目の 1 行ずつ。
+  ref?: Ref<HostInstance>;
 };
 
 const names: Record<PourField, string> = { start: '注ぎ始め', end: '注ぎ終わり', water: '累計湯量' };
 
 // 投目の並び。左に番号、列の名前の下に注ぎ始め・注ぎ終わり・累計湯量の数字を 1 行ずつ並べる。
-// 大きな文字では、投目ごとに注ぎ始めと注ぎ終わりを積み、その下に累計湯量を置き、名前を 1 つずつの面に出す。
-export function PourTable({ pours, onChange, disabled, issue, waterWeight, live = false }: PourTableProps) {
+// 大きな文字では、投目ごとに 3 つの数字を縦に積み、面の 1 つずつに名前を出す。
+export function PourTable({ pours, onChange, disabled, issue, waterWeight, live = false, ref }: PourTableProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
@@ -61,7 +64,7 @@ export function PourTable({ pours, onChange, disabled, issue, waterWeight, live 
     );
   };
   return (
-    <View style={{ gap: stacked ? theme.space.sm : theme.space.hair }}>
+    <View ref={ref} style={{ gap: stacked ? theme.space.sm : theme.space.hair }}>
       {!stacked && (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={{ flexDirection: 'row', gap: theme.space.hair, marginLeft: theme.size.pourNumber + theme.space.hair, paddingBottom: theme.space.xs }}>

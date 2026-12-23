@@ -62,7 +62,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
         allowFontScaling
         maxFontSizeMultiplier={theme.maxFontScale[variant]}
-        selectionColor={theme.colors.accent}
+        selectionColor={theme.colors.text}
         keyboardAppearance={theme.scheme}
         onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
         onBlur={() => setFocused(false)}

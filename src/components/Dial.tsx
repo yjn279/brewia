@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { dialCycle, dialPosition, dialSpan, dialSpecs, dialText, dialTick, dialValue, nearestMajor, spokenDial, turnDial, type DialKind, type DialSpec } from '@/logic/dial';
 import { useTheme } from '../theme';
@@ -146,6 +146,9 @@ const Scale = memo(function Scale({ spec, center }: { spec: DialSpec; center: nu
   );
 });
 
+// 慣性で回っている間にほかの面を押しても、外側のスクロール（タブのページ送り）にその指を取らせず、押した操作を通す。
+const contained = { onScrollShouldSetResponder: (event: GestureResponderEvent) => { event.stopPropagation(); return false; } };
+
 // 数字を、左右に回して決める目盛りのダイヤル。中央の印の目盛りが値で、1 目盛りごとに触覚を返す。払うと慣性で回り、必ず目盛りの上で止まる。
 // 左端の「−」を押すと 1 目盛り減り、右端の「＋」を押すと 1 目盛り増える。刻みに乗らない値は、動かすまでそのまま保つ。
 // 値は呼び出し元に渡すだけで、数字の表示と保存は呼び出し元が行う。
@@ -191,6 +194,7 @@ function DialReel({ kind, label, value, onChange, disabled = false }: DialProps)
   );
   return (
     <View
+      {...contained}
       ref={frame}
       accessible
       accessibilityRole="adjustable"

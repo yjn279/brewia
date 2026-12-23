@@ -32,7 +32,7 @@ export function Clock({ startedAt, endedAt, failed }: { startedAt: number | null
       {clock.error
         ? <AppText tone="danger" accessibilityRole="alert">{clock.error} 端末の日時を確認してください。</AppText>
         : <AppText variant="clock" numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`経過時間 ${clock.text}`}>{clock.text}</AppText>}
-      {failed && <AppText variant="caption" tone="textMuted" style={{ position: 'absolute', top: theme.space.none }}>終了時の経過時間</AppText>}
+      {failed && <AppText variant="caption" tone="textMuted" style={{ position: 'absolute', bottom: theme.size.clock - theme.space.sm }}>終了時の経過時間</AppText>}
     </View>
   );
 }

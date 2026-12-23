@@ -23,14 +23,22 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: タブと計測
 
-    /// 3 つのタブを移れて、下の帯の「開始」と 2 つの「追加」が同じ位置と大きさに並ぶ。
+    /// 3 つのタブを移れて、「開始」、2 つの「追加」、記録の画面の「確定」、豆の画面の「保存」が、どれも同じ位置と大きさに並ぶ。
     func testTabs() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
         openTab("豆")
         XCTAssertEqual(settled(button("豆を追加")), start, "豆の「追加」が「開始」と同じ位置と大きさ")
+        tap(element(containing: "イルガチェフェ"))
+        XCTAssertEqual(settled(button("保存")), start, "「保存」が「開始」と同じ位置と大きさ")
+        tap("戻る")
+        settled(button("豆を追加"))
         openTab("記録")
         XCTAssertEqual(settled(button("記録を追加")), start, "記録の「追加」が「開始」と同じ位置と大きさ")
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(button("確定").frame, start, "「確定」が「開始」と同じ位置と大きさ")
+        tap("戻る")
+        settled(button("記録を追加"))
         openTab("タイマー")
         settled(button("開始"))
     }
@@ -56,7 +64,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 条件の 4 つの数字の読み上げの名前。
-    let conditionLabels = ["豆量、グラム", "湯量、グラム", "挽き目、クリック、数が小さいほど細かい", "湯温、度"]
+    let conditionLabels = ["豆量", "湯量", "挽き目", "湯温"]
 
     /// 投目が 5 つでも、計測中と「終了」の直後は時計と最新の投目が見える。抽出の確定に味わいの部分はなく、「確定」で移る味の評価のページでは送らずに図の全体が見え、
     /// そこで「確定」すると次の一杯の用意が本文の上端から見える。
@@ -84,24 +92,22 @@ final class BrewiaUITests: AppTestCase {
         settled(element("5 投目"))
         assertShown([element(containing: "経過時間"), element("5 投目")], above: button("5 投目の注ぎ終わり"))
         XCTAssertTrue(element("1 投目").frame.minY < element("2 投目").frame.minY, "投目が 1 投目から上から順に並ぶ")
-        // 「終了」で本文は送られるので、位置は使う豆からの距離で比べる。
-        // 「終了」のあとは、経過時間の時計が総抽出時間の欄に、条件と投目の数字が書き換えられる欄になる。読むだけの「1 投目」の行は、その注ぎ始めの欄の上下の中ほどで比べる。
-        let running = steady.map { $0.frame.minY - steady[0].frame.minY }
-        let heights = steady.map(\.frame.height)
-        let row = element("1 投目").frame.midY - steady[0].frame.minY
+        // 「終了」のあとは時計も本文と一緒に送られるので、時計のほかの位置を、使う豆からの距離で比べる。
+        // 読むだけの「1 投目」の行は、面に戻った注ぎ始めの数字の上下の中ほどで比べる。
+        let body = [element("使う豆")] + conditionLabels.map { element($0) }
+        let running = body.map { $0.frame.midY - body[0].frame.midY }
+        let row = element("1 投目").frame.midY - body[0].frame.midY
         tap("終了して保存")
         settled(button("確定"))
         XCTAssertFalse(button("戻る").exists || button("この抽出の記録を削除").exists, "記録の画面を開かず、タイマーの画面のまま")
-        settled(field("総抽出時間"))
-        assertShown([field("総抽出時間"), field("5 投目の注ぎ始めの時刻")], above: button("確定"))
+        settled(button("総抽出時間"))
+        assertShown([button("総抽出時間"), button("5 投目の注ぎ始めの時刻")], above: button("確定"))
         XCTAssertFalse(button("どちらもちょうどいい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
-        let finished = [element("使う豆"), field("総抽出時間")] + conditionLabels.map { field($0) }
-        for (index, part) in finished.enumerated() {
-            XCTAssertEqual(part.frame.minY - finished[0].frame.minY, running[index], accuracy: 1, "「終了」の前後で \(part.label) の位置が変わらない")
-            XCTAssertEqual(part.frame.height, heights[index], accuracy: 1, "「終了」の前後で \(part.label) の高さが変わらない")
+        for (part, offset) in zip(body, running) {
+            XCTAssertEqual(part.frame.midY - body[0].frame.midY, offset, accuracy: 1, "「終了」の前後で \(part.label) の位置が変わらない")
         }
-        XCTAssertEqual(field("1 投目の注ぎ始めの時刻").frame.midY - finished[0].frame.minY, row, accuracy: 1, "「終了」の前後で 1 投目の行の位置が変わらない")
-        XCTAssertTrue(field("5 投目の注ぎ始めの時刻").exists && !field("6 投目の注ぎ始めの時刻").exists)
+        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY - body[0].frame.midY, row, accuracy: 1, "「終了」の前後で 1 投目の行の位置が変わらない")
+        XCTAssertTrue(button("5 投目の注ぎ始めの時刻").exists && !button("6 投目の注ぎ始めの時刻").exists)
         tap("確定")
         settled(button("抽出に戻る"))
         assertShown([button("抽出に戻る"), button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
@@ -114,6 +120,26 @@ final class BrewiaUITests: AppTestCase {
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 1)
         XCTAssertTrue(records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい"), records.firstMatch.label)
+    }
+
+    /// 投目が増えて本文に収まらなくなっても、計測中は時計が同じ位置に留まり、いちばん新しい投目が見える。豆の名前と条件は、途中で切れずに、すべて見えるかすべて隠れる。
+    func testManyPours() throws {
+        try launch(Sample.full + Sample.running)
+        let clock = element(containing: "経過時間")
+        settled(button("1 投目の注ぎ終わり"))
+        let top = clock.frame
+        for number in 1...12 {
+            if number > 1 { tap("\(number) 投目の注ぎ始め") }
+            settled(button("\(number) 投目の注ぎ終わり"))
+            assertShown([element("\(number) 投目")], above: button("\(number) 投目の注ぎ終わり"))
+            XCTAssertEqual(clock.frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
+            for label in ["使う豆"] + conditionLabels + (1...number).map({ "\($0) 投目" }) {
+                let frame = element(label).frame
+                // 面の上下の余白を除いた、文字のある範囲。
+                XCTAssertTrue(frame.midY - 12 >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
+            }
+            tap("\(number) 投目の注ぎ終わり")
+        }
     }
 
     /// 終了して抽出を確定したら、味の評価のページで飲んだ人を足して入力を頼む印が出る。図を左右に引いてもタブは変わらない。
@@ -147,8 +173,8 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("味わいが消えている") { selectedTastes == [] }
         tap("確定")
         settled(button("開始"))
-        waitUntil("前回の味わいの図が出る") { element("前回の味わい").exists }
-        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの図は押せない")
+        waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
+        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は押せない")
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
@@ -166,7 +192,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("抽出に戻る"))
         type("タイマーで書いた", into: "メモ")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: settled(button("酸味")).midY)).tap()
+        tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
         openTab("記録")
         settled(records.firstMatch)
@@ -189,57 +215,75 @@ final class BrewiaUITests: AppTestCase {
 
     /// 計測中の画面で「終了」し、抽出の確定の画面が止まるのを待つ。
     func finishBrew() {
+        let clock = settled(element(containing: "経過時間"))
         tap("終了して保存")
         settled(button("確定"))
-        settled(field("総抽出時間"))
+        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY, accuracy: 1, "「終了」の前後で時計の位置が変わらない")
     }
 
-    /// 「終了」のあと、タイマーの画面のまま、総抽出時間・投目の時刻と累計湯量・条件をその場の欄で直し、「確定」で直した内容を保存して味の評価のページへ移り、そこで「確定」すると次の一杯の用意に戻る。
+    /// 「終了」のあと、タイマーの画面のまま、総抽出時間・投目の時刻と累計湯量・条件をダイヤルで直し、「確定」で直した内容を保存して味の評価のページへ移り、そこで「確定」すると次の一杯の用意に戻る。
     func testEditBrewAfterFinish() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
-        let total = field("総抽出時間")
-        replace("総抽出時間", with: "")
-        for (character, shown) in zip("200", ["0:02", "0:20", "2:00"]) {
-            total.typeText(String(character))
-            waitUntil("総抽出時間が「\(shown)」") { value(total) == shown }
-        }
-        closeKeyboard(besides: "総抽出時間")
-        let edits = [("1 投目の注ぎ始めの時刻", "10"), ("1 投目の注ぎ終わりの時刻", "30"), ("1 投目の累計湯量、グラム", "120"), ("湯温、度", "90")]
-        for (label, text) in edits {
-            replace(label, with: text)
-            closeKeyboard(besides: label)
-        }
-        let expected = ["総抽出時間": "2:00", "1 投目の注ぎ始めの時刻": "0:10", "1 投目の注ぎ終わりの時刻": "0:30", "1 投目の累計湯量、グラム": "120", "湯温、度": "90"]
-        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+        // 計った時間は毎回違うので、未計測に戻し、始まりの値（3:00）から動かす。
+        clear("総抽出時間")
+        XCTAssertEqual(value(button("総抽出時間")), "未計測")
+        turn("総抽出時間", by: 5)
+        turn("1 投目の注ぎ始めの時刻", by: 2)
+        // 注ぎ終わりの始まりの値は、注ぎ始めの 30 秒後。
+        clear("1 投目の注ぎ終わりの時刻")
+        turn("1 投目の注ぎ終わりの時刻", by: -1)
+        // 最後の投目の累計湯量の始まりの値は、湯量（250 g）。
+        turn("1 投目の累計湯量", by: -2)
+        turn("湯温", by: -2)
+        let expected = ["総抽出時間": "3 分 5 秒", "1 投目の注ぎ始めの時刻": "10 秒", "1 投目の注ぎ終わりの時刻": "35 秒", "1 投目の累計湯量": "248 グラム", "湯温": "90 度"]
+        for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         XCTAssertFalse(button("戻る").exists || button("この抽出の記録を削除").exists, "記録の画面を開かず、タイマーの画面のまま")
         tap("確定")
         settled(button("抽出に戻る"))
         tap("確定")
         settled(button("開始"))
         openRecord("イルガチェフェ")
-        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+        for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
     }
 
-    /// 「終了」のあと、投目の時刻の前後を逆にするか、秒を 60 以上にすると、「確定」を押せない。直すと押せる。
-    /// 誤りを示すのはその欄の輪郭と読み上げのヒントで（XCUITest はヒントを読めないので、画像 finished-error に残す）、画面に理由の文は出さない。
-    func testFinishedTimeError() throws {
+    /// 「終了」の保存に失敗すると、時計が止まり、下の帯が「開始」と同じ位置の「保存を再試行」だけになる。押し直すと、終了したときの時間で保存される。
+    func testRetryAfterFailedFinish() throws {
+        try launch(Sample.full)
+        let start = settled(button("開始"))
+        tap("開始")
+        settled(button("終了して保存"))
+        try Sample.locked {
+            tap("終了して保存")
+            waitUntil("「保存を再試行」が出る", timeout: 30) { button("保存を再試行").exists }
+            XCTAssertEqual(settled(button("保存を再試行")), start, "「保存を再試行」が「開始」と同じ位置と大きさ")
+            XCTAssertFalse(button("終了して保存").exists || button("1 投目の注ぎ終わり").exists, "計測中のボタンが残っていない")
+            XCTAssertTrue(element("終了時の経過時間").exists)
+            shot("retry")
+        }
+        let stopped = element(containing: "経過時間 ").label
+        tap("保存を再試行")
+        settled(button("確定"))
+        let seconds = Int(stopped.suffix(2))!
+        let saved = Int(value(button("総抽出時間")).filter(\.isNumber))!
+        XCTAssertTrue(saved == seconds || saved == seconds + 1, "終了したときの時間（四捨五入）で保存される: \(stopped) と \(saved)")
+    }
+
+    /// 「終了」のあと、投目の時刻の前後を逆にするか、累計湯量を湯量より多くすると、「確定」を押せない。直すと押せる。
+    /// 誤りを示すのはその数字の色と読み上げのヒントで（XCUITest はヒントを読めないので、画像 finished-error に残す）、画面に理由の文は出さない。
+    func testFinishedNumberErrors() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
         let confirm = button("確定")
-        // 1 投目の注ぎ始めを、注ぎ終わり（0:00 か 0:05）より後にする。
-        replace("1 投目の注ぎ始めの時刻", with: "20")
-        closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
+        // 1 投目の注ぎ始めを、注ぎ終わり（0:00 か 0:05）より後の 0:20 にする。
+        turn("1 投目の注ぎ始めの時刻", by: 4)
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
-        replace("1 投目の注ぎ終わりの時刻", with: "30")
-        closeKeyboard(besides: "1 投目の注ぎ終わりの時刻")
+        turn("1 投目の注ぎ終わりの時刻", by: 5)
         waitUntil("「確定」を押せる") { confirm.isEnabled }
-        replace("総抽出時間", with: "175")
-        closeKeyboard(besides: "総抽出時間")
-        XCTAssertEqual(value(field("総抽出時間")), "1:75")
+        // 累計湯量の始まりの値は、湯量と同じ 250 g。
+        turn("1 投目の累計湯量", by: 1)
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
-        replace("総抽出時間", with: "215")
-        closeKeyboard(besides: "総抽出時間")
+        turn("1 投目の累計湯量", by: -1)
         waitUntil("「確定」を押せる") { confirm.isEnabled }
         tap(confirm)
         settled(button("抽出に戻る"))
@@ -247,11 +291,11 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
     }
 
-    /// 「終了」のあと、欄を書き換えている途中でアプリを閉じて開き直すと、タイマーは計測前で、抽出は「終了」の時点の内容で記録に 1 件ある。
+    /// 「終了」のあと、数字を書き換えている途中でアプリを閉じて開き直すと、タイマーは計測前で、抽出は「終了」の時点の内容で記録に 1 件ある。
     func testCloseWhileEditingAfterFinish() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
-        replace("湯温、度", with: "80")
+        turn("湯温", by: -2)
         app.terminate()
         app.launch()
         settled(button("開始"))
@@ -261,7 +305,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
         settled(button("確定"))
-        XCTAssertEqual(value(field("湯温、度")), "92")
+        XCTAssertEqual(value(button("湯温")), "92 度")
     }
 
     /// 抽出の確定で直して「確定」したあと、味の評価のページで何も書かずにアプリを閉じて開き直すと、タイマーは計測前で、抽出は直した内容で記録に 1 件あり、
@@ -269,8 +313,7 @@ final class BrewiaUITests: AppTestCase {
     func testCloseOnTastePage() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
-        replace("湯温、度", with: "85")
-        closeKeyboard(besides: "湯温、度")
+        turn("湯温", by: -3)
         tap("確定")
         settled(button("抽出に戻る"))
         app.terminate()
@@ -282,7 +325,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
         settled(button("確定"))
-        XCTAssertEqual(value(field("湯温、度")), "85")
+        XCTAssertEqual(value(button("湯温")), "89 度")
         tap(button("どちらもちょうどいい"))
         tap("確定")
         settled(button("記録を追加"))
@@ -294,21 +337,19 @@ final class BrewiaUITests: AppTestCase {
     func testBackFromTastePage() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
-        replace("湯温、度", with: "85")
-        closeKeyboard(besides: "湯温、度")
+        turn("湯温", by: -3)
         tap("確定")
         settled(button("抽出に戻る"))
         tap(button("濃い"))
         waitUntil("「濃い」が選ばれている") { selectedTastes == ["濃い"] }
         type("戻っても残る", into: "メモ")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: settled(button("酸味")).midY)).tap()
+        tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
         tap("抽出に戻る")
-        settled(field("湯温、度"))
+        settled(button("湯温"))
         XCTAssertFalse(button("破棄して戻る").exists, "破棄の確認を出さない")
-        XCTAssertEqual(value(field("湯温、度")), "85")
-        replace("湯温、度", with: "88")
-        closeKeyboard(besides: "湯温、度")
+        XCTAssertEqual(value(button("湯温")), "89 度")
+        turn("湯温", by: -1)
         tap("確定")
         settled(button("抽出に戻る"))
         waitUntil("選んだ図が残っている") { selectedTastes == ["濃い"] }
@@ -316,7 +357,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("開始"))
         openRecord("イルガチェフェ")
-        XCTAssertEqual(value(field("湯温、度")), "88")
+        XCTAssertEqual(value(button("湯温")), "88 度")
         XCTAssertEqual(selectedTastes, ["濃い"])
         XCTAssertEqual(value(field("メモ")), "戻っても残る")
     }
@@ -351,15 +392,14 @@ final class BrewiaUITests: AppTestCase {
         let count = records.count
         tap("記録を追加")
         settled(button("確定"))
-        XCTAssertEqual(value(field("総抽出時間")), "")
-        XCTAssertFalse(field("1 投目の注ぎ始めの時刻").exists)
-        replace("総抽出時間", with: "230")
-        closeKeyboard(besides: "総抽出時間")
+        XCTAssertEqual(value(button("総抽出時間")), "未計測")
+        XCTAssertFalse(button("1 投目の注ぎ始めの時刻").exists)
+        turn("総抽出時間", by: 2)
         tap(button("濃い"))
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("2:30。味わい、濃い"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:02。味わい、濃い"), records.firstMatch.label)
     }
 
     func testClearAllData() throws {
@@ -391,54 +431,39 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をその場の欄で書き換えて確定すると、開き直したときにその値が出る。
-    /// 時刻の欄は数字だけを打ち、打つたびに「分:秒」の形で出る。
+    /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をダイヤルで書き換えて確定すると、開き直したときにその値が出る。
     func testEditBrewInRecord() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
-        let total = field("総抽出時間")
-        replace("総抽出時間", with: "")
-        for (character, shown) in zip("125", ["0:01", "0:12", "1:25"]) {
-            total.typeText(String(character))
-            waitUntil("総抽出時間が「\(shown)」") { value(total) == shown }
-        }
-        closeKeyboard(besides: "総抽出時間")
-        let edits = [("湯温、度", "90"), ("1 投目の注ぎ終わりの時刻", "20"), ("2 投目の累計湯量、グラム", "160")]
-        for (label, text) in edits {
-            replace(label, with: text)
-            closeKeyboard(besides: label)
-        }
-        let expected = ["総抽出時間": "1:25", "湯温、度": "90", "1 投目の注ぎ終わりの時刻": "0:20", "2 投目の累計湯量、グラム": "160"]
-        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+        for (label, steps) in [("総抽出時間", -2), ("湯温", -2), ("1 投目の注ぎ終わりの時刻", 1), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
+        let expected = ["総抽出時間": "3 分 3 秒", "湯温": "90 度", "1 投目の注ぎ終わりの時刻": "20 秒", "2 投目の累計湯量": "153 グラム"]
+        for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         tap("確定")
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
-        for (label, shown) in expected { XCTAssertEqual(value(field(label)), shown, label) }
+        for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
     }
 
     /// 記録の画面で投目の時刻の前後を逆にすると、「確定」を押せない。直すと押せる。
-    /// 誤りを示すのは後ろ側の欄の輪郭と読み上げのヒントで（XCUITest はヒントを読めないので、画像 record-pour-error に残す）、画面に理由の文は出さない。
+    /// 誤りを示すのは後ろ側の数字の色と読み上げのヒントで（XCUITest はヒントを読めないので、画像 record-pour-error に残す）、画面に理由の文は出さない。
     func testRecordPourTimeError() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
         let confirm = button("確定")
         // 1 投目の注ぎ始めを注ぎ終わり（0:15）より後にする。
-        replace("1 投目の注ぎ始めの時刻", with: "20")
-        closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
+        turn("1 投目の注ぎ始めの時刻", by: 4)
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
         shot("record-pour-error")
         // 1 投目の注ぎ終わりを、2 投目の注ぎ始め（0:45）より後にする。
-        replace("1 投目の注ぎ終わりの時刻", with: "50")
-        closeKeyboard(besides: "1 投目の注ぎ終わりの時刻")
+        turn("1 投目の注ぎ終わりの時刻", by: 7)
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
-        replace("1 投目の注ぎ終わりの時刻", with: "30")
-        closeKeyboard(besides: "1 投目の注ぎ終わりの時刻")
+        turn("1 投目の注ぎ終わりの時刻", by: -4)
         waitUntil("「確定」を押せる") { confirm.isEnabled }
         tap(confirm)
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
-        XCTAssertEqual(value(field("1 投目の注ぎ始めの時刻")), "0:20")
-        XCTAssertEqual(value(field("1 投目の注ぎ終わりの時刻")), "0:30")
+        XCTAssertEqual(value(button("1 投目の注ぎ始めの時刻")), "20 秒")
+        XCTAssertEqual(value(button("1 投目の注ぎ終わりの時刻")), "30 秒")
     }
 
     // MARK: 味わいの図
@@ -527,18 +552,78 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(element(containing: "G1X").exists)
     }
 
-    // MARK: キーボード
+    // MARK: ダイヤルとキーボード
 
-    func testRecordFieldsAboveKeyboard() throws {
+    /// 数字を押すと選ばれ、主ボタンの位置を変えずにその上にダイヤルが出る。左右の端で 1 目盛りずつ、払うとまとめて動く。
+    /// 別の数字を押すと、ダイヤルは出たまま対象だけが替わる。同じ数字か何もない所を押すか、タブを移ると閉じる。
+    func testNumberDial() throws {
         try launch(Sample.full)
-        openRecord("イルガチェフェ")
-        for label in ["総抽出時間", "湯温、度", "2 投目の注ぎ始めの時刻", "2 投目の累計湯量、グラム", "メモ"] { checkKeyboard(field: label, button: "確定") }
+        let start = settled(button("開始"))
+        turn("湯量", by: 1)
+        let frame = settled(dial("湯量"))
+        XCTAssertEqual(button("開始").frame, start, "「開始」の位置と大きさが変わらない")
+        XCTAssertEqual(frame.maxY, start.minY - 12, accuracy: 1, "ダイヤルが「開始」のすぐ上に出る")
+        XCTAssertEqual(value(button("湯量")), "251 グラム")
+        turn("湯量", by: -3)
+        XCTAssertEqual(value(button("湯量")), "248 グラム")
+        drag(from: CGPoint(x: frame.midX + 60, y: frame.midY), to: CGPoint(x: frame.midX - 60, y: frame.midY), seconds: 0.3)
+        settled(dial("湯量"))
+        let swiped = value(button("湯量"))
+        XCTAssertGreaterThan(Int(swiped.prefix { $0.isNumber }) ?? 0, 255, "左へ払うと増える: \(swiped)")
+        XCTAssertEqual(value(dial("湯量")), swiped, "ダイヤルと数字が同じ値")
+        // 払ったダイヤルが慣性で回っている間に、別の数字を 1 回押す。
+        drag(from: CGPoint(x: frame.midX - 60, y: frame.midY), to: CGPoint(x: frame.midX + 60, y: frame.midY), seconds: 0.2)
+        button("豆量").tap()
+        waitUntil("ダイヤルの対象が替わる") { dial("豆量").exists && !dial("湯量").exists && button("豆量").isSelected && !button("湯量").isSelected }
+        XCTAssertEqual(dial("豆量").frame, frame, "ダイヤルの位置が変わらない")
+        turn("豆量", by: 1)
+        XCTAssertEqual(value(button("豆量")), "15.5 グラム")
+        let left = value(button("湯量"))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(value(button("湯量")), left, "前の数字は、残りの慣性で変わらない")
+        tap(button("豆量"))
+        waitUntil("同じ数字を押すと閉じる") { !dial("豆量").exists && !button("豆量").isSelected }
+        select("湯温")
+        tap(x: app.frame.midX, y: start.minY - 120)
+        waitUntil("何もない所を押すと閉じる") { !dial("湯温").exists }
+        select("湯温")
+        openTab("記録")
+        openTab("タイマー")
+        waitUntil("タブを移ると閉じる") { button("湯温").isHittable && !dial("湯温").exists }
+        XCTAssertEqual(value(button("湯温")), "92 度")
     }
 
-    func testFinishedFieldsAboveKeyboard() throws {
+    /// 選んだ数字は、ダイヤルに隠れない位置まで送られて全体が見える。文字の欄を押すとダイヤルがキーボードに替わり、数字を押すとキーボードがダイヤルに替わる。
+    func testRecordNumbersAboveDial() throws {
+        try launch(Sample.full)
+        openRecord("サンタ・ロサ")
+        for label in ["総抽出時間", "湯温", "2 投目の注ぎ始めの時刻", "3 投目の累計湯量"] { checkDial(label) }
+        type("X", into: "メモ")
+        XCTAssertFalse(dial("3 投目の累計湯量").exists, "キーボードが出るとダイヤルが閉じる")
+        XCTAssertLessThanOrEqual(settled(field("メモ")).maxY, app.keyboards.firstMatch.frame.minY)
+        // メモの上に見えている数字を、キーボードを出したまま押す。
+        let number = button("3 投目の累計湯量")
+        settled(number)
+        number.tap()
+        waitForKeyboard(false)
+        waitUntil("数字を押すとダイヤルに替わる") { dial("3 投目の累計湯量").exists }
+        XCTAssertLessThanOrEqual(settled(number).maxY, dial("3 投目の累計湯量").frame.minY)
+        tap(x: 6, y: settled(number).midY)
+        checkKeyboard(field: "メモ", button: "確定")
+    }
+
+    func testFinishedNumbersAboveDial() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
-        for label in ["総抽出時間", "1 投目の累計湯量、グラム"] { checkKeyboard(field: label, button: "確定") }
+        for label in ["総抽出時間", "1 投目の累計湯量"] { checkDial(label) }
+    }
+
+    /// 数字を選んでいる間、その数字の全体が、画面の上端とダイヤルの間に見える。
+    func checkDial(_ label: String) {
+        select(label)
+        let number = settled(button(label))
+        XCTAssertGreaterThanOrEqual(number.minY, app.windows.firstMatch.frame.minY, label)
+        XCTAssertLessThanOrEqual(number.maxY, settled(dial(label)).minY, label)
     }
 
     /// 味の評価のページのメモに改行を含めて 3 行を打つと、欄の全体がキーボードの上に、閉じたあとは「確定」の上に見える。
@@ -563,87 +648,71 @@ final class BrewiaUITests: AppTestCase {
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "保存") }
     }
 
-    /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せない。
-    /// 提案は、変わる項目の欄の真下に、いまの欄の値から見た向きと変わったあとの値を出す。欄が提案と同じ値か誤りなら出さず、行の高さは変わらない。
-    /// 反映できる項目がすべて提案と同じなら反映のボタンを出さない。反映すると欄の値がその値になって、反映のボタンと値の予告が消える。
-    func testTimerConditionFields() throws {
+    /// 提案は、変わる項目の面の右上に、いまの値から見た向きと変わったあとの値を出す。値が提案と同じか未入力なら出さない。
+    /// 反映できる項目がすべて提案と同じなら、反映のボタンを出さない。反映すると値がその値になって、反映のボタンと値の予告が消える。
+    func testTimerSuggestion() throws {
         try launch(Sample.full)
-        let start = button("開始")
-        let footer = settled(start)
-        let grind = "挽き目、クリック、数が小さいほど細かい"
-        for (name, label, after) in [("挽き目", grind, "17 クリック に下げる"), ("湯温", "湯温、度", "93 ℃ に上げる")] {
-            let mark = element("\(name)の提案")
-            XCTAssertEqual(value(mark), after, name)
-            let below = settled(field(label))
-            XCTAssertGreaterThanOrEqual(mark.frame.minY, below.maxY, name)
-            // 欄の数字（単位を除く）と左右が重なる。
-            XCTAssertTrue(mark.frame.minX < below.maxX && mark.frame.maxX > below.minX, name)
+        let start = settled(button("開始"))
+        for (label, after) in [("挽き目", "17 クリック に下げる"), ("湯温", "93 ℃ に上げる")] {
+            let mark = element("\(label)の提案")
+            XCTAssertEqual(value(mark), after, label)
+            let cell = settled(button(label))
+            XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "\(label) の面の右上に出る")
         }
         XCTAssertFalse(element("豆量の提案").exists)
         XCTAssertFalse(element("湯量の提案").exists)
-        for label in ["豆量、グラム", "湯温、度"] { checkKeyboard(field: label, button: "開始") }
-        replace("湯温、度", with: "200")
-        closeKeyboard(besides: "湯温、度")
-        waitUntil("「開始」を押せず、湯温の提案が消える") { start.exists && !start.isEnabled && !element("湯温の提案").exists }
-        for (text, after) in [("95", "93 ℃ に下げる"), ("90", "93 ℃ に上げる")] {
-            replace("湯温、度", with: text)
-            closeKeyboard(besides: "湯温、度")
-            waitUntil("湯温 \(text) で、提案が「\(after)」") { value(element("湯温の提案")) == after }
-        }
-        XCTAssertTrue(start.isEnabled)
-        replace("湯温、度", with: "93")
-        closeKeyboard(besides: "湯温、度")
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 93 ℃ に上げる、前回は酸っぱかった")
+        turn("湯温", by: 3)
+        waitUntil("湯温 95 では下げる向き") { value(element("湯温の提案")) == "93 ℃ に下げる" }
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 93 ℃ に下げる、前回は酸っぱかった")
+        turn("湯温", by: -2)
         waitUntil("湯温の提案だけが消え、挽き目の提案と反映のボタンは残る") {
             !element("湯温の提案").exists && element("挽き目の提案").exists && button("提案を反映").exists
         }
-        replace(grind, with: "17")
-        closeKeyboard(besides: grind)
+        clear("湯温")
+        XCTAssertFalse(element("湯温の提案").exists, "未入力の項目には出さない")
+        turn("挽き目", by: -1)
         waitUntil("挽き目の提案と反映のボタンが消える") { !element("挽き目の提案").exists && !button("提案を反映").exists }
-        XCTAssertEqual(settled(start), footer, "提案が消えても「開始」の位置と大きさが変わらない")
-        replace(grind, with: "18")
-        closeKeyboard(besides: grind)
-        waitUntil("挽き目の提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && button("提案を反映").exists }
+        XCTAssertEqual(button("開始").frame, start, "提案が消えても「開始」の位置と大きさが変わらない")
+        turn("挽き目", by: 1)
+        // 未入力の湯温は、選んだときに始まりの値（90 ℃）になる。
+        select("湯温")
+        waitUntil("提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && value(element("湯温の提案")) == "93 ℃ に上げる" && button("提案を反映").exists }
         tap(button("提案を反映"))
-        waitUntil("挽き目と湯温が提案の値で、反映のボタンと値の予告が消える") {
-            value(field(grind)) == "17" && value(field("湯温、度")) == "93"
+        waitUntil("挽き目と湯温が提案の値で、ダイヤルと反映のボタンと値の予告が消える") {
+            value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "93 度" && !dial("湯温").exists
                 && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
         }
     }
 
-    /// タイマーの条件の数字は、キーボードを出したまま次の欄を押して続けて入れられる。欄を移るあいだキーボードは閉じず、入力中の欄はキーボードの上に見え、どの欄も打ったとおりの値になる。
-    func testTimerConditionFieldsInSequence() throws {
-        try launch(Sample.empty)
-        settled(button("開始"))
-        let entries = zip(conditionLabels, ["15", "250", "18", "92"])
-        for (index, (label, text)) in entries.enumerated() {
-            let target = field(label)
-            tap(target)
-            waitUntil("「\(label)」が入力中") {
-                XCTAssertTrue(index == 0 || app.keyboards.count > 0, "「\(label)」へ移るあいだにキーボードが閉じた")
-                return (target.value(forKey: "hasKeyboardFocus") as? Bool) == true
-            }
-            // 1 字ずつ typeText を呼び、人が続けて押せる間隔（0.3 秒ほど）で打つ。文字列をまとめて渡すと数十ミリ秒おきに打ち、空の欄の 1 字目の直後の字が入らないことがある。
-            for character in text { target.typeText(String(character)) }
-            XCTAssertLessThanOrEqual(settled(target).maxY, app.keyboards.firstMatch.frame.minY, label)
-            XCTAssertEqual(value(target), text, label)
-        }
-        closeKeyboard(besides: conditionLabels[conditionLabels.count - 1])
-        let start = button("開始")
-        settled(start)
-        XCTAssertTrue(start.isEnabled)
-        for (label, text) in entries { XCTAssertEqual(value(field(label)), text, label) }
+    /// 「反映」で変わるのは、矢印と値を出している項目だけ。手で書き換えた、矢印のない項目はそのまま残る。
+    func testApplyKeepsOtherConditions() throws {
+        try launch(Sample.full)
+        turn("豆量", by: 2)
+        turn("湯量", by: -5)
+        clear("湯温")
+        tap(button("提案を反映"))
+        waitUntil("挽き目だけが提案の値になる") { value(button("挽き目")) == "17 クリック" && !button("提案を反映").exists }
+        for (label, shown) in [("豆量", "16 グラム"), ("湯量", "245 グラム"), ("湯温", "未設定")] { XCTAssertEqual(value(button(label)), shown, label) }
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
     }
 
-    /// 欄の末尾を押し、今の値を消して text に入れ替える。消す字と打つ字は 1 字ずつ typeText を呼び、人が続けて押せる間隔で打つ。
-    /// 時刻の欄は 1 字消すと数字が 1 桁減るので、値が空になるまで消す。
-    func replace(_ label: String, with text: String) {
-        let target = field(label)
-        reveal(target)
-        settled(target)
-        target.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        waitForKeyboard(true)
-        for _ in 0..<value(target).count where !value(target).isEmpty { target.typeText(XCUIKeyboardKey.delete.rawValue) }
-        for character in text { target.typeText(String(character)) }
+    /// 未入力の数字を順に押すと、ダイヤルを出したまま、それぞれ始まりの値が入る。未入力に戻すと「-」になり、ダイヤルが閉じる。
+    func testConditionsInSequence() throws {
+        try launch(Sample.empty)
+        settled(button("開始"))
+        for label in conditionLabels {
+            XCTAssertEqual(value(button(label)), "未設定", label)
+            tap(button(label))
+            waitUntil("「\(label)」のダイヤルに替わる") { dial(label).exists && conditionLabels.allSatisfy { button($0).isSelected == ($0 == label) } }
+        }
+        let starts = zip(conditionLabels, ["15 グラム", "250 グラム", "20 クリック", "90 度"])
+        for (label, shown) in starts { XCTAssertEqual(value(button(label)), shown, label) }
+        clear("挽き目")
+        XCTAssertEqual(value(button("挽き目")), "未設定")
+        XCTAssertTrue(button("開始").isEnabled)
     }
 
     /// 入力中の欄はキーボードの上に、キーボードを閉じたあとは下のボタンの上に、全体が見える。
@@ -679,10 +748,10 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(button("ゆいに味わいの入力を頼む").exists)
         XCTAssertTrue(button("りくに味わいの入力を頼む").exists)
         XCTAssertFalse(button("はるかに味わいの入力を頼む").exists)
-        XCTAssertFalse(field("はるかのメモ").exists)
+        XCTAssertFalse(element("はるかのメモ").exists)
         tap(button("はるか"))
         waitUntil("「はるか」が選ばれている") { button("はるか").isSelected }
-        XCTAssertEqual(value(field("はるかのメモ")), "もう少し甘いと好き")
+        XCTAssertEqual(value(element("はるかのメモ")), "もう少し甘いと好き")
         XCTAssertTrue(field("メモ").isEnabled)
     }
 
@@ -716,8 +785,8 @@ final class BrewiaUITests: AppTestCase {
         openRecord("サンプルブレンド")
         XCTAssertEqual(value(button("そうた")), "苦味")
         XCTAssertEqual(value(button("みなみ")), "薄い、酸味")
-        for (label, shown) in [("2 投目の注ぎ始めの時刻", "0:45"), ("2 投目の注ぎ終わりの時刻", "1:00"), ("2 投目の累計湯量、グラム", "150")] {
-            XCTAssertEqual(value(field(label)), shown, label)
+        for (label, shown) in [("2 投目の注ぎ始めの時刻", "45 秒"), ("2 投目の注ぎ終わりの時刻", "1 分 0 秒"), ("2 投目の累計湯量", "150 グラム")] {
+            XCTAssertEqual(value(button(label)), shown, label)
         }
     }
 
@@ -746,14 +815,9 @@ final class BrewiaUITests: AppTestCase {
                 capture("\(name)-end", showing: button(footer))
             }
             capture("timer", showing: button("開始"))
-            // 条件の欄に入力中のところと、誤りのある欄を出したところを撮る。
-            type("1", into: "豆量、グラム")
-            capture("timer-typing", showing: field("豆量、グラム"))
-            // 文字が大きいと次の欄がキーボードの下に隠れ、キーボードの上では本文を送れないので、先に閉じる。
-            closeKeyboard(besides: "豆量、グラム")
-            replace("湯温、度", with: "200")
-            closeKeyboard(besides: "湯温、度")
-            capture("timer-error", showing: field("湯温、度"))
+            // 数字を選んで、ダイヤルが出たところを撮る。
+            select("湯量")
+            capture("timer-dial", showing: dial("湯量"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))
             captureDetail("record", footer: "確定")
@@ -773,19 +837,15 @@ final class BrewiaUITests: AppTestCase {
             capture("running", showing: button("2 投目の注ぎ終わり"))
             assertAligned(pour: settled(button("2 投目の注ぎ終わり")), finish: settled(button("終了して保存")), start: start)
             assertShown([element(containing: "経過時間"), element("2 投目")], above: button("2 投目の注ぎ終わり"))
-            // 終了して、抽出の確定が出たところと、抽出の内容の欄に入力中のところ、誤りのある欄を出したところを撮る。
+            // 終了して、抽出の確定が出たところと、数字を選んだところ、誤りのある数字を出したところを撮る。
             tap("終了して保存")
             capture("finished", showing: button("確定"))
-            assertShown([field("総抽出時間"), field("2 投目の注ぎ始めの時刻")], above: button("確定"))
-            type("1", into: "1 投目の累計湯量、グラム")
-            capture("finished-typing", showing: field("1 投目の累計湯量、グラム"))
-            closeKeyboard(besides: "1 投目の累計湯量、グラム")
-            replace("1 投目の注ぎ始めの時刻", with: "50")
-            closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
-            capture("finished-error", showing: field("1 投目の注ぎ終わりの時刻"))
+            select("1 投目の累計湯量")
+            capture("finished-dial", showing: dial("1 投目の累計湯量"))
+            turn("1 投目の注ぎ始めの時刻", by: 10)
+            capture("finished-error", showing: dial("1 投目の注ぎ始めの時刻"))
             // 誤りを直して確定し、味の評価のページが出たところと、メモに入力中のところ、終わり（メモ）を撮る。
-            replace("1 投目の注ぎ始めの時刻", with: "0")
-            closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
+            turn("1 投目の注ぎ始めの時刻", by: -10)
             tap("確定")
             capture("taste", showing: button("抽出に戻る"))
             assertShown([button("抽出に戻る"), button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))

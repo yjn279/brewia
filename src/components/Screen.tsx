@@ -17,7 +17,7 @@ type ScreenProps = {
 
 // 本文を送る位置。key が変わるたびに決め直す。latest がなければ本文の上端。
 // latest は下端まで見せたい並び（投目）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
-// それを超えるときは、pin なら並びの上端を枠の上端に合わせて前の文字をすべて送り切り、pin でなければ本文の上端から見せる。
+// それを超えるときは、pin なら並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、pin でなければ本文の上端から見せる。latest の子は 1 行ずつの要素。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: boolean };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
@@ -38,7 +38,8 @@ export function useScreenFocus() {
 // ダイヤルで決めている数字。id は数字の面ごとの印。
 type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'onChange'>;
 // 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ばれている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
-type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void };
+// keep は、指を離したのが数字の面の上なので、画面が選択を外さないようにする。
+type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void; keep: () => void };
 
 const DialContext = createContext<ScreenDial | null>(null);
 
@@ -82,17 +83,24 @@ export function Screen({ children, header, footer, edges = ['top', 'right', 'bot
   const inner = useRef<HostInstance>(null);
   // 合わせている位置。key が変わったときに決め、本文を指で動かすか入力を始めると手放す。
   const focusing = useRef<{ key: string | null; focus: ScreenFocus | null }>({ key: null, focus: null });
+  // 行の上端を枠の上端に合わせるときに要る本文の高さ。並びが短くても、前の文字を送り切れるようにする。
+  const [reach, setReach] = useState(0);
   const align = useCallback(() => {
     const current = focusing.current.focus;
     if (!current) return;
     const scrollTo = (y: number) => { if (y !== offset.current) scroll.current?.scrollTo({ y, animated: false }); };
-    if (!current.latest) return scrollTo(0);
-    if (!current.latest.current || !inner.current) return;
-    current.latest.current.measureLayout(inner.current, (_x, top, _width, height) => {
-      const hidden = top + height + theme.space.xs - sizes.current.viewport;
-      scrollTo(hidden <= (current.slack ?? 0) ? Math.max(0, hidden) : current.pin ? Math.max(top - theme.space.xs, hidden) : 0);
-    });
-  }, [theme]);
+    const base = inner.current?.getBoundingClientRect();
+    const rows = current.latest?.current;
+    if (!base || !rows) { setReach(0); return scrollTo(0); }
+    const { viewport } = sizes.current;
+    const { bottom } = rows.getBoundingClientRect();
+    const hidden = bottom - base.top - viewport;
+    const fits = hidden <= (current.slack ?? 0);
+    if (fits || !current.pin) { setReach(0); return scrollTo(fits ? Math.max(0, hidden) : 0); }
+    const y = Array.from(rows.children, (row) => row.getBoundingClientRect().top - base.top).find((top) => top >= hidden) ?? hidden;
+    setReach(y + viewport);
+    scrollTo(y);
+  }, []);
   useLayoutEffect(() => {
     if (!focus || focus.key === focusing.current.key) return;
     focusing.current = { key: focus.key, focus };
@@ -147,9 +155,16 @@ export function Screen({ children, header, footer, edges = ['top', 'right', 'bot
   }, [show]);
   const [selected, setSelected] = useState<string | null>(null);
   const [number, setNumber] = useState<DialNumber | null>(null);
+  // 数字の面かダイヤルの上で指を離した。離した知らせは内側から外側へ伝わるので、内側で印を付け、いちばん外側で読んで消す。
+  // 伝わるのを途中で止めると、外側のスクロールが触れられたままだと思い込み、次に押した面の指を取ってしまう。
+  const kept = useRef(false);
   const dial = useMemo<ScreenDial>(() => ({
-    selected, select: setSelected, show: setNumber, leave: (id) => setSelected((current) => (current === id ? null : current)),
+    selected, select: setSelected, show: setNumber, leave: (id) => setSelected((current) => (current === id ? null : current)), keep: () => { kept.current = true; },
   }), [selected]);
+  const release = () => {
+    if (!kept.current) setSelected(null);
+    kept.current = false;
+  };
   useFocusEffect(useCallback(() => () => setSelected(null), []));
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
   const measured = () => {
@@ -161,12 +176,12 @@ export function Screen({ children, header, footer, edges = ['top', 'right', 'bot
     <FocusContext value={reportFocus}>
       <DialContext value={dial}>
         <BelowScreenContext value={0}>
-          <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={() => setSelected(null)}>
+          <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
             {header && <View style={{ paddingHorizontal: theme.space.edge }}>{header}</View>}
             <ScrollView
               ref={scroll}
               innerViewRef={inner}
-              contentContainerStyle={{ ...container, paddingBottom: paddingBottom + Math.max(0, keyboardHeight - below) }}
+              contentContainerStyle={{ ...container, minHeight: reach, paddingBottom: paddingBottom + Math.max(0, keyboardHeight - below) }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               automaticallyAdjustContentInsets={false}
@@ -202,7 +217,7 @@ export function Screen({ children, header, footer, edges = ['top', 'right', 'bot
                 paddingBottom: theme.space.md + (edges.includes('bottom') ? theme.size.touch : theme.space.none),
               }}>
                 {number !== null && number.id === selected && (
-                  <View onTouchEnd={(event) => event.stopPropagation()}>
+                  <View onTouchEnd={dial.keep}>
                     <Dial kind={number.kind} label={number.label} value={number.value} onChange={number.onChange} />
                   </View>
                 )}
