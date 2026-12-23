@@ -3,7 +3,7 @@ import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/log
 import { advancePours, closePours } from '@/logic/pours';
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
-import { conditionsForm, type ConditionField, type ConditionsForm } from '@/components/conditions';
+import { conditionValue, conditionsForm, type ConditionField, type ConditionsForm } from '@/components/conditions';
 import type { Delta } from '@/components/ConditionFacts';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
@@ -76,17 +76,35 @@ export function timerSuggestion(state: ReadyState) {
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
 }
 
-// 提案の動く項目を、条件の数字の下に描く動きにする。applied は提案を反映した後か。
-// 反映できる項目は反映したあとの値、手元で合わせる項目は変える量を添える。
-export function suggestionDeltas(suggestion: Suggestion, applied: boolean): Partial<Record<ConditionField, Delta>> {
+// 提案の動く項目を、条件の数字の下に描く動きにする。動く項目がない提案は undefined で、動きの行を持たない。
+// 動かせない項目と手元で合わせる項目は、欄の値によらず出す。手元で合わせる項目は変える量を添える。
+// 反映できる項目は、反映した後（applied）なら反映済みにする。反映する前は、いまの欄の値から反映したあとの値への向きと、その値を添える。
+// 欄の値が提案と同じ項目は変わらないので、欄が空か誤りのある項目は比べるもとがないので、出さない。
+export function suggestionDeltas(suggestion: Suggestion, form: ConditionsForm, applied: boolean): Partial<Record<ConditionField, Delta>> | undefined {
+  const moves = suggestion.changes.flatMap((change) => change.moves);
+  if (moves.length === 0) return undefined;
   const deltas: Partial<Record<ConditionField, Delta>> = {};
   const after = conditionsForm(suggestion.conditions);
-  for (const move of suggestion.changes.flatMap((change) => change.moves)) {
-    const look = move.blocked ? 'blocked' : !move.applied ? 'manual' : applied ? 'applied' : 'pending';
-    const value = look === 'blocked' ? null : move.applied ? after[move.field] : move.amount === null ? null : String(move.amount);
-    deltas[move.field] = { direction: move.direction, value, look };
+  for (const move of moves) {
+    if (move.blocked) deltas[move.field] = { direction: move.direction, value: null, look: 'blocked' };
+    else if (!move.applied) deltas[move.field] = { direction: move.direction, value: move.amount === null ? null : String(move.amount), look: 'manual' };
+    else if (applied) deltas[move.field] = { direction: move.direction, value: after[move.field], look: 'applied' };
+    else {
+      const current = conditionValue(form, move.field);
+      const target = suggestion.conditions[move.field];
+      if (current !== null && target !== null && current !== target) {
+        deltas[move.field] = { direction: current < target ? 'up' : 'down', value: after[move.field], look: 'pending' };
+      }
+    }
   }
   return deltas;
+}
+
+// 「反映」のボタンを出すか。反映する前で、反映できる項目のどれかが欄で提案の値と違う（空や誤りを含む）ときだけ出す。
+// 押しても欄が変わらないときは出さない。
+export function suggestionApplicable(suggestion: Suggestion, form: ConditionsForm, applied: boolean): boolean {
+  return !applied && suggestion.kind !== 'keep' && suggestion.changes.flatMap((change) => change.moves)
+    .some((move) => move.applied && !move.blocked && conditionValue(form, move.field) !== suggestion.conditions[move.field]);
 }
 
 // 提案の読み上げ。変更点ごとに「変える内容、根拠」を並べ、反映後は「反映済み」を足す。

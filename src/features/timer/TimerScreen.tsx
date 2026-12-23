@@ -10,7 +10,7 @@ import { nextPourStep } from '@/logic/pours';
 import { useTheme } from '@/theme';
 import { conditionsForm, validateConditions, type ConditionField } from '@/components/conditions';
 import { Clock } from './Clock';
-import { previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
+import { previousBrew, spokenSuggestion, suggestionApplicable, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
 import { RunningTimer } from './RunningTimer';
 import { saveTasting } from './storage';
 import { useTimer } from './useTimer';
@@ -34,14 +34,13 @@ function PreviousTaste({ previous }: { previous: Brew }) {
   );
 }
 
-// 前回の味わいと次の一杯。続けるときは続ける印、反映できる変更があれば反映するまで反映のボタンを添える。
+// 前回の味わいと次の一杯。続けるときは続ける印、反映すると欄が変わるときは反映のボタンを添える。
 // 変わる項目と値は条件の数字の下の矢印が示すので、「次の一杯」の読み上げの要素は場所を取らずに行の下に重ねる。
-function NextCup({ previous, suggestion, applied, disabled, onApply }: {
-  previous: Brew; suggestion: ReturnType<typeof timerSuggestion>; applied: boolean; disabled: boolean; onApply: () => void;
+function NextCup({ previous, suggestion, applied, applicable, disabled, onApply }: {
+  previous: Brew; suggestion: ReturnType<typeof timerSuggestion>; applied: boolean; applicable: boolean; disabled: boolean; onApply: () => void;
 }) {
   const theme = useTheme();
   const keep = suggestion?.kind === 'keep';
-  const applicable = suggestion !== null && !keep && suggestion.changes.some((change) => change.applied);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.lg, minHeight: theme.size.control }}>
       {suggestion && (
@@ -50,7 +49,7 @@ function NextCup({ previous, suggestion, applied, disabled, onApply }: {
       )}
       <PreviousTaste previous={previous} />
       {keep && <Icon name="keep" tone="accent" />}
-      {applicable && !applied && <Button label="反映" accessibilityLabel="提案を反映" variant="secondary" disabled={disabled} onPress={onApply} />}
+      {applicable && <Button label="反映" accessibilityLabel="提案を反映" variant="secondary" disabled={disabled} onPress={onApply} />}
     </View>
   );
 }
@@ -73,7 +72,8 @@ function TimerBody({ state, left, fade, timer, head, tail, tasting }: {
   const previous = source && previousBrew(source);
   const suggestion = source && timerSuggestion(source);
   const applied = suggestion !== null && source !== null && suggestion.key === source.appliedSuggestionKey;
-  const deltas = suggestion ? suggestionDeltas(suggestion, applied) : undefined;
+  const deltas = suggestion && source ? suggestionDeltas(suggestion, source.form, applied) : undefined;
+  const applicable = suggestion !== null && source !== null && suggestionApplicable(suggestion, source.form, applied);
   const disabled = timer.busy || timer.loadFailed;
   const editable = tasting !== undefined && !tasting.busy && !disabled;
   const setDraft = tasting?.setDraft;
@@ -97,7 +97,7 @@ function TimerBody({ state, left, fade, timer, head, tail, tasting }: {
             failed={running !== null && running.endedAt !== null && !timer.busy} fixed={running !== null} />}
         <ConditionFacts form={form} deltas={deltas} onChange={onCondition} fixed={running !== null} />
       </View>
-      {ready && previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
+      {ready && previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} applicable={applicable} disabled={disabled} onApply={timer.apply} />}
       {(running || tasting) && (
         <View ref={tail}>
           <Fade shown initial={!fade}>
@@ -110,7 +110,7 @@ function TimerBody({ state, left, fade, timer, head, tail, tasting }: {
           </Fade>
           {fade && previous && (
             <Fade shown={false} initial style={StyleSheet.absoluteFill}>
-              <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled onApply={timer.apply} />
+              <NextCup previous={previous} suggestion={suggestion} applied={applied} applicable={applicable} disabled onApply={timer.apply} />
             </Fade>
           )}
         </View>
