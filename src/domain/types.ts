@@ -79,9 +79,11 @@ export type Brew = NewBrew & {
   guests: Guest[]
 }
 
-/** 記録の画面で書き換えられる内容。開始時刻と総抽出時間は変えない。 */
+/** 記録の画面で書き換えられる内容。開始時刻は変えない。 */
 export type BrewEdit = BrewConditions & {
   beanId: number | null
+  /** 総抽出時間（秒）。計っていない抽出は null */
+  durationSec: number | null
   pours: Pour[]
   notes: string
   taste: Taste | null

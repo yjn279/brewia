@@ -115,7 +115,7 @@ export function useTimer() {
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
       // 同じ画面のまま、保存した抽出の味わいを書く状態にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
       const [guestNames, selfName] = await Promise.all([db.listGuestNames(), readSelfName(SelfNameStorage)]);
-      update({ status: 'finished', bean: value.bean, brew, endedAt, guestNames, selfName });
+      update({ status: 'finished', bean: value.bean, brew, guestNames, selfName });
     }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
   };
   // 味わいの状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。

@@ -138,7 +138,7 @@ const shared = {
   typography,
   maxFontScale,
   // icon は操作のアイコン、iconField は条件の項目の印、iconSmall は小さな数字に添える印、iconLarge は空の画面の印。badge は番号の丸の直径の下限。
-  // pourWater は記録の画面の投目の累計湯量の欄の幅。
+  // pourWater は投目の累計湯量の列の幅。
   // tastePad は味わいの図の一辺の上限、tasteCell は 1 マスの押せる大きさの下限。
   // tasteDot・tasteRing は図の点・中央の輪。glyph は一覧の小さな図の点。roastSwatch は焙煎度の色の見本の丸の直径。
   // 味わいの塊: tasteMark は頭と、伸びていない塊の直径。中心から tasteReach（pt）まで伸びると、付け根の直径が tasteRoot、中ほどの太さが tasteNeck まで細る。
@@ -166,7 +166,7 @@ const shared = {
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
-  layout: { stackFontScale: 1.4, nameFitLength: 12, halfBasis: '40%' },
+  layout: { stackFontScale: 1.4, nameFitLength: 12 },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };

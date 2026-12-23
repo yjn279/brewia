@@ -81,16 +81,27 @@ describe('投目の並びの検査', () => {
     expect(pourIssue([pour(0, 20, 50), pour(45, null, null), pour(60, 80, 250)], 250)).toBeNull();
     expect(pourIssue([pour(0, 0, 50), pour(0, 10, 50)], null)).toBeNull();
   });
+  it('前の投目の注ぎ終わりと同じ秒に注ぎ始めるのは許し、注ぎ終わりが未記録なら注ぎ始めと比べる', () => {
+    expect(pourIssue([pour(0, 20), pour(20, 30)], null)).toBeNull();
+    expect(pourIssue([pour(0, null), pour(5, null)], null)).toBeNull();
+  });
   it.each([
-    ['注ぎ始めが減る', [pour(30), pour(20)], null, 1, '注ぎ始めの誤り', '2 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
-    ['注ぎ始めが負', [pour(-1)], null, 0, '注ぎ始めの誤り', '1 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
-    ['注ぎ始めが整数でない', [pour(1.5)], null, 0, '注ぎ始めの誤り', '1 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
-    ['注ぎ終わりが注ぎ始めより前', [pour(30, 20)], null, 0, '注ぎ終わりの誤り', '1 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。'],
-    ['累計湯量が減る', [pour(0, 10, 100), pour(20, 30, null), pour(40, 50, 90)], null, 2, '前の投目以上', '3 投目の累計湯量を、前の投目の累計湯量以上にしてください。'],
-    ['累計湯量が 0', [pour(0, 10, 0)], null, 0, '0 より大きい数', '1 投目の累計湯量は 0 より大きい数で入力してください。'],
-    ['累計湯量が湯量より多い', [pour(0, 10, 260)], 250, 0, '湯量以下', '1 投目の累計湯量を、湯量以下にしてください。'],
-  ] as const)('%s は拒否し、画面の語句と読み上げの全文を返す', (_, pours, waterWeight, index, text, spoken) => {
-    expect(pourIssue(pours, waterWeight)).toEqual({ index, text, spoken });
+    ['注ぎ始めが減る', [pour(30), pour(20)], null, 1, 'start', '注ぎ始めの誤り', '2 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
+    ['注ぎ始めが負', [pour(-1)], null, 0, 'start', '注ぎ始めの誤り', '1 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
+    ['注ぎ始めが整数でない', [pour(1.5)], null, 0, 'start', '注ぎ始めの誤り', '1 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。'],
+    ['注ぎ始めが前の投目の注ぎ終わりより前', [pour(0, 30), pour(25, 40)], null, 1, 'start', '前の投目より前', '2 投目の注ぎ始めを、前の投目の注ぎ終わり以降にしてください。'],
+    ['注ぎ終わりが注ぎ始めより前', [pour(30, 20)], null, 0, 'end', '注ぎ終わりの誤り', '1 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。'],
+    ['累計湯量が減る', [pour(0, 10, 100), pour(20, 30, null), pour(40, 50, 90)], null, 2, 'water', '前の投目以上', '3 投目の累計湯量を、前の投目の累計湯量以上にしてください。'],
+    ['累計湯量が 0', [pour(0, 10, 0)], null, 0, 'water', '0 より大きい数', '1 投目の累計湯量は 0 より大きい数で入力してください。'],
+    ['累計湯量が湯量より多い', [pour(0, 10, 260)], 250, 0, 'water', '湯量以下', '1 投目の累計湯量を、湯量以下にしてください。'],
+  ] as const)('%s は拒否し、どの数字の誤りかと、画面の語句と読み上げの全文を返す', (_, pours, waterWeight, index, field, text, spoken) => {
+    expect(pourIssue(pours, waterWeight)).toEqual({ index, field, text, spoken });
     expect(() => assertPours(pours, waterWeight)).toThrow(new RangeError(spoken));
+  });  it('時刻を確かめないときは、時刻の誤りを通し、累計湯量の誤りだけを返す', () => {
+    const reversed = [pour(0, 30, 50), pour(25, 20, 100)];
+    expect(pourIssue(reversed, 250)).toMatchObject({ index: 1, field: 'start' });
+    expect(pourIssue(reversed, 250, false)).toBeNull();
+    expect(pourIssue(reversed, 80, false)).toMatchObject({ index: 1, field: 'water' });
+    expect(() => assertPours(reversed, 250, false)).not.toThrow();
   });
 });
