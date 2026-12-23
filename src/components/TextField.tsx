@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
+import { Pressable, TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -27,6 +27,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
 
 // 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
 // 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
+// 末尾から書けるように、入力していない欄を押した指は、面が受け取って文字の欄を選ぶ。文字の欄に直に届くと、iOS がカーソルを押した位置に置き、末尾へ動かす指示が効かないことがある。
 export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
@@ -48,10 +49,11 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   // 右の余白。右端にボタンがあれば、その分を空ける。
   const right = action ? theme.size.touch + theme.space.xs : theme.space.lg;
   return (
-    <View style={{ flexGrow: 1 }}>
+    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} style={{ flexGrow: 1 }}>
       <CellSurface />
       <TextInput
         {...props}
+        pointerEvents={focused || memo ? 'auto' : 'none'}
         ref={input}
         value={value}
         onChangeText={memo ? onChangeText : (text) => onChangeText(text.replace(/[\r\n]+/g, ' '))}
@@ -88,6 +90,6 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         </>}
       </View>
       {action && <View style={{ position: 'absolute', right: theme.space.xs, top: 0, bottom: 0, justifyContent: 'center' }}>{action}</View>}
-    </View>
+    </Pressable>
   );
 }

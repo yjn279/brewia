@@ -939,6 +939,22 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertLessThanOrEqual(settled(field(label)).maxY, button(footer).frame.minY, label)
     }
 
+    /// 書いて閉じた欄を、名前の上や文字の途中を押して開き直しても、値の末尾から続けて書ける。
+    func testTypingContinuesAtEnd() throws {
+        try launch(Sample.full)
+        openTab("豆")
+        tap(element(containing: "イルガチェフェ"))
+        settled(button("この豆を削除"))
+        for (x, y, letter) in [(0.08, 0.25, "X"), (0.08, 0.25, "Y"), (0.2, 0.7, "Z")] {
+            let frame = settled(field("名前"))
+            tap(x: frame.minX + frame.width * x, y: frame.minY + frame.height * y)
+            waitForKeyboard(true)
+            field("名前").typeText(letter)
+            closeKeyboard(besides: "名前")
+        }
+        XCTAssertEqual(value(field("名前")), "イルガチェフェ G1XYZ")
+    }
+
     // MARK: 人と招待
 
     /// 新しい名前で足した人も、これまでの人も、飲んだ人に加わって選ばれ、確定すると残る。この一杯にいる人と同じ名前は足せない。
