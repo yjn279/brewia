@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Keyboard, ScrollView, TextInput, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
@@ -8,7 +8,14 @@ type ScreenProps = {
   footer?: ReactNode;
   edges?: Edge[];
   contentStyle?: StyleProp<ViewStyle>;
-  followEnd?: boolean;
+  focus?: ScreenFocus;
+};
+
+// 本文で見せる範囲。key は範囲を決め直すたびに変える。range は範囲の上端と下端の要素で、null なら本文の上端。animated は送る動きを付けるか。
+type ScreenFocus = {
+  key: string;
+  range: readonly [RefObject<HostInstance | null>, RefObject<HostInstance | null>] | null;
+  animated: boolean;
 };
 
 type ReportFocus = (focused: boolean, target?: HostInstance | null) => void;
@@ -27,9 +34,10 @@ export function useScreenFocus() {
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // キーボードが出ている間は本文の下にキーボードの高さぶんの余白を足し、この画面の入力中の欄（または欄が指定した範囲）が、キーボードか footer に隠れるなら、見えるまで本文を送る。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
-// followEnd のときは、本文か見える範囲の大きさが変わるたびに本文を終わりまで送り、末尾を footer のすぐ上に見せる。
+// focus の key が変わると、範囲の上下に余白（space.lg）を残して範囲が見える位置まで本文を送る。範囲が枠に入りきらなければ、範囲の上端を枠の上端に合わせる。
+// そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。最初の 1 回は動きを付けない。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
-export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle, followEnd = false }: ScreenProps) {
+export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'left'], contentStyle, focus }: ScreenProps) {
   const theme = useTheme();
   const scroll = useRef<ScrollViewInstance>(null);
   const [metrics, setMetrics] = useState({ viewport: 0, content: 0, offset: 0 });
@@ -51,6 +59,29 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
   const target = useRef<HostInstance | null>(null);
   // キーボードが閉じきってから、本文がまだ止まっていない間。入力を始めた直後（キーボードが出る前）の止まりでは手放さないため。
   const closed = useRef(false);
+  const inner = useRef<HostInstance>(null);
+  // 合わせている範囲。key が変わったときに決め、本文を指で動かすか入力を始めると手放す。
+  const focusing = useRef<{ key: string | null; focus: ScreenFocus | null; animated: boolean }>({ key: null, focus: null, animated: false });
+  const align = useCallback(() => {
+    const { focus: current, animated } = focusing.current;
+    if (!current) return;
+    const scrollTo = (y: number) => { if (y !== offset.current) scroll.current?.scrollTo({ y, animated }); };
+    if (!current.range) return scrollTo(0);
+    const [top, bottom] = current.range.map((range) => range.current);
+    const base = inner.current;
+    if (!top || !bottom || !base) return;
+    const margin = theme.space.lg;
+    top.measureLayout(base, (_x, topY) => {
+      bottom.measureLayout(base, (_bottomX, bottomY, _width, height) => {
+        scrollTo(Math.max(0, Math.min(topY - margin, bottomY + height + margin - sizes.current.viewport)));
+      });
+    });
+  }, [theme]);
+  useLayoutEffect(() => {
+    if (!focus || focus.key === focusing.current.key) return;
+    focusing.current = { key: focus.key, focus, animated: focus.animated && focusing.current.key !== null };
+    align();
+  });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に誤りの語句 1 行ぶんと余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
   // シートの中では位置がシートの上端からの値になるので、キーボードの上端も、画面の下端に接するこの画面の下端から求める。
   const show = useCallback(() => {
@@ -93,6 +124,7 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
   const reportFocus = useCallback<ReportFocus>((focused, range) => {
     typing.current = focused;
     if (!focused) return;
+    focusing.current.focus = null;
     closed.current = false;
     target.current = range ?? TextInput.State.currentlyFocusedInput() ?? null;
     show();
@@ -103,6 +135,7 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
       <SafeAreaView ref={root} edges={edges} style={{ flex: 1, backgroundColor: theme.colors.background }}>
         <ScrollView
           ref={scroll}
+          innerViewRef={inner}
           contentContainerStyle={[{ flexGrow: 1, paddingHorizontal: theme.space.xl, paddingTop: theme.space.lg, paddingBottom: theme.space.xxl + keyboardHeight, gap: theme.space.xl }, contentStyle]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -114,16 +147,16 @@ export function Screen({ children, footer, edges = ['top', 'right', 'bottom', 'l
             viewportBottom.current = y + height;
             sizes.current.viewport = height;
             setMetrics((current) => ({ ...current, viewport: height }));
-            if (followEnd) scroll.current?.scrollToEnd({ animated: false });
+            align();
             reveal();
           }}
           onContentSizeChange={(_, content) => {
             sizes.current.content = content;
             setMetrics((current) => ({ ...current, content }));
-            if (followEnd) scroll.current?.scrollToEnd({ animated: false });
+            align();
             reveal();
           }}
-          onScrollBeginDrag={() => { scrolling.current = true; }}
+          onScrollBeginDrag={() => { scrolling.current = true; focusing.current.focus = null; }}
           onScrollEndDrag={(event) => {
             // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
             const { contentOffset, velocity } = event.nativeEvent;

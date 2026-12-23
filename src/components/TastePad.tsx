@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Animated, PanResponder, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
@@ -13,6 +13,8 @@ type TastePadProps = {
   saved: TasteValue | null;
   onChange: (value: TasteValue | null) => void;
   disabled?: boolean;
+  // 図の全体（軸の言葉を含む）の範囲。置かれた画面が、図を見せる位置まで本文を送るのに使う。
+  ref?: Ref<HostInstance>;
 };
 
 type Point = { x: number; y: number };
@@ -274,7 +276,7 @@ function BlobShape({ blob, size, color }: { blob: Blob; size: Size; color: strin
 // 押すか引きずって離すと両軸が決まり、選んでいる位置をもう一度押すと未選択に戻る。
 // 選んだ位置は呼び出し元に渡すだけで、保存は呼び出し元が行う。選んだ位置の言葉は画面に出さず、まとまりの読み上げの値で伝える。
 // まとまりの読み上げの要素は 9 つの位置の親にせず、図に重ねた兄弟の要素にする（親にすると 9 つの位置が読み上げから隠れる）。
-export function TastePad({ label, value, saved, onChange, disabled = false }: TastePadProps) {
+export function TastePad({ label, value, saved, onChange, disabled = false, ref }: TastePadProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
@@ -346,7 +348,7 @@ export function TastePad({ label, value, saved, onChange, disabled = false }: Ta
   );
   const plot = <View ref={frame} onLayout={onLayout} style={{ flex: 1, maxWidth: theme.size.tastePad, aspectRatio: 1 }}>{plotArea}</View>;
   return (
-    <View>
+    <View ref={ref}>
       <View
         accessible
         accessibilityRole="text"
