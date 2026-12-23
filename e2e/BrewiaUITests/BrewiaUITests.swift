@@ -352,16 +352,13 @@ final class BrewiaUITests: AppTestCase {
         let entries = zip(conditionLabels, ["15", "250", "18", "92"])
         for (index, (label, text)) in entries.enumerated() {
             let target = field(label)
-            if index == 0 {
-                type(text, into: label)
-            } else {
-                tap(target)
-                waitUntil("「\(label)」が入力中") {
-                    XCTAssertGreaterThan(app.keyboards.count, 0, "「\(label)」へ移るあいだにキーボードが閉じた")
-                    return (target.value(forKey: "hasKeyboardFocus") as? Bool) == true
-                }
-                target.typeText(text)
+            tap(target)
+            waitUntil("「\(label)」が入力中") {
+                XCTAssertTrue(index == 0 || app.keyboards.count > 0, "「\(label)」へ移るあいだにキーボードが閉じた")
+                return (target.value(forKey: "hasKeyboardFocus") as? Bool) == true
             }
+            // 1 字ずつ typeText を呼び、人が続けて押せる間隔（0.3 秒ほど）で打つ。文字列をまとめて渡すと数十ミリ秒おきに打ち、空の欄の 1 字目の直後の字が入らないことがある。
+            for character in text { target.typeText(String(character)) }
             XCTAssertLessThanOrEqual(settled(target).maxY, app.keyboards.firstMatch.frame.minY, label)
             XCTAssertEqual(value(target), text, label)
         }
