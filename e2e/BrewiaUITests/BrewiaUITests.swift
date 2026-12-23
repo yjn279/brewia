@@ -427,8 +427,7 @@ final class BrewiaUITests: AppTestCase {
             tap("1 投目の注ぎ終わり")
             tap("2 投目の注ぎ始め")
             capture("running", showing: button("2 投目の注ぎ終わり"))
-            // 文字が最大のときは時計と条件だけで枠を越えるので、投目までは確かめない（標準の文字では testBrewWithoutBean が確かめる）。
-            assertShown([element(containing: "経過時間")], above: button("2 投目の注ぎ終わり"))
+            assertShown([element(containing: "経過時間"), element("2 投目")], above: button("2 投目の注ぎ終わり"))
             // 終了して、同じ画面に味わいの部分が出たところの、はじめと終わり（メモ）を撮る。
             tap("終了して保存")
             capture("finished", showing: button("確定"))

@@ -103,9 +103,9 @@ function TimerBody({ state, left, fade, timer, editing, setEditing, head, tail }
         onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
       <View ref={head} style={{ gap: theme.space.xl }}>
         <Clock startedAt={running?.session.startedAt ?? finished?.brew.startedAt ?? null} endedAt={running?.endedAt ?? finished?.endedAt ?? null}
-          failed={running !== null && running.endedAt !== null && !timer.busy} />
+          failed={running !== null && running.endedAt !== null && !timer.busy} fixed={running !== null} />
         {validated.valid
-          ? <ConditionFacts conditions={validated.conditions} deltas={deltas} onPress={ready ? () => setEditing(true) : undefined} disabled={disabled} />
+          ? <ConditionFacts conditions={validated.conditions} deltas={deltas} onPress={ready ? () => setEditing(true) : undefined} disabled={disabled} fixed={running !== null} />
           : <Button label="入力内容を確認してください。" variant="destructive" disabled={disabled} onPress={() => setEditing(true)} />}
       </View>
       {ready && previous && <NextCup previous={previous} suggestion={suggestion} applied={applied} disabled={disabled} onApply={timer.apply} />}
