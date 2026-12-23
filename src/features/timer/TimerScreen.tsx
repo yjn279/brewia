@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, Modal, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, Modal, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BeanChooser, Button, ConditionFacts, ConditionsEditor, Fade, Icon, Loading, Screen, TasteGlyph, useReduceMotion } from '@/components';
 import { describeTaste } from '@/components/taste';
@@ -32,26 +31,20 @@ function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void
   );
 }
 
-// 前回の抽出の自分の味わいの小さな図。提案の理由になり、押すとその抽出の記録の画面が開く。
-function PreviousTaste({ previous, disabled }: { previous: Brew; disabled: boolean }) {
+// 前回の抽出の自分の味わいの小さな図。提案の理由として読むだけで、押せない。
+function PreviousTaste({ previous }: { previous: Brew }) {
   const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
+    <View
+      accessible
+      accessibilityRole="text"
       accessibilityLanguage="ja-JP"
       accessibilityLabel="前回の味わい"
       accessibilityValue={{ text: describeTaste(previous.taste) }}
-      accessibilityHint="記録を開きます"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => router.push({ pathname: '/records/[id]', params: { id: previous.id } })}
-      style={({ pressed }) => ({
-        minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-      })}
+      style={{ minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}
     >
       <TasteGlyph value={previous.taste} />
-    </Pressable>
+    </View>
   );
 }
 
@@ -69,7 +62,7 @@ function NextCup({ previous, suggestion, applied, disabled, onApply }: {
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spokenSuggestion(suggestion, applied) }}
           pointerEvents="none" style={StyleSheet.absoluteFill} />
       )}
-      <PreviousTaste previous={previous} disabled={disabled} />
+      <PreviousTaste previous={previous} />
       {keep && <Icon name="keep" tone="accent" />}
       {applicable && !applied && <Button label="反映" accessibilityLabel="提案を反映" variant="secondary" disabled={disabled} onPress={onApply} />}
     </View>

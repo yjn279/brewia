@@ -133,7 +133,8 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("図が未選択") { selectedTastes == [] }
         tap("確定")
         settled(button("開始"))
-        XCTAssertTrue(button("前回の味わい").exists)
+        waitUntil("前回の味わいの図が出る") { element("前回の味わい").exists }
+        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの図は押せない")
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい未記録"), records.firstMatch.label)
