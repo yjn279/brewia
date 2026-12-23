@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { TextInput, View, useWindowDimensions, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
+import { Animated, TextInput, View, useWindowDimensions, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme, type TypographyName } from '../theme';
 import { AppText } from './AppText';
+import { useReduceMotion } from './Fade';
 import { useScreenFocus } from './Screen';
 
 // 等幅の数字 1 桁の幅の、文字の大きさに対する比。
@@ -24,15 +25,34 @@ type NumberFieldProps = {
   variant?: TypographyName;
   digits?: number;
   maxScale?: number;
+  // flash が false から true に変わると、輪郭を一瞬だけ強調色にする。「視差効果を減らす」では薄れさせずに、色を切り替えて戻す。
+  flash?: boolean;
 };
 
 // 1 つの数字を、その場で数字のキーボードで書き換える欄。空欄は空のまま。押した位置によらず、値の末尾から続けて書ける。
-export function NumberField({ label, value, unit, editable, onChangeText, error, inputMode = 'decimal', variant = 'figure', digits = 3, maxScale }: NumberFieldProps) {
+export function NumberField({ label, value, unit, editable, onChangeText, error, inputMode = 'decimal', variant = 'figure', digits = 3, maxScale, flash = false }: NumberFieldProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
   const input = useRef<TextInputInstance>(null);
+  const still = useReduceMotion();
+  const [glow] = useState(() => new Animated.Value(theme.opacity.hidden));
+  const flashed = useRef(flash);
+  useEffect(() => {
+    const was = flashed.current;
+    flashed.current = flash;
+    if (!flash || was) return;
+    glow.setValue(theme.opacity.resting);
+    const hide = () => glow.setValue(theme.opacity.hidden);
+    if (still) {
+      const timer = setTimeout(hide, theme.motion.flash);
+      return () => { clearTimeout(timer); hide(); };
+    }
+    const animation = Animated.timing(glow, { toValue: theme.opacity.hidden, duration: theme.motion.flash, useNativeDriver: true });
+    animation.start();
+    return () => { animation.stop(); hide(); };
+  }, [flash, still, glow, theme]);
   // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
   useEffect(() => {
     if (!focused) return;
@@ -86,6 +106,13 @@ export function NumberField({ label, value, unit, editable, onChangeText, error,
           }}
         />
       </View>
+      {/* 輪郭の強調は、欄の輪郭に重ねた強調色の輪郭の不透明度で出す。 */}
+      {editable && (
+        <Animated.View pointerEvents="none" style={{
+          position: 'absolute', top: -theme.borderWidth.regular, right: -theme.borderWidth.regular, bottom: -theme.borderWidth.regular, left: -theme.borderWidth.regular, opacity: glow,
+          borderRadius: theme.radius.md, borderWidth: theme.borderWidth.regular, borderColor: theme.colors.accent,
+        }} />
+      )}
       {/* 未入力の「-」でも単位の場所は残し、欄の幅を変えない。 */}
       {unit && <AppText variant="caption" tone="textMuted" maxScale={maxScale} accessibilityElementsHidden style={{ opacity: unset ? 0 : 1 }}>{unit}</AppText>}
     </View>

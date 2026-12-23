@@ -76,7 +76,10 @@ export function useTimer() {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
     const next = applySuggestion(value);
-    if (next !== value) { update(next); haptic('selection'); }
+    if (next === value) return;
+    update(next);
+    haptic('selection');
+    AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
   const start = () => {
     const value = current.current;

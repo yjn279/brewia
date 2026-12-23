@@ -11,23 +11,26 @@ export function FieldMark({ field, scale }: { field: ConditionField; scale?: num
   return <Icon name={field} size="field" tone="text" scale={scale} />;
 }
 
-// 提案が示す、項目の数字の動き。
-// pending は反映できる差分、applied は反映済み、manual は条件に入らず手元で合わせる差分、blocked はもう動かせないこと。
-// 反映済みは控えめな色で小さく、それ以外は強調色で一段大きく示す。
-export type Delta = { direction: 'up' | 'down'; amount: number | null; look: 'pending' | 'applied' | 'manual' | 'blocked' };
+// 提案が示す、項目の数字の動き。value は矢印に添える数字で、示さないときは null。
+// pending は反映できる変更で、反映したあとの値を添える。applied は反映済みで、欄の値が置き換わったので何も出さない。
+// manual は条件に入らず手元で合わせる変更で、変える量を添える。blocked はもう動かせないこと。
+export type Delta = { direction: 'up' | 'down'; value: string | null; look: 'pending' | 'applied' | 'manual' | 'blocked' };
 
-function DeltaMark({ delta, fixed }: { delta: Delta; fixed: boolean }) {
+// 強調色の矢印と数字。手元で合わせる変更と、もう動かせないことは輪郭で囲む。読み上げは項目の名前と、変わったあとの値か変え方。
+function DeltaMark({ delta, name, unit, fixed }: { delta: Delta; name: string; unit: string; fixed: boolean }) {
   const theme = useTheme();
-  const applied = delta.look === 'applied';
-  const tone = applied ? 'textMuted' : 'accent';
   const outlined = delta.look === 'manual' || delta.look === 'blocked';
+  const amount = delta.value === null ? '' : ` ${delta.value} ${unit}`;
+  const spoken = delta.look === 'blocked' ? 'これ以上動かせない'
+    : delta.look === 'manual' ? `${delta.direction === 'up' ? '増やす' : '減らす'}${amount}`
+    : amount.trim();
   return (
-    <View style={{
+    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${name}の提案`} accessibilityValue={{ text: spoken }} style={{
       flexDirection: 'row', alignItems: 'center', gap: theme.space.xs, paddingHorizontal: theme.space.sm,
       borderRadius: theme.radius.full, borderWidth: theme.borderWidth.regular, borderColor: outlined ? theme.colors.accent : 'transparent',
     }}>
-      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size={applied ? 'small' : 'field'} />
-      {delta.look !== 'blocked' && delta.amount !== null && <AppText variant={applied ? 'overline' : 'label'} tone={tone} maxScale={fixed ? 1 : undefined} style={{ fontVariant: ['tabular-nums'] }}>{delta.amount}</AppText>}
+      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone="accent" size="field" />
+      {delta.value !== null && <AppText variant="label" tone="accent" maxScale={fixed ? 1 : undefined} style={{ fontVariant: ['tabular-nums'] }}>{delta.value}</AppText>}
     </View>
   );
 }
@@ -43,6 +46,7 @@ type ConditionFactsProps = {
 };
 
 // 抽出条件を、項目の印と数字で横に並べる。項目の名前は数字の読み上げに持たせる。提案があれば数字の下に動きを示す。
+// 提案を反映すると、反映した項目は動きが薄れて消え、欄の輪郭が一瞬だけ強調色になる。動きの行の高さは残す。
 // 大きな文字では折り返す（fixed のときは折り返さない大きさに留める）。
 export function ConditionFacts({ form, deltas, onChange, fixed = false }: ConditionFactsProps) {
   const theme = useTheme();
@@ -53,15 +57,20 @@ export function ConditionFacts({ form, deltas, onChange, fixed = false }: Condit
   const maxScale = fixed ? 1 : undefined;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.xs }}>
-      {conditionFields.map(({ field, label, unit }) => {
+      {conditionFields.map(({ field, name, label, unit }) => {
         const delta = deltas?.[field];
+        const applied = delta?.look === 'applied';
         return (
           <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
             <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
             {/* 挽き目は 2 桁まで、ほかは 3 桁までの幅にして、標準の文字で 4 つを 1 行に収める。 */}
             <NumberField label={label} value={form[field]} unit={unit} editable={editable} onChangeText={(value) => onChange?.(field, value)}
-              error={errors[field]} digits={field === 'grind' ? 2 : 3} maxScale={maxScale} />
-            {withDeltas && <Fade shown={editable} style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} fixed={fixed} />}</Fade>}
+              error={errors[field]} digits={field === 'grind' ? 2 : 3} maxScale={maxScale} flash={applied} />
+            {withDeltas && (
+              <Fade shown={editable && !applied} style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>
+                {delta && <DeltaMark delta={delta} name={name} unit={unit} fixed={fixed} />}
+              </Fade>
+            )}
           </View>
         );
       })}

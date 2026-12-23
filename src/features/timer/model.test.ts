@@ -132,19 +132,19 @@ describe('提案の見せ方', () => {
     if (!suggestion) throw new Error('提案がありません');
     return suggestion;
   };
-  it('反映できる差分は反映前と反映後で見た目を変える', () => {
+  it('反映できる項目は、反映したあとの値を添え、反映前と反映後で見た目を変える', () => {
     const suggestion = ready({ strength: 1, bias: -1 });
     expect(suggestionDeltas(suggestion, false)).toEqual({
-      waterWeight: { direction: 'up', amount: 15, look: 'pending' },
-      grind: { direction: 'down', amount: 1, look: 'pending' },
-      waterTemp: { direction: 'up', amount: 1, look: 'pending' },
+      waterWeight: { direction: 'up', value: '265', look: 'pending' },
+      grind: { direction: 'down', value: '9', look: 'pending' },
+      waterTemp: { direction: 'up', value: '93', look: 'pending' },
     });
-    expect(suggestionDeltas(suggestion, true).waterWeight).toEqual({ direction: 'up', amount: 15, look: 'applied' });
+    expect(suggestionDeltas(suggestion, true).waterWeight).toEqual({ direction: 'up', value: '265', look: 'applied' });
   });
-  it('挽き目が未設定なら手元で合わせる差分、動かせなければ不可の印、豆量は向きだけ', () => {
-    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: null }), true)).toEqual({ grind: { direction: 'down', amount: 1, look: 'manual' } });
-    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: 0 }), false)).toEqual({ grind: { direction: 'down', amount: null, look: 'blocked' } });
-    expect(suggestionDeltas(ready({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 }), false)).toEqual({ beanWeight: { direction: 'up', amount: null, look: 'manual' } });
+  it('挽き目が未設定なら手元で合わせる量、動かせなければ不可の印、豆量は向きだけ', () => {
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: null }), true)).toEqual({ grind: { direction: 'down', value: '1', look: 'manual' } });
+    expect(suggestionDeltas(ready({ strength: 0, bias: -1 }, { grind: 0 }), false)).toEqual({ grind: { direction: 'down', value: null, look: 'blocked' } });
+    expect(suggestionDeltas(ready({ strength: -1, bias: 0 }, { beanWeight: 15, waterWeight: 25 }), false)).toEqual({ beanWeight: { direction: 'up', value: null, look: 'manual' } });
   });
   it('続けるときは差分がなく、読み上げで続けることを伝える', () => {
     const suggestion = ready({ strength: 0, bias: 0 });
