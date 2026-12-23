@@ -7,8 +7,9 @@ import { Icon } from './Icon';
 
 type ListRowProps = {
   title: string;
-  description?: string;
-  // leading は左の目印（焙煎度の色、国旗）、trailing は右の目印（国旗）。どちらも読み上げからは隠したもの。
+  // description は名前の下に置く 2 行目。null の行も 2 行ぶんの高さにし、同じ一覧の行の高さをそろえる。省略すると名前だけの高さにする。
+  description?: ReactNode;
+  // leading は左の目印（焙煎度の色、国旗、味わいの印）、trailing は右に添えるもの（国旗、日付）。目印は読み上げからは隠したもの。
   // leading が null の行も目印の幅を空け、同じ一覧の名前の左端をそろえる。省略すると幅を空けない。
   leading?: ReactNode;
   trailing?: ReactNode;
@@ -35,14 +36,14 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       accessibilityState={{ selected: checked }}
       onPress={onPress}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, minHeight: description === undefined ? theme.size.button : theme.size.row,
+        flexDirection: 'row', alignItems: 'center', gap: theme.space.md, minHeight: description === undefined ? theme.size.button : theme.size.row,
         paddingVertical: theme.space.sm,
       }}
     >
-      {leading !== undefined && <View style={{ minWidth: theme.size.leading - theme.space.sm }}>{leading}</View>}
-      <View style={{ flex: 1 }}>
+      {leading !== undefined && <View style={{ minWidth: theme.size.leading - theme.space.md }}>{leading}</View>}
+      <View style={{ flex: 1, gap: theme.space.hair }}>
         <AppText variant="label" name>{title}</AppText>
-        {description && <AppText variant="caption" tone="textMuted">{description}</AppText>}
+        {description}
       </View>
       {trailing}
       {checked !== undefined && <View style={{ minWidth: theme.size.iconSmall * scale }}>{checked && <Icon name="selected" tone="text" size="small" scale={scale} />}</View>}

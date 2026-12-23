@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, Button, EmptyState, IconButton, Loading, Screen, ScreenTitle, TasteMark } from '@/components';
-import { SurfacePressable } from '@/components/Cell';
+import { AppText, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenTitle, TasteMark } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme } from '@/theme';
 import { createBrew, listBeans, listBrews } from '@/db';
@@ -22,7 +21,7 @@ export default function RecordsScreen() {
 function RecordsList({ onReload }: { onReload: () => void }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  // 大きな文字では、豆の名前と日時を縦に積む。
+  // 大きな文字では、日付を右に置かず、名前の下の数字の前に並べる。
   const stacked = fontScale >= theme.layout.stackFontScale;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [adding, setAdding] = useState(false);
@@ -75,31 +74,27 @@ function RecordsList({ onReload }: { onReload: () => void }) {
         <EmptyState icon="records" />
       ) : (
         <View>
-          {state.entries.map(({ brew, bean, date, spoken }) => (
-            <SurfacePressable
-              key={brew.id}
-              look="row"
-              accessibilityRole="button"
-              accessibilityLanguage="ja-JP"
-              accessibilityLabel={spoken}
-              accessibilityHint="記録を開きます"
-              onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
-              style={{ flexDirection: 'row', alignItems: 'center', minHeight: theme.size.row, paddingVertical: theme.space.sm }}
-            >
-              <View style={{ width: theme.size.glyphColumn, alignItems: 'flex-start' }}><TasteMark value={tasteOf(brew, SELF_ID)} /></View>
-              <View style={{ flex: 1, gap: theme.space.hair }}>
-                <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', columnGap: theme.space.sm }}>
-                  <AppText variant="label" oneLine name style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>
-                  <AppText variant="caption" tone="textMuted">{date}</AppText>
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
-                  {[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)].map((fact, index) => (
-                    <AppText key={index} variant="caption" tone="textMuted" style={{ minWidth: theme.size.fact }}>{fact}</AppText>
-                  ))}
-                </View>
-              </View>
-            </SurfacePressable>
-          ))}
+          {state.entries.map(({ brew, bean, date, spoken }) => {
+            const facts = [weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)];
+            return (
+              <ListRow
+                key={brew.id}
+                title={bean?.name ?? '-'}
+                description={
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
+                    {(stacked ? [date, ...facts] : facts).map((fact, index) => (
+                      <AppText key={index} variant="caption" tone="textMuted" style={{ minWidth: theme.size.fact }}>{fact}</AppText>
+                    ))}
+                  </View>
+                }
+                leading={<TasteMark value={tasteOf(brew, SELF_ID)} />}
+                trailing={!stacked && <AppText variant="caption" tone="textMuted">{date}</AppText>}
+                accessibilityLabel={spoken}
+                accessibilityHint="記録を開きます"
+                onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
+              />
+            );
+          })}
         </View>
       ))}
     </Screen>

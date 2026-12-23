@@ -24,7 +24,7 @@ export function RoastSwatch({ roast, large = false }: { roast: RoastId; large?: 
 export function beanRow(bean: Bean) {
   return {
     title: bean.name,
-    description: bean.roaster,
+    description: bean.roaster === '' ? null : <AppText variant="caption" tone="textMuted">{bean.roaster}</AppText>,
     leading: bean.roast && <RoastSwatch roast={bean.roast} large />,
     trailing: bean.country && <CountryFlag country={bean.country} />,
     accessibilityLabel: [bean.name, bean.roaster, bean.country && countryOf(bean.country).label, bean.roast && roastOf(bean.roast).label].filter(Boolean).join('。'),

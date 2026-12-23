@@ -69,7 +69,7 @@ export function ChoiceCell<Value extends string>({ label, spoken, name, trailing
 
 // 選択肢。行の見え方は ListRow と同じ。
 type SelectOption<Value extends string> = {
-  value: Value; title: string; description?: string; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
+  value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
 };
 
 type OptionSheetProps<Value extends string> = {

@@ -93,7 +93,6 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     await clearAll();
   }
 
-  const lead = { width: theme.size.glyphColumn - theme.space.sm };
   return (
     <Screen>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
@@ -111,7 +110,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
             <AppText variant="caption" tone="textMuted" accessibilityRole="header">一緒に飲む人</AppText>
             <View>
               {others.map((other) => (
-                <ListRow key={other.id} title={other.name} leading={<View style={lead}><TasteHistoryMark counts={other.counts} /></View>}
+                <ListRow key={other.id} title={other.name} leading={<TasteHistoryMark counts={other.counts} />}
                   accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
               ))}
             </View>
@@ -119,7 +118,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
         )}
         {self && (
           <View style={{ gap: theme.space.sm }}>
-            <ListRow title="使い方" leading={<View style={lead}><View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View></View>} onPress={() => router.push('/guide')} />
+            <ListRow title="使い方" leading={<View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View>} onPress={() => router.push('/guide')} />
             {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
           </View>
         )}

@@ -16,15 +16,15 @@ const rated = (personId: number, taste: Taste, notes = ''): PersonTaste => ({ pe
 
 describe('記録の表示', () => {
   const now = new Date(2026, 11, 31, 23, 59).getTime();
-  it('今年の記録は年を省いた短い日時にする', () => {
-    expect(recordEntry(brew, bean, now)).toMatchObject({ date: '12/20 08:05', spokenDate: '12月20日 08:05' });
-    expect(recordEntry({ ...brew, startedAt: new Date(2026, 0, 1, 0, 0).getTime() }, bean, now)).toMatchObject({ date: '1/1 00:00', spokenDate: '1月1日 00:00' });
+  it('今年の記録は年を省いた短い日付にし、時刻は分ける', () => {
+    expect(recordEntry(brew, bean, now)).toMatchObject({ date: '12/20', time: '08:05', spokenDate: '12月20日 08:05' });
+    expect(recordEntry({ ...brew, startedAt: new Date(2026, 0, 1, 0, 0).getTime() }, bean, now)).toMatchObject({ date: '1/1', time: '00:00', spokenDate: '1月1日 00:00' });
   });
   it('年をまたいだ記録は年を付ける', () => {
     const newYear = new Date(2027, 0, 1, 0, 0).getTime();
-    expect(recordEntry(brew, bean, newYear)).toMatchObject({ date: '2026/12/20 08:05', spokenDate: '2026年12月20日 08:05' });
-    expect(recordEntry({ ...brew, startedAt: new Date(2024, 1, 29, 23, 59).getTime() }, bean, now)).toMatchObject({ date: '2024/2/29 23:59', spokenDate: '2024年2月29日 23:59' });
-    expect(recordEntry({ ...brew, startedAt: new Date(2027, 0, 1, 0, 0).getTime() }, bean, now).date).toBe('2027/1/1 00:00');
+    expect(recordEntry(brew, bean, newYear)).toMatchObject({ date: '2026/12/20', time: '08:05', spokenDate: '2026年12月20日 08:05' });
+    expect(recordEntry({ ...brew, startedAt: new Date(2024, 1, 29, 23, 59).getTime() }, bean, now)).toMatchObject({ date: '2024/2/29', time: '23:59', spokenDate: '2024年2月29日 23:59' });
+    expect(recordEntry({ ...brew, startedAt: new Date(2027, 0, 1, 0, 0).getTime() }, bean, now).date).toBe('2027/1/1');
   });
   it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])('不正な日時を代替値で表示しない: %s', (timestamp) => {
     expect(() => recordEntry({ ...brew, startedAt: timestamp }, bean)).toThrow(RangeError);

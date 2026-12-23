@@ -67,7 +67,7 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <BackBar busy={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" busy={busy} onPress={confirmDelete} />}>
-        <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{entry.date}</AppText>
+        <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{`${entry.date} ${entry.time}`}</AppText>
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
         <View style={{ gap: theme.space.lg }}>
