@@ -1,5 +1,6 @@
 import type { BrewConditions, InputIssue, Pour } from '@/domain/types';
 import { pourIssue, type PourIssue } from '@/logic/pours';
+import { clockText, parseClock } from '@/logic/timer';
 
 export type ConditionsForm = {
   beanWeight: string;
@@ -42,22 +43,32 @@ export function validateConditions(form: ConditionsForm): ConditionsResult {
   return { valid: true, conditions: { beanWeight, waterWeight, grind, waterTemp } };
 }
 
-// 投目ごとの累計湯量の欄。並びは投目の順。
-export function pourWatersForm(pours: readonly Pour[]): string[] {
-  return pours.map((pour) => text(pour.water));
+// 投目 1 つ分の欄。注ぎ始め・注ぎ終わりは「分:秒」、累計湯量は g の、入力のままの文字。
+export type PourForm = { start: string; end: string; water: string };
+
+// 投目ごとの欄。並びは投目の順。未記録の注ぎ終わりと未入力の累計湯量は空欄。
+export function pourForms(pours: readonly Pour[]): PourForm[] {
+  return pours.map((pour) => ({ start: clockText(pour.start), end: clockText(pour.end), water: text(pour.water) }));
 }
 
-type PourWatersResult = { valid: true; pours: Pour[] } | { valid: false; issue: PourIssue };
+type PoursResult = { valid: true; pours: Pour[] } | { valid: false; issue: PourIssue };
 
-// 投目の累計湯量の欄を検査し、湯量を書き込んだ投目の並びにする。空欄は未入力（null）。注ぎ始め・注ぎ終わりは変えない。
-// waterWeight は同じ画面の湯量（未入力は null）。誤りは最初の 1 つを、その投目の位置（0 始まり）と一緒に返す。
-export function validatePourWaters(pours: readonly Pour[], waters: readonly string[], waterWeight: number | null): PourWatersResult {
-  if (waters.length !== pours.length) throw new Error('投目と累計湯量の欄の数が合いません。');
+const clockIssue = (index: number, field: 'start' | 'end', name: string): PourIssue =>
+  ({ index, field, text: '秒は 59 まで', spoken: `${index + 1} 投目の${name}の時刻は、秒を 59 までの「分:秒」で入力してください。` });
+
+// 投目の欄を検査し、投目の並びにする。注ぎ終わりと累計湯量の空欄は未記録（null）、注ぎ始めの空欄は誤り。
+// waterWeight は同じ画面の湯量（未入力は null）。誤りは最初の 1 つを、その投目の位置（0 始まり）とどの数字かと一緒に返す。
+export function validatePours(forms: readonly PourForm[], waterWeight: number | null): PoursResult {
   const next: Pour[] = [];
-  for (const [index, pour] of pours.entries()) {
-    const water = numberInput(waters[index]);
-    if (water !== null && !(water > 0)) return { valid: false, issue: { index, text: '0 より大きい数', spoken: `${index + 1} 投目の累計湯量は 0 より大きい数で入力してください。` } };
-    next.push({ ...pour, water });
+  for (const [index, form] of forms.entries()) {
+    const start = parseClock(form.start);
+    if (start === null) return { valid: false, issue: { index, field: 'start', text: '未入力', spoken: `${index + 1} 投目の注ぎ始めの時刻を入力してください。` } };
+    if (Number.isNaN(start)) return { valid: false, issue: clockIssue(index, 'start', '注ぎ始め') };
+    const end = parseClock(form.end);
+    if (end !== null && Number.isNaN(end)) return { valid: false, issue: clockIssue(index, 'end', '注ぎ終わり') };
+    const water = numberInput(form.water);
+    if (water !== null && !(water > 0)) return { valid: false, issue: { index, field: 'water', text: '0 より大きい数', spoken: `${index + 1} 投目の累計湯量は 0 より大きい数で入力してください。` } };
+    next.push({ start, end, water });
   }
   const issue = pourIssue(next, waterWeight);
   return issue ? { valid: false, issue } : { valid: true, pours: next };

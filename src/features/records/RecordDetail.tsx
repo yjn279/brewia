@@ -91,13 +91,13 @@ export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: Re
             <AppText variant="overline" tone="textMuted" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
               style={{ alignSelf: stacked ? 'flex-start' : 'flex-end', width: stacked ? undefined : theme.size.pourWater }}>累計湯量</AppText>
             {brew.pours.map((pour, index) => {
-              const error = check.errors.pour?.index === index ? check.errors.pour : undefined;
+              const error = check.errors.pour?.index === index && check.errors.pour.field === 'water' ? check.errors.pour : undefined;
               return (
                 <StepLine key={index} number={index + 1} start={pour.start} end={pour.end} water={pour.water} label={`${index + 1} 投目`} value={spokenPour(pour)}
                   field={
-                    <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.waters[index]} unit="g" inputMode="decimal"
+                    <TextField label={`${index + 1} 投目の累計湯量、グラム`} mark={null} value={draft.pours[index].water} unit="g" inputMode="decimal"
                       editable={!busy} error={error} errorText={false}
-                      onChangeText={(value) => setDraft((current) => ({ ...current, waters: current.waters.map((water, at) => (at === index ? value : water)) }))} />
+                      onChangeText={(value) => setDraft((current) => ({ ...current, pours: current.pours.map((form, at) => (at === index ? { ...form, water: value } : form)) }))} />
                   } />
               );
             })}

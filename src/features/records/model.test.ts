@@ -86,16 +86,27 @@ describe('記録の画面の検査', () => {
   const draft = recordDraft(brew);
   const check = (change: Partial<RecordDraft>) => checkRecord(brew, { ...draft, ...change });
   const taste = { strength: 1, bias: -1 };
+  const pourAt = (index: number, change: Partial<RecordDraft['pours'][number]>) =>
+    draft.pours.map((pour, position) => (position === index ? { ...pour, ...change } : pour));
+  const waters = (values: string[]) => draft.pours.map((pour, index) => ({ ...pour, water: values[index] }));
 
   it('書き換えがなければ、誤りもなく保存する内容は保存済みと同じ', () => {
-    expect(draft).toMatchObject({ beanId: 1, waters: ['50', '250'], notes: brew.notes, taste: null });
+    expect(draft).toMatchObject({
+      beanId: 1, duration: '3:05', notes: brew.notes, taste: null,
+      pours: [{ start: '0:00', end: '0:20', water: '50' }, { start: '0:30', end: '0:45', water: '250' }],
+    });
     expect(draft.conditions.grind).toBe('');
-    expect(check({})).toEqual({ changed: false, edit: brewEdit(brew), errors: { conditions: {}, pour: null, guests: null } });
+    expect(recordDraft({ ...brew, durationSec: null }).duration).toBe('');
+    expect(check({})).toEqual({ changed: false, edit: brewEdit(brew), errors: { duration: null, conditions: {}, pour: null, guests: null } });
   });
   it.each<[string, Partial<RecordDraft>]>([
     ['豆', { beanId: null }],
+    ['総抽出時間', { duration: '3:10' }],
+    ['総抽出時間を空欄に戻す', { duration: '' }],
     ['条件', { conditions: { ...draft.conditions, grind: '12' } }],
-    ['投目の累計湯量', { waters: ['60', '250'] }],
+    ['投目の注ぎ始め', { pours: pourAt(1, { start: '0:25' }) }],
+    ['投目の注ぎ終わり', { pours: pourAt(0, { end: '0:25' }) }],
+    ['投目の累計湯量', { pours: waters(['60', '250']) }],
     ['メモ', { notes: '' }],
     ['自分の味わい', { taste }],
     ['ゲストの味わい', { guests: [{ name: 'ゲストA', taste }] }],
@@ -111,11 +122,12 @@ describe('記録の画面の検査', () => {
   });
   it('すべてを 1 つの保存する内容にまとめ、ゲストの名前の前後の空白を除く', () => {
     expect(check({
-      beanId: null, conditions: { beanWeight: '１６．５', waterWeight: '300', grind: '0', waterTemp: '９２' }, waters: ['', '280'], notes: '二行\nのメモ',
+      beanId: null, duration: '2:40', conditions: { beanWeight: '１６．５', waterWeight: '300', grind: '0', waterTemp: '９２' },
+      pours: [{ start: '0:00', end: '0:25', water: '' }, { start: '0:40', end: '', water: '280' }], notes: '二行\nのメモ',
       taste, guests: [{ name: ' ゲストA ', taste: { strength: 0, bias: 0 } }, { name: 'ゲストB', taste: null }],
     }).edit).toEqual({
-      beanId: null, beanWeight: 16.5, waterWeight: 300, grind: 0, waterTemp: 92, notes: '二行\nのメモ', taste,
-      pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 45, water: 280 }],
+      beanId: null, durationSec: 160, beanWeight: 16.5, waterWeight: 300, grind: 0, waterTemp: 92, notes: '二行\nのメモ', taste,
+      pours: [{ start: 0, end: 25, water: null }, { start: 40, end: null, water: 280 }],
       guests: [{ name: 'ゲストA', taste: { strength: 0, bias: 0 } }],
     });
   });
@@ -131,20 +143,41 @@ describe('記録の画面の検査', () => {
     });
   });
   it.each<[string, Partial<RecordDraft>, number]>([
-    ['数でない', { waters: ['abc', '250'] }, 0],
-    ['0', { waters: ['50', '0'] }, 1],
-    ['前の投目より少ない', { waters: ['200', '150'] }, 1],
-    ['湯量より多い', { waters: ['50', '260'] }, 1],
+    ['数でない', { pours: waters(['abc', '250']) }, 0],
+    ['0', { pours: waters(['50', '0']) }, 1],
+    ['前の投目より少ない', { pours: waters(['200', '150']) }, 1],
+    ['湯量より多い', { pours: waters(['50', '260']) }, 1],
     ['湯量を減らして累計湯量を下回る', { conditions: { ...draft.conditions, waterWeight: '200' } }, 1],
   ])('投目の累計湯量の誤り（%s）を、その投目の位置で返す', (_, change, index) => {
-    expect(check(change)).toMatchObject({ edit: null, errors: { pour: { index, text: expect.any(String), spoken: expect.stringContaining(`${index + 1} 投目の累計湯量`) } } });
+    expect(check(change)).toMatchObject({ edit: null, errors: { pour: { index, field: 'water', text: expect.any(String), spoken: expect.stringContaining(`${index + 1} 投目の累計湯量`) } } });
+  });
+  it.each<[string, Partial<RecordDraft>, number, 'start' | 'end']>([
+    ['注ぎ終わりが注ぎ始めより前', { pours: pourAt(0, { end: '0:00', start: '0:10' }) }, 0, 'end'],
+    ['注ぎ始めが前の投目の注ぎ始めより前', { pours: pourAt(1, { start: '0:00', end: '0:10' }) }, 1, 'start'],
+    ['注ぎ始めが前の投目の注ぎ終わりより前', { pours: pourAt(1, { start: '0:15' }) }, 1, 'start'],
+    ['注ぎ始めが空欄', { pours: pourAt(1, { start: '' }) }, 1, 'start'],
+    ['注ぎ終わりの秒が 60 以上', { pours: pourAt(1, { end: '0:75' }) }, 1, 'end'],
+  ])('投目の時刻の誤り（%s）を、その投目のその数字で返し、保存しない', (_, change, index, field) => {
+    expect(check(change)).toMatchObject({ changed: true, edit: null, errors: { pour: { index, field } } });
+  });
+  it('総抽出時間の秒が 60 以上なら誤りで保存しない。空欄は未計測として保存する', () => {
+    expect(check({ duration: '3:75' })).toMatchObject({
+      changed: true, edit: null, errors: { duration: { text: '秒は 59 まで', spoken: '総抽出時間は、秒を 59 までの「分:秒」で入力してください。' } },
+    });
+    expect(check({ duration: '' }).edit).toMatchObject({ durationSec: null });
+    const unmeasured = { ...brew, durationSec: null };
+    expect(checkRecord(unmeasured, { ...recordDraft(unmeasured), duration: '2:30' })).toMatchObject({ changed: true, edit: { durationSec: 150 } });
+  });
+  it('時刻を直しても、書き換える前と同じ値なら書き換えに数えない', () => {
+    expect(check({ duration: '3:05', pours: pourAt(0, { end: '0:20' }) }).changed).toBe(false);
   });
   it('移した記録の投目が並びの規則を満たさなくても、投目と湯量を変えなければ保存できる', () => {
     const migrated = { ...brew, pours: [{ start: 0, end: null, water: 300 }, { start: 20, end: null, water: 100 }] };
     const result = checkRecord(migrated, { ...recordDraft(migrated), taste });
     expect(result).toMatchObject({ changed: true, errors: { pour: null } });
     expect(result.edit?.pours).toEqual(migrated.pours);
-    expect(checkRecord(migrated, { ...recordDraft(migrated), waters: ['300', '320'] }).edit).toBeNull();
+    const migratedDraft = recordDraft(migrated);
+    expect(checkRecord(migrated, { ...migratedDraft, pours: migratedDraft.pours.map((pour, index) => (index === 1 ? { ...pour, water: '320' } : pour)) }).edit).toBeNull();
   });
   it('待っている人は確定しても受け渡し口ごと保存に残り、書き換えに数えない', () => {
     const share = { id: 'a'.repeat(64), key: 'k', expiresAt: 10_000 };
@@ -214,6 +247,22 @@ describe('ほかの画面で確定した内容の反映', () => {
     const edited: RecordDraft = { ...recordDraft(brew), notes: '書きかけ' };
     expect(withSaved(edited, brew, after)).toEqual({ ...recordDraft(after), notes: '書きかけ' });
     expect(withSaved(recordDraft(brew), brew, after)).toEqual(recordDraft(after));
+  });
+  it('総抽出時間と投目の時刻は、直していなければ保存後の値にし、直したものは残す', () => {
+    const fixed: Brew = { ...brew, durationSec: 200, pours: [{ start: 0, end: 25, water: 50 }, { start: 35, end: 45, water: 250 }] };
+    const untouched = withSaved(recordDraft(brew), brew, fixed);
+    expect(untouched).toMatchObject({ duration: '3:20', pours: recordDraft(fixed).pours });
+    const edited: RecordDraft = {
+      ...recordDraft(brew), duration: '3:00',
+      pours: [{ start: '0:00', end: '0:20', water: '50' }, { start: '0:40', end: '0:45', water: '250' }],
+    };
+    expect(withSaved(edited, brew, fixed)).toMatchObject({
+      duration: '3:00',
+      pours: [{ start: '0:00', end: '0:25', water: '50' }, { start: '0:40', end: '0:45', water: '250' }],
+    });
+  });
+  it('投目の数が合わなければ例外', () => {
+    expect(() => withSaved(recordDraft(brew), brew, { ...brew, pours: [brew.pours[0]] })).toThrow('投目の数');
   });
   it('ゲストは、保存で足された人を入れ、取り除かれた人は書き換えていなければ外し、書き換えていれば残す', () => {
     const added = { ...brew, guests: [...brew.guests, { name: 'X', taste }] };

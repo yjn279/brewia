@@ -30,6 +30,7 @@ const brewOf = (beanId: number | null, startedAt: number): NewBrew => ({
 
 const editOf = (brew: Brew): BrewEdit => ({
   beanId: brew.beanId,
+  durationSec: brew.durationSec,
   beanWeight: brew.beanWeight,
   waterWeight: brew.waterWeight,
   grind: brew.grind,
@@ -112,11 +113,17 @@ describe('brews', () => {
     expect(await repo.listBrews()).toEqual([brew]);
     const edited = await repo.updateBrew(brew.id, { ...editOf(brew), notes: 'あとから' });
     expect(edited.durationSec).toBeNull();
+    const measured = await repo.updateBrew(brew.id, { ...editOf(edited), durationSec: 0 });
+    expect(measured.durationSec).toBe(0);
+    expect((await repo.updateBrew(brew.id, { ...editOf(measured), durationSec: null })).durationSec).toBeNull();
   });
 
   it.each([-1, 1.5, NaN])('総抽出時間が null でも 0 以上の整数でもなければ例外: %s', async (durationSec) => {
     await expect(repo.createBrew({ ...brewOf(null, 1), durationSec })).rejects.toThrow('duration');
     expect(await repo.listBrews()).toEqual([]);
+    const brew = await repo.createBrew(brewOf(null, 1));
+    await expect(repo.updateBrew(brew.id, { ...editOf(brew), durationSec })).rejects.toThrow('duration');
+    expect((await repo.getBrew(brew.id))?.durationSec).toBe(150);
   });
 
   it('豆なしの抽出が作れる', async () => {
@@ -162,12 +169,13 @@ describe('brews', () => {
     await expect(db.run('UPDATE brews SET taste_strength = ?, taste_bias = ? WHERE id = ?', [strength, bias, brew.id])).rejects.toThrow();
   });
 
-  it('豆・条件・投目・メモ・自分とゲストの味わいを 1 回で書き換える', async () => {
+  it('豆・総抽出時間・条件・投目・メモ・自分とゲストの味わいを 1 回で書き換える', async () => {
     const a = await repo.createBean(bean);
     const b = await repo.createBean({ ...bean, name: 'B' });
     const brew = await repo.createBrew(brewOf(a.id, 1));
     const updated = await repo.updateBrew(brew.id, {
       beanId: b.id,
+      durationSec: 175,
       beanWeight: 16,
       waterWeight: 260,
       grind: 12,
@@ -178,7 +186,7 @@ describe('brews', () => {
       guests: [{ name: '  ゲストA ', taste: { strength: -1, bias: 0 } }],
     });
     expect(updated).toMatchObject({
-      id: brew.id, beanId: b.id, beanWeight: 16, grind: 12, waterTemp: null, notes: 'メモ', startedAt: 1, durationSec: 150,
+      id: brew.id, beanId: b.id, beanWeight: 16, grind: 12, waterTemp: null, notes: 'メモ', startedAt: 1, durationSec: 175,
       pours: [{ start: 0, end: 20, water: 60 }, { start: 30, end: 40, water: 260 }],
       taste: { strength: 1, bias: 1 },
       guests: [{ name: 'ゲストA', taste: { strength: -1, bias: 0 } }],
@@ -191,6 +199,7 @@ describe('brews', () => {
   it.each([
     ['注ぎ始めが減る', [{ start: 30, end: null, water: null }, { start: 20, end: null, water: null }]],
     ['注ぎ終わりが注ぎ始めより前', [{ start: 30, end: 20, water: null }]],
+    ['前の投目の注ぎ終わりより前に注ぎ始める', [{ start: 0, end: 30, water: null }, { start: 20, end: 40, water: null }]],
     ['累計湯量が減る', [{ start: 0, end: 10, water: 100 }, { start: 20, end: 30, water: 90 }]],
     ['累計湯量が湯量より多い', [{ start: 0, end: 10, water: 251 }]],
   ])('投目の並びの誤りを拒否する: %s', async (_, pours) => {

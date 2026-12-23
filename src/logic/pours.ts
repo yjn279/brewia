@@ -1,41 +1,49 @@
 import type { InputIssue, Pour } from '@/domain/types';
 import { elapsedMs } from './timer';
 
-/** 投目の並びの誤り。index は誤りのある投目（0 始まり）。 */
-export type PourIssue = InputIssue & { index: number }
+/** 投目の数字。注ぎ始め・注ぎ終わり・累計湯量。 */
+export type PourField = 'start' | 'end' | 'water'
+
+/** 投目の並びの誤り。index は誤りのある投目（0 始まり）、field はその投目のどの数字の誤りか。 */
+export type PourIssue = InputIssue & { index: number; field: PourField }
 
 const isSeconds = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
 /**
  * 投目の並びを検査し、最初の誤りを返す。誤りがなければ null。
- * 注ぎ始めは 0 以上の整数で減らない。注ぎ終わりは注ぎ始め以上。
+ * 注ぎ始めは 0 以上の整数で減らず、前の投目の注ぎ終わり（記録があれば）以上。注ぎ終わりは注ぎ始め以上。
  * 累計湯量は 0 より大きく、値のあるものどうしで減らず、湯量が入っていればそれ以下。
- * 記録する秒は丸めるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
+ * 前後が逆の時刻は、後ろ側の数字の誤りとする。記録する秒は丸めるため、同じ秒の注ぎ始め・注ぎ終わりを許す。
  */
 export function pourIssue(pours: readonly Pour[], waterWeight: number | null): PourIssue | null {
   let lastStart = 0;
+  let lastEnd: number | null = null;
   let lastWater: number | null = null;
   for (const [index, pour] of pours.entries()) {
     const n = index + 1;
     if (!isSeconds(pour.start) || pour.start < lastStart) {
-      return { index, text: '注ぎ始めの誤り', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
+      return { index, field: 'start', text: '注ぎ始めの誤り', spoken: `${n} 投目の注ぎ始めは、前の投目の注ぎ始め以降の 0 以上の整数の秒にしてください。` };
+    }
+    if (lastEnd !== null && pour.start < lastEnd) {
+      return { index, field: 'start', text: '前の投目より前', spoken: `${n} 投目の注ぎ始めを、前の投目の注ぎ終わり以降にしてください。` };
     }
     if (pour.end !== null && !(isSeconds(pour.end) && pour.end >= pour.start)) {
-      return { index, text: '注ぎ終わりの誤り', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
+      return { index, field: 'end', text: '注ぎ終わりの誤り', spoken: `${n} 投目の注ぎ終わりは、注ぎ始め以降の整数の秒にしてください。` };
     }
     if (pour.water !== null) {
       if (!(Number.isFinite(pour.water) && pour.water > 0)) {
-        return { index, text: '0 より大きい数', spoken: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
+        return { index, field: 'water', text: '0 より大きい数', spoken: `${n} 投目の累計湯量は 0 より大きい数で入力してください。` };
       }
       if (lastWater !== null && pour.water < lastWater) {
-        return { index, text: '前の投目以上', spoken: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
+        return { index, field: 'water', text: '前の投目以上', spoken: `${n} 投目の累計湯量を、前の投目の累計湯量以上にしてください。` };
       }
       if (waterWeight !== null && pour.water > waterWeight) {
-        return { index, text: '湯量以下', spoken: `${n} 投目の累計湯量を、湯量以下にしてください。` };
+        return { index, field: 'water', text: '湯量以下', spoken: `${n} 投目の累計湯量を、湯量以下にしてください。` };
       }
       lastWater = pour.water;
     }
     lastStart = pour.start;
+    lastEnd = pour.end;
   }
   return null;
 }
