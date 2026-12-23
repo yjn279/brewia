@@ -207,6 +207,7 @@ const shared = {
   // pressed は、面のないアイコンと文字のボタンを押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
+  // flight は、味の評価を終えて選んだ粒が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
   // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
   // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと tastePop で戻る。
   // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものが現れ始めるときの大きさの倍率。
@@ -215,6 +216,7 @@ const shared = {
   motion: {
     tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
     tastePop: { stiffness: 260, damping: 17, mass: 1 },
+    flight: { stiffness: 180, damping: 22, mass: 1, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.1 },
     tasteWord: 150,
     press: { scale: 0.97, duration: 100 },
     fade: 200,

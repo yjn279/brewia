@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Animated, AppState, Keyboard, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { AccessibilityInfo, Alert, Animated, AppState, Keyboard, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Appear, AppText, Button, CellGroup, TasteMap, TextField } from '@/components';
@@ -205,18 +205,18 @@ function WaitingDots() {
   );
 }
 
-// bean は招待に添える豆。
-export function TastingPart({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
+// bean は招待に添える豆。bead は、図の自分の粒の位置を測るための枠。
+export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   return (
     <View style={{ gap: useTheme().space.edge }}>
-      <TastingPeople tasting={tasting} bean={bean} />
+      <TastingPeople tasting={tasting} bean={bean} bead={bead} />
       <TastingNotes tasting={tasting} />
     </View>
   );
 }
 
 // 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。
-function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
+function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invite, arrived, busy } = tasting;
   const [adding, setAdding] = useState(false);
@@ -243,7 +243,7 @@ function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null 
         <Button size="small" tone="surface" icon="addPerson" iconOnly mark={invite && <WaitingDots />} label="飲んだ人を追加" accessibilityValue={invite ? '招待中' : undefined}
           busy={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} style={invite && { minWidth: theme.waiting.width, paddingHorizontal: theme.space.md }} />
       </View>
-      <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} />
+      <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} bead={bead} />
       <InviteSheet open={adding} tasting={tasting} bean={bean} onClose={() => { setAdding(false); void tasting.receive(); }} />
     </View>
   );

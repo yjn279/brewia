@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { View } from 'react-native';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { useTheme } from '../theme';
@@ -9,9 +10,9 @@ import { describeTaste } from './taste';
 import { TasteMark } from './TasteMap';
 
 // 使う豆の面。豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆の一覧が下から出る。行は豆の一覧と同じで（brews はその前回の味わいを引く、すべての抽出）、先頭の「-」で豆なしを選べる。
-// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。locked は選び直せない間。
-export function BeanChooser({ bean, beans, brews, previous, onChoose, disabled, locked }: {
-  bean: Bean | null; beans: readonly Bean[]; brews: readonly Brew[]; previous?: Taste | null; onChoose: (bean: Bean | null) => void; disabled?: boolean; locked?: boolean;
+// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ粒が飛んでくるとき。locked は選び直せない間。
+export function BeanChooser({ bean, beans, brews, previous, landing, onChoose, disabled, locked }: {
+  bean: Bean | null; beans: readonly Bean[]; brews: readonly Brew[]; previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; onChoose: (bean: Bean | null) => void; disabled?: boolean; locked?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -27,7 +28,7 @@ export function BeanChooser({ bean, beans, brews, previous, onChoose, disabled, 
         trailing={previous !== undefined && (
           <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
             style={{ marginLeft: theme.space.sm }}>
-            <TasteMark value={previous} />
+            <TasteMark value={previous} landing={landing} />
           </View>
         )}
         disabled={disabled}

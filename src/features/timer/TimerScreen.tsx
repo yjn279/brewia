@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Loading, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
@@ -15,6 +15,7 @@ import { spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { saveTasting } from './storage';
+import { useFlight } from './useFlight';
 import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
@@ -22,11 +23,15 @@ type Timer = ReturnType<typeof useTimer>;
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定（tasting がある）では、条件と投目が、tasting の下書きを書き換える面に戻る。豆は選び直せない。
-function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | RunningState | FinishedState; timer: Timer; pours: RefObject<HostInstance | null>; tasting?: Tasting }) {
+// landing は、味の評価のページから粒が飛んでくる印。飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
+function TimerBody({ state, timer, pours, landing, tasting }: {
+  state: ReadyState | RunningState | FinishedState; timer: Timer; pours: RefObject<HostInstance | null>;
+  landing?: ComponentProps<typeof BeanChooser>['landing']; tasting?: Tasting;
+}) {
   const theme = useTheme();
   const ready = state.status === 'ready' ? state : null;
   const disabled = timer.busy || timer.loadFailed;
-  const suggestion = ready && timerSuggestion(ready);
+  const suggestion = ready && !landing?.waiting && timerSuggestion(ready);
   const deltas = suggestion ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
@@ -34,7 +39,7 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
     <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake report={timer.report} />}
       <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
-        locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
+        landing={landing} locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
       <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting && (tasting.busy || disabled)} />
       <View style={{ marginTop: theme.space.xs }}>
         <Fade>
@@ -58,16 +63,21 @@ type Confirm = { busy: boolean; blocked: boolean };
 // 記録の画面と同じ味わいの部分（飲んだ人、図、メモ）を置く。
 // 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
 // 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
-// 抽出の確定で保存した抽出は、以後の比べの基準にする。
-function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfirm }: {
-  state: FinishedState; timer: Timer; page: 'brew' | 'taste'; setPage: (page: 'brew' | 'taste') => void; pours: RefObject<HostInstance | null>;
+// 抽出の確定で保存した抽出は、以後の比べの基準にする。2 つのページを行き来すると、新しいページの中身が薄く現れる。
+// onTasted は、味の評価のページの「確定」を終えたときに呼ぶ。bead はそのページの図の自分の粒。
+function FinishedBrew({ state, timer, page, setPage, onTasted, pours, bead, confirmRef, setConfirm }: {
+  state: FinishedState; timer: Timer; page: 'brew' | 'taste'; setPage: (page: 'brew' | 'taste') => void; onTasted: () => void;
+  pours: RefObject<HostInstance | null>; bead: RefObject<HostInstance | null>;
   confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void;
 }) {
   const theme = useTheme();
   const tasting = useTasting(state.brew, state.people);
   const { brew, applySaved, draft, check, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
-  const leave = () => (page === 'brew' ? setPage('taste') : timer.next());
+  // ページを移ったことがあるか。終了の直後は、計測中と同じ位置の文字を動かさないよう、面だけを現す。
+  const [turned, setTurned] = useState(false);
+  const turn = (next: 'brew' | 'taste') => { setTurned(true); setPage(next); };
+  const leave = () => (page === 'brew' ? turn('taste') : onTasted());
 
   async function confirm() {
     if (busy) return;
@@ -94,22 +104,24 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
 
   if (page === 'brew') {
     return (
-      <SurfaceAppears value>
-        <View style={{ paddingTop: theme.size.clockTop }}>
-          <CellGroup>
-            <NumberCell kind="duration" variant="clock" label="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
-              onChange={(value) => tasting.setNumber('durationSec', value)} disabled={busy || timer.busy || timer.loadFailed} />
-          </CellGroup>
-        </View>
-        <TimerBody state={state} timer={timer} pours={pours} tasting={tasting} />
-      </SurfaceAppears>
+      <Fade key={page} appears={turned}>
+        <SurfaceAppears value={!turned}>
+          <View style={{ paddingTop: theme.size.clockTop }}>
+            <CellGroup>
+              <NumberCell kind="duration" variant="clock" label="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
+                onChange={(value) => tasting.setNumber('durationSec', value)} disabled={busy || timer.busy || timer.loadFailed} />
+            </CellGroup>
+          </View>
+          <TimerBody state={state} timer={timer} pours={pours} tasting={tasting} />
+        </SurfaceAppears>
+      </Fade>
     );
   }
   return (
-    <>
-      <BackBar label="抽出に戻る" busy={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
-      <TastingPart tasting={tasting} bean={state.bean} />
-    </>
+    <Fade key={page} appears>
+      <BackBar label="抽出に戻る" busy={busy} onBack={() => { Keyboard.dismiss(); turn('brew'); }} />
+      <TastingPart tasting={tasting} bean={state.bean} bead={bead} />
+    </Fade>
   );
 }
 
@@ -133,7 +145,11 @@ function RunningControls({ state, failed, disabled, onPour, onFinish }: { state:
 export default function TimerScreen() {
   const timer = useTimer();
   const theme = useTheme();
-  const { state, busy, loadFailed } = timer;
+  const screen = useRef<HostInstance>(null);
+  const bead = useRef<HostInstance>(null);
+  const mark = useRef<HostInstance>(null);
+  const { state, leaving, flying, appears, takeOff, land, flyingBead } = useFlight(timer.state, { screen, bead, mark });
+  const { busy, loadFailed } = timer;
   const confirmRef = useRef<() => void>(() => {});
   const [confirm, setConfirm] = useState<Confirm>({ busy: false, blocked: false });
   // 味の評価のページを開いている抽出の id。抽出の確定のあいだと、ほかの状態では null。
@@ -151,25 +167,36 @@ export default function TimerScreen() {
   const footer = running ? <RunningControls state={running} failed={failed} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />
     : state.status === 'ready' ? <Button label="開始" busy={busy} disabled={loadFailed} onPress={timer.start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
     : state.status === 'finished' && (
-      <Button label="確定" busy={confirm.busy || busy} disabled={confirm.blocked} onPress={() => confirmRef.current()}
+      <Button label="確定" busy={confirm.busy || busy || leaving} disabled={confirm.blocked} onPress={() => confirmRef.current()}
         accessibilityHint={page === 'brew' ? '抽出を保存し、味わいを書くページへ進みます' : '味わいを保存し、次の一杯の用意に戻ります'} />
     );
   const clock = (running || state.status === 'ready') && (
-    <View style={{ paddingTop: theme.size.clockTop }}>
-      <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={failed} />
-    </View>
+    <Fade appears={appears}>
+      <View style={{ paddingTop: theme.size.clockTop }}>
+        <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={failed} />
+      </View>
+    </Fade>
   );
   return (
-    <Screen edges={['top', 'left', 'right']} header={clock} footer={footer} focus={focus}>
-      {timer.error && <View style={{ gap: theme.space.sm, paddingTop: theme.space.lg }}>
-        <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
-        <Button label="もう一度読み込む" tone="surface" onPress={timer.refresh} />
-      </View>}
-      {state.status === 'loading' && !timer.error && <Loading />}
-      {state.status === 'finished'
-        ? <FinishedBrew key={state.brew.id} state={state} timer={timer} page={page} setPage={(next) => setTasteOf(next === 'taste' ? state.brew.id : null)}
-          pours={pours} confirmRef={confirmRef} setConfirm={setConfirm} />
-        : state.status !== 'loading' && <TimerBody key={state.bean?.id ?? 'none'} state={state} timer={timer} pours={pours} />}
-    </Screen>
+    <View ref={screen} style={{ flex: 1 }} onTouchStart={flying ? land : undefined}>
+      <Screen edges={['top', 'left', 'right']} header={clock} footer={footer} focus={focus}>
+        {timer.error && <View style={{ gap: theme.space.sm, paddingTop: theme.space.lg }}>
+          <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
+          <Button label="もう一度読み込む" tone="surface" onPress={timer.refresh} />
+        </View>}
+        {state.status === 'loading' && !timer.error && <Loading />}
+        {state.status === 'finished' ? (
+          <Fade key={state.brew.id}>
+            {!leaving && <FinishedBrew state={state} timer={timer} page={page} setPage={(next) => setTasteOf(next === 'taste' ? state.brew.id : null)}
+              onTasted={() => { takeOff(state); timer.next(); }} pours={pours} bead={bead} confirmRef={confirmRef} setConfirm={setConfirm} />}
+          </Fade>
+        ) : state.status !== 'loading' && (
+          <Fade key="timer" appears={appears}>
+            <TimerBody key={state.bean?.id ?? 'none'} state={state} timer={timer} pours={pours} landing={{ ref: mark, waiting: flying }} />
+          </Fade>
+        )}
+      </Screen>
+      {flyingBead}
+    </View>
   );
 }

@@ -224,6 +224,43 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("あとから書いた味わいが一覧に出る") { records.firstMatch.label.hasSuffix("ちょうどいい") }
     }
 
+    /// 味の評価のページで味わいを選んで「確定」すると、次の一杯の用意に、その味わいの印と提案が出る。
+    /// 移る途中で「開始」を押しても、別のタブへ移っても、アプリが裏に回っても、用意か計測中の正しい画面で終わり、抽出は 1 件だけ増える。
+    func testNextCupAfterTaste() throws {
+        for interruption in ["", "開始", "タブ", "裏"] {
+            try launch(Sample.full + Sample.running)
+            finishBrew()
+            tap("確定")
+            settled(button("抽出に戻る"))
+            tap(button("濃い"))
+            tap("確定")
+            switch interruption {
+            case "開始":
+                waitUntil("「開始」が出る") { button("開始").exists }
+                button("開始").tap()
+                settled(button("1 投目の注ぎ終わり"))
+                XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"))
+                XCTAssertFalse(element("前回の味わい").exists || button("提案を反映").exists, "計測中は、印と反映を出さない")
+            case "タブ":
+                openTab("豆")
+                openTab("タイマー")
+            case "裏":
+                XCUIDevice.shared.press(.home)
+                app.activate()
+            default: break
+            }
+            if interruption != "開始" {
+                settled(button("開始"))
+                waitUntil("前回の味わいの印と提案が出る") { value(element("前回の味わい")) == "濃い" && button("提案を反映").isHittable }
+                XCTAssertTrue(value(element("次の一杯")).contains("前回は濃かった"), value(element("次の一杯")))
+            }
+            openTab("記録")
+            settled(records.firstMatch)
+            XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
+            XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
+        }
+    }
+
     /// 味の評価のページで書いている間に記録のタブで同じ抽出を確定すると、味の評価のページのままその内容が見え、タイマーの「確定」で消えない。
     func testTasteEditedInBothTabs() throws {
         try launch(Sample.full + Sample.running)
