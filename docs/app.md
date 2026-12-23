@@ -47,6 +47,7 @@
 | この条件を続ける | `keep` | `equal.circle` |
 | 閉じる | `close` | `xmark` |
 | 増やす / 減らす | `up` / `down` | `arrow.up` / `arrow.down` |
+| ダイヤルの 1 目盛りの減 / 増 | `decrease` / `increase` | `minus` / `plus` |
 | もう動かせない | `blocked` | `nosign` |
 | 戻る / 進む | `back` / `forward` | `chevron.left` / `chevron.right` |
 | 選び直せる | `choose` | `chevron.up.chevron.down` |

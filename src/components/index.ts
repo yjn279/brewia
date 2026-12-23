@@ -13,6 +13,7 @@ export { TasteGlyph, TastePad } from './TastePad';
 export { BeanChooser } from './BeanChooser';
 export { beanMarks, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { ClockField } from './ClockField';
+export { Dial } from './Dial';
 export { PourList } from './PourList';
 export { ConditionFacts, type Delta } from './ConditionFacts';
 export { useConfirmDiscard } from './useConfirmDiscard';

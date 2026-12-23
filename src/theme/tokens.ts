@@ -19,6 +19,9 @@ const lightColors = {
   warning: '#7A5000',
   disabledSurface: '#E2D9CE',
   disabledText: '#675A4F',
+  // tick はダイヤルの目盛り、tickMajor は数字を添える太い目盛り。
+  tick: '#CCBDAE',
+  tickMajor: '#8D7B6D',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
@@ -41,6 +44,8 @@ const darkColors: ThemeColors = {
   warning: '#E3BE74',
   disabledSurface: '#29211C',
   disabledText: '#BBAC9E',
+  tick: '#58493E',
+  tickMajor: '#9A897B',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -118,6 +123,8 @@ const icons = {
   close: 'xmark',
   up: 'arrow.up',
   down: 'arrow.down',
+  decrease: 'minus',
+  increase: 'plus',
   blocked: 'nosign',
   back: 'chevron.left',
   forward: 'chevron.right',
@@ -133,6 +140,11 @@ const shared = {
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
   coffeeBean: { stroke: 0.075, width: 0.6, height: 0.9, tilt: -35, crease: 0.56, bulge: 0.07, beads: 48 },
+  // 目盛りのダイヤルの大きさ（pt）。gap は 1 目盛りの間隔、side は左右の「−」「＋」の幅、axis は目盛りと中央の印の真ん中の高さ、label は太い目盛りの数字の上端（どちらも面の上端から）。
+  // minor・half・major は目盛りの長さで、太さは line。mark は中央の印。labelScale は、数字が面と隣の数字に収まる拡大の上限。
+  // hold は、目盛りを送るスクロールの上下の遊び。ダイヤルに触れた指がこのスクロールに取られ、本文の縦のスクロールが始まらない。左右の遊びは gap。
+  // spare は、速く払って描き直しが遅れても目盛りが途切れないように、画面の左右に余らせて描く長さ。
+  dial: { height: 76, radius: 20, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
   radius,
   roastColors,
   typography,
