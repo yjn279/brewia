@@ -5,7 +5,7 @@ import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade,
 import * as db from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew } from '@/domain/types';
-import { TastingNotes, TastingPeople, useTasting, type Tasting } from '@/features/records/Tasting';
+import { TastingPart, useTasting, type Tasting } from '@/features/records/Tasting';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
@@ -54,7 +54,7 @@ type Confirm = { busy: boolean; blocked: boolean };
 
 // 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいを 1 つの下書きで持ち、2 つのページで分けて書く。
 // 抽出の確定（page が brew）は、計測中と同じ並びで抽出の内容を直す。味の評価のページ（page が taste）は、左上の「抽出に戻る」の山形の下に、
-// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ）を置く。
+// 記録の画面と同じ味わいの部分（飲んだ人、図、メモ）を置く。
 // 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
 // 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
 // 抽出の確定で保存した抽出は、以後の比べの基準にする。
@@ -107,10 +107,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   return (
     <>
       <BackBar label="抽出に戻る" busy={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
-      <View style={{ gap: theme.space.edge }}>
-        <TastingPeople tasting={tasting} bean={state.bean} />
-        <TastingNotes tasting={tasting} />
-      </View>
+      <TastingPart tasting={tasting} bean={state.bean} />
     </>
   );
 }

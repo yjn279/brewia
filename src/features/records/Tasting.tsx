@@ -16,7 +16,7 @@ import { checkRecord, recordDraft, withSaved, type RecordCheck, type RecordDraft
 import { issueInvite, liveInvite, receiveInvite } from './invite';
 
 // 1 つの抽出の味わいを書く部分。記録の画面とタイマーの味の評価のページの両方で使う。
-// 書いている内容（下書き）と保存済みの抽出を持ち、描くのは「飲んだ人と図」と「メモ」に分けて、置き場所を使う側が決める。
+// 書いている内容（下書き）と保存済みの抽出は useTasting が持ち、TastingPart が、飲んだ人の並び・味わいの図・メモを描く。
 // 招待を作ることと、招待の回答の取り込みは、「確定」を待たずに保存し、ほかの書きかけには触れない。
 // 使う側が保存済みの抽出か人を読み直して渡し直すと、下書きのうち書き換えていない項目をその内容に合わせる。
 // 処理（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
@@ -208,8 +208,18 @@ function WaitingDots() {
   );
 }
 
-// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。bean は招待に添える豆。
-export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
+// bean は招待に添える豆。
+export function TastingPart({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
+  return (
+    <View style={{ gap: useTheme().space.edge }}>
+      <TastingPeople tasting={tasting} bean={bean} />
+      <TastingNotes tasting={tasting} />
+    </View>
+  );
+}
+
+// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。
+function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean | null }) {
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invite, arrived, busy } = tasting;
   const [adding, setAdding] = useState(false);
@@ -239,7 +249,7 @@ export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean 
 }
 
 // 選んでいる人が招待のページで書いたメモ（読むだけ）と、自分のメモの欄。
-export function TastingNotes({ tasting }: { tasting: Tasting }) {
+function TastingNotes({ tasting }: { tasting: Tasting }) {
   const theme = useTheme();
   const { brew, people, personId, draft, setDraft, busy } = tasting;
   const answered = brew.tastes.find((item) => item.personId === personId)?.notes;

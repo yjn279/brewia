@@ -12,7 +12,7 @@ const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: lab
 const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 
-// 豆の登録と編集。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。
+// 豆の登録と編集。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。編集の「保存」は、書き換えがあるときだけ出す。
 export function BeanForm({ bean }: { bean?: Bean }) {
   const theme = useTheme();
   const [values, setValues] = useState(() => beanFormValues(bean));
@@ -20,7 +20,8 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   const busyRef = useRef(false);
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
-  const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
+  const changed = beanFormChanged(values, bean);
+  const allowLeave = useConfirmDiscard(changed);
   const priceError = result.valid ? undefined : result.errors.price;
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -79,7 +80,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   }
 
   return (
-    <Screen footer={<Button label="保存" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
+    <Screen footerIdle={bean !== undefined && !changed} footer={<Button label="保存" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <BackBar busy={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" busy={busy} onPress={confirmDelete} />} />
       <CellGroup>

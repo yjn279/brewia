@@ -7,10 +7,10 @@ import type { Bean, Person } from '@/domain/types';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import type { RecordEntry } from './model';
-import { TastingNotes, TastingPeople, useTasting } from './Tasting';
+import { TastingPart, useTasting } from './Tasting';
 
-// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
-// 上から、戻る・日時・削除、豆、飲んだ人と味わいの図、総抽出時間と条件、投目、メモ。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
+// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えがあるときだけ出る「確定」でまとめて保存し、開いたもとの画面に戻る。
+// 上から、戻る・日時・削除、豆、味わいの部分（飲んだ人、図、メモ）、総抽出時間と条件、投目。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
 export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; beans: Bean[]; people: Person[] }) {
   const theme = useTheme();
   const tasting = useTasting(entry.brew, people);
@@ -61,7 +61,7 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
   }
 
   return (
-    <Screen footer={
+    <Screen footerIdle={!check.changed} footer={
       <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={busy} disabled={!check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
@@ -71,14 +71,13 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
       <View style={{ gap: theme.space.xl }}>
         <View style={{ gap: theme.space.lg }}>
           <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
-          <TastingPeople tasting={tasting} bean={bean} />
+          <TastingPart tasting={tasting} bean={bean} />
         </View>
         <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>
           <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
             onChange={(value) => setNumber('durationSec', value)} disabled={busy} />
         </ConditionCells>
         {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
-        <TastingNotes tasting={tasting} />
       </View>
     </Screen>
   );

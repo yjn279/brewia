@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, BackBar, Button, CellGroup, Icon, IconButton, ListRow, Loading, Screen, TasteHistory, TasteHistoryMark, TextField } from '@/components';
@@ -51,7 +50,6 @@ export function PersonScreen({ id }: { id: number }) {
 
 function PersonDetail({ id, people, data, onChanged }: { id: number; people: Person[]; data: string[]; onChanged: () => Promise<void> }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
@@ -95,9 +93,8 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
   }
 
   const lead = { width: theme.size.glyphColumn - theme.space.sm };
-  // 主ボタンがないので、本文を画面の下端まで送る。
   return (
-    <Screen edges={['top', 'left', 'right']} contentStyle={{ paddingBottom: insets.bottom + theme.space.lg }}>
+    <Screen>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <BackBar busy={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}>
         {self && <AppText tone="textMuted" accessibilityRole="header">自分</AppText>}
