@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
-import type { TimerSession } from '@/domain/types';
+import type { Bean, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
@@ -60,14 +60,12 @@ export function useTimer() {
     const next = editCondition(current.current, field, value);
     if (next !== current.current) update(next);
   };
-  // id が null なら豆なし。
-  const selectBean = (id: string | null) => {
+  // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。
+  const selectBean = (bean: Bean | null, beans: Bean[]) => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const bean = id === null ? null : value.beans.find((candidate) => String(candidate.id) === id);
-    if (bean === undefined) throw new Error('選択した豆が見つかりません。');
     if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
-    update(prepareTimer(value.beans, value.brews, bean));
+    update(prepareTimer(beans, value.brews, bean));
     setError(null);
   };
   const apply = () => {

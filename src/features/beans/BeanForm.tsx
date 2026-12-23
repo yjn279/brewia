@@ -1,27 +1,43 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Alert, Keyboard } from 'react-native';
-import { router, Stack } from 'expo-router';
-import { BackBar, Button, CellGroup, CellRow, CountryFlag, IconButton, RoastSwatch, Screen, SelectField, TextField, useConfirmDiscard } from '@/components';
-import { createBean, deleteBean, updateBean } from '@/db';
+import { Button, CellGroup, CellRow, CountryFlag, RoastSwatch, Screen, SelectField, TextField } from '@/components';
+import { createBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
-import { useTheme } from '@/theme';
 import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
 const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: label, leading: <CountryFlag country={id} /> }));
 const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 
-// 豆の登録と編集。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。
-export function BeanForm({ bean }: { bean?: Bean }) {
-  const theme = useTheme();
+type Operation = 'save' | 'delete';
+
+// 豆の登録（bean なし）と編集の書きかけと、いま行っている処理。描くのは BeanForm で、戻り方と、書きかけがあるときの確認は、使う側が決める。
+// 処理は 1 つだけで、begin で始め、end で終える。reset は書きかけを捨て、開いたときの値に戻す。
+export function useBeanForm(bean?: Bean) {
   const [values, setValues] = useState(() => beanFormValues(bean));
-  const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
+  const [operation, setOperation] = useState<Operation | null>(null);
   const busyRef = useRef(false);
-  const busy = operation !== null;
+  const begin = (next: Operation) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setOperation(next);
+    return true;
+  };
+  const end = () => {
+    busyRef.current = false;
+    setOperation(null);
+  };
+  const reset = () => { setValues(beanFormValues(bean)); end(); };
+  return { bean, values, setValues, changed: beanFormChanged(values, bean), operation, busy: operation !== null, begin, end, reset };
+}
+
+// 豆の登録と編集の欄と「保存」。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。
+// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。
+export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void }) {
+  const { bean, values, setValues, operation, busy, begin, end } = form;
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
-  const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
   const priceError = result.valid ? undefined : result.errors.price;
 
   function change<Key extends keyof BeanFormValues>(key: Key, value: BeanFormValues[Key]) {
@@ -29,60 +45,24 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   }
 
   async function save() {
-    if (busyRef.current) return;
     if (!result.valid) throw new Error('保存できない入力で保存が押されました。');
-    busyRef.current = true;
-    setOperation('save');
+    if (!begin('save')) return;
     Keyboard.dismiss();
+    let saved: Bean;
     try {
-      if (bean) await updateBean(bean.id, result.input);
-      else await createBean(result.input);
+      saved = await (bean ? updateBean(bean.id, result.input) : createBean(result.input));
     } catch (error) {
       console.error('豆の保存に失敗しました', error);
       Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度保存してください。', [{ text: '閉じる' }]);
-      busyRef.current = false;
-      setOperation(null);
+      end();
       return;
     }
-    allowLeave();
-    router.back();
-  }
-
-  async function remove() {
-    if (!bean || busyRef.current) return;
-    busyRef.current = true;
-    setOperation('delete');
-    try {
-      await deleteBean(bean.id);
-    } catch (error) {
-      console.error('豆の削除に失敗しました', error);
-      Alert.alert('削除できませんでした', 'もう一度削除してください。', [{ text: '閉じる' }]);
-      busyRef.current = false;
-      setOperation(null);
-      return;
-    }
-    allowLeave();
-    router.back();
-  }
-
-  function confirmDelete() {
-    if (!bean || busyRef.current) return;
-    Keyboard.dismiss();
-    Alert.alert(
-      'この豆を削除しますか？',
-      `「${bean.name}」を削除します。この豆の抽出の記録は豆なしで残ります。元に戻すことはできません。`,
-      [
-        { text: 'キャンセル', style: 'cancel' },
-        { text: '削除する', style: 'destructive', onPress: () => { void remove(); } },
-      ],
-      { userInterfaceStyle: theme.scheme },
-    );
+    onSaved(saved);
   }
 
   return (
     <Screen footer={<Button label="保存" busy={operation === 'save'} disabled={busy || !savable} onPress={() => { void save(); }} />}>
-      <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" disabled={busy} onPress={confirmDelete} />} />
+      {header}
       <CellGroup>
         <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />

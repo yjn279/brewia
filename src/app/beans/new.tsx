@@ -1,5 +1,5 @@
-import { BeanForm } from '@/features/beans/BeanForm';
+import { BeanScreen } from '@/features/beans/BeanScreen';
 
 export default function NewBeanScreen() {
-  return <BeanForm />;
+  return <BeanScreen />;
 }
