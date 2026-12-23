@@ -40,15 +40,14 @@ export function NumbersPage({ current, hint, onTouch, conditions, onChange }: Pa
 // 湯量の面のふくらみ。面は組の角で切られていて、そのままでは大きくできないので、同じ面を同じ位置に重ねる。
 function WaterHint({ conditions }: { conditions: BrewConditions }) {
   const theme = useTheme();
-  const cell = (field: ConditionField) => {
-    const { name, unit } = conditionFields.find((candidate) => candidate.field === field)!;
-    return <NumberCell kind={field} label={name} name={name} unit={unit} value={conditions[field]} start={dialStarts[field]} onChange={() => {}} />;
-  };
+  const [bean, water] = conditionFields.map(({ field, name, unit }) => (
+    <NumberCell key={field} kind={field} label={name} name={name} unit={unit} value={conditions[field]} start={dialStarts[field]} onChange={() => {}} />
+  ));
   return (
     <View pointerEvents="none" accessibilityElementsHidden style={StyleSheet.absoluteFill}>
       <CellRow>
-        <View style={{ opacity: theme.opacity.hidden }}>{cell('beanWeight')}</View>
-        <Hint on style={{ borderTopRightRadius: theme.radius.outer, overflow: 'hidden' }}>{cell('waterWeight')}</Hint>
+        <View style={{ opacity: theme.opacity.hidden }}>{bean}</View>
+        <Hint on style={{ borderTopRightRadius: theme.radius.outer, overflow: 'hidden' }}>{water}</Hint>
       </CellRow>
     </View>
   );
