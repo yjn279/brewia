@@ -1,7 +1,7 @@
 import type { Bean, Brew, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { advanceSession, applySuggestion, completedBrew, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type TimerState } from './model';
+import { advanceSession, applySuggestion, completedBrew, editCondition, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -30,6 +30,22 @@ describe('タイマー画面の状態', () => {
     state.form.waterWeight = '280';
     const edited = { ...beans[0], name: '新しい名前' };
     expect(restoreTimer({ beans: [edited], brews: [], session: null }, state)).toMatchObject({ bean: edited, form: { waterWeight: '280' } });
+  });
+  it('続けて打った条件は、それぞれそのときの状態に重なり、読み直しのあとも残る', () => {
+    const state = prepareTimer(beans, [brew(1, 1)], beans[0]);
+    const typed = editCondition(editCondition(state, 'waterWeight', '2'), 'waterWeight', '25');
+    const both = editCondition(typed, 'waterTemp', '9');
+    expect(both).toMatchObject({ form: { beanWeight: '15', waterWeight: '25', waterTemp: '9' } });
+    const edited = { ...beans[0], name: '新しい名前' };
+    expect(restoreTimer({ beans: [edited, beans[1]], brews: [brew(1, 1)], session: null }, both)).toMatchObject({
+      bean: edited, form: { waterWeight: '25', waterTemp: '9' },
+    });
+  });
+  it('条件の書き換えは、用意の状態でだけ受け止める', () => {
+    const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null };
+    expect(editCondition(running, 'waterWeight', '300')).toBe(running);
+    const loading: TimerState = { status: 'loading' };
+    expect(editCondition(loading, 'waterWeight', '300')).toBe(loading);
   });
   it('記録の条件を編集して戻ると、その値を読み直す', () => {
     const state = prepareTimer(beans, [brew(1, 1)], beans[0]);

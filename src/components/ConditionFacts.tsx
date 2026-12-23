@@ -1,10 +1,10 @@
-import { Pressable, View } from 'react-native';
-import type { BrewConditions } from '@/domain/types';
+import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Fade } from './Fade';
 import { Icon } from './Icon';
-import { conditionFacts, spokenConditions, type ConditionField } from './conditions';
+import { NumberField } from './NumberField';
+import { conditionFields, validateConditions, type ConditionField, type ConditionsForm } from './conditions';
 
 // 条件の項目の印。数字の上で意味が取れる大きさと濃さにする。scale は欄の名前と並べるときの、名前の文字の倍率。
 export function FieldMark({ field, scale }: { field: ConditionField; scale?: number }) {
@@ -33,52 +33,38 @@ function DeltaMark({ delta, fixed }: { delta: Delta; fixed: boolean }) {
 }
 
 type ConditionFactsProps = {
-  conditions: BrewConditions;
+  form: ConditionsForm;
   deltas?: Partial<Record<ConditionField, Delta>>;
-  // onPress があると、まとまり全体が条件の調整を開くボタンになる。
-  // ないと読むだけになり、調整の印と提案の動きは場所を残したまま薄れて消える。用意と計測中で、数字の位置と全体の高さが変わらない。
-  onPress?: () => void;
-  disabled?: boolean;
+  // onChange があると、4 つの数字がその場で書き換えられる欄になり、誤りのある欄は輪郭が危険色になる。
+  // ないと読むだけの数字になり、提案の動きは場所を残したまま薄れて消える。どちらでも、数字の位置と全体の高さは変わらない。
+  onChange?: (field: ConditionField, value: string) => void;
   // fixed は数字・単位・提案の動きの文字を、文字の設定によらず標準の大きさにし、1 行 4 列に収める。計測中に、時計と投目と同じ画面に入れるため。
   fixed?: boolean;
 };
 
-// 抽出条件を、項目の印と数字で横に並べる。提案があれば数字の下に動きを示す。大きな文字では折り返す（fixed のときは折り返さない大きさに留める）。
-export function ConditionFacts({ conditions, deltas, onPress, disabled = false, fixed = false }: ConditionFactsProps) {
+// 抽出条件を、項目の印と数字で横に並べる。項目の名前は数字の読み上げに持たせる。提案があれば数字の下に動きを示す。
+// 大きな文字では折り返す（fixed のときは折り返さない大きさに留める）。
+export function ConditionFacts({ form, deltas, onChange, fixed = false }: ConditionFactsProps) {
   const theme = useTheme();
-  const facts = conditionFacts(conditions);
+  const editable = onChange !== undefined;
+  const result = editable ? validateConditions(form) : null;
+  const errors = result && !result.valid ? result.errors : {};
   const withDeltas = deltas !== undefined && Object.keys(deltas).length > 0;
-  const adjustable = onPress !== undefined;
+  const maxScale = fixed ? 1 : undefined;
   return (
-    <Pressable
-      accessibilityRole={adjustable ? 'button' : 'text'}
-      accessibilityLanguage="ja-JP"
-      accessibilityLabel="抽出条件"
-      accessibilityValue={{ text: spokenConditions(conditions) }}
-      accessibilityHint={adjustable ? '条件を調整します' : undefined}
-      accessibilityState={adjustable ? { disabled } : undefined}
-      disabled={adjustable ? disabled : undefined}
-      onPress={onPress}
-      style={({ pressed }) => ({ gap: theme.space.sm, opacity: pressed && adjustable ? theme.opacity.pressed : theme.opacity.resting })}
-    >
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.lg }}>
-        {facts.map(({ field, value, unit, unset }) => {
-          const delta = deltas?.[field];
-          return (
-            <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
-              <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
-              <AppText>
-                <AppText variant="figure" tone={unset ? 'textMuted' : 'text'} maxScale={fixed ? 1 : undefined}>{value}</AppText>
-                {unit && <AppText variant="caption" tone="textMuted" maxScale={fixed ? 1 : undefined}>{` ${unit}`}</AppText>}
-              </AppText>
-              {withDeltas && <Fade shown={adjustable} style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} fixed={fixed} />}</Fade>}
-            </View>
-          );
-        })}
-      </View>
-      <Fade shown={adjustable} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: theme.size.touch }}>
-        <Icon name="adjust" tone={disabled ? 'disabledText' : 'accent'} />
-      </Fade>
-    </Pressable>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: theme.space.lg, columnGap: theme.space.xs }}>
+      {conditionFields.map(({ field, label, unit }) => {
+        const delta = deltas?.[field];
+        return (
+          <View key={field} style={{ alignItems: 'center', gap: theme.space.xs }}>
+            <View style={{ minHeight: theme.size.icon, justifyContent: 'center' }}><FieldMark field={field} /></View>
+            {/* 挽き目は 2 桁まで、ほかは 3 桁までの幅にして、標準の文字で 4 つを 1 行に収める。 */}
+            <NumberField label={label} value={form[field]} unit={unit} editable={editable} onChangeText={(value) => onChange?.(field, value)}
+              error={errors[field]} digits={field === 'grind' ? 2 : 3} maxScale={maxScale} />
+            {withDeltas && <Fade shown={editable} style={{ minHeight: theme.size.icon, justifyContent: 'center' }}>{delta && <DeltaMark delta={delta} fixed={fixed} />}</Fade>}
+          </View>
+        );
+      })}
+    </View>
   );
 }

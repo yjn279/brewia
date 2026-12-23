@@ -1,6 +1,6 @@
 import { EMPTY_CONDITIONS } from '@/logic/defaults';
 import type { Pour } from '@/domain/types';
-import { conditionFacts, conditionsForm, pourWatersForm, spokenConditions, validateConditions, validatePourWaters } from './conditions';
+import { conditionsForm, pourWatersForm, validateConditions, validatePourWaters } from './conditions';
 
 const empty = () => conditionsForm(EMPTY_CONDITIONS);
 const filled = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null };
@@ -29,19 +29,6 @@ describe('抽出条件の入力', () => {
   });
   it.each(['0', '100.1', 'NaN'])('湯温の範囲を検証する: %s', (waterTemp) => {
     expect(validateConditions({ ...empty(), waterTemp })).toMatchObject({ valid: false, errors: { waterTemp: { text: '1〜100 ℃', spoken: '湯温は 1〜100 ℃ で入力してください。' } } });
-  });
-  it('表示の単位と未入力を明示し、挽き目 0 を未入力と区別する', () => {
-    expect(conditionFacts(filled)).toEqual([
-      { field: 'beanWeight', label: '豆', value: '15', unit: 'g', spokenValue: '15 g', unset: false }, { field: 'waterWeight', label: '湯', value: '250', unit: 'g', spokenValue: '250 g', unset: false },
-      { field: 'grind', label: '挽き目', value: '-', unit: null, spokenValue: '未設定', unset: true }, { field: 'waterTemp', label: '湯温', value: '-', unit: null, spokenValue: '未設定', unset: true },
-    ]);
-    expect(conditionFacts({ ...filled, grind: 0, waterTemp: 92 }).slice(2)).toEqual([{ field: 'grind', label: '挽き目', value: '0', unit: 'クリック', spokenValue: '0 クリック', unset: false }, { field: 'waterTemp', label: '湯温', value: '92', unit: '℃', spokenValue: '92 ℃', unset: false }]);
-    expect(conditionFacts(EMPTY_CONDITIONS).map((fact) => fact.value)).toEqual(['-', '-', '-', '-']);
-  });
-  it('読み上げは「豆 15 g、湯 250 g、挽き目 0 クリック、湯温 92 ℃」の形で、未入力は「未設定」', () => {
-    expect(spokenConditions(filled)).toBe('豆 15 g、湯 250 g、挽き目 未設定、湯温 未設定');
-    expect(spokenConditions({ ...filled, grind: 0, waterTemp: 92 })).toBe('豆 15 g、湯 250 g、挽き目 0 クリック、湯温 92 ℃');
-    expect(spokenConditions(EMPTY_CONDITIONS)).toBe('豆 未設定、湯 未設定、挽き目 未設定、湯温 未設定');
   });
 });
 

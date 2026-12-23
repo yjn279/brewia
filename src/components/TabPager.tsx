@@ -116,7 +116,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
           pagingEnabled
           directionalLockEnabled
           scrollEnabled={!held}
-          // ページの中から開いた面（名前の面、条件の調整）も、指の受け取りではこのスクロールの子になる。
+          // ページの中から開いた面（名前の面）も、指の受け取りではこのスクロールの子になる。
           // 入力中に面のボタンを押したとき、ここがキーボードを閉じるためだけに押下を取らないよう、押せる部品に渡す。
           keyboardShouldPersistTaps="handled"
           showsHorizontalScrollIndicator={false}

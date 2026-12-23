@@ -64,25 +64,11 @@ export function validatePourWaters(pours: readonly Pour[], waters: readonly stri
 }
 
 export type ConditionField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
-type ConditionFact = { field: ConditionField; label: string; value: string; unit: string | null; spokenValue: string; unset: boolean };
 
-const fact = (field: ConditionField, label: string, value: number | null, unit: string | null = null): ConditionFact =>
-  value === null
-    ? { field, label, value: '-', unit: null, spokenValue: '未設定', unset: true }
-    : { field, label, value: String(value), unit, spokenValue: unit === null ? String(value) : `${value} ${unit}`, unset: false };
-
-// 抽出条件を「項目と値」の組で並べる。値は数と単位に分けて持ち、未設定は unset で示して「-」で出し、「未設定」と読み上げる。
-// label は読み上げの項目名。画面では項目をアイコンで示す。
-export function conditionFacts(conditions: BrewConditions): ConditionFact[] {
-  return [
-    fact('beanWeight', '豆', conditions.beanWeight, 'g'),
-    fact('waterWeight', '湯', conditions.waterWeight, 'g'),
-    fact('grind', '挽き目', conditions.grind, 'クリック'),
-    fact('waterTemp', '湯温', conditions.waterTemp, '℃'),
-  ];
-}
-
-// 抽出条件の読み上げ。「豆 15 g、湯 250 g、挽き目 5 クリック、湯温 未設定」の形。
-export function spokenConditions(conditions: BrewConditions): string {
-  return conditionFacts(conditions).map(({ label, spokenValue }) => `${label} ${spokenValue}`).join('、');
-}
+// 抽出条件の欄。name は欄の上に出す名前、label は読み上げの名前、unit は単位。
+export const conditionFields: { field: ConditionField; name: string; label: string; unit: string }[] = [
+  { field: 'beanWeight', name: '豆量', label: '豆量、グラム', unit: 'g' },
+  { field: 'waterWeight', name: '湯量', label: '湯量、グラム', unit: 'g' },
+  { field: 'grind', name: '挽き目', label: '挽き目、クリック、数が小さいほど細かい', unit: 'クリック' },
+  { field: 'waterTemp', name: '湯温', label: '湯温、度', unit: '℃' },
+];

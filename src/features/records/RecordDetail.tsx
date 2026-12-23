@@ -83,7 +83,7 @@ export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: Re
           <Icon name="duration" scale={figureScale} />
           <AppText variant="figure">{durationText(brew.durationSec)}</AppText>
         </View>
-        <ConditionsEditor form={draft.conditions} onChange={(conditions) => setDraft((current) => ({ ...current, conditions }))} disabled={busy} />
+        <ConditionsEditor form={draft.conditions} onChange={(field, value) => setDraft((current) => ({ ...current, conditions: { ...current.conditions, [field]: value } }))} disabled={busy} />
       </FormGroup>
       {brew.pours.length > 0 && (
         <FormGroup>

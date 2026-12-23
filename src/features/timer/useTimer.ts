@@ -6,10 +6,10 @@ import * as db from '@/db';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
-import { validateConditions, type ConditionsForm } from '@/components/conditions';
+import { validateConditions, type ConditionField } from '@/components/conditions';
 import { readSelfName } from '@/features/records/selfName';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
-import { advanceSession, applySuggestion, prepareTimer, restoreTimer, type TimerState } from './model';
+import { advanceSession, applySuggestion, editCondition, prepareTimer, restoreTimer, type TimerState } from './model';
 import { finishTimer, nextTimer, readTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -58,10 +58,9 @@ export function useTimer() {
   // 味わいの状態も、図を指で引いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
 
-  const edit = (form: ConditionsForm) => {
-    const value = current.current;
-    if (pending.current || value.status !== 'ready') return;
-    update({ ...value, form });
+  const edit = (field: ConditionField, value: string) => {
+    const next = editCondition(current.current, field, value);
+    if (next !== current.current) update(next);
   };
   // id が null なら豆なし。
   const selectBean = (id: string | null) => {
@@ -83,7 +82,7 @@ export function useTimer() {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
     const result = validateConditions(value.form);
-    if (!result.valid) { setError('抽出条件の入力を確認してください。'); return; }
+    if (!result.valid) return;
     // 開始は 1 投目の注ぎ始めを兼ねる。
     const session: TimerSession = { ...result.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
