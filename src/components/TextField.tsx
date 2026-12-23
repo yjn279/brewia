@@ -55,8 +55,6 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         multiline
         submitBehavior={memo ? 'newline' : 'blurAndSubmit'}
         scrollEnabled={false}
-        placeholder={focused ? undefined : '-'}
-        placeholderTextColor={theme.colors.text}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
@@ -77,14 +75,15 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : 'textMuted'}>{label}</AppText>
         {error && <AppText variant="caption" tone="danger">{error.text}</AppText>}
       </View>
-      {/* 単位は、値と同じ文字を見えないように置いた右に出し、打った値のあとに続ける。 */}
-      {unit !== undefined && value !== '' && (
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={{ position: 'absolute', top: inset + nameHeight, left: theme.space.lg, flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
+      {/* 値と同じ位置に、空なら「-」を、単位があれば見えない値に続けて単位を重ねる。欄の placeholder は読み上げの名前に混ざるので使わない。 */}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', top: inset + nameHeight, left: theme.space.lg, flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
+        {value === '' && !focused && <AppText variant={variant}>-</AppText>}
+        {unit !== undefined && value !== '' && <>
           <AppText variant={variant} style={{ opacity: theme.opacity.hidden }}>{value}</AppText>
           <AppText variant="caption" tone="textMuted">{unit}</AppText>
-        </View>
-      )}
+        </>}
+      </View>
     </View>
   );
 }
