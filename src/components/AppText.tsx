@@ -13,6 +13,8 @@ type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'
   // maxLines は大きな文字での行数の上限。語が多いときは隣り合う語を同じ行にまとめる。
   name?: boolean;
   maxLines?: number;
+  // maxScale は拡大の上限を、文字の種類ごとの上限（theme の maxFontScale）に代えて決めるとき。
+  maxScale?: number;
 };
 
 // 文字の種類ごとの、端末の設定に対する実際の拡大の倍率（上限 maxFontScale で止めたもの）。文字に添える印の大きさをそろえるときに使う。
@@ -24,7 +26,7 @@ export function useTextScale(variant: TypographyName): number {
 }
 
 // 拡大の上限は文字の種類ごとに規則で決める。日本語は iOS の標準の禁則で折り返す。
-export function AppText({ variant = 'body', tone = 'text', oneLine = false, name = false, maxLines, style, children, ...props }: AppTextProps) {
+export function AppText({ variant = 'body', tone = 'text', oneLine = false, name = false, maxLines, maxScale, style, children, ...props }: AppTextProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= theme.layout.stackFontScale;
@@ -40,7 +42,7 @@ export function AppText({ variant = 'body', tone = 'text', oneLine = false, name
       numberOfLines={numberOfLines}
       adjustsFontSizeToFit={fit}
       allowFontScaling
-      maxFontSizeMultiplier={theme.maxFontScale[variant]}
+      maxFontSizeMultiplier={maxScale ?? theme.maxFontScale[variant]}
       style={[theme.typography[variant], { color: theme.colors[tone], flexShrink: 1 }, style]}
     >
       {content}

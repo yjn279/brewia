@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Keyboard, Share, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { Alert, AppState, Keyboard, Share, View, type HostInstance } from 'react-native';
 import SelfNameStorage from 'expo-sqlite/kv-store';
 import { Button, FormGroup, IconButton, TastePad, TextField } from '@/components';
 import { describeTaste } from '@/components/taste';
@@ -151,8 +151,8 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   };
 }
 
-// 飲んだ人の並び（自分・ゲスト・共有の印・追加）と、選んでいる人の 3×3 の味わいの図。
-export function TastingPeople({ tasting }: { tasting: Tasting }) {
+// 飲んだ人の並び（自分・ゲスト・共有の印・追加）と、選んでいる人の 3×3 の味わいの図。padRef は図の全体の範囲。
+export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { brew, draft, setDraft, person, setPerson, selfName, busy, now } = tasting;
   const taste = tasting.guest === null ? draft.taste : tasting.guest.taste;
@@ -199,7 +199,7 @@ export function TastingPeople({ tasting }: { tasting: Tasting }) {
         ))}
         <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); tasting.setSheet('guest'); }} />
       </View>
-      <TastePad label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
+      <TastePad ref={padRef} label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
     </View>
   );
 }
