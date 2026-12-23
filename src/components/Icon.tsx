@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
@@ -47,18 +48,20 @@ type IconButtonProps = {
   onPress: () => void;
   tone?: TextTone;
   disabled?: boolean;
+  // busy は処理中。見た目を変えずに、押しても受けない。
+  busy?: boolean;
 };
 
 // 画面の上端の、面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
-export function IconButton({ icon, label, onPress, tone = 'textMuted', disabled = false }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, tone = 'textMuted', disabled = false, busy = false }: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      accessibilityState={{ busy }}
+      disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({
         minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
@@ -79,8 +82,18 @@ export function EmptyState({ icon }: { icon: IconName }) {
   );
 }
 
-// 読み込み中の回る印。
+// 回る印。置いてすぐには出さず、待たせるほど長引いたときだけ出す。
+export function Spinner({ tone }: { tone: TextTone }) {
+  const { colors, motion } = useTheme();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), motion.wait);
+    return () => clearTimeout(timer);
+  }, [motion]);
+  return late && <ActivityIndicator accessibilityLabel="読み込み中" accessibilityLanguage="ja-JP" color={colors[tone]} />;
+}
+
+// 画面の読み込み中。
 export function Loading() {
-  const theme = useTheme();
-  return <ActivityIndicator accessibilityLabel="読み込み中" accessibilityLanguage="ja-JP" color={theme.colors.textMuted} style={{ paddingVertical: theme.space.xl }} />;
+  return <View style={{ paddingVertical: useTheme().space.xl }}><Spinner tone="textMuted" /></View>;
 }

@@ -1,25 +1,27 @@
-import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Animated, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { Icon } from './Icon';
+import { useReduceMotion } from './Fade';
+import { Icon, Spinner } from './Icon';
 
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
-  tone?: 'primary' | 'accent' | 'surface' | 'danger';
+  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
+  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger';
   // small は人の名前など、主ボタンより小さいボタン。
   size?: 'large' | 'small';
+  // disabled は、条件がそろわずに押せないとき。面をうすくする。
   disabled?: boolean;
-  // busy は処理中。押せない見た目にし、文字の横に回る印を出す。
+  // busy は処理中。見た目を変えずに、押しても受けない。長引いたときだけ、主ボタンの文字の左に回る印を出す。
   busy?: boolean;
   icon?: IconName;
   // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
-  // mark はアイコンか文字の右に添える印。読み上げからは隠したもの。
+  // mark はアイコンの右、文字の左に添える印。読み上げからは隠したもの。
   mark?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
@@ -27,40 +29,62 @@ type ButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
+// 押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
-  label, onPress, tone = 'primary', size = 'large', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, mark,
+  label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, icon, iconOnly = false, selected, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
-  const disabled = disabledProp || busy;
   const quiet = tone === 'danger';
-  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', surface: 'text', danger: 'danger' } as const)[tone];
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger' } as const)[tone];
   const variant = quiet ? 'overline' : 'button';
-  const scale = useTextScale(variant);
+  const textScale = useTextScale(variant);
+  const still = useReduceMotion();
+  const sinks = !quiet && !still;
+  const [pressed, setPressed] = useState(false);
+  const [scale] = useState(() => new Animated.Value(1));
+  const { motion } = theme;
+  const press = (down: boolean) => {
+    setPressed(down);
+    if (!sinks) return;
+    (down ? Animated.timing(scale, { toValue: motion.press.scale, duration: motion.press.duration, useNativeDriver: true })
+      : Animated.spring(scale, { toValue: 1, ...motion.tastePop, useNativeDriver: true })).start();
+  };
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={accessibilityValue === undefined ? undefined : { text: accessibilityValue }}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled, busy, selected }}
-      disabled={disabled}
+      accessibilityState={{ busy, selected }}
+      disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [{
+      onPressIn={() => press(true)}
+      onPressOut={() => press(false)}
+      style={[{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
         minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
         backgroundColor: quiet ? 'transparent' : disabled ? theme.colors.disabledSurface : theme.colors[tone],
-        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+        opacity: pressed && !sinks ? theme.opacity.pressed : theme.opacity.resting,
+        transform: [{ scale }],
       }, style]}
     >
-      {busy && <ActivityIndicator color={theme.colors.disabledText} />}
-      {icon && !busy && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={scale} />}
-      {!iconOnly && <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>}
+      {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />}
       {mark}
-    </Pressable>
+      {!iconOnly && (
+        <View style={{ flexShrink: 1 }}>
+          {busy && size === 'large' && (
+            <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
+          )}
+          <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
+        </View>
+      )}
+    </AnimatedPressable>
   );
 }

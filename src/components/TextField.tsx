@@ -11,7 +11,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
   label: string;
   value: string;
   onChangeText: (value: string) => void;
-  // memo は改行を入れられる高い欄。
+  // memo は改行を入れられる欄。
   memo?: boolean;
   // unit は値のすぐ右に出す単位。
   unit?: string;
@@ -42,9 +42,8 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const nameScale = useTextScale('caption');
   const variant = required ? 'label' : 'body';
   const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
+  const inset = theme.size.fieldInset;
   const nameHeight = theme.typography.caption.lineHeight * nameScale + theme.space.hair;
-  // 標準の文字で、名前と 1 行の値が面の上下の中央に収まる余白。
-  const inset = (theme.size.field - theme.typography.caption.lineHeight - theme.space.hair - lineHeight) / 2;
   const missing = required && value.trim() === '';
   // 右の余白。右端にボタンがあれば、その分を空ける。
   const right = action ? theme.size.touch + theme.space.xs : theme.space.lg;
@@ -69,7 +68,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
         onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={{
-          flexGrow: 1, minHeight: memo ? theme.size.memo : theme.size.field,
+          flexGrow: 1, minHeight: theme.size.field,
           paddingLeft: theme.space.lg, paddingRight: right, paddingTop: inset + nameHeight, paddingBottom: inset,
           fontSize, fontWeight, lineHeight, color: error ? theme.colors.danger : theme.colors.text, textAlignVertical: 'top',
         }}

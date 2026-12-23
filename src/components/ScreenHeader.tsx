@@ -16,13 +16,13 @@ export function ScreenTitle({ title, action }: { title?: string; action?: ReactN
 }
 
 // 戻るのある画面の上端。左に戻るの山形、中央に日時、右に操作のアイコン。本文とともにスクロールする。
-export function BackBar({ label = '戻る', onBack, disabled, children, action }: {
-  label?: string; onBack: () => void; disabled?: boolean; children?: ReactNode; action?: ReactNode;
+export function BackBar({ label = '戻る', onBack, busy, children, action }: {
+  label?: string; onBack: () => void; busy?: boolean; children?: ReactNode; action?: ReactNode;
 }) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -theme.space.md, marginBottom: theme.space.sm }}>
-      <IconButton icon="back" label={label} tone="text" disabled={disabled} onPress={onBack} />
+      <IconButton icon="back" label={label} tone="text" busy={busy} onPress={onBack} />
       {children}
       {action ?? <View style={{ width: theme.size.touch }} />}
     </View>

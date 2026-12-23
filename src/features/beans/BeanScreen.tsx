@@ -15,7 +15,7 @@ export function BeanScreen({ bean }: { bean?: Bean }) {
   const leave = () => { allowLeave(); router.back(); };
 
   async function remove(target: Bean) {
-    if (!begin('delete')) return;
+    if (!begin()) return;
     try {
       await deleteBean(target.id);
     } catch (error) {
@@ -44,7 +44,7 @@ export function BeanScreen({ bean }: { bean?: Bean }) {
     <>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <BeanForm form={form} onSaved={leave} header={
-        <BackBar disabled={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" disabled={busy} onPress={() => confirmDelete(bean)} />} />
+        <BackBar busy={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" busy={busy} onPress={() => confirmDelete(bean)} />} />
       } />
     </>
   );

@@ -54,11 +54,11 @@ function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
         <CellGroup>
           <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
             onSubmitEditing={() => { if (issue === null) void add(name); }}
-            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" disabled={busy || issue !== null} onPress={() => { void add(name); }} />} />
+            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" busy={busy} disabled={issue !== null} onPress={() => { void add(name); }} />} />
         </CellGroup>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
           {people.filter(({ id }) => !isPresent(id)).map((person) => (
-            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} disabled={busy} onPress={() => { void add(personLabel(person)); }} />
+            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} busy={busy} onPress={() => { void add(personLabel(person)); }} />
           ))}
         </View>
       </View>

@@ -5,7 +5,9 @@ import type { RoastId } from '../domain/choices';
 // 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は提案・いま注いでいる最中だけに使う。味わいは tasteColors の 9 色で表す。
 const lightColors = {
   background: '#FFFCF8',
+  // surfacePressed は押しているあいだの面。
   surface: '#F4EDE3',
+  surfacePressed: '#E9DFD1',
   text: '#2B1A11',
   // textMuted は名前と単位。
   textMuted: '#746357',
@@ -36,6 +38,7 @@ type ThemeColors = { [Key in keyof typeof lightColors]: string };
 const darkColors: ThemeColors = {
   background: '#15100C',
   surface: '#2A2019',
+  surfacePressed: '#3A2D23',
   text: '#F6ECE1',
   textMuted: '#B7A698',
   primary: '#F2E4D4',
@@ -168,7 +171,7 @@ const shared = {
   },
   // 味わいの小さな印の大きさ（pt）。名前の意味は tasteMap と同じ。
   tasteMark: {
-    beads: { side: 28, even: 8, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
+    beads: { side: 28, even: 5, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
     goal: 4,
   },
   // これまでの味わいの図と、一覧に添えるその小さな印の大きさ（pt）。side は粒を並べる正方形の一辺、centers は 3 つの行（か列）の中心。
@@ -190,29 +193,33 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタン、touch は押せる大きさの下限で、投目の行・人の名前・見出しの行・下のタブの帯の高さも同じ。
-  // condition・field・bean・memo・clock は、条件・文字の欄・豆・メモ・時計の面の高さ。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅、glyphColumn は記録の一覧の味わいの小さな印の列の幅、fact は記録の一覧の数字の列の幅。
+  // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、fact は記録の一覧の数字の列の幅。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconClear は味わいを消す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, bean: 56, memo: 112, clock: 140, clockTop: 30, apply: 52, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, leading: 40, glyphColumn: 44, fact: 56,
+    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, clockTop: 30, apply: 52, row: 66,
+    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, fact: 56,
     iconMark: 14, iconSmall: 18, iconClear: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
-  // locked は味わいを書き換えられないときの、選んでいない粒の薄さ。
-  opacity: { pressed: 0.6, resting: 1, hidden: 0, locked: 0.35 },
+  // pressed は、面のないアイコンと文字のボタンを押しているあいだの薄さ。
+  opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
   // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
+  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと tastePop で戻る。
   // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものが現れ始めるときの大きさの倍率。
+  // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
     tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
     tastePop: { stiffness: 260, damping: 17, mass: 1 },
     tasteWord: 150,
+    press: { scale: 0.97, duration: 100 },
     fade: 200,
     appearFrom: 0.8,
+    wait: 400,
     pulse: 800,
     pulseLow: 0.5,
   },

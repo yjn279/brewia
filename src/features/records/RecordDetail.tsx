@@ -3,28 +3,29 @@ import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, Button, ConditionCells, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
+import { haptic } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
-import type { Bean, Person } from '@/domain/types';
+import type { Bean, Brew, Person } from '@/domain/types';
 import { BeanChooser } from '@/features/beans/BeanChooser';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import type { RecordEntry } from './model';
-import { TastingNotes, TastingPeople, useTasting } from './Tasting';
+import { TastingPart, useTasting } from './Tasting';
 
-// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
-// 上から、戻る・日時・削除、豆、飲んだ人と味わいの図、総抽出時間と条件、投目、メモ。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
-export function RecordDetail({ entry, beans: initialBeans, people }: { entry: RecordEntry; beans: Bean[]; people: Person[] }) {
+// 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えがあるときだけ出る「確定」でまとめて保存し、開いたもとの画面に戻る。
+// 上から、戻る・日時・削除、豆、味わいの部分（飲んだ人、図、メモ）、総抽出時間と条件、投目。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
+export function RecordDetail({ entry, beans: initialBeans, brews, people }: { entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[] }) {
   const theme = useTheme();
   const [beans, setBeans] = useState(initialBeans);
   const tasting = useTasting(entry.brew, people);
-  const { brew, draft, setDraft, setNumber, setPour, check, operation, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, setNumber, setPour, check, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const allowLeave = useConfirmDiscard(check.changed);
 
   async function confirm() {
     const edit = check.edit;
-    if (!check.changed || edit === null || !begin('save')) return;
+    if (!check.changed || edit === null || !begin()) return;
     Keyboard.dismiss();
     try {
       await updateBrew(brew.id, edit);
@@ -34,14 +35,14 @@ export function RecordDetail({ entry, beans: initialBeans, people }: { entry: Re
       end();
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
+    haptic(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
     AccessibilityInfo.announceForAccessibility('保存しました');
     allowLeave();
     router.back();
   }
 
   async function remove() {
-    if (!begin('delete')) return;
+    if (!begin()) return;
     try {
       await deleteBrew(brew.id);
     } catch (cause) {
@@ -64,27 +65,26 @@ export function RecordDetail({ entry, beans: initialBeans, people }: { entry: Re
   }
 
   return (
-    <Screen footer={
-      <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
+    <Screen footerIdle={!check.changed} footer={
+      <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={busy} disabled={!check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" disabled={busy} onPress={confirmDelete} />}>
-        <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{entry.date}</AppText>
+      <BackBar busy={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" busy={busy} onPress={confirmDelete} />}>
+        <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{`${entry.date} ${entry.time}`}</AppText>
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
         <View style={{ gap: theme.space.lg }}>
-          <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen, all) => {
+          <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
             setBeans(all);
             setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
           }} />
-          <TastingPeople tasting={tasting} bean={bean} />
+          <TastingPart tasting={tasting} bean={bean} />
         </View>
         <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>
           <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
             onChange={(value) => setNumber('durationSec', value)} disabled={busy} />
         </ConditionCells>
         {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
-        <TastingNotes tasting={tasting} />
       </View>
     </Screen>
   );
