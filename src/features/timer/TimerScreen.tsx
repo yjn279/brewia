@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ClockField, ConditionFacts, Fade, Icon, Loading, PourList, Screen, TasteGlyph, useReduceMotion } from '@/components';
+import { AppText, BeanChooser, Button, ClockField, ConditionFacts, Fade, Icon, IconButton, Loading, PourList, Screen, TasteGlyph, useReduceMotion } from '@/components';
 import { describeTaste } from '@/components/taste';
 import * as db from '@/db';
 import type { Brew } from '@/domain/types';
@@ -55,13 +55,13 @@ function NextCup({ previous, suggestion, applied, disabled, onApply }: {
   );
 }
 
-// 用意・計測中・味わいの状態で同じ 1 つの並び。上から、使う豆、時計、条件、その下に用意では前回の味わいと提案の行、計測中と味わいの状態は投目。
+// 用意・計測中・抽出の確定で同じ 1 つの並び。上から、使う豆、時計、条件、その下に用意では前回の味わいと提案の行、計測中と抽出の確定は投目。
 // 「開始」と「終了」を押しても、豆の名前・時計・条件・投目は同じ部品のまま同じ位置と大きさに留まる。
 // 用意では条件の 4 つの数字をその場で書き換えられ、計測中は同じ数字が読むだけになる。
-// 味わいの状態（tasting がある）では、時計が総抽出時間の欄になり、条件と投目の数字とともに、tasting の下書きをその場で書き換える欄になる。豆は選び直せない。
+// 抽出の確定（tasting がある）では、時計が総抽出時間の欄になり、条件と投目の数字とともに、tasting の下書きをその場で書き換える欄になる。豆は選び直せない。
 // 計測に入ると、豆の山形・提案の動き・提案の行は薄れて消え、投目の並びはその場に薄く現れる。
 // left は、この画面で計測に入る直前の用意の状態。開き直して計測中から始まったときは null で、動きなしで計測中の並びを出す。
-// fade は、計測に入る動きを付けるか（この画面で計測に入り、「視差効果を減らす」がオフのとき）。head と tail は、計測中に本文を送って見せる範囲の上端（時計と条件）と下端（投目の並び）。
+// fade は、計測に入る動きを付けるか（この画面で計測に入り、「視差効果を減らす」がオフのとき）。head と tail は、計測中と抽出の確定で本文を送って見せる範囲の上端（時計と条件）と下端（投目の並び）。
 function TimerBody({ state, left, fade, timer, head, tail, tasting }: {
   state: ReadyState | RunningState | FinishedState; left: ReadyState | null; fade: boolean; timer: Timer; head: RefObject<HostInstance | null>; tail: RefObject<HostInstance | null>;
   tasting?: Tasting;
@@ -119,29 +119,34 @@ function TimerBody({ state, left, fade, timer, head, tail, tasting }: {
   );
 }
 
-// 下の帯の「確定」の見え方。押したときの処理は、味わいの状態が ref に置く。
+// 下の帯の「確定」の見え方。押したときの処理は、終了後の状態が ref に置く。
 type Confirm = { saving: boolean; disabled: boolean };
 
-// 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいの部分を 1 つの下書きで持つ。
-// 本文の並びは計測中と同じで、投目の下に記録の画面と同じ味わいの部分（飲んだ人と図、メモ、名前の面）を続けて置く。pad は図の全体の範囲。
-// 下の帯の「確定」は、書き換えがあれば 1 回でまとめて保存して知らせ、なければ保存せずに、次の一杯の用意に戻す。誤りのある欄がある間は押せない。
-// 保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
-function FinishedBrew({ state, timer, head, tail, confirmRef, setConfirm, pad }: {
-  state: FinishedState; timer: Timer; head: RefObject<HostInstance | null>; tail: RefObject<HostInstance | null>;
-  confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void; pad: RefObject<HostInstance | null>;
+// 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいを 1 つの下書きで持ち、2 つのページで分けて書く。
+// 抽出の確定（page が brew）は、計測中と同じ並びで抽出の内容を直す。味の評価のページ（page が taste）は、左上の「抽出に戻る」の山形の下に、
+// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ、名前の面）を置く。
+// 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
+// 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
+// 抽出の確定で保存した抽出は、以後の比べの基準にする。
+function FinishedBrew({ state, timer, page, setPage, head, tail, confirmRef, setConfirm }: {
+  state: FinishedState; timer: Timer; page: 'brew' | 'taste'; setPage: (page: 'brew' | 'taste') => void;
+  head: RefObject<HostInstance | null>; tail: RefObject<HostInstance | null>;
+  confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void;
 }) {
   const theme = useTheme();
   const tasting = useTasting(state.brew, state.selfName);
-  const { brew, draft, check, operation, busy, begin, end } = tasting;
+  const { brew, applySaved, draft, check, operation, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
+  const leave = () => (page === 'brew' ? setPage('taste') : timer.next());
 
   async function confirm() {
     if (busy) return;
     Keyboard.dismiss();
-    if (!check.changed) { timer.next(); return; }
+    if (!check.changed) { leave(); return; }
     if (check.edit === null || !begin('save')) return;
+    let saved: Brew;
     try {
-      await saveTasting(db, brew, draft);
+      saved = await saveTasting(db, brew, draft);
     } catch (cause) {
       console.error('抽出の記録を保存できませんでした。', cause);
       Alert.alert('保存できませんでした', '書き換えた内容はそのままです。もう一度「確定」を押してください。', [{ text: '閉じる' }]);
@@ -150,20 +155,22 @@ function FinishedBrew({ state, timer, head, tail, confirmRef, setConfirm, pad }:
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((cause: unknown) => console.error('触覚の反応を返せませんでした。', cause));
     AccessibilityInfo.announceForAccessibility('保存しました');
-    timer.next();
+    applySaved(saved);
+    leave();
     end();
   }
   useEffect(() => { confirmRef.current = () => { void confirm(); }; });
   useEffect(() => { setConfirm({ saving: operation === 'save', disabled: busy || blocked }); }, [operation, busy, blocked, setConfirm]);
 
+  if (page === 'brew') return <TimerBody state={state} left={null} fade={false} timer={timer} head={head} tail={tail} tasting={tasting} />;
   return (
     <>
-      <TimerBody state={state} left={null} fade={false} timer={timer} head={head} tail={tail} tasting={tasting} />
-      <Fade shown initial={false} style={{ gap: theme.space.xl }}>
-        <TastingPeople tasting={tasting} padRef={pad} />
-        <TastingNotes tasting={tasting} />
-        <TastingSheets tasting={tasting} guestNames={state.guestNames} />
-      </Fade>
+      <View style={{ flexDirection: 'row', marginHorizontal: -theme.space.sm }}>
+        <IconButton icon="back" label="抽出に戻る" disabled={busy} onPress={() => { Keyboard.dismiss(); setPage('brew'); }} />
+      </View>
+      <TastingPeople tasting={tasting} />
+      <TastingNotes tasting={tasting} />
+      <TastingSheets tasting={tasting} guestNames={state.guestNames} />
     </>
   );
 }
@@ -207,13 +214,17 @@ export default function TimerScreen() {
   const [confirm, setConfirm] = useState<Confirm>({ saving: false, disabled: false });
   const still = useReduceMotion();
   const fade = left !== null && !still;
-  // 本文は、いまの状態で操作するものが見える位置まで送る。用意は上端、計測中は時計からいちばん新しい投目まで、味わいは図の全体。
+  // 味の評価のページを開いている抽出の id。抽出の確定のあいだと、ほかの状態では null。
+  const [tasteOf, setTasteOf] = useState<number | null>(null);
+  const page = state.status === 'finished' && tasteOf === state.brew.id ? 'taste' : 'brew';
+  // 本文は、いまの状態で操作するものが見える位置まで送る。用意と味の評価のページは上端、計測中と抽出の確定は時計からいちばん新しい投目まで。
   const head = useRef<HostInstance>(null);
   const tail = useRef<HostInstance>(null);
-  const pad = useRef<HostInstance>(null);
   const focus = state.status === 'ready' ? { key: 'ready', range: null, animated: false }
     : state.status === 'running' ? { key: `running-${state.session.pours.length}`, range: [head, tail] as const, animated: false }
-    : state.status === 'finished' ? { key: `finished-${state.brew.id}`, range: [pad, pad] as const, animated: !still }
+    : state.status === 'finished' ? (page === 'taste'
+      ? { key: `taste-${state.brew.id}`, range: null, animated: false }
+      : { key: `finished-${state.brew.id}`, range: [head, tail] as const, animated: false })
     : undefined;
   const startControl = state.status === 'ready' && (
     <Button label="開始" size="large" busy={busy} disabled={disabled || !validateConditions(state.form).valid} onPress={() => {
@@ -226,7 +237,7 @@ export default function TimerScreen() {
   );
   const finishedControl = state.status === 'finished' && (
     <Button label="確定" size="large" busy={confirm.saving || busy} disabled={confirm.disabled || busy} onPress={() => confirmRef.current()}
-      accessibilityHint="書いたものを保存し、次の一杯の用意に戻ります" />
+      accessibilityHint={page === 'brew' ? '抽出を保存し、味わいを書くページへ進みます' : '味わいを保存し、次の一杯の用意に戻ります'} />
   );
   return (
     <Screen edges={['top', 'left', 'right']} footer={startControl || runningControl || finishedControl || undefined} focus={focus} contentStyle={{ gap: theme.space.lg, paddingBottom: theme.space.lg }}>
@@ -236,7 +247,8 @@ export default function TimerScreen() {
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
       {state.status === 'finished'
-        ? <FinishedBrew key={state.brew.id} state={state} timer={timer} head={head} tail={tail} confirmRef={confirmRef} setConfirm={setConfirm} pad={pad} />
+        ? <FinishedBrew key={state.brew.id} state={state} timer={timer} page={page} setPage={(next) => setTasteOf(next === 'taste' ? state.brew.id : null)}
+          head={head} tail={tail} confirmRef={confirmRef} setConfirm={setConfirm} />
         : state.status !== 'loading' && <TimerBody key={state.bean?.id ?? 'none'} state={state} left={left} fade={fade} timer={timer} head={head} tail={tail} />}
     </Screen>
   );

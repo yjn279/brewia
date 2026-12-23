@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBaseTabProps, createStandardRouterNavigator, TabRouter, useFocusEffect, useNavigation, type NavigatorContentProps, type TabNavigationState, type TabRouterOptions } from 'expo-router';
 import { useTheme, type IconName } from '../theme';
 import { Icon } from './Icon';
+import { BelowScreenContext } from './Screen';
 
 type TabOptions = { title: string; icon: IconName };
 
@@ -78,6 +79,8 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
   const scroll = useRef<ScrollViewInstance>(null);
   const dragging = useRef(false);
   const [held, setHeld] = useState(false);
+  // 下のタブの帯の高さ。ページの画面は帯の上で終わるので、キーボードが重なる高さを求めるのに渡す。
+  const [tabBarHeight, setTabBarHeight] = useState(0);
   // スワイプの途中は、下のタブの選択中の印を、半分を越えたページに置く。
   // 止まって別のページへ移るときは、フォーカスが移るまでその印のままにし、元のページに一瞬戻らないようにする。フォーカスが移ったら捨てる。
   const [draggedPage, setDraggedPage] = useState<number | null>(null);
@@ -143,12 +146,12 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
                 pointerEvents={current ? 'auto' : 'none'}
                 style={{ width }}
               >
-                {descriptors[route.key].render()}
+                <BelowScreenContext value={tabBarHeight}>{descriptors[route.key].render()}</BelowScreenContext>
               </View>
             );
           })}
         </ScrollView>
-        <View style={{
+        <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)} style={{
           flexDirection: 'row', backgroundColor: theme.colors.background,
           borderTopWidth: theme.borderWidth.regular, borderTopColor: theme.colors.divider,
           paddingTop: theme.space.sm, paddingBottom: Math.max(insets.bottom, theme.space.sm),

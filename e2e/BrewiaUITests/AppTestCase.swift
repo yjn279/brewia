@@ -123,13 +123,13 @@ class AppTestCase: XCTestCase {
         }
     }
 
-    /// 欄に文字を足す。キーボードは出したままにする。
+    /// 欄に文字を足す。1 字ずつ typeText を呼び、人が続けて押せる間隔で打つ。キーボードは出したままにする。
     func type(_ text: String, into label: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = field(label)
         reveal(target)
         tap(target, file: file, line: line)
         waitForKeyboard(true, file: file, line: line)
-        target.typeText(text)
+        for character in text { target.typeText(String(character)) }
     }
 
     /// 欄の左の余白を押して、キーボードを閉じる。

@@ -3,7 +3,7 @@ import { createTestDb } from '@/db/testing';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { advanceSession, completedBrew, restoreTimer, timerSuggestion, type TimerState } from './model';
-import { recordDraft } from '@/features/records/model';
+import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { finishTimer, nextTimer, readTimer, saveTasting } from './storage';
 
 let repository: Repository;
@@ -33,7 +33,7 @@ describe('計測の保存と復旧', () => {
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(timerSuggestion(state)?.kind).toBe('adjust');
   });
-  it('「確定」のあとは、先に読み直しが積まれていても味わいの状態から用意に戻り、用意ならそのまま', async () => {
+  it('「確定」のあとは、先に読み直しが積まれていても終了後の状態から用意に戻り、用意ならそのまま', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
     const finished: TimerState = { status: 'finished', bean: (await repository.listBeans())[0], brew, guestNames: [], selfName: null };
@@ -73,6 +73,20 @@ describe('計測の保存と復旧', () => {
     expect(update).not.toHaveBeenCalled();
     await saveTasting(repository, brew, { ...recordDraft(brew), notes: 'タイマーで書いた' });
     expect(await repository.getBrew(brew.id)).toEqual({ ...edited, notes: 'タイマーで書いた' });
+  });
+  it('抽出の確定の「確定」は保存後の抽出を返し、それを基準にすると、味の評価のページで何も書かない「確定」は書き込まない', async () => {
+    await repository.saveTimerSession(session);
+    const brew = await finishTimer(repository, session, 151000);
+    const initial = recordDraft(brew);
+    const draft = { ...initial, conditions: { ...initial.conditions, waterTemp: '90' } };
+    const saved = await saveTasting(repository, brew, draft);
+    expect(saved).toEqual(await repository.getBrew(brew.id));
+    expect(saved.waterTemp).toBe(90);
+    const next = withSaved(draft, brew, saved);
+    expect(checkRecord(saved, next).changed).toBe(false);
+    const update = jest.spyOn(repository, 'updateBrew');
+    expect(await saveTasting(repository, saved, next)).toEqual(saved);
+    expect(update).not.toHaveBeenCalled();
   });
   it('「確定」は、抽出が消されていれば保存せずに失敗する', async () => {
     await repository.saveTimerSession(session);

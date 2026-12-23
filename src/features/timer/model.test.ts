@@ -109,7 +109,7 @@ describe('タイマー画面の状態', () => {
     expect(timerSuggestion(state)?.kind).toBe('keep');
     expect(applySuggestion(state)).toBe(state);
   });
-  it('味わいの状態は、保存した抽出が残っていれば読み直しで保ち（豆と抽出は今の内容にする）、消えていれば用意に戻る', () => {
+  it('終了後の状態は、保存した抽出が残っていれば読み直しで保ち（豆と抽出は今の内容にする）、消えていれば用意に戻る', () => {
     const finished: TimerState = { status: 'finished', bean: beans[1], brew: brew(5, 2), guestNames: ['ゆう'], selfName: null };
     const renamed = { ...beans[1], name: '新しい名前' };
     const tasted = brew(5, 2, { notes: '記録のタブで書いた' });
