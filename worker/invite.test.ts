@@ -225,6 +225,17 @@ describe('回答を書く', () => {
     expect(names.sort()).toEqual(letters);
   });
 
+  it('同じ時刻に書かれても、時計が戻っても、answeredAt は書かれた順に進む', async () => {
+    const { env } = fake();
+    const invite = await issue(env);
+    await send(env, answer(invite.token));
+    await send(env, answer(invite.token, { answer: secret('b') }));
+    clock.mockReturnValue(START - 1000);
+    await send(env, answer(invite.token));
+    const times = (await answersOf(env, invite)).map(({ answeredAt }: { answeredAt: number }) => answeredAt);
+    expect(times).toEqual([START + 1, START + 2]);
+  });
+
   it('21 人目は 409 で、書いた人の書き直しはできる', async () => {
     const { env } = fake();
     const invite = await issue(env);

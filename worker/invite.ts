@@ -53,7 +53,9 @@ export class Invite extends DurableObject {
     if (!stored) return 'gone';
     const others = stored.answers.filter(({ id }) => id !== answer.id);
     if (others.length >= MAX_ANSWERS) return 'full';
-    this.#save({ ...stored, answers: [...others, { ...answer, answeredAt: Date.now() }] });
+    // アプリは answeredAt が前より新しい回答だけを取り込むので、同じ時刻に書かれても、時計が戻っても、必ず進める。
+    const answeredAt = Math.max(Date.now(), (stored.answers.at(-1)?.answeredAt ?? 0) + 1);
+    this.#save({ ...stored, answers: [...others, { ...answer, answeredAt }] });
     return 'written';
   }
 
