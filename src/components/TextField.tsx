@@ -42,9 +42,8 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const nameScale = useTextScale('caption');
   const variant = required ? 'label' : 'body';
   const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
+  const inset = theme.size.fieldInset;
   const nameHeight = theme.typography.caption.lineHeight * nameScale + theme.space.hair;
-  // 標準の文字で、名前と 1 行の値が面の上下の中央に収まる余白。
-  const inset = (theme.size.field - theme.typography.caption.lineHeight - theme.space.hair - lineHeight) / 2;
   const missing = required && value.trim() === '';
   // 右の余白。右端にボタンがあれば、その分を空ける。
   const right = action ? theme.size.touch + theme.space.xs : theme.space.lg;

@@ -1,31 +1,21 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import { AppText, Fade, Icon, TasteMark } from '@/components';
-import { describeTaste } from '@/components/taste';
-import type { Taste } from '@/domain/types';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, Fade } from '@/components';
 import { useTheme } from '@/theme';
 
-// 前回の味わいの小さな印と、提案の反映。反映できる変更があるときは、印を中に置いた全幅のボタンにする。反映すると面と文字が薄れて消え、印だけが残る。
-// 提案どおりに続けるときは、続けるアイコンを添える。変わる項目と値は条件の面が示す。
-// 印と「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。
-// taste は前回の自分の味わい、spoken は「次の一杯」の読み上げ、keep は提案どおりに続けるとき。
-export function NextCup({ taste, spoken, keep, applicable, onApply }: { taste: Taste | null; spoken: string; keep: boolean; applicable: boolean; onApply: () => void }) {
+// 次の一杯の提案の反映。反映できる変更があるあいだだけ全幅のボタンを出し、反映するとボタンごと薄れて消える。変わる項目と値は条件の面が示す。
+// 「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。spoken はその値。
+// mark は語の左に置く印。前回の味わいを豆の面に出せない、案内だけで渡す。
+export function NextCup({ spoken, applicable, onApply, mark }: { spoken: string; applicable: boolean; onApply: () => void; mark?: ReactNode }) {
   const theme = useTheme();
   return (
-    <View style={{ minHeight: theme.size.apply, justifyContent: 'center' }}>
-      {([['次の一杯', spoken], ['前回の味わい', describeTaste(taste)]] as const).map(([label, value]) => value !== '' && (
-        <View key={label} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }} pointerEvents="none" style={StyleSheet.absoluteFill} />
-      ))}
-      <Fade style={StyleSheet.absoluteFill}>
-        {applicable && (
-          <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel="提案を反映" onPress={onApply}
-            style={({ pressed }) => ({ flex: 1, borderRadius: theme.radius.full, backgroundColor: theme.colors.accentSurface, opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })} />
-        )}
+    <View style={{ minHeight: theme.size.apply }}>
+      {spoken !== '' && (
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      )}
+      <Fade>
+        {applicable && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" mark={mark} onPress={onApply} style={{ minHeight: theme.size.apply, gap: theme.space.md }} />}
       </Fade>
-      <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.md }}>
-        <TasteMark value={taste} tinted={applicable} />
-        {keep && <Icon name="keep" tone="accent" />}
-        <Fade>{applicable && <AppText variant="button" tone="accent" accessibilityElementsHidden>反映</AppText>}</Fade>
-      </View>
     </View>
   );
 }

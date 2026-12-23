@@ -190,12 +190,12 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタン、touch は押せる大きさの下限で、投目の行・人の名前・見出しの行・下のタブの帯の高さも同じ。
-  // condition・field・bean・memo・clock は、条件・文字の欄・豆・メモ・時計の面の高さ。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
+  // condition・field・memo・clock は、条件・文字と選択の欄・メモ・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅、glyphColumn は記録の一覧の味わいの小さな印の列の幅、fact は記録の一覧の数字の列の幅。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconClear は味わいを消す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, bean: 56, memo: 112, clock: 140, clockTop: 30, apply: 52, row: 66,
+    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, memo: 112, clock: 140, clockTop: 30, apply: 52, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 40, glyphColumn: 44, fact: 56,
     iconMark: 14, iconSmall: 18, iconClear: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,

@@ -18,22 +18,22 @@ import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
 
-// 用意・計測中・抽出の確定で同じ並び。上から、使う豆、条件、その下に用意では前回の味わいと提案、計測中と抽出の確定では投目。
-// 計測に入ると、豆と条件の面、提案の動き、前回の味わいと提案が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
+// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
+// 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定（tasting がある）では、条件と投目が、tasting の下書きを書き換える面に戻る。豆は選び直せない。
 function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | RunningState | FinishedState; timer: Timer; pours: RefObject<HostInstance | null>; tasting?: Tasting }) {
   const theme = useTheme();
   const ready = state.status === 'ready' ? state : null;
   const disabled = timer.busy || timer.loadFailed;
-  const previous = ready && previousBrew(ready);
+  const previous = ready ? previousBrew(ready) : undefined;
   const suggestion = ready && timerSuggestion(ready);
   const deltas = suggestion ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
   return (
-    <View style={{ paddingTop: theme.space.edge, gap: theme.space.sm }}>
+    <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake report={timer.report} />}
-      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
+      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} previous={previous && tasteOf(previous, SELF_ID)} locked={!ready} disabled={disabled} onChoose={(bean) => timer.selectBean(bean === null ? null : String(bean.id))} />
       <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting && (tasting.busy || disabled)} />
       <View style={{ marginTop: theme.space.xs }}>
         <Fade>
@@ -42,10 +42,7 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
           )}
         </Fade>
         <Fade style={!ready && { position: 'absolute', top: 0, left: 0, right: 0 }}>
-          {previous && (
-            <NextCup taste={tasteOf(previous, SELF_ID)} spoken={suggestion ? spokenSuggestion(suggestion, deltas) : ''} keep={suggestion?.kind === 'keep'}
-              applicable={Object.values(deltas).some((delta) => delta.look === 'pending')} onApply={timer.apply} />
-          )}
+          {suggestion && <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={Object.values(deltas).some((delta) => delta.look === 'pending')} onApply={timer.apply} />}
         </Fade>
       </View>
     </View>
@@ -148,9 +145,9 @@ export default function TimerScreen() {
   // 終了の保存に失敗した。
   const failed = running !== null && running.endedAt !== null && !busy;
   // 本文は、いまの状態で見たいものが見える位置まで送る。用意と味の評価のページと、失敗の知らせがあるときは上端、計測中と抽出の確定は、いちばん新しい投目まで。
-  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の名前が切れずに送れるのは、名前の上の余白まで。
+  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
-  const focus = timer.error ? { key: 'error' } : running ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.edge + theme.space.lg, pin: true }
+  const focus = timer.error ? { key: 'error' } : running ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.md + theme.size.fieldInset, pin: true }
     : state.status === 'finished' ? (page === 'taste' ? { key: `taste-${state.brew.id}` } : { key: `finished-${state.brew.id}`, latest: pours, slack: theme.size.clockTop })
     : { key: state.status };
   const footer = running ? <RunningControls state={running} failed={failed} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />

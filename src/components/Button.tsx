@@ -7,8 +7,8 @@ import { Icon, Spinner } from './Icon';
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
-  tone?: 'primary' | 'accent' | 'surface' | 'danger';
+  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
+  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger';
   // small は人の名前など、主ボタンより小さいボタン。
   size?: 'large' | 'small';
   // disabled は、条件がそろわずに押せないとき。面をうすくする。
@@ -20,7 +20,7 @@ type ButtonProps = {
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
-  // mark はアイコンか文字の右に添える印。読み上げからは隠したもの。
+  // mark はアイコンの右、文字の左に添える印。読み上げからは隠したもの。
   mark?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
@@ -35,7 +35,7 @@ export function Button({
 }: ButtonProps) {
   const theme = useTheme();
   const quiet = tone === 'danger';
-  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', surface: 'text', danger: 'danger' } as const)[tone];
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger' } as const)[tone];
   const variant = quiet ? 'overline' : 'button';
   const scale = useTextScale(variant);
   return (
@@ -58,6 +58,7 @@ export function Button({
       }, style]}
     >
       {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={scale} />}
+      {mark}
       {!iconOnly && (
         <View style={{ flexShrink: 1 }}>
           {busy && size === 'large' && (
@@ -66,7 +67,6 @@ export function Button({
           <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
         </View>
       )}
-      {mark}
     </Pressable>
   );
 }

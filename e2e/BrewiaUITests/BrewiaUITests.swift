@@ -148,8 +148,8 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(clock.frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
             for label in ["使う豆"] + conditionLabels + (1...number).map({ "\($0) 投目" }) {
                 let frame = element(label).frame
-                // 面の上下の余白を除いた、文字のある範囲。
-                XCTAssertTrue(frame.midY - 12 >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
+                // 面の上下の余白を除いた、文字のある範囲。使う豆は、名前と値の 2 行。
+                XCTAssertTrue(frame.midY - (label == "使う豆" ? 22 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
             }
             tap("\(number) 投目の注ぎ終わり")
         }
@@ -186,7 +186,8 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("開始"))
         waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
-        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は押せない")
+        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は、押すと豆を選ぶ面の一部")
+        XCTAssertEqual(value(element("前回の味わい")), "未記録")
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
@@ -683,6 +684,9 @@ final class BrewiaUITests: AppTestCase {
         }
         XCTAssertFalse(element("豆量の提案").exists)
         XCTAssertFalse(element("湯量の提案").exists)
+        let last = element("前回の味わい"), bean = button("使う豆").frame
+        XCTAssertEqual(value(last), "酸味")
+        XCTAssertTrue(bean.contains(last.frame) && last.frame.minX > bean.midX, "使う豆の面の右端に、前回の味わいの印が出る")
         XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 93 ℃ に上げる、前回は酸っぱかった")
         turn("湯温", by: 3)
         waitUntil("湯温 95 では下げる向き") { value(element("湯温の提案")) == "93 ℃ に下げる" }
@@ -705,6 +709,9 @@ final class BrewiaUITests: AppTestCase {
             value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "93 度" && !dial("湯温").exists
                 && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
         }
+        XCTAssertEqual(value(last), "酸味", "前回の味わいの印は、豆の面に残る")
+        tap(x: last.frame.midX, y: last.frame.midY)
+        waitUntil("印の上を押しても、豆の一覧が開く") { button("なし").isHittable }
     }
 
     /// 「反映」で変わるのは、矢印と値を出している項目だけ。手で書き換えた、矢印のない項目はそのまま残る。

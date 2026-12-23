@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { CellRow, ConditionCells, Fade, NumberCell, PourTable, QrCode, TasteMap } from '@/components';
+import { CellRow, ConditionCells, Fade, Icon, NumberCell, PourTable, QrCode, TasteMap, TasteMark } from '@/components';
 import { conditionFields, type ConditionField } from '@/components/conditions';
+import { describeTaste } from '@/components/taste';
 import { personLabel, SELF_ID, tasteOf } from '@/domain/people';
 import type { BrewConditions, Person, Taste } from '@/domain/types';
 import { NameField } from '@/features/people/PersonScreen';
@@ -104,6 +105,7 @@ function BeadHint() {
 }
 
 // 4 ページ目。1 ページ目の条件と 3 ページ目の味わいを前回の一杯とみなした、次の一杯の提案。
+// 豆の面がないので、前回の味わいの印は「反映」の中に置く。提案どおりに続けるときは、印に続けるアイコンを添えて同じ所に出す。
 export function NextPage({ current, hint, onTouch, conditions, taste }: PageState & { conditions: BrewConditions; taste: Taste | null }) {
   const theme = useTheme();
   const [state, setState] = useState<ReadyState>(() => practiceTimer(conditions, taste));
@@ -111,6 +113,7 @@ export function NextPage({ current, hint, onTouch, conditions, taste }: PageStat
   const suggestion = timerSuggestion(state);
   if (!previous || !suggestion) throw new Error('練習の一杯がありません。');
   const deltas = suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey);
+  const last = tasteOf(previous, SELF_ID);
   const applicable = Object.values(deltas).some((delta) => delta.look === 'pending');
   const apply = () => {
     setState(applySuggestion(state));
@@ -123,7 +126,11 @@ export function NextPage({ current, hint, onTouch, conditions, taste }: PageStat
         <ConditionCells conditions={state.conditions} deltas={deltas} onChange={(field, value) => setState((before) => editCondition(before, field, value) as ReadyState)} />
         <Hint on={hint && applicable}>
           <View onTouchStart={onTouch}>
-            <NextCup taste={tasteOf(previous, SELF_ID)} spoken={spokenSuggestion(suggestion, deltas)} keep={suggestion.kind === 'keep'} applicable={applicable} onApply={apply} />
+            <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(last) }}
+              pointerEvents="none" style={[StyleSheet.absoluteFill, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.md }]}>
+              {suggestion.kind === 'keep' && <><TasteMark value={last} /><Icon name="keep" tone="accent" /></>}
+            </View>
+            <NextCup mark={<TasteMark value={last} tinted />} spoken={spokenSuggestion(suggestion, deltas)} applicable={applicable} onApply={apply} />
           </View>
         </Hint>
       </View>
