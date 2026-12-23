@@ -56,11 +56,14 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(finish.minX > pour.maxX && finish.width < pour.width, "「終了」が投目のボタンの右に、間を空けて狭く並ぶ", file: file, line: line)
     }
 
+    /// 条件の 4 つの数字の読み上げの名前。
+    let conditionLabels = ["豆量、グラム", "湯量、グラム", "挽き目、クリック、数が小さいほど細かい", "湯温、度"]
+
     /// 投目が 5 つでも、計測中は時計と最新の投目が、「終了」の直後は味わいの図の全体が見え、「確定」のあとは本文の上端から見える。
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
         XCTAssertEqual(value(element("使う豆")), "なし")
-        let steady = [element("使う豆"), element(containing: "経過時間"), element("抽出条件")]
+        let steady = [element("使う豆"), element(containing: "経過時間")] + conditionLabels.map { element($0) }
         let start = settled(button("開始"))
         let before = steady.map(\.frame)
         tap("開始")
@@ -324,6 +327,60 @@ final class BrewiaUITests: AppTestCase {
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "保存") }
     }
 
+    /// タイマーの条件の数字は、その場の欄で書き換えられる。誤りのあるあいだは「開始」を押せず、提案を反映すると欄の値が提案の値になる。
+    func testTimerConditionFields() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        for label in ["豆量、グラム", "湯温、度"] { checkKeyboard(field: label, button: "開始") }
+        let start = button("開始")
+        replace("湯温、度", with: "200")
+        closeKeyboard(besides: "湯温、度")
+        waitUntil("「開始」を押せない") { start.exists && !start.isEnabled }
+        replace("湯温、度", with: "92")
+        closeKeyboard(besides: "湯温、度")
+        waitUntil("「開始」を押せる") { start.isEnabled }
+        tap(button("提案を反映"))
+        waitUntil("挽き目と湯温が提案の値") {
+            value(field("挽き目、クリック、数が小さいほど細かい")) == "17" && value(field("湯温、度")) == "93"
+        }
+    }
+
+    /// タイマーの条件の数字は、キーボードを出したまま次の欄を押して続けて入れられる。欄を移るあいだキーボードは閉じず、入力中の欄はキーボードの上に見え、どの欄も打ったとおりの値になる。
+    func testTimerConditionFieldsInSequence() throws {
+        try launch(Sample.empty)
+        settled(button("開始"))
+        let entries = zip(conditionLabels, ["15", "250", "18", "92"])
+        for (index, (label, text)) in entries.enumerated() {
+            let target = field(label)
+            if index == 0 {
+                type(text, into: label)
+            } else {
+                tap(target)
+                waitUntil("「\(label)」が入力中") {
+                    XCTAssertGreaterThan(app.keyboards.count, 0, "「\(label)」へ移るあいだにキーボードが閉じた")
+                    return (target.value(forKey: "hasKeyboardFocus") as? Bool) == true
+                }
+                target.typeText(text)
+            }
+            XCTAssertLessThanOrEqual(settled(target).maxY, app.keyboards.firstMatch.frame.minY, label)
+            XCTAssertEqual(value(target), text, label)
+        }
+        closeKeyboard(besides: conditionLabels[conditionLabels.count - 1])
+        let start = button("開始")
+        settled(start)
+        XCTAssertTrue(start.isEnabled)
+        for (label, text) in entries { XCTAssertEqual(value(field(label)), text, label) }
+    }
+
+    /// 欄の末尾を押し、今の値を消して text に入れ替える。
+    func replace(_ label: String, with text: String) {
+        let target = field(label)
+        settled(target)
+        target.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        waitForKeyboard(true)
+        target.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(target).count) + text)
+    }
+
     /// 入力中の欄はキーボードの上に、キーボードを閉じたあとは下のボタンの上に、全体が見える。
     func checkKeyboard(field label: String, button footer: String) {
         type("1", into: label)
@@ -422,6 +479,12 @@ final class BrewiaUITests: AppTestCase {
                 capture("\(name)-end", showing: button(footer))
             }
             capture("timer", showing: button("開始"))
+            // 条件の欄に入力中のところと、誤りのある欄を出したところを撮る。
+            type("1", into: "豆量、グラム")
+            capture("timer-typing", showing: field("豆量、グラム"))
+            replace("湯温、度", with: "200")
+            closeKeyboard(besides: "湯温、度")
+            capture("timer-error", showing: field("湯温、度"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))
             captureDetail("record", footer: "確定")

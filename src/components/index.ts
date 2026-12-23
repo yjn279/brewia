@@ -4,6 +4,7 @@ export { ScreenHeader } from './ScreenHeader';
 export { Button } from './Button';
 export { Icon, IconButton, Loading } from './Icon';
 export { IssueText, TextField } from './TextField';
+export { NumberField } from './NumberField';
 export { FieldRow, FormGroup } from './FormGroup';
 export { OptionSheet, SelectField } from './SelectField';
 export { ListRow } from './ListRow';

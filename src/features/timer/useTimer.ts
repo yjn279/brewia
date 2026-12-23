@@ -82,7 +82,7 @@ export function useTimer() {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
     const result = validateConditions(value.form);
-    if (!result.valid) { setError('抽出条件の入力を確認してください。'); return; }
+    if (!result.valid) return;
     // 開始は 1 投目の注ぎ始めを兼ねる。
     const session: TimerSession = { ...result.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
