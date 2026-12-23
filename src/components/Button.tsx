@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -18,8 +19,8 @@ type ButtonProps = {
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
-  // faded は期限の切れたものなど、効いていないことを示す薄い見た目。押せることは変わらない。
-  faded?: boolean;
+  // mark はアイコンか文字の右に添える印。読み上げからは隠したもの。
+  mark?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
   accessibilityHint?: string;
@@ -28,7 +29,7 @@ type ButtonProps = {
 
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
 export function Button({
-  label, onPress, tone = 'primary', size = 'large', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, faded = false,
+  label, onPress, tone = 'primary', size = 'large', disabled: disabledProp = false, busy = false, icon, iconOnly = false, selected, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
@@ -53,12 +54,13 @@ export function Button({
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
         backgroundColor: quiet ? 'transparent' : disabled ? theme.colors.disabledSurface : theme.colors[tone],
-        opacity: pressed ? theme.opacity.pressed : faded ? theme.opacity.faded : theme.opacity.resting,
+        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       }, style]}
     >
       {busy && <ActivityIndicator color={theme.colors.disabledText} />}
       {icon && !busy && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={scale} />}
       {!iconOnly && <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>}
+      {mark}
     </Pressable>
   );
 }

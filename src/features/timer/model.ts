@@ -1,11 +1,11 @@
-import type { Bean, Brew, BrewConditions, NewBrew, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, NewBrew, Person, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/logic/defaults';
 import { advancePours, closePours } from '@/logic/pours';
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 
-export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; session: TimerSession | null };
+export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; people: Person[]; session: TimerSession | null };
 // bean は選んだ豆（豆なしは null）、conditions はいまの条件。
 export type ReadyState = {
   status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean | null; conditions: BrewConditions;
@@ -13,10 +13,8 @@ export type ReadyState = {
 };
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味の評価のページで味わいを書いている状態。brew は保存した抽出。
-// guestNames は過去に使ったゲストの名前、selfName は自分の名前。端末には残さず、開き直すと用意に戻る。
-export type FinishedState = {
-  status: 'finished'; bean: Bean | null; brew: Brew; guestNames: string[]; selfName: string | null;
-};
+// people は自分と一緒に飲む人。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[] };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
@@ -44,7 +42,7 @@ function findBean(beans: Bean[], id: number | null): Bean | null | undefined {
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
-  const { beans, brews, session } = snapshot;
+  const { beans, brews, people, session } = snapshot;
   if (session) {
     const bean = findBean(beans, session.beanId);
     if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
@@ -59,7 +57,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, bean, brew: saved };
+      return { ...previous, bean, brew: saved, people };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。

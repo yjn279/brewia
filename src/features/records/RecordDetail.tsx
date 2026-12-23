@@ -3,17 +3,17 @@ import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, ConditionCells, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { deleteBrew, updateBrew } from '@/db';
-import type { Bean } from '@/domain/types';
+import type { Bean, Person } from '@/domain/types';
 import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import type { RecordEntry } from './model';
-import { TastingNotes, TastingPeople, TastingSheets, useTasting } from './Tasting';
+import { TastingNotes, TastingPeople, useTasting } from './Tasting';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、戻る・日時・削除、豆、飲んだ人と味わいの図、総抽出時間と条件、投目、メモ。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
-export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: RecordEntry; beans: Bean[]; guestNames: string[]; selfName: string | null }) {
+export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; beans: Bean[]; people: Person[] }) {
   const theme = useTheme();
-  const tasting = useTasting(entry.brew, selfName);
+  const tasting = useTasting(entry.brew, people);
   const { brew, draft, setDraft, setNumber, setPour, check, operation, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
@@ -71,7 +71,7 @@ export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: Re
       <View style={{ gap: theme.space.xl }}>
         <View style={{ gap: theme.space.lg }}>
           <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
-          <TastingPeople tasting={tasting} />
+          <TastingPeople tasting={tasting} bean={bean} />
         </View>
         <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>
           <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
@@ -80,7 +80,6 @@ export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: Re
         {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
         <TastingNotes tasting={tasting} />
       </View>
-      <TastingSheets tasting={tasting} guestNames={guestNames} />
     </Screen>
   );
 }

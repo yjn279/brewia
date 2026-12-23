@@ -1,3 +1,5 @@
+import type { TasteCount } from '@/domain/types';
+
 export type TasteValue = { strength: number; bias: number };
 
 // 3×3 の粒の並び。数値は、正方形の一辺が side のときの長さ。
@@ -61,4 +63,19 @@ export function describeTaste(value: TasteValue | null): string {
   const bias = value.bias < 0 ? '酸味' : value.bias > 0 ? '苦味' : null;
   const words = [strength, bias].filter((word) => word !== null);
   return words.length === 0 ? 'どちらもちょうどいい' : words.join('、');
+}
+
+// これまでに味わいを選んだ回数。選んだことがなければ 0。
+export const tasteCount = (counts: readonly TasteCount[], taste: TasteValue) => counts.find((item) => sameTaste(item.taste, taste))?.count ?? 0;
+
+// これまでの味わいの図の、count 回選んだ粒の直径。面積が回数に比例して見えるよう、いちばん多い回数との比の平方根で決める。
+export function historySize({ least, most }: { least: number; most: number }, counts: readonly TasteCount[], taste: TasteValue): number {
+  const top = Math.max(1, ...counts.map(({ count }) => count));
+  return least + (most - least) * Math.sqrt(tasteCount(counts, taste) / top);
+}
+
+// これまでの味わいの読み上げ。「濃い、酸味が 5 回、どちらもちょうどいいが 3 回」のように、多い順に並べる。
+export function describeHistory(counts: readonly TasteCount[]): string {
+  if (counts.length === 0) return describeTaste(null);
+  return [...counts].sort((first, second) => second.count - first.count).map(({ taste, count }) => `${describeTaste(taste)}が ${count} 回`).join('、');
 }

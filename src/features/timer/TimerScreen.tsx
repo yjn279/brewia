@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Icon, Loading, NumberCell, PourTable, Screen, SurfaceAppears, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
 import * as db from '@/db';
+import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew } from '@/domain/types';
-import { TastingNotes, TastingPeople, TastingSheets, useTasting, type Tasting } from '@/features/records/Tasting';
+import { TastingNotes, TastingPeople, useTasting, type Tasting } from '@/features/records/Tasting';
 import { dialStarts } from '@/logic/dial';
 import { nextPourStep } from '@/logic/pours';
 import { useTheme } from '@/theme';
@@ -22,9 +23,10 @@ type Timer = ReturnType<typeof useTimer>;
 // 印と「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。
 function NextCup({ previous, spoken, keep, applicable, onApply }: { previous: Brew; spoken: string; keep: boolean; applicable: boolean; onApply: () => void }) {
   const theme = useTheme();
+  const taste = tasteOf(previous, SELF_ID);
   return (
     <View style={{ minHeight: theme.size.apply, justifyContent: 'center' }}>
-      {([['次の一杯', spoken], ['前回の味わい', describeTaste(previous.taste)]] as const).map(([label, value]) => value !== '' && (
+      {([['次の一杯', spoken], ['前回の味わい', describeTaste(taste)]] as const).map(([label, value]) => value !== '' && (
         <View key={label} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }} pointerEvents="none" style={StyleSheet.absoluteFill} />
       ))}
       <Fade style={StyleSheet.absoluteFill}>
@@ -34,7 +36,7 @@ function NextCup({ previous, spoken, keep, applicable, onApply }: { previous: Br
         )}
       </Fade>
       <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.md }}>
-        <TasteMark value={previous.taste} tinted={applicable} />
+        <TasteMark value={taste} tinted={applicable} />
         {keep && <Icon name="keep" tone="accent" />}
         <Fade>{applicable && <AppText variant="button" tone="accent" accessibilityElementsHidden>反映</AppText>}</Fade>
       </View>
@@ -81,7 +83,7 @@ type Confirm = { saving: boolean; disabled: boolean };
 
 // 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいを 1 つの下書きで持ち、2 つのページで分けて書く。
 // 抽出の確定（page が brew）は、計測中と同じ並びで抽出の内容を直す。味の評価のページ（page が taste）は、左上の「抽出に戻る」の山形の下に、
-// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ、名前の面）を置く。
+// 記録の画面と同じ味わいの部分（飲んだ人と図、メモ）を置く。
 // 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
 // 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
 // 抽出の確定で保存した抽出は、以後の比べの基準にする。
@@ -90,7 +92,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   confirmRef: RefObject<() => void>; setConfirm: (confirm: Confirm) => void;
 }) {
   const theme = useTheme();
-  const tasting = useTasting(state.brew, state.selfName);
+  const tasting = useTasting(state.brew, state.people);
   const { brew, applySaved, draft, check, operation, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
   const leave = () => (page === 'brew' ? setPage('taste') : timer.next());
@@ -135,10 +137,9 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
     <>
       <BackBar label="抽出に戻る" disabled={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
       <View style={{ gap: theme.space.edge }}>
-        <TastingPeople tasting={tasting} />
+        <TastingPeople tasting={tasting} bean={state.bean} />
         <TastingNotes tasting={tasting} />
       </View>
-      <TastingSheets tasting={tasting} guestNames={state.guestNames} />
     </>
   );
 }

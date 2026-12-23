@@ -1,5 +1,9 @@
+import { SELF_ID } from '@/domain/people';
 import type { Brew, Taste } from '@/domain/types';
 import { SUGGEST, suggestNext, type Suggestion } from './suggest';
+
+/** 一緒に飲んだ人の味わいも加えた抽出。 */
+const withFriend = (own: Brew, taste: Taste): Brew => ({ ...own, tastes: [...own.tastes, { personId: 2, taste, notes: '' }] });
 
 let seq = 0;
 function brew(startedAt: number, taste: Taste | null, over: Partial<Brew> = {}): Brew {
@@ -11,8 +15,8 @@ function brew(startedAt: number, taste: Taste | null, over: Partial<Brew> = {}):
     durationSec: 150,
     pours: [],
     notes: '',
-    taste,
-    guests: [],
+    tastes: taste === null ? [] : [{ personId: SELF_ID, taste, notes: '' }],
+    invite: null,
     beanWeight: 15,
     waterWeight: 250,
     grind: 10,
@@ -73,14 +77,14 @@ describe('豆なし', () => {
 describe('ゲストの味わい', () => {
   it('提案に影響しない（ゲストの味わいだけが違う 2 つの並びで同じ提案）', () => {
     const hist = (guestTaste: ReturnType<typeof t>) => [
-      brew(1, t(1, 0), { waterWeight: 230, guests: [{ name: 'A', taste: guestTaste }] }),
+      withFriend(brew(1, t(1, 0), { waterWeight: 230 }), guestTaste),
       brew(2, t(0, 0), { waterWeight: 260 }),
-      brew(3, t(1, -1), { waterWeight: 240, guests: [{ name: 'B', taste: guestTaste }] }),
+      withFriend(brew(3, t(1, -1), { waterWeight: 240 }), guestTaste),
     ];
     expect(suggestNext(hist(t(-1, 1)), 1)).toEqual(suggestNext(hist(t(1, -1)), 1));
   });
   it('自分の味わいが未記録なら、ゲストの味わいがあっても提案は出ない', () => {
-    expect(suggestNext([brew(1, null, { guests: [{ name: 'A', taste: t(1, 0) }] })], 1)).toBeNull();
+    expect(suggestNext([withFriend(brew(1, null), t(1, 0))], 1)).toBeNull();
   });
 });
 

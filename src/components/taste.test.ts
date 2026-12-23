@@ -1,5 +1,5 @@
 import { themes } from '../theme/tokens';
-import { describeTaste, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteSize, validateTaste, TASTE_INDICES, type TasteBeads, type TasteValue } from './taste';
+import { describeHistory, describeTaste, historySize, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteSize, validateTaste, TASTE_INDICES, type TasteBeads, type TasteValue } from './taste';
 
 const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => [row, column] as const));
 
@@ -133,5 +133,28 @@ describe('粒の重なり', () => {
     const { gap, out } = fit(tasteMark.beads, value);
     expect(gap).toBeGreaterThan(0);
     expect(out).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('これまでの味わい', () => {
+  const { tasteHistory, tasteHistoryMark } = themes.light;
+  const at = (strength: number, bias: number, count: number) => ({ taste: { strength, bias }, count });
+  const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
+
+  it('粒の面積は、選んだ回数に比例して点より大きくなり、いちばん多い味わいで most になる', () => {
+    expect(historySize(tasteHistory, counts, { strength: 1, bias: -1 })).toBe(82);
+    expect(historySize(tasteHistory, counts, { strength: 0, bias: 0 })).toBeCloseTo(10 + 72 * Math.sqrt(3 / 5));
+    expect(historySize(tasteHistory, counts, { strength: 1, bias: 1 })).toBe(10);
+    expect(historySize(tasteHistory, [], { strength: 0, bias: 0 })).toBe(10);
+  });
+  it.each([tasteHistory, tasteHistoryMark])('いちばん大きい粒が並んでも、重ならず、正方形に収まる', ({ side, centers, most }) => {
+    expect(centers[1] - centers[0]).toBeGreaterThan(most);
+    expect(centers[2] - centers[1]).toBeGreaterThan(most);
+    expect(centers[0] - most / 2).toBeGreaterThanOrEqual(-0.5);
+    expect(centers[2] + most / 2).toBeLessThanOrEqual(side + 0.5);
+  });
+  it('多い順に、回数を添えて読み上げる', () => {
+    expect(describeHistory(counts)).toBe('濃い、酸味が 5 回、どちらもちょうどいいが 3 回、薄いが 1 回');
+    expect(describeHistory([])).toBe('未記録');
   });
 });

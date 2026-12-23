@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
@@ -6,7 +6,7 @@ import { AppText, useTextScale } from './AppText';
 import { CellSurface } from './Cell';
 import { useScreenFocus } from './Screen';
 
-type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'accessibilityLabel' | 'accessibilityHint'> & {
+type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'onBlur' | 'accessibilityLabel' | 'accessibilityHint'> & {
   // label は面の上に出す名前。読み上げの名前を変えるときは accessibilityLabel を渡す。
   label: string;
   value: string;
@@ -19,13 +19,15 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
   required?: boolean;
   // error は入力した値の誤り。値を危険色にし、面の右上に短い語句を出す。全文は読み上げが告げる。
   error?: InputIssue;
+  // action は面の右端に重ねる、押せる大きさのアイコンのボタン。
+  action?: ReactNode;
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
   revealRange?: RefObject<HostInstance | null>;
 };
 
 // 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
 // 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
-export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, revealRange, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -44,6 +46,8 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   // 標準の文字で、名前と 1 行の値が面の上下の中央に収まる余白。
   const inset = (theme.size.field - theme.typography.caption.lineHeight - theme.space.hair - lineHeight) / 2;
   const missing = required && value.trim() === '';
+  // 右の余白。右端にボタンがあれば、その分を空ける。
+  const right = action ? theme.size.touch + theme.space.xs : theme.space.lg;
   return (
     <View style={{ flexGrow: 1 }}>
       <CellSurface />
@@ -63,15 +67,15 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         selectionColor={theme.colors.text}
         keyboardAppearance={theme.scheme}
         onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
-        onBlur={() => setFocused(false)}
+        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={{
           flexGrow: 1, minHeight: memo ? theme.size.memo : theme.size.field,
-          paddingHorizontal: theme.space.lg, paddingTop: inset + nameHeight, paddingBottom: inset,
+          paddingLeft: theme.space.lg, paddingRight: right, paddingTop: inset + nameHeight, paddingBottom: inset,
           fontSize, fontWeight, lineHeight, color: error ? theme.colors.danger : theme.colors.text, textAlignVertical: 'top',
         }}
       />
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={{ position: 'absolute', top: inset, left: theme.space.lg, right: theme.space.lg, flexDirection: 'row', justifyContent: 'space-between' }}>
+        style={{ position: 'absolute', top: inset, left: theme.space.lg, right, flexDirection: 'row', justifyContent: 'space-between' }}>
         <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : 'textMuted'}>{label}</AppText>
         {error && <AppText variant="caption" tone="danger">{error.text}</AppText>}
       </View>
@@ -84,6 +88,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
           <AppText variant="caption" tone="textMuted">{unit}</AppText>
         </>}
       </View>
+      {action && <View style={{ position: 'absolute', right: theme.space.xs, top: 0, bottom: 0, justifyContent: 'center' }}>{action}</View>}
     </View>
   );
 }

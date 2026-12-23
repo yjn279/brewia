@@ -1,20 +1,23 @@
 import { isCountryId, isProcessId, isRoastId } from '../domain/choices';
-import type {
-  Bean,
-  BeanInput,
-  Brew,
-  BrewConditions,
-  BrewEdit,
-  Guest,
-  GuestShare,
-  NewBrew,
-  Pour,
-  Taste,
-  TimerSession,
+import {
+  ANSWER_NOTES_MAX_LENGTH,
+  type Bean,
+  type BeanInput,
+  type Brew,
+  type BrewConditions,
+  type BrewEdit,
+  type Invite,
+  type InviteAnswer,
+  type NewBrew,
+  type Person,
+  type PersonTaste,
+  type Pour,
+  type Taste,
+  type TimerSession,
 } from '../domain/types';
-import { GUEST_NOTES_MAX_LENGTH } from '../domain/types';
+import { personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
-import { inTransaction, type Db } from './db';
+import { availableName, inTransaction, type Db } from './db';
 
 type BeanRow = {
   id: number
@@ -43,10 +46,14 @@ type BrewRow = {
   water_temp: number | null
   pours: string
   notes: string
-  taste_strength: number | null
-  taste_bias: number | null
-  guests: string
+  invite: string | null
 }
+
+type PersonRow = { id: number; name: string }
+
+type CountRow = { person_id: number; strength: number; bias: number; count: number }
+
+type TasteRow = { brew_id: number; person_id: number; strength: number; bias: number; notes: string }
 
 // ロースターは任意で、空のロースターは表に NO_ROASTER（半角の空白 1 つ）で持ち、読むときに空文字に戻す。
 // 表のロースターの列は空文字を拒む（CHECK (length(roaster) > 0)）ため。書き込む値は前後の空白を除くので、入力と重ならない。
@@ -70,7 +77,11 @@ function toBean(row: BeanRow): Bean {
   };
 }
 
-function toBrew(row: BrewRow): Brew {
+const toPersonTaste = (row: TasteRow): PersonTaste => ({
+  personId: row.person_id, taste: { strength: row.strength, bias: row.bias }, notes: row.notes,
+});
+
+function toBrew(row: BrewRow, tastes: PersonTaste[]): Brew {
   return {
     id: row.id,
     beanId: row.bean_id,
@@ -82,11 +93,8 @@ function toBrew(row: BrewRow): Brew {
     waterTemp: row.water_temp,
     pours: JSON.parse(row.pours) as Pour[],
     notes: row.notes,
-    taste:
-      row.taste_strength === null || row.taste_bias === null
-        ? null
-        : { strength: row.taste_strength, bias: row.taste_bias },
-    guests: JSON.parse(row.guests) as Guest[],
+    tastes,
+    invite: row.invite === null ? null : (JSON.parse(row.invite) as Invite),
   };
 }
 
@@ -122,37 +130,11 @@ function assertTaste(taste: Taste): void {
   }
 }
 
-function assertShare(share: GuestShare): void {
-  if (!/^[0-9a-f]{64}$/.test(share.id)) throw new Error('Guest share id must be 64 lowercase hex digits');
-  if (typeof share.key !== 'string' || share.key === '') throw new Error('Guest share key is required');
-  if (!(Number.isSafeInteger(share.expiresAt) && share.expiresAt > 0)) throw new Error('Guest share expiry must be a positive integer');
-}
-
-/** 名前は空でなく重ならない。味わいは値か、入力を頼んで待っている（share がある）ときだけ null。メモは空でない上限までの文字列。 */
-function assertGuests(guests: Guest[]): void {
-  const names = new Set<string>();
-  for (const guest of guests) {
-    const name = guest.name.trim();
-    if (name === '') throw new Error('Guest name is required');
-    if (names.has(name)) throw new Error('Guest name is duplicated');
-    names.add(name);
-    if (guest.taste !== null) assertTaste(guest.taste);
-    else if (guest.share === undefined) throw new Error('Guest without taste must have a share');
-    if (guest.share !== undefined) assertShare(guest.share);
-    if (guest.notes !== undefined && (typeof guest.notes !== 'string' || guest.notes === '' || [...guest.notes].length > GUEST_NOTES_MAX_LENGTH)) {
-      throw new Error(`Guest notes must be a non-empty string of up to ${GUEST_NOTES_MAX_LENGTH} characters`);
-    }
-  }
-}
-
-/** 保存するゲストの形。名前の前後の空白を除き、決まった項目だけを持つ。 */
-function storedGuest(guest: Guest): Guest {
-  return {
-    name: guest.name.trim(),
-    taste: guest.taste === null ? null : { strength: guest.taste.strength, bias: guest.taste.bias },
-    ...(guest.notes === undefined ? {} : { notes: guest.notes }),
-    ...(guest.share === undefined ? {} : { share: { id: guest.share.id, key: guest.share.key, expiresAt: guest.share.expiresAt } }),
-  };
+function assertInvite(invite: Invite): void {
+  if (!/^[0-9a-f]{64}$/.test(invite.id)) throw new Error('Invite id must be 64 lowercase hex digits');
+  if (invite.url === '') throw new Error('Invite url is required');
+  if (invite.key === '') throw new Error('Invite key is required');
+  if (!(Number.isSafeInteger(invite.expiresAt) && invite.expiresAt > 0)) throw new Error('Invite expiry must be a positive integer');
 }
 
 function assertChanged(changes: number, what: string, id: number): void {
@@ -167,7 +149,8 @@ export function createRepository(db: Db) {
 
   async function getBrew(id: number): Promise<Brew | null> {
     const rows = await db.all<BrewRow>('SELECT * FROM brews WHERE id = ?', [id]);
-    return rows[0] ? toBrew(rows[0]) : null;
+    if (!rows[0]) return null;
+    return toBrew(rows[0], (await db.all<TasteRow>('SELECT * FROM tastes WHERE brew_id = ? ORDER BY rowid', [id])).map(toPersonTaste));
   }
 
   async function requireBean(id: number): Promise<Bean> {
@@ -182,15 +165,9 @@ export function createRepository(db: Db) {
     return brew;
   }
 
-  /** 1 つの抽出のゲストだけを change で置き換えて保存し、保存後の抽出を返す。ほかの列には触れない。 */
-  async function changeGuests(id: number, change: (guests: Guest[]) => Guest[]): Promise<Brew> {
-    await inTransaction(db, async () => {
-      const guests = change((await requireBrew(id)).guests).map(storedGuest);
-      assertGuests(guests);
-      const { changes } = await db.run('UPDATE brews SET guests = ? WHERE id = ?', [JSON.stringify(guests), id]);
-      assertChanged(changes, 'Brew', id);
-    });
-    return requireBrew(id);
+  /** 人を足して、その id を返す。名前が空か、すでにいる人と同じなら例外。 */
+  async function insertPerson(name: string): Promise<number> {
+    return (await db.run('INSERT INTO people (name, created_at) VALUES (?, ?)', [name.trim(), Date.now()])).lastInsertId;
   }
 
   async function saveTimerSession(session: TimerSession): Promise<void> {
@@ -263,17 +240,50 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Bean', id);
     },
 
+    // 人
+    /** 自分が先頭で、あとは最近一緒に飲んだ順。まだ味わいのない人は、足した時刻で並べる。 */
+    async listPeople(): Promise<Person[]> {
+      const rows = await db.all<PersonRow>(`
+        SELECT people.id, people.name FROM people LEFT JOIN tastes ON tastes.person_id = people.id LEFT JOIN brews ON brews.id = tastes.brew_id
+        GROUP BY people.id ORDER BY people.id <> ${SELF_ID}, COALESCE(MAX(brews.started_at), people.created_at) DESC, people.id DESC`);
+      const counts = await db.all<CountRow>('SELECT person_id, strength, bias, COUNT(*) AS count FROM tastes GROUP BY person_id, strength, bias');
+      return rows.map(({ id, name }) => ({
+        id, name, counts: counts.filter((row) => row.person_id === id).map(({ strength, bias, count }) => ({ taste: { strength, bias }, count })),
+      }));
+    },
+
+    async createPerson(name: string): Promise<Person> {
+      return { id: await insertPerson(name), name: name.trim(), counts: [] };
+    },
+
+    /** 名前の前後の空白を除いて変える。すべての記録の名前が変わる。空にできるのは自分だけで、ほかの人と同じ名前なら例外。 */
+    async renamePerson(id: number, name: string): Promise<void> {
+      const { changes } = await db.run('UPDATE people SET name = ? WHERE id = ?', [name.trim(), id]);
+      assertChanged(changes, 'Person', id);
+    },
+
+    /** 人と、その人の味わいをすべて消す。抽出は残る。自分は消せない。 */
+    async deletePerson(id: number): Promise<void> {
+      if (id === SELF_ID) throw new Error('Self cannot be deleted');
+      const { changes } = await db.run('DELETE FROM people WHERE id = ?', [id]);
+      assertChanged(changes, 'Person', id);
+    },
+
     // 抽出
     /** 開始の新しい順。 */
     async listBrews(): Promise<Brew[]> {
+      const tastes = new Map<number, PersonTaste[]>();
+      for (const row of await db.all<TasteRow>('SELECT * FROM tastes ORDER BY rowid')) {
+        tastes.set(row.brew_id, [...(tastes.get(row.brew_id) ?? []), toPersonTaste(row)]);
+      }
       const rows = await db.all<BrewRow>('SELECT * FROM brews ORDER BY started_at DESC, id DESC');
-      return rows.map(toBrew);
+      return rows.map((row) => toBrew(row, tastes.get(row.id) ?? []));
     },
 
     /** 見つからなければ null。 */
     getBrew,
 
-    /** 自分の味わいは未記録（null）、ゲストの味わいは空で作られる。 */
+    /** 味わいも招待もない抽出が作られる。 */
     async createBrew(input: NewBrew): Promise<Brew> {
       assertDuration(input.durationSec);
       assertConditions(input);
@@ -297,7 +307,7 @@ export function createRepository(db: Db) {
     },
 
     /**
-     * 豆・総抽出時間・条件・投目・メモ・自分の味わい・ゲストを 1 回で置き換える。ゲストの名前は前後の空白を除き、メモと入力を頼んだ受け渡し口は保って保存する。
+     * 豆・総抽出時間・条件・投目・メモを置き換え、並んだ人の味わいを書き換える。並んでいない人の味わいと、届いたメモ、招待には触れない。
      * 投目の並びは、投目か湯量が保存済みと違うときだけ検査し、時刻の規則は時刻が保存済みと違うときだけ検査する。
      * 保存済みの投目が並びの規則を満たさない記録（移した記録、前の版で作った記録）でも、触れていない数字の規則には止められず、ほかの書き換えは保存できる。
      */
@@ -310,28 +320,23 @@ export function createRepository(db: Db) {
           || edit.pours.some((pour, index) => pour.start !== current.pours[index].start || pour.end !== current.pours[index].end);
         assertPours(edit.pours, edit.waterWeight, times);
       }
-      if (edit.taste !== null) assertTaste(edit.taste);
-      assertGuests(edit.guests);
-      const guests = edit.guests.map(storedGuest);
-      const { changes } = await db.run(
-        `UPDATE brews SET bean_id = ?, duration_sec = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ?,
-           taste_strength = ?, taste_bias = ?, guests = ? WHERE id = ?`,
-        [
-          edit.beanId,
-          edit.durationSec,
-          edit.beanWeight,
-          edit.waterWeight,
-          edit.grind,
-          edit.waterTemp,
-          JSON.stringify(edit.pours),
-          edit.notes,
-          edit.taste?.strength ?? null,
-          edit.taste?.bias ?? null,
-          JSON.stringify(guests),
-          id,
-        ],
-      );
-      assertChanged(changes, 'Brew', id);
+      await inTransaction(db, async () => {
+        await db.run(
+          `UPDATE brews SET bean_id = ?, duration_sec = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ?, notes = ? WHERE id = ?`,
+          [edit.beanId, edit.durationSec, edit.beanWeight, edit.waterWeight, edit.grind, edit.waterTemp, JSON.stringify(edit.pours), edit.notes, id],
+        );
+        for (const { personId, taste } of edit.tastes) {
+          if (taste === null) await db.run('DELETE FROM tastes WHERE brew_id = ? AND person_id = ?', [id, personId]);
+          else {
+            assertTaste(taste);
+            await db.run(
+              `INSERT INTO tastes (brew_id, person_id, strength, bias) VALUES (?, ?, ?, ?)
+               ON CONFLICT (brew_id, person_id) DO UPDATE SET strength = excluded.strength, bias = excluded.bias`,
+              [id, personId, taste.strength, taste.bias],
+            );
+          }
+        }
+      });
       return requireBrew(id);
     },
 
@@ -340,39 +345,48 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Brew', id);
     },
 
-    /**
-     * 名前のゲストに、味わいの入力を頼んだ受け渡し口を付けて保存する。いなければ味わいなしで末尾に足し、
-     * 待っている人（受け渡し口を持つ人）なら受け渡し口を置き換える。味わいを持つ保存済みの人なら例外。ほかのゲストと列には触れない。
-     */
-    async shareGuest(id: number, name: string, share: GuestShare): Promise<Brew> {
-      const trimmed = name.trim();
-      return changeGuests(id, (guests) => {
-        const found = guests.find((guest) => guest.name === trimmed);
-        if (found === undefined) return [...guests, { name: trimmed, taste: null, share }];
-        if (found.taste !== null) throw new Error('Guest already has a taste');
-        return guests.map((guest) => (guest === found ? { ...guest, share } : guest));
-      });
+    // 招待
+    /** 抽出に招待を付ける。前の招待は置き換える。 */
+    async saveInvite(id: number, invite: Invite): Promise<Brew> {
+      assertInvite(invite);
+      const { changes } = await db.run('UPDATE brews SET invite = ? WHERE id = ?', [JSON.stringify(invite), id]);
+      assertChanged(changes, 'Brew', id);
+      return requireBrew(id);
     },
 
     /**
-     * 受け渡し口の id が一致するゲストに、届いた味わいとメモを入れて受け渡し口を消し、保存する。メモが空なら持たない。
-     * 一致する人がいなければ例外。ほかのゲストと列には触れない。
+     * 招待に届いた回答（書かれた順）のうち、まだ取り込んでいないものを味わいとして入れる。抽出のほかの内容には触れない。
+     * 同じ端末からの書き直しは、前の行を新しい内容にする。初めての回答は、同じ名前の人の味わいにし（手で選んでおいた味わいは置き換える）、いなければ人を足す。
+     * 自分と同じ名前か、この抽出にもう別の端末の回答がある名前なら、別の人なので、名前の後ろに番号を付ける。
      */
-    async receiveGuest(id: number, shareId: string, taste: Taste, notes: string): Promise<Brew> {
-      return changeGuests(id, (guests) => {
-        const found = guests.find((guest) => guest.share?.id === shareId);
-        if (found === undefined) throw new Error('Guest share not found');
-        return guests.map((guest) => (guest === found ? { name: guest.name, taste, ...(notes === '' ? {} : { notes }) } : guest));
+    async receiveAnswers(id: number, inviteId: string, answers: readonly InviteAnswer[]): Promise<Brew> {
+      await inTransaction(db, async () => {
+        const { invite } = await requireBrew(id);
+        if (invite?.id !== inviteId) throw new Error('Invite not found');
+        const [self] = await db.all<PersonRow>('SELECT * FROM people WHERE id = ?', [SELF_ID]);
+        for (const { id: answerId, name, taste, notes, answeredAt } of answers) {
+          if (answeredAt <= invite.receivedAt) continue;
+          assertTaste(taste);
+          if ([...notes].length > ANSWER_NOTES_MAX_LENGTH) throw new Error(`Answer notes must be up to ${ANSWER_NOTES_MAX_LENGTH} characters`);
+          const rewritten = await db.all('SELECT 1 FROM tastes WHERE brew_id = ? AND answer_id = ?', [id, answerId]);
+          if (rewritten.length > 0) {
+            await db.run('UPDATE tastes SET strength = ?, bias = ?, notes = ? WHERE brew_id = ? AND answer_id = ?', [taste.strength, taste.bias, notes, id, answerId]);
+            continue;
+          }
+          const available = await availableName(name.trim(), async (candidate) => candidate === personLabel(self) || (await db.all(
+            'SELECT 1 FROM tastes JOIN people ON people.id = person_id WHERE brew_id = ? AND name = ? AND answer_id IS NOT NULL', [id, candidate],
+          )).length > 0);
+          const [person] = await db.all<{ id: number }>('SELECT id FROM people WHERE name = ?', [available]);
+          await db.run(
+            `INSERT INTO tastes (brew_id, person_id, strength, bias, notes, answer_id) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (brew_id, person_id) DO UPDATE SET strength = excluded.strength, bias = excluded.bias, notes = excluded.notes, answer_id = excluded.answer_id`,
+            [id, person?.id ?? await insertPerson(available), taste.strength, taste.bias, notes, answerId],
+          );
+        }
+        const receivedAt = Math.max(invite.receivedAt, ...answers.map((answer) => answer.answeredAt));
+        await db.run('UPDATE brews SET invite = ? WHERE id = ?', [JSON.stringify({ ...invite, receivedAt }), id]);
       });
-    },
-
-    /** これまでの抽出に出てきたゲストの名前。最近の抽出の順で、重なりなし。 */
-    async listGuestNames(): Promise<string[]> {
-      const rows = await db.all<{ guests: string }>(
-        `SELECT guests FROM brews WHERE guests <> '[]' ORDER BY started_at DESC, id DESC`,
-      );
-      const names = rows.flatMap((row) => (JSON.parse(row.guests) as Guest[]).map((guest) => guest.name));
-      return [...new Set(names)];
+      return requireBrew(id);
     },
 
     // 計測中の状態（常に 1 件）
@@ -386,11 +400,13 @@ export function createRepository(db: Db) {
     },
 
     // すべて
-    /** 豆・抽出（ゲストの味わいを含む）・計測中の状態を 1 つのトランザクションで消す。版の番号と番号の採番は残す。 */
+    /** 豆・抽出・自分のほかの人・計測中の状態を消し、自分の名前を空にする。1 つのトランザクションで行い、版の番号と番号の採番は残す。 */
     async clearAll(): Promise<void> {
       await inTransaction(db, async () => {
         await db.run('DELETE FROM brews');
         await db.run('DELETE FROM beans');
+        await db.run('DELETE FROM people WHERE id <> ?', [SELF_ID]);
+        await db.run(`UPDATE people SET name = '' WHERE id = ?`, [SELF_ID]);
         await db.run('DELETE FROM timer_session');
       });
     },
