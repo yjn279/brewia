@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, StyleSheet, View, Pressable, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Icon, Loading, NumberCell, PourTable, Screen, SurfaceAppears, TasteGlyph } from '@/components';
+import { AppText, BackBar, BeanChooser, Button, CellGroup, ConditionCells, Fade, Icon, Loading, NumberCell, PourTable, Screen, SurfaceAppears, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
 import * as db from '@/db';
 import type { Brew } from '@/domain/types';
@@ -17,9 +17,9 @@ import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
 
-// 前回の味わいの小さな図と、提案の反映。反映できる変更があるときは、図を印にした全幅のボタンにする。反映すると面と文字が薄れて消え、図だけが残る。
-// 提案どおりに続けるときは、図に続ける印を添える。変わる項目と値は条件の面が示す。
-// 図と「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。
+// 前回の味わいの小さな印と、提案の反映。反映できる変更があるときは、印を中に置いた全幅のボタンにする。反映すると面と文字が薄れて消え、印だけが残る。
+// 提案どおりに続けるときは、続けるアイコンを添える。変わる項目と値は条件の面が示す。
+// 印と「次の一杯」の読み上げの要素は、ボタンの中では読まれないので、場所を取らずに重ねる。
 function NextCup({ previous, spoken, keep, applicable, onApply }: { previous: Brew; spoken: string; keep: boolean; applicable: boolean; onApply: () => void }) {
   const theme = useTheme();
   return (
@@ -34,7 +34,7 @@ function NextCup({ previous, spoken, keep, applicable, onApply }: { previous: Br
         )}
       </Fade>
       <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.md }}>
-        <TasteGlyph value={previous.taste} tinted={applicable} />
+        <TasteMark value={previous.taste} tinted={applicable} />
         {keep && <Icon name="keep" tone="accent" />}
         <Fade>{applicable && <AppText variant="button" tone="accent" accessibilityElementsHidden>反映</AppText>}</Fade>
       </View>
@@ -134,7 +134,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   return (
     <>
       <BackBar label="抽出に戻る" disabled={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
-      <View style={{ gap: theme.space.lg }}>
+      <View style={{ gap: theme.space.edge }}>
         <TastingPeople tasting={tasting} />
         <TastingNotes tasting={tasting} />
       </View>

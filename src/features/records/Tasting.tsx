@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
-import { Alert, AppState, Keyboard, Share, View, type HostInstance, type ViewStyle } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Keyboard, Share, View, type ViewStyle } from 'react-native';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, CellGroup, TastePad, TextField } from '@/components';
+import { AppText, Button, CellGroup, TasteMap, TextField } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { receiveGuest, shareGuest } from '@/db';
 import type { ConditionField } from '@/components/conditions';
@@ -163,12 +163,11 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   };
 }
 
-// 飲んだ人の並び（自分・ゲスト・共有・追加）と、選んでいる人の 3×3 の味わいの図。padRef は図の全体の範囲。
-export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: Ref<HostInstance> }) {
+// 飲んだ人の並び（自分・ゲスト・共有・追加）と、選んでいる人の味わいを選ぶ 3×3 の図。
+export function TastingPeople({ tasting }: { tasting: Tasting }) {
   const theme = useTheme();
   const { brew, draft, setDraft, person, setPerson, selfName, busy, now } = tasting;
-  const taste = tasting.guest === null ? draft.taste : tasting.guest.taste;
-  const savedTaste = person === null ? brew.taste : brew.guests.find((candidate) => candidate.name === person)?.taste ?? null;
+  const people = [{ name: selfLabel(selfName), taste: draft.taste }, ...draft.guests];
   const setTaste = (value: Taste | null) => setDraft((current) => person === null
     ? { ...current, taste: value }
     : { ...current, guests: current.guests.map((candidate) => (candidate.name === person ? { ...candidate, taste: value } : candidate)) });
@@ -221,7 +220,7 @@ export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: 
         })}
         <Button size="small" tone="surface" icon="addPerson" iconOnly label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); tasting.setSheet('guest'); }} />
       </View>
-      <TastePad ref={padRef} label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
+      <TasteMap people={people} selected={tasting.guest === null ? 0 : draft.guests.indexOf(tasting.guest) + 1} onChange={setTaste} disabled={busy} />
     </View>
   );
 }

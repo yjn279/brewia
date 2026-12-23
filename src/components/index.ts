@@ -11,7 +11,7 @@ export { TextField } from './TextField';
 export { SelectField } from './SelectField';
 export { BeanChooser } from './BeanChooser';
 export { ListRow } from './ListRow';
-export { TasteGlyph, TastePad } from './TastePad';
+export { TasteMap, TasteMark } from './TasteMap';
 export { beanRow, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { useConfirmDiscard } from './useConfirmDiscard';
 export { Fade } from './Fade';

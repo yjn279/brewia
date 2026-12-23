@@ -62,14 +62,14 @@ describe('記録の表示', () => {
     expect(() => recordEntry(bare, bean)).toThrow('豆が正しくありません');
   });
   it('一覧の行の読み上げは、日時・豆・条件・味わいをつなぎ、豆なしと未入力を言葉にする', () => {
-    expect(recordEntry(brew, bean, now).spoken).toBe('12月20日 08:05。ケニア。いつもの店。豆 15.5 g、湯 250 g、3:05。味わい未記録');
+    expect(recordEntry(brew, bean, now).spoken).toBe('12月20日 08:05。ケニア。いつもの店。豆 15.5 g、湯 250 g、3:05。味わい、未記録');
     const bare = { ...brew, beanId: null, beanWeight: null, waterWeight: null, taste: { strength: 1, bias: -1 } };
-    expect(recordEntry(bare, null, now).spoken).toBe('12月20日 08:05。豆なし。豆 未設定、湯 未設定、3:05。濃い・酸味');
+    expect(recordEntry(bare, null, now).spoken).toBe('12月20日 08:05。豆なし。豆 未設定、湯 未設定、3:05。味わい、濃い、酸味');
   });
   it('味わいは自分の味わいだけを言い表す（未記録・両軸 0・両軸の方向を区別する）', () => {
-    expect(recordEntry(brew, bean).taste).toBe('味わい未記録');
-    expect(recordEntry({ ...brew, taste: { strength: 0, bias: 0 } }, bean).taste).toBe('ちょうどいい');
-    expect(recordEntry({ ...brew, taste: { strength: 1, bias: -1 } }, bean).taste).toBe('濃い・酸味');
+    expect(recordEntry(brew, bean).taste).toBe('未記録');
+    expect(recordEntry({ ...brew, taste: { strength: 0, bias: 0 } }, bean).taste).toBe('どちらもちょうどいい');
+    expect(recordEntry({ ...brew, taste: { strength: 1, bias: -1 } }, bean).taste).toBe('濃い、酸味');
   });
   it('対応する豆がない記録を黙って除外しない', () => {
     expect(() => recordEntries([brew], [])).toThrow('豆が見つかりません');

@@ -47,6 +47,16 @@ function lightness(hex: string): number {
   return 116 * f - 16;
 }
 
+describe.each([['light', 54, 18], ['dark', 58, 17]] as const)('%s の味わいの色', (scheme, center, step) => {
+  const { tasteColors } = themes[scheme];
+  const cells = [0, 1, 2].flatMap((row) => [0, 1, 2].map((column) => [row, column] as const));
+
+  // 真ん中を center とし、薄いほうへ 1 段で step 明るく、苦味のほうへ 1 段で 7 暗くなる（docs/app.md の「味わいの色」）。
+  it.each(cells)('行 %s、列 %s の L* が基準と ±0.5 以内で一致する', (row, column) => {
+    expect(Math.abs(lightness(tasteColors[row][column]) - (center + step * (row - 1) - 7 * (column - 1)))).toBeLessThanOrEqual(0.5);
+  });
+});
+
 // 焙煎度ごとの基準の L*。62 から 20 まで 6 ずつ等間隔に下げる（docs/app.md の「焙煎度の色」）。
 const roastLightness = { light: 62, cinnamon: 56, medium: 50, high: 44, city: 38, full_city: 32, french: 26, italian: 20 };
 

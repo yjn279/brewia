@@ -48,7 +48,7 @@ export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.no
   const dates = brewDates(brew.startedAt, now);
   const summary = spokenBrew(brew);
   const taste = describeTaste(brew.taste);
-  const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster].filter(Boolean) : ['豆なし']), summary, taste].join('。');
+  const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster].filter(Boolean) : ['豆なし']), summary, `味わい、${taste}`].join('。');
   return { brew, bean, ...dates, summary, taste, spoken };
 }
 

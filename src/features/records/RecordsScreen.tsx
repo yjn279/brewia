@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, EmptyState, Loading, Screen, ScreenTitle, TasteGlyph } from '@/components';
+import { AppText, Button, EmptyState, Loading, Screen, ScreenTitle, TasteMark } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme } from '@/theme';
 import { clearAll, createBrew, listBeans, listBrews, loadTimerSession } from '@/db';
@@ -121,7 +121,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
                 opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
               })}
             >
-              <View style={{ width: theme.size.glyphColumn, alignItems: 'flex-start' }}><TasteGlyph value={brew.taste} /></View>
+              <View style={{ width: theme.size.glyphColumn, alignItems: 'flex-start' }}><TasteMark value={brew.taste} /></View>
               <View style={{ flex: 1, gap: theme.space.hair }}>
                 <View style={{ flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'flex-start' : 'center', columnGap: theme.space.sm }}>
                   <AppText variant="label" oneLine name style={{ flex: stacked ? undefined : 1 }}>{bean?.name ?? '-'}</AppText>

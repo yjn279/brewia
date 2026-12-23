@@ -3,17 +3,16 @@ import XCTest
 /// 主な操作のテスト。1 つずつがデータを入れ直して始まるので、どれだけを選んでも、どの順でも流せる。
 final class BrewiaUITests: AppTestCase {
     /// 図の 9 つの位置の読み上げ。上の行から、左から順。
-    let tastes = [["濃い・酸味", "濃い", "濃い・苦味"], ["酸味", "ちょうどいい", "苦味"], ["薄い・酸味", "薄い", "薄い・苦味"]]
+    let tastes = [["濃い、酸味", "濃い", "濃い、苦味"], ["酸味", "どちらもちょうどいい", "苦味"], ["薄い、酸味", "薄い", "薄い、苦味"]]
 
     var records: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。豆 ")) }
-    var tasteValue: String { value(element("味わい")) }
     var selectedTastes: [String] { tastes.joined().filter { button($0).isSelected } }
 
     func openRecord(_ bean: String, file: StaticString = #filePath, line: UInt = #line) {
         openTab("記録", file: file, line: line)
         tap(element(containing: bean), file: file, line: line)
         settled(button("確定"), file: file, line: line)
-        settled(button("ちょうどいい"), file: file, line: line)
+        settled(button("どちらもちょうどいい"), file: file, line: line)
     }
 
     /// 画面の中ほどから右へ、1 秒で引く（これより速い合成の指は、まれに戻る操作として扱われない）。
@@ -103,7 +102,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("戻る").exists || button("この抽出の記録を削除").exists, "記録の画面を開かず、タイマーの画面のまま")
         settled(button("総抽出時間"))
         assertShown([button("総抽出時間"), button("5 投目の注ぎ始めの時刻")], above: button("確定"))
-        XCTAssertFalse(element("味わい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
+        XCTAssertFalse(button("どちらもちょうどいい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
         for (part, offset) in zip(body, running) {
             XCTAssertEqual(part.frame.midY - body[0].frame.midY, offset, accuracy: 1, "「終了」の前後で \(part.label) の位置が変わらない")
         }
@@ -111,8 +110,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(button("5 投目の注ぎ始めの時刻").exists && !button("6 投目の注ぎ始めの時刻").exists)
         tap("確定")
         settled(button("抽出に戻る"))
-        assertShown([button("抽出に戻る"), element("味わい")], above: button("確定"))
-        tap(button("ちょうどいい"))
+        assertShown([button("抽出に戻る"), button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
+        tap(button("どちらもちょうどいい"))
+        assertShown([button("味わいを消す")], above: button("確定"))
         tap("確定")
         settled(element("使う豆"))
         XCTAssertEqual(element("使う豆").frame.minY, before[0].minY, accuracy: 1, "次の一杯の用意が本文の上端から見える")
@@ -155,29 +155,31 @@ final class BrewiaUITests: AppTestCase {
         type("ゆう", into: "名前")
         tap(button("追加"))
         settled(button("ゆう"))
-        XCTAssertTrue(element("ゆうの味わい").exists)
+        XCTAssertTrue(button("ゆう").isSelected)
         XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
         reveal(button("薄い"))
-        let center = settled(button("ちょうどいい"))
-        for taste in [tastes[1][2], tastes[1][0]] {
+        let center = settled(button("どちらもちょうどいい"))
+        for taste in ["苦味", "酸味"] {
             let end = button(taste).frame
             drag(from: CGPoint(x: center.midX, y: center.midY), to: CGPoint(x: end.midX, y: end.midY), seconds: 1)
-            waitUntil("「\(taste)」が選ばれている") { selectedTastes == [taste] }
+            XCTAssertEqual(selectedTastes, [], "引いただけでは選ばれない")
             XCTAssertTrue(button("確定").isHittable, "タイマーのタブのまま")
             XCTAssertFalse(button("記録を追加").exists)
         }
-        // 選んだ位置をもう一度押して外し、何も書いていない状態で確定する。
-        tap(button(tastes[1][0]))
-        waitUntil("図が未選択") { selectedTastes == [] }
+        // 選んだ味わいを消し、何も書いていない状態で確定する。
+        tap(button("酸味"))
+        waitUntil("「酸味」が選ばれている") { selectedTastes == ["酸味"] }
+        tap("味わいを消す")
+        waitUntil("味わいが消えている") { selectedTastes == [] }
         tap("確定")
         settled(button("開始"))
-        waitUntil("前回の味わいの図が出る") { element("前回の味わい").exists }
-        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの図は押せない")
+        waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
+        XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は押せない")
         openTab("記録")
         settled(records.firstMatch)
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい未記録"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
-        tap(button("ちょうどいい"))
+        tap(button("どちらもちょうどいい"))
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("あとから書いた味わいが一覧に出る") { records.firstMatch.label.hasSuffix("ちょうどいい") }
@@ -190,7 +192,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("抽出に戻る"))
         type("タイマーで書いた", into: "メモ")
-        tap(x: 6, y: settled(element("味わい")).midY)
+        tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
         openTab("記録")
         settled(records.firstMatch)
@@ -199,7 +201,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         openTab("タイマー")
-        waitUntil("記録のタブで書いた味わいがタイマーにも見える") { tasteValue == "記録済み、濃い" }
+        waitUntil("記録のタブで書いた味わいがタイマーにも見える") { selectedTastes == ["濃い"] }
         XCTAssertTrue(button("抽出に戻る").exists, "味の評価のページのまま")
         XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
         tap("確定")
@@ -300,7 +302,7 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
-        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい未記録"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
         settled(button("確定"))
         XCTAssertEqual(value(button("湯温")), "92 度")
@@ -320,11 +322,11 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
-        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい未記録"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
         settled(button("確定"))
         XCTAssertEqual(value(button("湯温")), "89 度")
-        tap(button("ちょうどいい"))
+        tap(button("どちらもちょうどいい"))
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("あとから書いた味わいが一覧に出る") { records.firstMatch.label.hasSuffix("ちょうどいい") }
@@ -341,7 +343,7 @@ final class BrewiaUITests: AppTestCase {
         tap(button("濃い"))
         waitUntil("「濃い」が選ばれている") { selectedTastes == ["濃い"] }
         type("戻っても残る", into: "メモ")
-        tap(x: 6, y: settled(element("味わい")).midY)
+        tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
         tap("抽出に戻る")
         settled(button("湯温"))
@@ -397,7 +399,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:02。濃い"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:02。味わい、濃い"), records.firstMatch.label)
     }
 
     func testClearAllData() throws {
@@ -466,34 +468,50 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 味わいの図
 
-    func testTastePadSelection() throws {
+    /// 9 つの味わいをどこからでも選び直せ、選んだ味わいをもう一度押しても変わらず、「味わいを消す」で未記録に戻る。
+    func testTasteSelection() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
         XCTAssertEqual(selectedTastes, [])
+        XCTAssertFalse(button("味わいを消す").exists)
         for taste in tastes.joined() {
             tap(button(taste))
             waitUntil("「\(taste)」だけが選ばれている") { selectedTastes == [taste] }
-            tap(button(taste))
-            waitUntil("「\(taste)」が外れている") { selectedTastes == [] }
+        }
+        tap(button("薄い、苦味"))
+        XCTAssertEqual(selectedTastes, ["薄い、苦味"])
+        tap("味わいを消す")
+        waitUntil("味わいが消えている") { selectedTastes == [] && !button("味わいを消す").exists }
+    }
+
+    /// 図の上から縦に引くと本文が送られ、味わいは変わらない。
+    func testScrollFromTaste() throws {
+        try launch(Sample.full)
+        openRecord("ニエリ")
+        for selected in [[], ["濃い"]] {
+            for taste in selected { tap(button(taste)) }
+            waitUntil("\(selected) が選ばれている") { selectedTastes == selected }
+            for direction in [-1.0, 1.0] {
+                let start = settled(button("どちらもちょうどいい"))
+                drag(from: CGPoint(x: start.midX, y: start.midY), to: CGPoint(x: start.midX, y: start.midY + direction * 150), seconds: 0.6)
+                XCTAssertGreaterThan((settled(button("どちらもちょうどいい")).midY - start.midY) * direction, 50, "本文が送られる")
+                XCTAssertEqual(selectedTastes, selected)
+            }
         }
     }
 
-    /// 図の中央から上下左右へ引くと、離した位置が選ばれ、前の画面へ戻らず、本文も動かない。
-    func testTastePadDrag() throws {
+    /// 人を切り替えると、その人の味わいが選ばれ、全員の名前がそれぞれの味わいに残る。
+    func testTasteOfEveryone() throws {
         try launch(Sample.full)
-        openRecord("ニエリ")
-        let resting = settled(button("ちょうどいい"))
-        scroll(60)
-        let center = settled(button("ちょうどいい"))
-        XCTAssertLessThan(center.midY, resting.midY - 10, "本文が、上にも下にも送れる位置にない")
-        for (row, column) in [(1, 2), (2, 1), (1, 0), (0, 1)] {
-            let taste = tastes[row][column]
-            let end = button(taste).frame
-            drag(from: CGPoint(x: center.midX, y: center.midY), to: CGPoint(x: end.midX, y: end.midY), seconds: 1)
-            waitUntil("「\(taste)」が選ばれている") { tasteValue == "未確定、\(taste)" }
-            XCTAssertEqual(settled(button("ちょうどいい")).midY, center.midY, accuracy: 0.5, "本文が動いた")
-            XCTAssertFalse(element("変更を破棄しますか？").exists)
+        openRecord("サンプルブレンド")
+        for (person, taste) in [("自分", "薄い"), ("そうた", "苦味"), ("みなみ", "薄い、酸味"), ("自分", "薄い")] {
+            if !button(person).isSelected { tap(button(person)) }
+            waitUntil("\(person)の味わいが選ばれている") { selectedTastes == [taste] }
+            XCTAssertEqual(["薄い", "苦味", "薄い、酸味"].map { value(button($0)) }, ["自分", "そうた", "みなみ"])
         }
+        // 真ん中を選び直すと、名前もそこへ移る。
+        tap(button("どちらもちょうどいい"))
+        waitUntil("名前が移る") { value(button("どちらもちょうどいい")) == "自分" && value(button("薄い")) == "" }
     }
 
     // MARK: 戻る操作
@@ -510,7 +528,7 @@ final class BrewiaUITests: AppTestCase {
         settled(element("変更を破棄しますか？"))
         tap("続ける")
         settled(button("確定"))
-        XCTAssertEqual(tasteValue, "未確定、薄い")
+        XCTAssertEqual(selectedTastes, ["薄い"])
         swipeBack(from: element("総抽出時間"))
         tap("破棄して戻る")
         settled(button("記録を追加"))
@@ -716,7 +734,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertLessThanOrEqual(settled(button("追加")).maxY, app.keyboards.firstMatch.frame.minY)
         tap(button("追加"))
         settled(button("ゆう"))
-        XCTAssertTrue(element("ゆうの味わい").exists)
+        XCTAssertTrue(button("ゆう").isSelected)
         XCTAssertTrue(button("ゆうに味わいの入力を頼む").exists)
     }
 
@@ -732,7 +750,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("はるかに味わいの入力を頼む").exists)
         XCTAssertFalse(element("はるかのメモ").exists)
         tap(button("はるか"))
-        settled(element("はるかの味わい"))
+        waitUntil("「はるか」が選ばれている") { button("はるか").isSelected }
         XCTAssertEqual(value(element("はるかのメモ")), "もう少し甘いと好き")
         XCTAssertTrue(field("メモ").isEnabled)
     }
@@ -753,20 +771,20 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         let expected = [
-            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:05。酸味",
-            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:30。濃い・苦味",
-            "サンプルブレンド。架空珈琲店。豆 15 g、湯 240 g、2:50。薄い",
-            "ニエリ AA。サンプル焙煎所。豆 16 g、湯 260 g、3:20。味わい未記録",
-            "豆なし。豆 未設定、湯 未設定、2:30。ちょうどいい",
-            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:10。味わい未記録",
-            "ブラジル ショコラ。架空珈琲店。豆 18 g、湯 300 g、3:40。薄い・苦味",
-            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:25。濃い・酸味",
+            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:05。味わい、酸味",
+            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:30。味わい、濃い、苦味",
+            "サンプルブレンド。架空珈琲店。豆 15 g、湯 240 g、2:50。味わい、薄い",
+            "ニエリ AA。サンプル焙煎所。豆 16 g、湯 260 g、3:20。味わい、未記録",
+            "豆なし。豆 未設定、湯 未設定、2:30。味わい、どちらもちょうどいい",
+            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:10。味わい、未記録",
+            "ブラジル ショコラ。架空珈琲店。豆 18 g、湯 300 g、3:40。味わい、薄い、苦味",
+            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:25。味わい、濃い、酸味",
         ]
         // 行の読み上げは「日時。」のあとに内容が続く。
         XCTAssertEqual(records.allElementsBoundByIndex.map { $0.label.drop { $0 != "。" }.dropFirst() }.map(String.init), expected)
         openRecord("サンプルブレンド")
         XCTAssertEqual(value(button("そうた")), "苦味")
-        XCTAssertEqual(value(button("みなみ")), "薄い・酸味")
+        XCTAssertEqual(value(button("みなみ")), "薄い、酸味")
         for (label, shown) in [("2 投目の注ぎ始めの時刻", "45 秒"), ("2 投目の注ぎ終わりの時刻", "1 分 0 秒"), ("2 投目の累計湯量", "150 グラム")] {
             XCTAssertEqual(value(button(label)), shown, label)
         }
@@ -830,7 +848,7 @@ final class BrewiaUITests: AppTestCase {
             turn("1 投目の注ぎ始めの時刻", by: -10)
             tap("確定")
             capture("taste", showing: button("抽出に戻る"))
-            assertShown([button("抽出に戻る"), element("味わい")], above: button("確定"))
+            assertShown([button("抽出に戻る"), button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
             type("香りが強い\n後味が甘い", into: "メモ")
             capture("taste-typing", showing: field("メモ"))
             closeKeyboard(besides: "メモ")
