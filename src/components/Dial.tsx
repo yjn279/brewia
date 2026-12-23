@@ -17,8 +17,6 @@ type DialProps = {
   value: number;
   onChange: (value: number) => void;
   disabled?: boolean;
-  // 数字の側が増減の操作（turnDial）を持つときに、ダイヤルを読み上げから隠す。
-  accessibilityElementsHidden?: boolean;
 };
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
@@ -156,11 +154,11 @@ export function Dial(props: DialProps) {
   return <DialReel key={`${props.kind} ${props.label}`} {...props} />;
 }
 
-function DialReel({ kind, label, value, onChange, disabled = false, accessibilityElementsHidden = false }: DialProps) {
+function DialReel({ kind, label, value, onChange, disabled = false }: DialProps) {
   const theme = useTheme();
   const still = useReduceMotion();
   const spec = dialSpecs[kind];
-  const { height, radius, gap, side, axis, mark, hold } = theme.dial;
+  const { height, gap, side, axis, mark, hold } = theme.dial;
   const frame = useRef<HostInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const input = { spec, gap, hold, disabled, onChange };
@@ -194,9 +192,7 @@ function DialReel({ kind, label, value, onChange, disabled = false, accessibilit
   return (
     <View
       ref={frame}
-      accessible={!accessibilityElementsHidden}
-      accessibilityElementsHidden={accessibilityElementsHidden}
-      importantForAccessibility={accessibilityElementsHidden ? 'no-hide-descendants' : 'auto'}
+      accessible
       accessibilityRole="adjustable"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={label}
@@ -204,7 +200,7 @@ function DialReel({ kind, label, value, onChange, disabled = false, accessibilit
       accessibilityState={{ disabled }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={({ nativeEvent: { actionName } }) => reel.turn(actionName === 'increment' ? 1 : -1)}
-      style={{ height, borderRadius: radius, overflow: 'hidden', backgroundColor: theme.colors.surface }}
+      style={{ height, borderRadius: theme.radius.outer, overflow: 'hidden', backgroundColor: theme.colors.surface }}
     >
       {/* 目盛りは、四辺に遊びを持つ縦横のスクロールの中に置く。両端でも遊びの分だけ動けるので、触れた指はどの向きに動かしてもこのスクロールが取り、
           タブのページ送り・戻るスワイプ・本文の縦のスクロールは始まらない。左右の遊びは 1 目盛りの間隔と同じにし、止まる位置（snapToInterval）を目盛りとそろえる。 */}

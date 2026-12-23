@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, Button, Loading, Screen, ScreenHeader } from '@/components';
+import { AppText, BackBar, Button, Loading, Screen } from '@/components';
 import { getBean } from '@/db';
 import type { Bean } from '@/domain/types';
 import { BeanForm } from '@/features/beans/BeanForm';
@@ -37,10 +37,10 @@ function BeanLoader({ id, onRetry }: { id: string | string[] | undefined; onRetr
   if (state.status === 'ready') return <BeanForm bean={state.bean} />;
   return (
     <Screen>
-      <ScreenHeader back={{ label: '戻る', onPress: () => router.back() }} />
+      <BackBar onBack={() => router.back()} />
       {state.status === 'loading' ? <Loading /> : <>
         <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。{'\n'}{state.message}</AppText>
-        <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
+        <Button label="もう一度読み込む" tone="surface" onPress={onRetry} />
       </>}
     </Screen>
   );

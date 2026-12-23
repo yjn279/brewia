@@ -1,14 +1,14 @@
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
 
 // scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
-type IconProps = { name: IconName; tone?: TextTone; size?: 'small' | 'field' | 'regular' | 'large'; scale?: number };
+type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'regular' | 'tab' | 'large'; scale?: number };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
 export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
-  const sizes = { small: theme.size.iconSmall, field: theme.size.iconField, regular: theme.size.icon, large: theme.size.iconLarge };
+  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, regular: theme.size.icon, tab: theme.size.iconTab, large: theme.size.iconLarge };
   const symbol = theme.icons[name];
   if (symbol === 'coffeeBean') return <CoffeeBean color={theme.colors[tone]} size={sizes[size] * scale} />;
   return <SymbolView name={symbol} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
@@ -47,29 +47,35 @@ type IconButtonProps = {
   onPress: () => void;
   tone?: TextTone;
   disabled?: boolean;
-  accessibilityHint?: string;
-  style?: StyleProp<ViewStyle>;
 };
 
-// アイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
-export function IconButton({ icon, label, onPress, tone = 'accent', disabled = false, accessibilityHint, style }: IconButtonProps) {
+// 画面の上端の、面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
+export function IconButton({ icon, label, onPress, tone = 'textMuted', disabled = false }: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={label}
-      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [{
+      style={({ pressed }) => ({
         minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-      }, style]}
+      })}
     >
       <Icon name={icon} tone={disabled ? 'disabledText' : tone} />
     </Pressable>
+  );
+}
+
+// 空の画面。残りの高さの中央に、何の画面かを示す大きなアイコンだけを置く。
+export function EmptyState({ icon }: { icon: IconName }) {
+  return (
+    <View style={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
+      <Icon name={icon} size="large" />
+    </View>
   );
 }
 

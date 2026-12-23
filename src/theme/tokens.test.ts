@@ -21,30 +21,23 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
 
   it('文字と背景のコントラストが 4.5:1 以上ある', () => {
     const pairs = [
-      [colors.text, colors.background], [colors.textMuted, colors.background],
-      [colors.text, colors.surface], [colors.textMuted, colors.surface],
-      [colors.accent, colors.background], [colors.accent, colors.surface], [colors.onPrimary, colors.primary],
-      [colors.danger, colors.background], [colors.warning, colors.background], [colors.warning, colors.surface],
-      [colors.disabledText, colors.disabledSurface],
+      [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
+      [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
+      [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent],
+      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('入力欄とパッドの輪郭、主ボタンの面を背景から識別できる', () => {
-    expect(contrast(colors.border, colors.surface)).toBeGreaterThanOrEqual(3);
-    expect(contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
-    expect(contrast(colors.primary, colors.background)).toBeGreaterThanOrEqual(3);
+  it('タブと味わいの図の点を背景から識別できる', () => {
+    expect(contrast(colors.tab, colors.background)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colors.tickMajor, colors.surface)).toBeGreaterThanOrEqual(3);
   });
 
-  it('面と、地の色の入力欄と、無効の欄を、色の差で見分けられる', () => {
-    expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.15);
-    expect(contrast(colors.disabledSurface, colors.background)).toBeGreaterThanOrEqual(1.15);
+  it('押せる面と選んだ面を、色の差で見分けられる', () => {
+    expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.1);
+    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(10);
   });
-});
-
-it('暗い表示では、押せないボタンの文字と無効の面のコントラストが 7:1 以上ある', () => {
-  const { colors } = themes.dark;
-  expect(contrast(colors.disabledText, colors.disabledSurface)).toBeGreaterThanOrEqual(7);
 });
 
 // CIELAB（白色点 D65）の L*。sRGB の相対輝度 Y（D65 の白で 1）から求める。

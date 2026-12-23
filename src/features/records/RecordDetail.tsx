@@ -1,21 +1,20 @@
 import { AccessibilityInfo, Alert, Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ClockField, ConditionFacts, FormGroup, Icon, IconButton, PourList, Screen, useConfirmDiscard, useTextScale } from '@/components';
+import { AppText, BackBar, BeanChooser, Button, ConditionCells, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { deleteBrew, updateBrew } from '@/db';
 import type { Bean } from '@/domain/types';
+import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import type { RecordEntry } from './model';
 import { TastingNotes, TastingPeople, TastingSheets, useTasting } from './Tasting';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えは「確定」でまとめて保存し、開いたもとの画面に戻る。
-// 上から、戻る・豆・削除と日時、飲んだ人と味わいの図。その下に面で囲んだ 3 つのまとまり、条件（総抽出時間と 4 つの数字）、投目、メモ。
-// 総抽出時間・条件・投目の数字はその場の欄で、味わいの部分（飲んだ人と図・メモ・名前の面）とともに、タイマーの画面と同じ部品で描く。
+// 上から、戻る・日時・削除、豆、飲んだ人と味わいの図、総抽出時間と条件、投目、メモ。数字と味わいの部分は、タイマーの画面と同じ部品で描く。
 export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: RecordEntry; beans: Bean[]; guestNames: string[]; selfName: string | null }) {
   const theme = useTheme();
-  const figureScale = useTextScale('figure');
   const tasting = useTasting(entry.brew, selfName);
-  const { brew, draft, setDraft, check, operation, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, setNumber, setPour, check, operation, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const allowLeave = useConfirmDiscard(check.changed);
@@ -66,36 +65,21 @@ export function RecordDetail({ entry, beans, guestNames, selfName }: { entry: Re
       <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <View style={{ gap: theme.space.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -theme.space.sm }}>
-          <IconButton icon="back" label="戻る" disabled={busy} onPress={() => router.back()} />
+      <BackBar disabled={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" disabled={busy} onPress={confirmDelete} />}>
+        <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{entry.date}</AppText>
+      </BackBar>
+      <View style={{ gap: theme.space.xl }}>
+        <View style={{ gap: theme.space.lg }}>
           <BeanChooser bean={bean} beans={beans} disabled={busy} onChoose={(chosen) => setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }))} />
-          <IconButton icon="delete" label="この抽出の記録を削除" tone="danger" disabled={busy} onPress={confirmDelete} />
+          <TastingPeople tasting={tasting} />
         </View>
-        <AppText variant="caption" tone="textMuted" accessibilityLabel={entry.spokenDate} style={{ textAlign: 'center', fontVariant: ['tabular-nums'] }}>{entry.date}</AppText>
+        <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>
+          <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
+            onChange={(value) => setNumber('durationSec', value)} disabled={busy} />
+        </ConditionCells>
+        {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
+        <TastingNotes tasting={tasting} />
       </View>
-      <TastingPeople tasting={tasting} />
-      <FormGroup>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
-          <Icon name="duration" scale={figureScale} />
-          <ClockField label="総抽出時間" value={draft.duration} editable={!busy} error={check.errors.duration ?? undefined}
-            onChange={(value) => setDraft((current) => ({ ...current, duration: value }))} />
-        </View>
-        {/* 4 つの数字は面の内側の余白へ少し張り出し、標準の文字でタイマーと同じく 1 行に収める。 */}
-        <View style={{ marginHorizontal: -theme.space.sm }}>
-          <ConditionFacts form={draft.conditions}
-            onChange={busy ? undefined : (field, value) => setDraft((current) => ({ ...current, conditions: { ...current.conditions, [field]: value } }))} />
-        </View>
-      </FormGroup>
-      {draft.pours.length > 0 && (
-        <FormGroup>
-          <PourList pours={draft.pours} issue={check.errors.pour}
-            onChange={busy ? undefined : (index, field, value) => setDraft((current) => ({
-              ...current, pours: current.pours.map((form, at) => (at === index ? { ...form, [field]: value } : form)),
-            }))} />
-        </FormGroup>
-      )}
-      <TastingNotes tasting={tasting} />
       <TastingSheets tasting={tasting} guestNames={guestNames} />
     </Screen>
   );

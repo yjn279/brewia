@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Modal, View, type HostInstance } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, IconButton, ListRow, Screen, TextField } from '@/components';
+import { Button, CellGroup, IconButton, ListRow, Screen, ScreenTitle, TextField } from '@/components';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '@/theme';
 
@@ -32,23 +32,23 @@ export function NameSheet({ open, initialName, pastNames, submitLabel, issueOf, 
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>
         <Screen>
-          <View style={{ alignItems: 'flex-end', marginRight: -theme.space.sm }}>
-            <IconButton icon="close" label="閉じる" tone="textMuted" onPress={onClose} />
-          </View>
-          <View ref={entry} style={{ gap: theme.space.xl }}>
-            <TextField
-              label="名前"
-              value={name}
-              onChangeText={setName}
-              returnKeyType="done"
-              onSubmitEditing={() => submit(name)}
-              error={name.trim() !== '' ? issue ?? undefined : undefined}
-              revealRange={entry}
-            />
+          <ScreenTitle action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
+          <View ref={entry} style={{ gap: theme.space.lg }}>
+            <CellGroup>
+              <TextField
+                label="名前"
+                value={name}
+                onChangeText={setName}
+                returnKeyType="done"
+                onSubmitEditing={() => submit(name)}
+                error={name.trim() !== '' ? issue ?? undefined : undefined}
+                revealRange={entry}
+              />
+            </CellGroup>
             <Button label={submitLabel} disabled={issue !== null} onPress={() => submit(name)} />
           </View>
           {candidates.length > 0 && (
-            <View style={{ gap: theme.space.xs }}>
+            <View style={{ marginTop: theme.space.lg }}>
               {candidates.map((past) => <ListRow key={past} title={past} onPress={() => submit(past)} />)}
             </View>
           )}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, Loading, Screen, ScreenHeader } from '@/components';
+import { AppText, BackBar, Button, Loading, Screen } from '@/components';
 import { getBrew, listBeans, listGuestNames } from '@/db';
 import type { Bean } from '@/domain/types';
 import { RecordDetail } from '@/features/records/RecordDetail';
@@ -43,10 +43,10 @@ function RecordLoader({ id, onRetry }: { id: string | string[] | undefined; onRe
   if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} guestNames={state.guestNames} selfName={state.selfName} />;
   return (
     <Screen>
-      <ScreenHeader back={{ label: '戻る', onPress: () => router.back() }} />
+      <BackBar onBack={() => router.back()} />
       {state.status === 'loading' ? <Loading /> : <>
         <AppText tone="danger" accessibilityRole="alert">{state.message}</AppText>
-        <Button label="もう一度読み込む" variant="secondary" onPress={onRetry} />
+        <Button label="もう一度読み込む" tone="surface" onPress={onRetry} />
       </>}
     </Screen>
   );

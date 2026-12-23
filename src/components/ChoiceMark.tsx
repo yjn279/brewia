@@ -8,38 +8,25 @@ import { AppText } from './AppText';
 const hidden = { accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
 // 生産国の国旗。国旗を持たない国（ブレンド）では何も出さない。
-// aligned なら、国旗を持たない国でも国旗と同じ幅を空け、国旗のある行と名前の左端をそろえる（選択肢の一覧）。
-// 空きは、どの国旗とも同じ幅の白旗の絵文字を透明にして作る。
-export function CountryFlag({ country, aligned = false }: { country: CountryId; aligned?: boolean }) {
-  const theme = useTheme();
+export function CountryFlag({ country }: { country: CountryId }) {
   const { flag } = countryOf(country);
-  if (flag !== null) return <AppText {...hidden}>{flag}</AppText>;
-  if (!aligned) return null;
-  return <AppText {...hidden} style={{ opacity: theme.opacity.hidden }}>🏳️</AppText>;
+  return flag === null ? null : <AppText {...hidden}>{flag}</AppText>;
 }
 
-export function RoastSwatch({ roast }: { roast: RoastId }) {
+// 焙煎度の色の見本の丸。large は一覧の行の大きさ。
+export function RoastSwatch({ roast, large = false }: { roast: RoastId; large?: boolean }) {
   const theme = useTheme();
-  return (
-    <View
-      {...hidden}
-      style={{
-        width: theme.size.roastSwatch,
-        height: theme.size.roastSwatch,
-        borderRadius: theme.radius.full,
-        borderWidth: theme.borderWidth.regular,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.roastColors[roast],
-      }}
-    />
-  );
+  const diameter = large ? theme.size.roastSwatchLarge : theme.size.roastSwatch;
+  return <View {...hidden} style={{ width: diameter, height: diameter, borderRadius: theme.radius.full, backgroundColor: theme.roastColors[roast] }} />;
 }
 
-// 豆の行の目印（名前の前の国旗、右の焙煎度の丸）と、それを言葉にした読み上げのラベル。
-export function beanMarks(bean: Bean) {
+// 豆の行の中身。左に焙煎度の丸（未設定なら幅だけ）、名前とロースター、右に国旗。読み上げのラベルは、目印を言葉にして足す。
+export function beanRow(bean: Bean) {
   return {
-    leading: bean.country && countryOf(bean.country).flag !== null && <CountryFlag country={bean.country} />,
-    trailing: bean.roast && <RoastSwatch roast={bean.roast} />,
+    title: bean.name,
+    description: bean.roaster,
+    leading: bean.roast && <RoastSwatch roast={bean.roast} large />,
+    trailing: bean.country && <CountryFlag country={bean.country} />,
     accessibilityLabel: [bean.name, bean.roaster, bean.country && countryOf(bean.country).label, bean.roast && roastOf(bean.roast).label].filter(Boolean).join('。'),
   };
 }

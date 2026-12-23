@@ -6,7 +6,7 @@ import * as db from '@/db';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
-import { validateConditions, type ConditionField } from '@/components/conditions';
+import type { ConditionField } from '@/components/conditions';
 import { readSelfName } from '@/features/records/selfName';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { advanceSession, applySuggestion, editCondition, prepareTimer, restoreTimer, type TimerState } from './model';
@@ -58,7 +58,7 @@ export function useTimer() {
   // 終了後の状態（抽出の確定と味の評価のページ）も、図を指で引いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
 
-  const edit = (field: ConditionField, value: string) => {
+  const edit = (field: ConditionField, value: number | null) => {
     const next = editCondition(current.current, field, value);
     if (next !== current.current) update(next);
   };
@@ -84,10 +84,8 @@ export function useTimer() {
   const start = () => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
-    const result = validateConditions(value.form);
-    if (!result.valid) return;
     // 開始は 1 投目の注ぎ始めを兼ねる。
-    const session: TimerSession = { ...result.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
+    const session: TimerSession = { ...value.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null });

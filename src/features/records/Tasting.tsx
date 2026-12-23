@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
-import { Alert, AppState, Keyboard, Share, View, type HostInstance } from 'react-native';
+import { Alert, AppState, Keyboard, Share, View, type HostInstance, type ViewStyle } from 'react-native';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { Button, FormGroup, IconButton, TastePad, TextField } from '@/components';
+import { AppText, Button, CellGroup, TastePad, TextField } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { receiveGuest, shareGuest } from '@/db';
+import type { ConditionField } from '@/components/conditions';
 import type { Brew, Guest, Taste } from '@/domain/types';
+import type { PourField } from '@/logic/pours';
 import { useTheme } from '@/theme';
 import { NameSheet } from './NameSheet';
-import { checkRecord, guestNameIssue, recordDraft, selfNameIssue, withSaved, type RecordCheck, type RecordDraft } from './model';
+import { brewEdit, checkRecord, guestNameIssue, selfNameIssue, withSaved, type RecordCheck, type RecordDraft } from './model';
 import { selfLabel, writeSelfName } from './selfName';
 import { guestState, issueShare, receiveShares, type GuestState, type IssuedShare } from './share';
 
@@ -28,6 +30,9 @@ export type Tasting = {
   applySaved: (after: Brew) => void;
   draft: RecordDraft;
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
+  // 総抽出時間か条件、投目の 1 つの数字を書き換える。
+  setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
+  setPour: (index: number, field: PourField, value: number | null) => void;
   check: RecordCheck;
   operation: Operation | null;
   busy: boolean;
@@ -49,7 +54,7 @@ export type Tasting = {
 };
 
 export function useTasting(initial: Brew, savedSelfName: string | null): Tasting {
-  const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
+  const [draft, setDraft] = useState<RecordDraft>(() => brewEdit(initial));
   const [person, setPerson] = useState<string | null>(null);
   const [selfName, setSelfName] = useState(savedSelfName);
   const [sheet, setSheet] = useState<'guest' | 'self' | null>(null);
@@ -63,6 +68,11 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   // 選んでいたゲストが、ほかの画面の確定で取り除かれたときは、自分を選び直す。
   if (found === undefined) setPerson(null);
   const guest = found ?? null;
+
+  const setNumber: Tasting['setNumber'] = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
+  const setPour: Tasting['setPour'] = (index, field, value) => setDraft((current) => ({
+    ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)),
+  }));
 
   const begin = useCallback((next: Operation) => {
     if (busyRef.current) return false;
@@ -148,12 +158,12 @@ export function useTasting(initial: Brew, savedSelfName: string | null): Tasting
   }
 
   return {
-    brew, applySaved, draft, setDraft, check, operation, busy: operation !== null, begin, end, share, rename,
+    brew, applySaved, draft, setDraft, setNumber, setPour, check, operation, busy: operation !== null, begin, end, share, rename,
     selfName, person, setPerson, guest, sheet, setSheet, now,
   };
 }
 
-// 飲んだ人の並び（自分・ゲスト・共有の印・追加）と、選んでいる人の 3×3 の味わいの図。padRef は図の全体の範囲。
+// 飲んだ人の並び（自分・ゲスト・共有・追加）と、選んでいる人の 3×3 の味わいの図。padRef は図の全体の範囲。
 export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { brew, draft, setDraft, person, setPerson, selfName, busy, now } = tasting;
@@ -168,11 +178,13 @@ export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: 
     && (candidate.share !== undefined || !brew.guests.some((saved) => saved.name === candidate.name.trim()));
 
   // state は、味わいを選んでいないゲストの入力待ち・期限切れ。味わいがあれば普通の見た目にする。
-  const personButton = (name: string | null, value: Taste | null, state: GuestState = 'plain') => (
+  const personButton = (name: string | null, value: Taste | null, state: GuestState = 'plain', style?: ViewStyle) => (
     <Button
-      key={name ?? ''}
+      size="small"
       label={name ?? selfLabel(selfName)}
       selected={person === name}
+      tone={person === name ? 'primary' : 'surface'}
+      style={style}
       icon={state === 'plain' ? undefined : state}
       faded={state === 'expired'}
       accessibilityValue={state === 'waiting' ? '入力待ち' : state === 'expired' ? '期限切れ' : describeTaste(value)}
@@ -187,19 +199,27 @@ export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: 
     />
   );
 
+  // 名前と共有のボタンは 1 つの丸い端の面を割ったものにし、割れ目の角だけを小さくする。
+  const outer = theme.size.touch / 2;
+  const { inner } = theme.radius;
   return (
     <View style={{ gap: theme.space.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
         {personButton(null, draft.taste)}
-        {draft.guests.map((candidate) => (
-          <View key={candidate.name} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {personButton(candidate.name, candidate.taste, candidate.taste === null ? guestState(candidate, now) : 'plain')}
-            {shareable(candidate) && (
-              <IconButton icon="share" label={`${candidate.name}に味わいの入力を頼む`} disabled={busy} onPress={() => { void tasting.share(candidate.name); }} />
-            )}
-          </View>
-        ))}
-        <IconButton icon="addPerson" label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); tasting.setSheet('guest'); }} />
+        {draft.guests.map((candidate) => {
+          const shared = shareable(candidate);
+          return (
+            <View key={candidate.name} style={{ flexDirection: 'row', gap: theme.space.hair }}>
+              {personButton(candidate.name, candidate.taste, candidate.taste === null ? guestState(candidate, now) : 'plain',
+                shared ? { borderRadius: outer, borderTopRightRadius: inner, borderBottomRightRadius: inner } : undefined)}
+              {shared && (
+                <Button size="small" tone="surface" icon="share" iconOnly label={`${candidate.name}に味わいの入力を頼む`} disabled={busy}
+                  onPress={() => { void tasting.share(candidate.name); }} style={{ borderRadius: outer, borderTopLeftRadius: inner, borderBottomLeftRadius: inner }} />
+              )}
+            </View>
+          );
+        })}
+        <Button size="small" tone="surface" icon="addPerson" iconOnly label="飲んだ人を追加" disabled={busy} onPress={() => { Keyboard.dismiss(); tasting.setSheet('guest'); }} />
       </View>
       <TastePad ref={padRef} label={person === null ? '味わい' : `${person}の味わい`} value={taste} saved={savedTaste} onChange={setTaste} disabled={busy} />
     </View>
@@ -208,15 +228,21 @@ export function TastingPeople({ tasting, padRef }: { tasting: Tasting; padRef?: 
 
 // 選んでいるゲストから届いたメモ（読むだけ）と、自分のメモの欄。
 export function TastingNotes({ tasting }: { tasting: Tasting }) {
+  const theme = useTheme();
   const { guest, draft, setDraft, busy } = tasting;
   return (
-    <FormGroup>
+    <View style={{ gap: theme.space.lg }}>
       {guest?.notes !== undefined && (
-        <TextField label={`${guest.name}のメモ`} value={guest.notes} multiline editable={false} onChangeText={() => {}} />
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${guest.name}のメモ`} accessibilityValue={{ text: guest.notes }}
+          style={{ paddingHorizontal: theme.space.lg, gap: theme.space.hair }}>
+          <AppText variant="caption" tone="textMuted">{`${guest.name}のメモ`}</AppText>
+          <AppText>{guest.notes}</AppText>
+        </View>
       )}
-      <TextField label="メモ" value={draft.notes} multiline editable={!busy}
-        onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
-    </FormGroup>
+      <CellGroup>
+        <TextField label="メモ" value={draft.notes} memo editable={!busy} onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      </CellGroup>
+    </View>
   );
 }
 

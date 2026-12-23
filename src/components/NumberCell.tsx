@@ -1,0 +1,132 @@
+import { useId, useLayoutEffect, useRef } from 'react';
+import { Keyboard, Pressable, View, type HostInstance } from 'react-native';
+import { dialSpecs, dialText, spokenDial, type DialKind } from '@/logic/dial';
+import { useTheme, type TextTone } from '../theme';
+import { AppText } from './AppText';
+import { CellSurface } from './Cell';
+import { spokenDelta, type Delta } from './conditions';
+import { Fade } from './Fade';
+import { Icon } from './Icon';
+import { useScreenDial, useScreenFocus } from './Screen';
+
+type NumberCellProps = {
+  // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
+  kind: DialKind;
+  label: string;
+  // name は数字の上に出す名前、unit は数字の右に小さく出す単位。
+  name?: string;
+  unit?: string;
+  // 未入力は null で、「-」と出す。start は、未入力の数字を選んだときに入れる始まりの値。
+  value: number | null;
+  start: number;
+  // onChange がなければ読むだけの数字になり、面が消える。数字の位置は変わらない。disabled は、保存中などに面を残したまま押せなくする。
+  onChange?: (value: number | null) => void;
+  disabled?: boolean;
+  // required は未入力に戻せない数字。
+  required?: boolean;
+  // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
+  error?: string;
+  hint?: string;
+  variant?: 'figure' | 'number' | 'clock';
+  // live はいま注いでいる投目の数字。
+  live?: boolean;
+  // delta は、面の右上に出す提案の動き。
+  delta?: Delta;
+};
+
+// 提案の矢印と数字。反映できる変更は強調色、条件に入れられない変更は名前と同じ色で出す。
+function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: string; unit: string; selected: boolean }) {
+  const theme = useTheme();
+  const pending = delta.look === 'pending';
+  const tone: TextTone = selected ? (pending ? 'onPrimary' : 'selectedMuted') : pending ? 'accent' : 'textMuted';
+  return (
+    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit) }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.hair }}>
+      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size="mark" />
+      {delta.amount !== null && <AppText variant="button" tone={tone}>{delta.amount}</AppText>}
+    </View>
+  );
+}
+
+// 1 つの数字の面。押すと選ばれて濃い面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
+// 選んでいる間は、右端の印で未入力に戻せる。
+export function NumberCell({
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', live = false, delta,
+}: NumberCellProps) {
+  const theme = useTheme();
+  const id = useId();
+  const cell = useRef<HostInstance>(null);
+  const dial = useScreenDial();
+  const reportFocus = useScreenFocus();
+  const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
+  useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, onChange }); });
+  useLayoutEffect(() => {
+    const view = cell.current;
+    if (!selected || !view) return;
+    reportFocus(true, view);
+    return () => {
+      reportFocus(false, view);
+      dial.leave(id);
+    };
+  }, [selected, reportFocus, dial, id]);
+
+  const press = () => {
+    if (selected) { dial.leave(id); return; }
+    Keyboard.dismiss();
+    if (value === null) onChange?.(start);
+    dial.select(id);
+  };
+  const spec = dialSpecs[kind];
+  const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : live ? 'accent' : 'text';
+  const mutedTone: TextTone = !selected ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
+  const clock = variant === 'clock';
+  const unset = kind === 'duration' ? '未計測' : '未設定';
+  return (
+    <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && ((event) => event.stopPropagation())}>
+      <CellSurface shown={onChange !== undefined} tone={!selected ? 'surface' : error ? 'danger' : 'primary'} />
+      <Pressable
+        accessibilityRole={onChange ? 'button' : 'text'}
+        accessibilityLanguage="ja-JP"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: value === null ? unset : spokenDial(spec, value) }}
+        accessibilityHint={error ? `エラー。${error}` : hint}
+        accessibilityState={onChange && { selected, disabled }}
+        disabled={onChange && disabled}
+        onPress={onChange && press}
+        style={({ pressed }) => ({
+          flexGrow: 1, justifyContent: 'center', paddingVertical: clock ? theme.space.none : theme.space.sm,
+          alignItems: clock ? 'center' : 'flex-start',
+          minHeight: { figure: theme.size.condition, number: name === undefined ? theme.size.touch : theme.size.field, clock: theme.size.clock }[variant],
+          paddingHorizontal: variant === 'number' ? theme.size.pourInset : theme.space.lg,
+          opacity: pressed && onChange ? theme.opacity.pressed : theme.opacity.resting,
+        })}
+      >
+        {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
+          <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock} style={live && { fontWeight: theme.typography.label.fontWeight }}>
+            {value === null ? '-' : dialText(spec, value)}
+          </AppText>
+          {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone}>{unit}</AppText>}
+        </View>
+      </Pressable>
+      <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.lg }}>
+        {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
+      </Fade>
+      {selected && !required && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLanguage="ja-JP"
+          accessibilityLabel={`${label}を${unset}に戻す`}
+          onPress={() => { dial.leave(id); onChange(null); }}
+          style={({ pressed }) => ({
+            position: 'absolute', right: 0, top: clock ? 0 : undefined, bottom: clock ? undefined : 0,
+            width: theme.size.touch, height: variant === 'number' ? theme.size.touch : theme.size.button, alignItems: 'center', justifyContent: 'center',
+            opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+          })}
+        >
+          <Icon name="clear" tone={mutedTone} size="small" />
+        </Pressable>
+      )}
+    </View>
+  );
+}
