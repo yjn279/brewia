@@ -55,13 +55,12 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
-  const [operation, setOperation] = useState<'delete' | 'clear' | null>(null);
-  const busy = operation !== null;
+  const [busy, setBusy] = useState(false);
 
   // 人の削除か、すべてのデータの消去。消せたら done を行い、消せなければそのことを知らせる。
-  async function remove(next: 'delete' | 'clear', work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
+  async function remove(work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
     if (busy) return;
-    setOperation(next);
+    setBusy(true);
     try {
       await work();
       await done();
@@ -69,7 +68,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
       console.error(`${failure[0]}。`, cause);
       Alert.alert(...failure, [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
     } finally {
-      setOperation(null);
+      setBusy(false);
     }
   }
 
@@ -77,7 +76,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     Keyboard.dismiss();
     Alert.alert(`${person.name}を削除しますか？`, `${person.name}の味わいとメモも消えます。抽出の記録は残ります。`, [
       { text: 'キャンセル', style: 'cancel' },
-      { text: '削除する', style: 'destructive', onPress: () => { void remove('delete', () => deletePerson(id), () => router.back(), ['削除できませんでした', 'もう一度削除してください。']); } },
+      { text: '削除する', style: 'destructive', onPress: () => { void remove(() => deletePerson(id), () => router.back(), ['削除できませんでした', 'もう一度削除してください。']); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
@@ -85,7 +84,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
     Keyboard.dismiss();
     Alert.alert('すべてのデータを消去しますか？', `${data.join('、')}を消去します。元に戻すことはできません。`, [
       { text: 'キャンセル', style: 'cancel' },
-      { text: '消去する', style: 'destructive', onPress: () => { void remove('clear', clear, onChanged, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); } },
+      { text: '消去する', style: 'destructive', onPress: () => { void remove(clear, onChanged, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); } },
     ], { userInterfaceStyle: theme.scheme });
   }
 
@@ -100,7 +99,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
   return (
     <Screen edges={['top', 'left', 'right']} contentStyle={{ paddingBottom: insets.bottom + theme.space.lg }}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} disabled={busy} onPress={confirmDelete} />}>
+      <BackBar busy={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}>
         {self && <AppText tone="textMuted" accessibilityRole="header">自分</AppText>}
       </BackBar>
       <View style={{ gap: theme.space.xl }}>
@@ -123,7 +122,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
         {self && (
           <View style={{ gap: theme.space.sm }}>
             <ListRow title="使い方" leading={<View style={lead}><View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View></View>} onPress={() => router.push('/guide')} />
-            {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={operation === 'clear'} onPress={confirmClear} />}
+            {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
           </View>
         )}
       </View>

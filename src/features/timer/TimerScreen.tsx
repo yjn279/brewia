@@ -52,8 +52,8 @@ function TimerBody({ state, timer, pours, tasting }: { state: ReadyState | Runni
   );
 }
 
-// 下の帯の「確定」の見え方。押したときの処理は、終了後の状態が ref に置く。
-type Confirm = { saving: boolean; disabled: boolean };
+// 下の帯の「確定」の見え方。blocked は誤りがあって保存できないこと。押したときの処理は、終了後の状態が ref に置く。
+type Confirm = { busy: boolean; blocked: boolean };
 
 // 終了して抽出を保存したあとの状態。抽出の内容（総抽出時間・条件・投目）と味わいを 1 つの下書きで持ち、2 つのページで分けて書く。
 // 抽出の確定（page が brew）は、計測中と同じ並びで抽出の内容を直す。味の評価のページ（page が taste）は、左上の「抽出に戻る」の山形の下に、
@@ -67,7 +67,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
 }) {
   const theme = useTheme();
   const tasting = useTasting(state.brew, state.people);
-  const { brew, applySaved, draft, check, operation, busy, begin, end } = tasting;
+  const { brew, applySaved, draft, check, busy, begin, end } = tasting;
   const blocked = check.changed && check.edit === null;
   const leave = () => (page === 'brew' ? setPage('taste') : timer.next());
 
@@ -75,7 +75,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
     if (busy) return;
     Keyboard.dismiss();
     if (!check.changed) { leave(); return; }
-    if (check.edit === null || !begin('save')) return;
+    if (check.edit === null || !begin()) return;
     let saved: Brew;
     try {
       saved = await saveTasting(db, brew, draft);
@@ -92,7 +92,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
     end();
   }
   useEffect(() => { confirmRef.current = () => { void confirm(); }; });
-  useEffect(() => { setConfirm({ saving: operation === 'save', disabled: busy || blocked }); }, [operation, busy, blocked, setConfirm]);
+  useEffect(() => { setConfirm({ busy, blocked }); }, [busy, blocked, setConfirm]);
 
   if (page === 'brew') {
     return (
@@ -109,7 +109,7 @@ function FinishedBrew({ state, timer, page, setPage, pours, confirmRef, setConfi
   }
   return (
     <>
-      <BackBar label="抽出に戻る" disabled={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
+      <BackBar label="抽出に戻る" busy={busy} onBack={() => { Keyboard.dismiss(); setPage('brew'); }} />
       <View style={{ gap: theme.space.edge }}>
         <TastingPeople tasting={tasting} bean={state.bean} />
         <TastingNotes tasting={tasting} />
@@ -140,7 +140,7 @@ export default function TimerScreen() {
   const theme = useTheme();
   const { state, busy, loadFailed } = timer;
   const confirmRef = useRef<() => void>(() => {});
-  const [confirm, setConfirm] = useState<Confirm>({ saving: false, disabled: false });
+  const [confirm, setConfirm] = useState<Confirm>({ busy: false, blocked: false });
   // 味の評価のページを開いている抽出の id。抽出の確定のあいだと、ほかの状態では null。
   const [tasteOf, setTasteOf] = useState<number | null>(null);
   const page = state.status === 'finished' && tasteOf === state.brew.id ? 'taste' : 'brew';
@@ -156,7 +156,7 @@ export default function TimerScreen() {
   const footer = running ? <RunningControls state={running} failed={failed} disabled={loadFailed} onPour={timer.pour} onFinish={timer.finish} />
     : state.status === 'ready' ? <Button label="開始" busy={busy} disabled={loadFailed} onPress={timer.start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
     : state.status === 'finished' && (
-      <Button label="確定" busy={confirm.saving || busy} disabled={confirm.disabled} onPress={() => confirmRef.current()}
+      <Button label="確定" busy={confirm.busy || busy} disabled={confirm.blocked} onPress={() => confirmRef.current()}
         accessibilityHint={page === 'brew' ? '抽出を保存し、味わいを書くページへ進みます' : '味わいを保存し、次の一杯の用意に戻ります'} />
     );
   const clock = (running || state.status === 'ready') && (
@@ -168,7 +168,7 @@ export default function TimerScreen() {
     <Screen edges={['top', 'left', 'right']} header={clock} footer={footer} focus={focus}>
       {timer.error && <View style={{ gap: theme.space.sm, paddingTop: theme.space.lg }}>
         <AppText tone="danger" accessibilityRole="alert">{timer.error}</AppText>
-        <Button label="もう一度読み込む" tone="surface" disabled={busy} onPress={timer.refresh} />
+        <Button label="もう一度読み込む" tone="surface" onPress={timer.refresh} />
       </View>}
       {state.status === 'loading' && !timer.error && <Loading />}
       {state.status === 'finished'

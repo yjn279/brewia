@@ -14,14 +14,14 @@ import { TastingNotes, TastingPeople, useTasting } from './Tasting';
 export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; beans: Bean[]; people: Person[] }) {
   const theme = useTheme();
   const tasting = useTasting(entry.brew, people);
-  const { brew, draft, setDraft, setNumber, setPour, check, operation, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, setNumber, setPour, check, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const allowLeave = useConfirmDiscard(check.changed);
 
   async function confirm() {
     const edit = check.edit;
-    if (!check.changed || edit === null || !begin('save')) return;
+    if (!check.changed || edit === null || !begin()) return;
     Keyboard.dismiss();
     try {
       await updateBrew(brew.id, edit);
@@ -38,7 +38,7 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
   }
 
   async function remove() {
-    if (!begin('delete')) return;
+    if (!begin()) return;
     try {
       await deleteBrew(brew.id);
     } catch (cause) {
@@ -62,10 +62,10 @@ export function RecordDetail({ entry, beans, people }: { entry: RecordEntry; bea
 
   return (
     <Screen footer={
-      <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={operation === 'save'} disabled={busy || !check.changed || check.edit === null} onPress={() => { void confirm(); }} />
+      <Button label="確定" accessibilityHint="書き換えを保存して戻ります" busy={busy} disabled={!check.changed || check.edit === null} onPress={() => { void confirm(); }} />
     }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" disabled={busy} onPress={confirmDelete} />}>
+      <BackBar busy={busy} onBack={() => router.back()} action={<IconButton icon="delete" label="この抽出の記録を削除" busy={busy} onPress={confirmDelete} />}>
         <AppText variant="number" tone="textMuted" accessibilityLabel={entry.spokenDate}>{entry.date}</AppText>
       </BackBar>
       <View style={{ gap: theme.space.xl }}>

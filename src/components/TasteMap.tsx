@@ -15,6 +15,7 @@ type TasteMapProps = {
   people: readonly Taster[];
   selected: number;
   onChange: (taste: TasteValue | null) => void;
+  // disabled は書き換えられない間（保存中など）。見た目を変えずに、押しても受けない。
   disabled?: boolean;
 };
 
@@ -68,19 +69,18 @@ function At({ x, y, width, children }: { x: Animated.Value | number; y: Animated
 }
 
 // 1 つの粒。いちばん大きいとき（largest）の大きさで描き、縮めて size にする。from があれば、その大きさから size になる。
-// ratio は、図の実際の大きさの倍率。書き換えられないときは、選んだ粒のほかを薄くする。
-function Bead({ x, y, size, from = size, largest, ratio, color, chosen, touched = false, disabled = false, still }: {
+// ratio は、図の実際の大きさの倍率。
+function Bead({ x, y, size, from = size, largest, ratio, color, chosen, touched = false, still }: {
   x: Animated.Value | number; y: Animated.Value | number; size: number; from?: number; largest: number; ratio: number; color: string;
-  chosen: boolean; touched?: boolean; disabled?: boolean; still: boolean;
+  chosen: boolean; touched?: boolean; still: boolean;
 }) {
-  const { motion, opacity, tasteMap } = useTheme();
+  const { motion, tasteMap } = useTheme();
   const scale = useMoving((size / largest) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: from / largest });
-  const shown = useMoving(disabled && !chosen ? opacity.locked : opacity.resting, { motion: motion.fade, still });
   const diameter = largest * ratio;
   return (
     <Animated.View style={{
       position: 'absolute', left: -diameter / 2, top: -diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
-      backgroundColor: color, opacity: shown, zIndex: chosen ? 1 : 0, transform: [{ translateX: x }, { translateY: y }, { scale }],
+      backgroundColor: color, zIndex: chosen ? 1 : 0, transform: [{ translateX: x }, { translateY: y }, { scale }],
     }} />
   );
 }
@@ -183,12 +183,12 @@ function Beads({ people, selected, onChange, disabled = false, side, axisX, axis
         {cells.map(({ key, row, column, taste }) => (
           <Bead key={key} x={x[column]} y={y[row]} color={theme.tasteColors[row][column]}
             size={Math.max(tasteSize(beads, value, taste), tagged(taste).length > 0 ? tag.bead : 0)} largest={beads.sizes[0][0]} ratio={ratio}
-            chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} disabled={disabled} still={still} />
+            chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} still={still} />
         ))}
       </View>
       <At x={x[1]} y={y[1]}>
         <Fade>
-          {!disabled && tagged(CENTER).length === 0 && <Goal size={goal} />}
+          {tagged(CENTER).length === 0 && <Goal size={goal} />}
         </Fade>
       </At>
       <AxisWords x={x} y={y} axisX={axisX} axisY={axisY} chosen={chosen} still={still} />
@@ -206,7 +206,7 @@ function Beads({ people, selected, onChange, disabled = false, side, axisX, axis
           accessibilityLanguage="ja-JP"
           accessibilityLabel={describeTaste(taste)}
           accessibilityValue={{ text: drinkers(taste).map((drinker) => drinker.name).join('、') }}
-          accessibilityState={{ selected: sameTaste(value, taste), disabled }}
+          accessibilityState={{ selected: sameTaste(value, taste) }}
           disabled={disabled}
           onPressIn={() => setTouched(taste)}
           // 続けて別の粒に触れると、前の粒から離れた知らせが後に届く。
@@ -219,11 +219,12 @@ function Beads({ people, selected, onChange, disabled = false, side, axisX, axis
         />
       ))}
       <Fade style={{ position: 'absolute', left: axisX - theme.size.touch / 2, top: axisY - theme.size.touch / 2 }}>
-        {value !== null && !disabled && (
+        {value !== null && (
           <Pressable
             accessibilityRole="button"
             accessibilityLanguage="ja-JP"
             accessibilityLabel="味わいを消す"
+            disabled={disabled}
             onPress={() => { haptic(Haptics.selectionAsync()); onChange(null); }}
             style={({ pressed }) => ({
               width: theme.size.touch, height: theme.size.touch, alignItems: 'center', justifyContent: 'center',

@@ -201,11 +201,11 @@ const shared = {
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
-  // locked は味わいを書き換えられないときの、選んでいない粒の薄さ。
-  opacity: { pressed: 0.6, resting: 1, hidden: 0, locked: 0.35 },
+  opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
   // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
   // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものが現れ始めるときの大きさの倍率。
+  // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
     tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
@@ -213,6 +213,7 @@ const shared = {
     tasteWord: 150,
     fade: 200,
     appearFrom: 0.8,
+    wait: 400,
     pulse: 800,
     pulseLow: 0.5,
   },

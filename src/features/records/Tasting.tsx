@@ -19,9 +19,7 @@ import { issueInvite, liveInvite, receiveInvite } from './invite';
 // 書いている内容（下書き）と保存済みの抽出を持ち、描くのは「飲んだ人と図」と「メモ」に分けて、置き場所を使う側が決める。
 // 招待を作ることと、招待の回答の取り込みは、「確定」を待たずに保存し、ほかの書きかけには触れない。
 // 使う側が保存済みの抽出か人を読み直して渡し直すと、下書きのうち書き換えていない項目をその内容に合わせる。
-// 処理中（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
-
-export type Operation = 'save' | 'delete' | 'add';
+// 処理（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
 
 /** 画面が前にあるあいだ、招待の回答を受け取りに行く間隔（ミリ秒）。 */
 const RECEIVE_INTERVAL = 10_000;
@@ -38,10 +36,9 @@ export type Tasting = {
   setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
   setPour: (index: number, field: PourField, value: number | null) => void;
   check: RecordCheck;
-  operation: Operation | null;
   busy: boolean;
   // 処理を始める。ほかの処理中なら始めずに false を返す。
-  begin: (operation: Operation) => boolean;
+  begin: () => boolean;
   end: () => void;
   // personId は味わいを選んでいる人。
   personId: number;
@@ -64,7 +61,7 @@ function haptic(feedback: Promise<void>) {
 export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
-  const [operation, setOperation] = useState<Operation | null>(null);
+  const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [brew, setBrew] = useState(initial);
   const brewRef = useRef(initial);
@@ -83,15 +80,15 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)),
   }));
 
-  const begin = useCallback((next: Operation) => {
+  const begin = useCallback(() => {
     if (busyRef.current) return false;
     busyRef.current = true;
-    setOperation(next);
+    setBusy(true);
     return true;
   }, []);
   const end = useCallback(() => {
     busyRef.current = false;
-    setOperation(null);
+    setBusy(false);
   }, []);
 
   const applySaved = useCallback((after: Brew, nextPeople: readonly Person[] = peopleRef.current) => {
@@ -164,7 +161,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
   }
 
   async function addPerson(name: string) {
-    if (!begin('add')) return false;
+    if (!begin()) return false;
     try {
       let person = people.find((candidate) => personLabel(candidate) === name);
       if (!person) {
@@ -185,7 +182,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
   }
 
   return {
-    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), operation, busy: operation !== null, begin, end,
+    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
     personId, setPersonId, addPerson, invite, inviting, createInvite, receive, arrived,
   };
 }
@@ -228,12 +225,12 @@ export function TastingPeople({ tasting, bean }: { tasting: Tasting; bean: Bean 
           return (
             <Appear key={drinker.personId} moves={arrived.includes(drinker.personId)} style={{ maxWidth: '100%' }}>
               <Button size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
-                accessibilityValue={describeTaste(drinker.taste)} disabled={busy} onPress={() => setPersonId(drinker.personId)} />
+                accessibilityValue={describeTaste(drinker.taste)} busy={busy} onPress={() => setPersonId(drinker.personId)} />
             </Appear>
           );
         })}
         <Button size="small" tone="surface" icon="addPerson" iconOnly mark={invite && <WaitingDots />} label="飲んだ人を追加" accessibilityValue={invite ? '招待中' : undefined}
-          disabled={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} style={invite && { minWidth: theme.waiting.width, paddingHorizontal: theme.space.md }} />
+          busy={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} style={invite && { minWidth: theme.waiting.width, paddingHorizontal: theme.space.md }} />
       </View>
       <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} />
       <InviteSheet open={adding} tasting={tasting} bean={bean} onClose={() => { setAdding(false); void tasting.receive(); }} />

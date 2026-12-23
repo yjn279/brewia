@@ -16,9 +16,8 @@ const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: lab
 export function BeanForm({ bean }: { bean?: Bean }) {
   const theme = useTheme();
   const [values, setValues] = useState(() => beanFormValues(bean));
-  const [operation, setOperation] = useState<'save' | 'delete' | null>(null);
+  const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const busy = operation !== null;
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
   const allowLeave = useConfirmDiscard(beanFormChanged(values, bean));
@@ -32,7 +31,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
     if (busyRef.current) return;
     if (!result.valid) throw new Error('保存できない入力で保存が押されました。');
     busyRef.current = true;
-    setOperation('save');
+    setBusy(true);
     Keyboard.dismiss();
     try {
       if (bean) await updateBean(bean.id, result.input);
@@ -41,7 +40,7 @@ export function BeanForm({ bean }: { bean?: Bean }) {
       console.error('豆の保存に失敗しました', error);
       Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度保存してください。', [{ text: '閉じる' }]);
       busyRef.current = false;
-      setOperation(null);
+      setBusy(false);
       return;
     }
     allowLeave();
@@ -51,14 +50,14 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   async function remove() {
     if (!bean || busyRef.current) return;
     busyRef.current = true;
-    setOperation('delete');
+    setBusy(true);
     try {
       await deleteBean(bean.id);
     } catch (error) {
       console.error('豆の削除に失敗しました', error);
       Alert.alert('削除できませんでした', 'もう一度削除してください。', [{ text: '閉じる' }]);
       busyRef.current = false;
-      setOperation(null);
+      setBusy(false);
       return;
     }
     allowLeave();
@@ -80,9 +79,9 @@ export function BeanForm({ bean }: { bean?: Bean }) {
   }
 
   return (
-    <Screen footer={<Button label="保存" busy={operation === 'save'} disabled={busy || !savable} onPress={() => { void save(); }} />}>
+    <Screen footer={<Button label="保存" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar disabled={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" disabled={busy} onPress={confirmDelete} />} />
+      <BackBar busy={busy} onBack={() => router.back()} action={bean && <IconButton icon="delete" label="この豆を削除" busy={busy} onPress={confirmDelete} />} />
       <CellGroup>
         <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
