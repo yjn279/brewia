@@ -83,16 +83,24 @@ enum Sample {
       'pours', json('[{"start":0,"end":null,"water":null}]')));
     """
 
-    /// 見本のいちばん新しい記録（イルガチェフェ G1）の飲んだ人を、届いた人（メモあり）、入力待ちの人、期限切れの人にする。
-    /// 入力待ちの人の受け渡し口は存在しない id で、記録の画面を開くと受け取りが 404 になり、待ちのまま残る。期限切れの人には通信しない。
-    static let sharing = """
+    /// 見本のいちばん新しい記録（イルガチェフェ G1）の飲んだ人を、メモのある人と、版 3 で味わいの入力を頼んだまま届いていない人にする。
+    static let asked = """
     UPDATE brews SET guests = json_array(
       json_object('name', 'はるか', 'taste', json_object('strength', 1, 'bias', 0), 'notes', 'もう少し甘いと好き'),
-      json_object('name', 'ゆい', 'taste', NULL, 'share', json_object(
-        'id', '0000000000000000000000000000000000000000000000000000000000000000', 'key', 'sample', 'expiresAt', (unixepoch() + 86400) * 1000)),
       json_object('name', 'りく', 'taste', NULL, 'share', json_object(
-        'id', '1111111111111111111111111111111111111111111111111111111111111111', 'key', 'sample', 'expiresAt', (unixepoch() - 86400) * 1000)))
+        'id', '1111111111111111111111111111111111111111111111111111111111111111', 'key', 'sample', 'expiresAt', (unixepoch() + 86400) * 1000)))
     WHERE id = 1;
+    """
+
+    /// 見本のいちばん新しい記録に、招待を出している状態を足す。いまの版に移したあとのデータに使う。
+    /// 招待は存在しない id で、回答の受け取りは 404 になり、記録は変わらない。
+    static let invited = """
+    UPDATE brews SET invite = json_object(
+      'id', '0000000000000000000000000000000000000000000000000000000000000000',
+      'url', 'https://brewia.yjn279.workers.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',
+      'key', 'sample', 'expiresAt', (unixepoch() + 86400) * 1000, 'receivedAt', 0)
+    WHERE id = 1;
+    UPDATE people SET name = 'けんと' WHERE id = 1;
     """
 
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
@@ -104,6 +112,11 @@ enum Sample {
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         if sql.isEmpty { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try update(sql)
+    }
+
+    /// いまのデータベースに sql を流す。アプリは止めておく。
+    static func update(_ sql: String) throws {
         try open { db in
             XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
         }
