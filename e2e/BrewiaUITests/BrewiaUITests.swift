@@ -523,6 +523,21 @@ final class BrewiaUITests: AppTestCase {
         for label in ["総抽出時間", "1 投目の累計湯量、グラム"] { checkKeyboard(field: label, button: "確定") }
     }
 
+    /// 味の評価のページのメモに改行を含めて 3 行を打つと、欄の全体がキーボードの上に、閉じたあとは「確定」の上に見える。
+    func testTasteNotesAboveKeyboard() throws {
+        try launch(Sample.full + Sample.running)
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        type("1 行目\n2 行目\n3 行目", into: "メモ")
+        XCTAssertEqual(value(field("メモ")), "1 行目\n2 行目\n3 行目")
+        let typing = settled(field("メモ"))
+        XCTAssertGreaterThanOrEqual(typing.minY, 0)
+        XCTAssertLessThanOrEqual(typing.maxY, app.keyboards.firstMatch.frame.minY)
+        closeKeyboard(besides: "メモ")
+        XCTAssertLessThanOrEqual(settled(field("メモ")).maxY, button("確定").frame.minY)
+    }
+
     func testBeanFieldsAboveKeyboard() throws {
         try launch(Sample.empty)
         openTab("豆")
@@ -721,12 +736,15 @@ final class BrewiaUITests: AppTestCase {
             replace("1 投目の注ぎ始めの時刻", with: "50")
             closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
             capture("finished-error", showing: field("1 投目の注ぎ終わりの時刻"))
-            // 誤りを直して確定し、味の評価のページが出たところと、終わり（メモ）を撮る。
+            // 誤りを直して確定し、味の評価のページが出たところと、メモに入力中のところ、終わり（メモ）を撮る。
             replace("1 投目の注ぎ始めの時刻", with: "0")
             closeKeyboard(besides: "1 投目の注ぎ始めの時刻")
             tap("確定")
             capture("taste", showing: button("抽出に戻る"))
             assertShown([button("抽出に戻る"), element("味わい")], above: button("確定"))
+            type("香りが強い\n後味が甘い", into: "メモ")
+            capture("taste-typing", showing: field("メモ"))
+            closeKeyboard(besides: "メモ")
             reveal(field("メモ"))
             scroll(app.frame.height * 0.4)
             capture("taste-end", showing: button("確定"))
