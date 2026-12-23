@@ -28,7 +28,7 @@ function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
   const { draft, people, addPerson, busy, invite, inviting, createInvite } = tasting;
   const [name, setName] = useState('');
   const isPresent = (id: number) => draft.tastes.some(({ personId }) => personId === id);
-  const issue = sameNameIssue(people.filter(({ id }) => isPresent(id)), name);
+  const issue = sameNameIssue(people.filter(({ id }) => isPresent(id)), name.trim());
   const url = (issued: Invite) => inviteUrl(issued, personOf(people, SELF_ID).name, bean?.name ?? '');
 
   async function add(chosen: string) {
@@ -49,7 +49,7 @@ function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
       ? <Button label="リンクを送る" icon="share" onPress={() => { void share(invite); }} />
       : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(); }} />}>
       <ScreenTitle action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
-      <View style={{ alignSelf: 'center' }}>
+      <View style={{ alignSelf: 'center', width: theme.qr.side, height: theme.qr.side }}>
         <Fade>{!invite && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
         <Fade style={StyleSheet.absoluteFill}>{invite && <QrCode value={url(invite)} label="招待の QR コード" />}</Fade>
       </View>

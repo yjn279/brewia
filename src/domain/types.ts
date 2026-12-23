@@ -49,7 +49,7 @@ export type Taste = { strength: number; bias: number }
 /** ある味わいを選んだ回数。 */
 export type TasteCount = { taste: Taste; count: number }
 
-/** 飲む人。自分も 1 人として持つ。名前は全員の中で重ならず、空でよいのは自分だけ。counts はこれまでに選んだ味わいと、その回数。 */
+/** 飲む人。自分も 1 人として持つ。名前は全員の中で重ならず（空の自分は「自分」として比べる）、空でよいのは自分だけ。counts はこれまでに選んだ味わいと、その回数。 */
 export type Person = { id: number; name: string; counts: TasteCount[] }
 
 /** 1 つの抽出の、1 人の味わい。notes は招待のページで書かれたその人のメモで、なければ空。 */

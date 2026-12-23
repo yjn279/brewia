@@ -310,14 +310,21 @@ describe('人', () => {
     await expect(repo.renamePerson(99, 'A')).rejects.toThrow('not found');
   });
 
-  it('自分を含むほかの人と同じ名前にはできない', async () => {
+  it('自分を含むほかの人と同じ名前にはできない。名前を決めていない自分の名前は「自分」', async () => {
     const friend = await repo.createPerson('ゆい');
+    await expect(repo.createPerson('ゆい')).rejects.toThrow('taken');
+    await expect(repo.createPerson(' 自分 ')).rejects.toThrow('taken');
+    await expect(repo.renamePerson(friend.id, '自分')).rejects.toThrow('taken');
+    await expect(repo.renamePerson(SELF_ID, 'ゆい')).rejects.toThrow('taken');
     await repo.renamePerson(SELF_ID, 'ゆう');
-    await expect(repo.createPerson('ゆい')).rejects.toThrow('UNIQUE');
-    await expect(repo.createPerson('ゆう')).rejects.toThrow('UNIQUE');
-    await expect(repo.renamePerson(friend.id, 'ゆう')).rejects.toThrow('UNIQUE');
-    await expect(repo.renamePerson(SELF_ID, 'ゆい')).rejects.toThrow('UNIQUE');
+    await expect(repo.renamePerson(friend.id, 'ゆう')).rejects.toThrow('taken');
     expect(await names()).toEqual(['ゆう', 'ゆい']);
+    // 自分が名前を決めれば「自分」は空くが、そのあいだに「自分」という人がいれば、自分の名前を空に戻せない。
+    await repo.renamePerson(friend.id, '自分');
+    await expect(repo.renamePerson(SELF_ID, '')).rejects.toThrow('taken');
+    await repo.renamePerson(SELF_ID, 'ゆう');
+    await repo.renamePerson(friend.id, '自分');
+    expect(await names()).toEqual(['ゆう', '自分']);
   });
 
   it('消すと、その人の味わいも消え、抽出とほかの人の味わいは残る。自分は消せない', async () => {

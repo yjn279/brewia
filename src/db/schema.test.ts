@@ -432,6 +432,17 @@ describe('ゲストの移行', () => {
     expect(await tastesOf(db)).toEqual([[1, 'ゆう', 1, 1], [1, 'ゆう 2', -1, 0, 'メモ'], [2, 'ゆう 2', 0, 1]]);
   });
 
+  it('自分の名前を決めていなければ、「自分」という名前のゲストに番号を付ける。決めていれば、そのまま移す', async () => {
+    const rows = [{ taste: [1, 1] as [number, number], guests: [guest('自分', -1, 0)] }, { guests: [guest('自分', 0, 1)] }];
+    const unnamed = await guestDatabase(rows);
+    await init(unnamed);
+    expect(await names(unnamed)).toEqual(['', '自分 2']);
+    expect(await tastesOf(unnamed)).toEqual([[1, '', 1, 1], [1, '自分 2', -1, 0], [2, '自分 2', 0, 1]]);
+    const named = await guestDatabase(rows);
+    await init(named, 'ゆう');
+    expect(await names(named)).toEqual(['ゆう', '自分']);
+  });
+
   it('1 つの抽出の中で名前が重なるゲストも、番号を付けて全員の味わいを残す', async () => {
     const db = await guestDatabase([{ guests: [guest('A', 0, 0), guest(' A', 1, 0), guest('A 2', -1, 0), guest('A', 0, 1)] }, { guests: [guest('A', -1, -1)] }]);
     await init(db);

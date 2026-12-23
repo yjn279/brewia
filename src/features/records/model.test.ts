@@ -170,10 +170,9 @@ describe('記録の画面の検査', () => {
   });
   it('画面に出る名前が同じ人がいれば、その誤りを返す。名前を決めていない自分は「自分」', () => {
     const people = [{ id: SELF_ID, name: '', counts: [] }, { id: 2, name: 'ゆい', counts: [] }];
-    expect(sameNameIssue(people, ' ゆい ')).toEqual({ text: '同じ名前', spoken: '「ゆい」はすでにいます。' });
+    expect(sameNameIssue(people, 'ゆい')).toEqual({ text: '同じ名前', spoken: '「ゆい」はすでにいます。' });
     expect(sameNameIssue(people, '自分')).toMatchObject({ text: '同じ名前' });
     expect(sameNameIssue(people, 'はるか')).toBeNull();
-    expect(sameNameIssue(people, ' ')).toBeNull();
   });
 });
 
