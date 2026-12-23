@@ -94,7 +94,7 @@ describe('粒の中心と押せる範囲の境目', () => {
 
   it('いちばん狭い画面（幅 320）と最大の文字でも、押せる範囲は一辺 44 以上ある', () => {
     const { beads, axis } = tasteMap;
-    const ratio = (320 - 2 * space.xl - axis.width * axis.scale - axis.gap) / beads.side;
+    const ratio = (320 - 2 * space.edge - axis.width * axis.scale - axis.gap) / beads.side;
     for (const chosen of [null, ...TASTE_INDICES]) {
       const { edges } = tasteAxis(beads, chosen);
       for (const index of TASTE_INDICES) expect((edges[index + 1] - edges[index]) * ratio).toBeGreaterThanOrEqual(size.touch);
