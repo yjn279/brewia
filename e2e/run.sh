@@ -72,7 +72,7 @@ status=0
 TEST_RUNNER_APP_DATA=$data TEST_RUNNER_SHOTS=$results/shots \
   xcodebuild test -project "$cache/e2e/BrewiaUITests.xcodeproj" -scheme BrewiaUITests -destination "id=$udid" \
   -derivedDataPath "$cache/DerivedData-e2e" -resultBundlePath "$results/result.xcresult" \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 300 "${selection[@]}" \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 600 "${selection[@]}" \
   > "$results/test.log" 2>&1 || status=$?
 
 sed -nE "s/^Test Case '-\[.* (test.*)\]' passed \((.*) seconds\)\.$/通過 \1（\2 秒）/p; s/^Test Case '-\[.* (test.*)\]' failed \((.*) seconds\)\.$/失敗 \1（\2 秒）/p" \

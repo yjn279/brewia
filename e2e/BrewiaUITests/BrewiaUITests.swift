@@ -1067,18 +1067,26 @@ final class BrewiaUITests: AppTestCase {
             reveal(field("メモ"))
             scroll(app.frame.height * 0.4)
             capture("taste-end", showing: button("確定"))
-            // 案内の 5 ページと、招待の QR コードが 3×3 に替わったところを撮る。
+        }
+    }
+
+    /// 案内の 5 ページと、招待の QR コードが味わいの図に替わったところを、明るい表示と暗い表示で撮る。
+    func testGuideScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
             try launchGuide()
-            capture("guide-1", showing: button("次へ"))
-            for page in 2...5 {
-                tap(button("次へ"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            for page in 1...5 {
                 waitForGuide(page: page)
-                capture("guide-\(page)", showing: button(page == 5 ? "はじめる" : "次へ"))
+                Thread.sleep(forTimeInterval: 1)
+                shot("guide-\(page)-\(look)")
+                if page < 5 { tap(button("次へ")) }
             }
             reveal(button("招待の QR コード"))
             tap(button("招待の QR コード"))
             waitUntil("一緒に飲んだ人が加わる") { value(button("苦味")) == "ゆい" }
-            capture("guide-people", showing: button("はじめる"))
+            Thread.sleep(forTimeInterval: 1)
+            shot("guide-people-\(look)")
         }
     }
 }
