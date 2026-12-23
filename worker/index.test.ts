@@ -486,10 +486,11 @@ describe('開いたときの確認', () => {
 });
 
 describe('site/robots.txt', () => {
-  it('入力ページと API を検索に載せない', () => {
+  it('前の版の入力ページと API を検索に載せない', () => {
     const robots = readFileSync(join(root, 'site', 'robots.txt'), 'utf8');
     expect(robots).toMatch(/^User-agent: \*$/m);
-    expect(robots).toMatch(/^Disallow: \/i\$$/m);
+    // 招待のページは、共有したときに題名と画像が出るように読ませ、noindex のヘッダーで検索から外す。
+    expect(robots).not.toMatch(/^Disallow: \/i/m);
     expect(robots).toMatch(/^Disallow: \/t$/m);
     expect(robots).toMatch(/^Disallow: \/api$/m);
   });

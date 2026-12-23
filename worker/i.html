@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#FFFCF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15100C" media="(prefers-color-scheme: dark)">
+<title>一緒に飲んだ一杯の味わいを書く</title>
+<meta property="og:title" content="一緒に飲んだ一杯の味わいを書く">
+<meta property="og:site_name" content="Brewia">
+<meta property="og:image" content="https://brewia.yjn279.workers.dev/og.png">
+<style nonce="{{nonce}}">
+:root{color-scheme:light dark;--bg:#FFFCF8;--fill:#F4EDE3;--ink:#2B1A11;--muted:#746357;--primary:#2B1A11;--on-primary:#FFF8F0;--off:#EFE6DB;--on-off:#746357;--dot:#8D7B6D;--faint:#DCCFC1;--danger:#A3352B;--goal:#FFF8F0;--t00:#B04221;--t01:#893F19;--t02:#66391F;--t10:#EC6E3B;--t11:#C26A37;--t12:#9D613A;--t20:#FFB27C;--t21:#E4A271;--t22:#C8926C}
+@media(prefers-color-scheme:dark){:root{--bg:#15100C;--fill:#2A2019;--ink:#F6ECE1;--muted:#B7A698;--primary:#F2E4D4;--on-primary:#24160E;--off:#241B15;--on-off:#A89789;--dot:#9A897B;--faint:#4B3D33;--danger:#F0A08F;--goal:#FFF8F0;--t00:#BF4F2D;--t01:#994B23;--t02:#764325;--t10:#F47B4A;--t11:#CD7442;--t12:#AA6A40;--t20:#FFBE8E;--t21:#EAAC7B;--t22:#D09B74}}
+/* 1rem は本文の大きさで、標準の設定では 17px。端末の文字の大きさの設定に付いて変わる（iPhone は本文の書体、ほかはブラウザの標準の大きさから）。 */
+html{background:var(--bg);font-size:106.25%}
+@supports(-webkit-touch-callout:none){html{font:-apple-system-body}}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{max-width:430px;margin:0 auto;font:1rem/calc(24/17) -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;border:0;border-radius:0;background:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#page,#gone{--pad:20px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:24px var(--pad) 0}
+@media(max-width:359px){#page,#gone{--pad:16px}}
+.cap{font-size:calc(13rem/17);line-height:calc(18/13);color:var(--muted)}
+#whose{overflow-wrap:anywhere}
+h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:calc(32rem/17);line-height:1.25;font-weight:700}
+/* 名前と値を持つ面。欄の文字が 16px より小さいと、iPhone が欄を押したときに画面を拡大する。 */
+.cell{position:relative;display:block;padding:10px 16px;border-radius:20px;background:var(--fill);cursor:text}
+.cell input,.cell textarea{display:block;width:100%;min-width:0;outline:0;font-size:max(16px,1rem)}
+.cell ::placeholder{color:var(--ink);opacity:1}
+.cell :focus::placeholder{opacity:0}
+.cell .cap{display:block;margin-bottom:2px}
+#name-form{margin-top:16px}
+#name-form.need .cap{color:var(--ink);font-weight:600}
+#count{position:absolute;top:10px;right:16px;font-variant-numeric:tabular-nums}
+#count.over{color:var(--danger)}
+/* メモの欄は、同じ文字を持つ見えない写しと重ねて、中身の高さまで伸ばす。 */
+.grow{display:grid;min-height:72px}
+.grow::after{content:attr(data-text) " ";visibility:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:max(16px,1rem)}
+.grow::after,.grow textarea{grid-area:1/1;overflow:hidden;resize:none;overflow-wrap:anywhere}
+.policy{align-self:center;margin:8px 0;padding:13px 12px;text-decoration:none}
+.foot{position:sticky;bottom:0;z-index:5;margin:auto calc(-1*var(--pad)) 0;padding:12px var(--pad) max(12px,env(safe-area-inset-bottom));background:var(--bg)}
+#error{padding-bottom:12px;text-align:center;color:var(--danger)}
+#status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#send{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;padding:8px 16px;border-radius:28px;font-weight:600;color:var(--on-primary);background:var(--primary)}
+#send:disabled{color:var(--on-off);background:var(--off);cursor:default}
+#send.busy,#send.sent{color:var(--on-primary);background:var(--primary)}
+#send:not(:disabled):active{opacity:.6}
+#send svg{display:none;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#send.busy .spin{display:block;animation:spin .8s linear infinite}
+#send.sent .check{display:block}
+@keyframes spin{to{transform:rotate(1turn)}}
+#gone{align-items:center;justify-content:center;padding-bottom:80px;text-align:center}
+#gone svg{margin-bottom:24px;fill:var(--faint)}
+#gone strong{margin-bottom:4px;font-weight:600}
+/* 味わいの 3×3。粒はいちばん大きい直径で描いて縮める。粒・点・札・軸の言葉は、中心を (0, 0) に置いて動かす。 */
+#taste{position:relative;margin:20px 0;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#taste>*{position:absolute;left:0;top:0}
+.bead{width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;pointer-events:none;will-change:transform}
+.bead.on{z-index:1}
+.goal{z-index:2;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--goal);pointer-events:none;transition:opacity .15s}
+.word,.tag{z-index:2;display:flex;align-items:center;justify-content:center;width:0;height:0;white-space:nowrap;font-weight:600;pointer-events:none}
+.word{font-size:min(calc(13rem/17),21px);color:var(--muted);transition:color .15s}
+.word.hot{color:var(--ink)}
+.tag span{flex:none;overflow:hidden;text-overflow:ellipsis;padding:0 9px;border-radius:14px;font-size:min(calc(13rem/17),16px);line-height:calc(22/13);color:var(--on-primary);background:var(--primary);animation:tag .2s}
+@keyframes tag{from{opacity:0;transform:scale(.8)}}
+.hit{z-index:3}
+.hit:focus-visible{outline-offset:0;border-radius:12px}
+.clear{z-index:3;display:grid;place-items:center;width:44px;height:44px;margin:-22px 0 0 -22px;color:var(--dot);transition:opacity .2s}
+.clear:disabled{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.clear path{stroke:var(--bg);stroke-width:2;stroke-linecap:round}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="page">
+  <header><p id="whose" class="cap" hidden></p><h1 id="title"></h1></header>
+  <form id="name-form" novalidate>
+    <label class="cell"><span class="cap">名前</span><input id="name" required maxlength="20" placeholder="-" autocomplete="nickname" enterkeyhint="done"></label>
+  </form>
+  <div id="taste" role="radiogroup" aria-label="味わい">
+    <button type="button" class="clear" aria-label="味わいを消す"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="m8.7 8.7 6.6 6.6m0-6.6-6.6 6.6"/></svg></button>
+  </div>
+  <label class="cell"><span class="cap">メモ</span><span class="grow"><textarea id="notes" rows="1" placeholder="-" aria-label="メモ" aria-describedby="count"></textarea></span><span id="count" class="cap" hidden></span></label>
+  <a class="cap policy" href="/privacy/">プライバシーポリシー</a>
+  <div class="foot">
+    <p id="error" role="alert" hidden></p>
+    <p id="status" role="status"></p>
+    <button type="button" id="send" disabled>
+      <svg class="spin" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>
+      <svg class="check" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.7 4.7 9.5-9.7"/></svg>
+      <span id="send-label">送る</span>
+    </button>
+  </div>
+</main>
+<div id="gone" role="alert" hidden>
+  <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="15" cy="15" r="15"/><circle cx="48" cy="15" r="15"/><circle cx="81" cy="15" r="15"/><circle cx="15" cy="48" r="15"/><circle cx="48" cy="48" r="15"/><circle cx="81" cy="48" r="15"/><circle cx="15" cy="81" r="15"/><circle cx="48" cy="81" r="15"/><circle cx="81" cy="81" r="15"/></svg>
+  <strong>この招待は使えません</strong>
+  <p class="cap">新しい招待をもらってください</p>
+</div>
+<script nonce="{{nonce}}">
+(() => {
+  const MAX_NOTES = 500;
+  const $ = (id) => document.getElementById(id);
+  const page = $('page');
+  const name = $('name');
+  const notes = $('notes');
+  const count = $('count');
+  const send = $('send');
+  const error = $('error');
+  const map = $('taste');
+
+  // URL の「#」のあとは「token」か「token.添え書き」。同じタブで別の招待を開いたときは、読み直す。
+  const [token, note = ''] = location.hash.slice(1).split('.');
+  addEventListener('hashchange', () => location.reload());
+
+  // ---- 見出し。添え書きは { by, bean } の JSON の base64url。読めない添え書きは、ないものとして扱う。
+  const readNote = () => {
+    try {
+      const bytes = Uint8Array.from(atob(note.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
+      const { by, bean } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      const text = (value) => (typeof value === 'string' ? value.trim() : '');
+      return { by: text(by), bean: text(bean) };
+    } catch {
+      return { by: '', bean: '' };
+    }
+  };
+  const { by, bean } = readNote();
+  const whose = by ? `${by}の一杯` : 'この一杯';
+  $('title').textContent = bean || whose;
+  $('whose').textContent = whose;
+  $('whose').hidden = !(by && bean);
+
+  // ---- この端末に置くもの。置けない端末（非公開の閲覧など）では、置かずに続ける。
+  const read = (key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  };
+  const write = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch { /* 開き直したときに戻せないだけで、書いて送ることはできる。 */ }
+  };
+  const randomSecret = () =>
+    btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const KEY = `invite:${token}`;
+  const saved = read(KEY);
+
+  // ---- 状態。answer は、この招待でのこの端末の番号で、同じ番号で送ると書き直しになる。sent は最後に送った内容で、まだなら null。
+  const answer = saved?.answer ?? randomSecret();
+  let taste = saved?.taste ?? null; // [行, 列]。行は上（濃い）から、列は左（酸味）から数える。
+  let sent = saved?.sent ?? null;
+  let busy = false;
+  name.value = saved?.name ?? read('name') ?? '';
+  notes.value = saved?.notes ?? '';
+  const content = () => JSON.stringify([name.value.trim(), taste, notes.value]);
+  const save = () => write(KEY, { answer, name: name.value, taste, notes: notes.value, sent });
+
+  // ---- 味わいの 3×3。粒の並びとばねは、アプリの味わいの図（src/theme/tokens.ts の tasteMap と motion）と同じ。
+  const BEADS = { "side": 328, "even": 104, "evenCenters": [52, 164, 276], "sizes": [[150, 84, 52], [84, 66, 44], [52, 44, 36]], "centers": [[75, 201, 282], [42, 164, 286], [46, 127, 253]] };
+  const SPRING = { "stiffness": 260, "damping": 22, "mass": 1 };
+  const POP = { "stiffness": 260, "damping": 17, "mass": 1 };
+  const LARGEST = BEADS.sizes[0][0];
+  const TOUCH = 1.08;
+  const TAG_WIDTH = 118;
+  const CELLS = [0, 1, 2].flatMap((row) => [0, 1, 2].map((column) => [row, column]));
+  const CENTER = 4;
+  const same = (a, b) => a !== null && b !== null && a[0] === b[0] && a[1] === b[1];
+  const describe = ([row, column]) => [['濃い', '', '薄い'][row], ['酸味', '', '苦味'][column]].filter(Boolean).join('、') || 'どちらもちょうどいい';
+
+  const add = (tag, className, attributes = {}) => {
+    const element = document.createElement(tag);
+    element.className = className;
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    map.append(element);
+    return element;
+  };
+  const beads = CELLS.map(([row, column]) => {
+    const bead = add('i', 'bead');
+    bead.style.background = `var(--t${row}${column})`;
+    return bead;
+  });
+  const goal = add('i', 'goal');
+  const tag = add('div', 'tag', { 'aria-hidden': 'true' });
+  // 軸の言葉。axis は味わいの行（0）か列（1）、index はその番号。
+  const words = [['濃い', 0, 0], ['薄い', 0, 2], ['酸味', 1, 0], ['苦味', 1, 2]].map(([word, axis, index]) => {
+    const element = add('span', 'word', { 'aria-hidden': 'true' });
+    element.textContent = word;
+    return { element, axis, index };
+  });
+  const hits = CELLS.map((cell) => add('button', 'hit', { type: 'button', role: 'radio', 'aria-label': describe(cell) }));
+  const clear = map.querySelector('.clear');
+  map.append(clear);
+
+  const still = matchMedia('(prefers-reduced-motion:reduce)');
+  const moving = () => ({ at: 0, speed: 0 });
+  const rows = [0, 1, 2].map(moving);
+  const columns = [0, 1, 2].map(moving);
+  const sizes = CELLS.map(moving);
+  let touched = null;
+  let frame = 0;
+  // side は粒を並べる正方形の一辺、ratio はその倍率、word は軸の言葉の大きさ、gutter は左の軸の言葉の欄の幅。
+  let side = 0;
+  let ratio = 0;
+  let word = 0;
+  let gutter = 0;
+
+  const chosen = (axis) => (taste === null ? null : taste[axis]);
+  const centers = (index) => (index === null ? BEADS.evenCenters : BEADS.centers[index]);
+  // 押せる範囲の境目は、選んだ行（か列）に並ぶ粒のすき間の真ん中。
+  const edges = (index) => {
+    const at = centers(index);
+    const radius = (i) => (index === null ? BEADS.even : BEADS.sizes[0][Math.abs(i - index)]) / 2;
+    const edge = (i) => (at[i] + radius(i) + at[i + 1] - radius(i + 1)) / 2;
+    return [0, edge(0), edge(1), BEADS.side].map((n) => n * ratio);
+  };
+  // 動く値のそれぞれに、行き先とばねを渡す。
+  const eachMoving = (visit) => {
+    rows.forEach((value, i) => visit(value, centers(chosen(0))[i], SPRING));
+    columns.forEach((value, i) => visit(value, centers(chosen(1))[i], SPRING));
+    CELLS.forEach((cell, i) => {
+      if (taste === null) return visit(sizes[i], BEADS.even * (same(touched, cell) ? TOUCH : 1), SPRING);
+      const size = BEADS.sizes[Math.abs(cell[0] - taste[0])][Math.abs(cell[1] - taste[1])];
+      if (same(taste, cell)) return visit(sizes[i], size, POP);
+      visit(sizes[i], size * (same(touched, cell) ? TOUCH : 1), SPRING);
+    });
+  };
+  const place = () => {
+    const move = (element, x, y, scale = 1) => {
+      element.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
+    };
+    const x = columns.map(({ at }) => gutter + at * ratio);
+    const y = rows.map(({ at }) => at * ratio);
+    const below = map.clientHeight - (word * 9) / 13;
+    CELLS.forEach(([row, column], i) => move(beads[i], x[column], y[row], (sizes[i].at * ratio) / LARGEST));
+    move(goal, x[1], y[1]);
+    if (taste !== null) move(tag, x[taste[1]], y[taste[0]]);
+    for (const { element, axis, index } of words) move(element, axis === 0 ? word : x[index], axis === 0 ? y[index] : below);
+    move(clear, word, below);
+  };
+  const settle = () => {
+    eachMoving((value, target) => {
+      value.at = target;
+      value.speed = 0;
+    });
+    place();
+  };
+  // 1 ミリ秒ずつばねを進め、すべてが止まるまで描く。
+  const animate = () => {
+    cancelAnimationFrame(frame);
+    if (still.matches) return settle();
+    let last = performance.now();
+    const step = (now) => {
+      const elapsed = Math.max(0, Math.min(32, Math.round(now - last)));
+      last += elapsed;
+      for (let i = 0; i < elapsed; i++) {
+        eachMoving((value, target, { stiffness, damping, mass }) => {
+          value.speed += (-stiffness * (value.at - target) - damping * value.speed) / mass / 1000;
+          value.at += value.speed / 1000;
+        });
+      }
+      let running = false;
+      eachMoving((value, target) => {
+        running ||= Math.abs(value.at - target) > 0.05 || Math.abs(value.speed) > 0.5;
+      });
+      if (!running) return settle();
+      place();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  };
+  // 幅と文字の大きさから、図の大きさと、押せる範囲を決める。言葉は 2 文字で、粒までのすき間は 8。
+  const measure = () => {
+    word = parseFloat(getComputedStyle(words[0].element).fontSize);
+    gutter = word * 2 + 8;
+    side = map.clientWidth - gutter;
+    ratio = side / BEADS.side;
+    map.style.height = `${side + 8 + (word * 18) / 13}px`;
+    const x = edges(chosen(1));
+    const y = edges(chosen(0));
+    CELLS.forEach(([row, column], i) => {
+      Object.assign(hits[i].style, {
+        left: `${gutter + x[column]}px`, top: `${y[row]}px`, width: `${x[column + 1] - x[column]}px`, height: `${y[row + 1] - y[row]}px`,
+      });
+    });
+  };
+
+  // ---- 画面
+  const showError = (text) => {
+    error.textContent = text;
+    error.hidden = text === '';
+  };
+  const render = () => {
+    const trimmed = name.value.trim();
+    const length = [...notes.value].length;
+    const done = sent !== null && sent === content();
+    $('name-form').classList.toggle('need', trimmed === '');
+    notes.parentElement.dataset.text = notes.value;
+    count.hidden = length <= MAX_NOTES - 50;
+    count.textContent = `${length}/${MAX_NOTES}`;
+    count.classList.toggle('over', length > MAX_NOTES);
+    name.readOnly = notes.readOnly = busy;
+
+    send.disabled = busy || done || trimmed === '' || taste === null || length > MAX_NOTES;
+    send.className = busy ? 'busy' : done ? 'sent' : '';
+    $('send-label').textContent = done ? '送りました' : sent === null ? '送る' : '送り直す';
+
+    CELLS.forEach((cell, i) => {
+      const on = same(taste, cell);
+      beads[i].classList.toggle('on', on);
+      hits[i].setAttribute('aria-checked', String(on));
+      hits[i].tabIndex = on || (taste === null && i === CENTER) ? 0 : -1;
+      hits[i].disabled = busy;
+    });
+    for (const { element, axis, index } of words) element.classList.toggle('hot', chosen(axis) === index);
+    clear.disabled = busy || taste === null;
+    // 一度送ったら、選んだ粒に名前の札を付ける。
+    const tagged = sent !== null && taste !== null && trimmed !== '';
+    if (!tagged) tag.replaceChildren();
+    else if (!tag.firstChild) tag.append(document.createElement('span'));
+    if (tagged) tag.firstChild.textContent = trimmed;
+    goal.style.opacity = tagged && same(taste, CELLS[CENTER]) ? 0 : 1;
+    measure();
+    if (tagged) tag.firstChild.style.maxWidth = `${TAG_WIDTH * ratio}px`;
+  };
+  const edited = () => {
+    save();
+    showError('');
+    $('status').textContent = '';
+    render();
+  };
+  const choose = (value) => {
+    if (same(taste, value)) return;
+    taste = value;
+    navigator.vibrate?.(8);
+    edited();
+    animate();
+  };
+  const showGone = () => {
+    page.hidden = true;
+    $('gone').hidden = false;
+  };
+
+  // ---- 操作
+  name.addEventListener('input', edited);
+  notes.addEventListener('input', edited);
+  $('name-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    name.blur();
+  });
+  hits.forEach((hit, i) => {
+    const touch = (value) => () => {
+      touched = value;
+      animate();
+    };
+    hit.addEventListener('pointerdown', touch(CELLS[i]));
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) hit.addEventListener(type, touch(null));
+    hit.addEventListener('click', () => choose(CELLS[i]));
+  });
+  const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  map.addEventListener('keydown', (event) => {
+    const from = CELLS[hits.indexOf(event.target)];
+    const arrow = ARROWS[event.key];
+    if (!from || !arrow) return;
+    event.preventDefault();
+    const to = from.map((index, axis) => Math.max(0, Math.min(2, index + arrow[axis])));
+    choose(to);
+    hits[CELLS.findIndex((cell) => same(cell, to))].focus();
+  });
+  clear.addEventListener('click', () => {
+    choose(null);
+    hits[CENTER].focus({ preventScroll: true });
+  });
+
+  // ---- 通信
+  const post = (path, body) =>
+    fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const FAILURES = {
+    409: '書ける人数がいっぱいです',
+    429: '混み合っています。少し待ってください',
+  };
+  send.addEventListener('click', async () => {
+    const sending = content();
+    busy = true;
+    showError('');
+    render();
+    let failure = '送れませんでした';
+    try {
+      const response = await post('/api/invites/answer', {
+        token, answer, name: name.value.trim(), taste: { strength: 1 - taste[0], bias: taste[1] - 1 }, notes: notes.value,
+      });
+      if (response.status === 404) return showGone();
+      failure = response.ok ? '' : FAILURES[response.status] ?? failure;
+    } catch { /* 通信できなかった。下で知らせる。 */ }
+    busy = false;
+    if (failure !== '') {
+      render();
+      return showError(failure);
+    }
+    sent = sending;
+    save();
+    write('name', name.value.trim());
+    render();
+    $('status').textContent = '送りました';
+    navigator.vibrate?.(10);
+    sizes[CELLS.findIndex((cell) => same(cell, taste))].at *= 0.9;
+    animate();
+  });
+
+  if (token === '') return showGone();
+  render();
+  settle();
+  new ResizeObserver(() => {
+    measure();
+    place();
+  }).observe(map);
+  // 使えない招待だと分かったときだけ、画面を替える。確かめられなかったときは、送ったときに分かる。
+  post('/api/invites/check', { token }).then((response) => {
+    if (response.status === 404) showGone();
+  }, () => {});
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 // 味わいの受け渡し口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
 // 入力ページの HTML は Worker に文字列として取り込む。
+import invitePage from './i.html';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
 import inputPage from './t.html';
 
@@ -216,6 +217,29 @@ async function answer(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+// 招待の入力ページ。応答ごとの nonce を付けた、ページの中のスクリプトと見た目だけを動かし、通信はこの Worker にだけ許す。
+function showInvitePage(): Response {
+  const nonce = randomSecret();
+  const policy = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ];
+  return new Response(invitePage.replaceAll('{{nonce}}', nonce), {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': policy.join('; '),
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 async function createInvite(request: Request, env: Env): Promise<Response> {
   const limited = await limitByIp(request, env.ISSUE_LIMITER);
   if (limited) return limited;
@@ -269,6 +293,7 @@ async function answerInvite(request: Request, env: Env): Promise<Response> {
 
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
+  if (pathname === '/i' && request.method === 'GET') return showInvitePage();
   if (pathname === '/t' && request.method === 'GET') {
     return new Response(inputPage, {
       status: 200,

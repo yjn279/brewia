@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { themes } from '../src/theme/tokens';
 import worker, { type Env, Invite } from './index';
 
 // Durable Object の土台は、受け取った ctx を持つだけ。
@@ -407,5 +410,86 @@ describe('期限', () => {
     await slot.invite.alarm();
     expect(slot.values.size).toBe(0);
     expect((await read(env, invite.id, invite.key)).status).toBe(404);
+  });
+});
+
+describe('入力ページ /i', () => {
+  const page = readFileSync(join(__dirname, 'i.html'), 'utf8');
+
+  it('ページの中のスクリプトと見た目だけを、応答ごとに変わる nonce で許す', async () => {
+    const { env } = fake();
+    const nonces = await Promise.all([1, 2].map(async () => {
+      const response = await call(env, '/i');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expectCommonHeaders(response);
+      const policy = response.headers.get('Content-Security-Policy')!;
+      const nonce = policy.match(/script-src 'nonce-([^']+)'/)![1];
+      expect(nonce).toMatch(SECRET);
+      expect(policy).toBe(
+        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      );
+      expect(await response.text()).toBe(page.replaceAll('{{nonce}}', nonce));
+      return nonce;
+    }));
+    expect(nonces[0]).not.toBe(nonces[1]);
+    expect(page.match(/<(script|style)\b[^>]*>/g)).toEqual(['<style nonce="{{nonce}}">', '<script nonce="{{nonce}}">']);
+  });
+
+  it('受け取った文字を HTML やスクリプトとして解釈しない', () => {
+    expect(page).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setHTML|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\b|new Function/);
+    expect(page).not.toMatch(/\son[a-z]+=|\sstyle=|javascript:/i);
+    expect(page).toContain("$('title').textContent = bean || whose;");
+    expect(page).toContain("$('whose').textContent = whose;");
+    expect(page).toContain('tag.firstChild.textContent = trimmed;');
+  });
+
+  it('外部の資源を読まない', () => {
+    expect(page).not.toMatch(/(src|href)=["']?(https?:)?\/\//i);
+    expect(page).not.toMatch(/<(link|img|iframe)\b/i);
+    expect(page).not.toMatch(/@import|url\(/i);
+  });
+
+  it('token と添え書きは「#」のあとから読み、token だけを本文で送る', () => {
+    expect(page).toContain("const [token, note = ''] = location.hash.slice(1).split('.');");
+    expect(page.match(/\bnote\b/g)).toHaveLength(2);
+    expect(page).not.toMatch(/location\.(search|pathname|href)|[?&]token=/);
+    expect(page.match(/fetch\(/g)).toHaveLength(1);
+    expect(page.match(/'\/api\/[^']+'/g)).toEqual(["'/api/invites/answer'", "'/api/invites/check'"]);
+  });
+
+  it('共有したときに出る画像が、公開ページにある', () => {
+    expect(page).toContain('<meta property="og:image" content="https://brewia.yjn279.workers.dev/og.png">');
+    expect(readFileSync(join(__dirname, '..', 'site', 'og.png')).subarray(1, 4).toString()).toBe('PNG');
+  });
+
+  it('明暗の色が、アプリの色と一致する', () => {
+    const names = {
+      bg: 'background', fill: 'surface', ink: 'text', muted: 'textMuted', primary: 'primary', 'on-primary': 'onPrimary',
+      off: 'disabledSurface', 'on-off': 'disabledText', dot: 'tickMajor', faint: 'faint', danger: 'danger', goal: 'tasteGoal',
+    } as const;
+    const blocks = { light: /^:root\{color-scheme:light dark;([^}]+)\}$/m, dark: /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m };
+    for (const scheme of ['light', 'dark'] as const) {
+      const { colors, tasteColors } = themes[scheme];
+      const actual = Object.fromEntries([...page.match(blocks[scheme])![1].matchAll(/--([a-z0-9-]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
+      const expected = Object.fromEntries([
+        ...Object.entries(names).map(([name, key]) => [name, colors[key]]),
+        ...tasteColors.flatMap((row, r) => row.map((color, c) => [`t${r}${c}`, color])),
+      ]);
+      expect(actual).toEqual(expected);
+      expect(page).toContain(`<meta name="theme-color" content="${colors.background}" media="(prefers-color-scheme: ${scheme})">`);
+    }
+  });
+
+  it('味わいの粒の並び・大きさ・ばねが、アプリの図と一致する', () => {
+    const { tasteMap, motion } = themes.light;
+    const constant = (name: string) => JSON.parse(page.match(new RegExp(`^  const ${name} = (.+);$`, 'm'))![1]);
+    expect(constant('BEADS')).toEqual(tasteMap.beads);
+    expect(constant('SPRING')).toEqual(motion.tasteSpring);
+    expect(constant('POP')).toEqual(motion.tastePop);
+    expect(constant('TOUCH')).toBe(tasteMap.touch);
+    expect(constant('TAG_WIDTH')).toBe(tasteMap.tag.chosenWidth);
   });
 });
