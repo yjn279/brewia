@@ -94,7 +94,7 @@ function GrindScale() {
 
 // 抽出条件の入力。欄の上にアイコンと名前、欄の中の右に単位を出す。空欄は未入力。
 // 欄は 2 列に並べ、大きな文字では数字と単位が切れないよう 1 列に積む。
-export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (form: ConditionsForm) => void; disabled: boolean }) {
+export function ConditionsEditor({ form, onChange, disabled }: { form: ConditionsForm; onChange: (field: ConditionField, value: string) => void; disabled: boolean }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
@@ -116,7 +116,7 @@ export function ConditionsEditor({ form, onChange, disabled }: { form: Condition
               </View>
             }
             value={form[field]}
-            onChangeText={(value) => onChange({ ...form, [field]: value })}
+            onChangeText={(value) => onChange(field, value)}
             unit={unit}
             inputMode={inputMode}
             editable={!disabled}

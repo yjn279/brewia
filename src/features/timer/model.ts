@@ -92,6 +92,11 @@ export function spokenSuggestion(suggestion: Suggestion, applied: boolean): stri
   return [...lines, ...(applied ? ['反映済み'] : [])].join('。');
 }
 
+// 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。
+export function editCondition(state: TimerState, field: ConditionField, value: string): TimerState {
+  return state.status === 'ready' ? { ...state, form: { ...state.form, [field]: value } } : state;
+}
+
 export function applySuggestion(state: ReadyState): ReadyState {
   const suggestion = timerSuggestion(state);
   if (!suggestion || suggestion.kind === 'keep' || suggestion.key === state.appliedSuggestionKey) return state;
