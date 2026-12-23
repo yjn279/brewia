@@ -65,8 +65,8 @@ xcrun simctl ui "$udid" content_size "${E2E_TEXT_SIZE:-large}"
 xcrun simctl install "$udid" "$cache/DerivedData/Build/Products/Release-iphonesimulator/Brewia.app"
 data=$(xcrun simctl get_app_container "$udid" com.yjn279.brewia data)
 
-# xcodebuild は project の中に控えを書くので、写しで流す。
-rsync -a --delete e2e/ "$cache/e2e/"
+# xcodebuild は project の中に控えを書くので、写しで流す。中身が変わったファイルだけを今の時刻で写し、テストのビルドに変更を気づかせる。
+rsync -rc --delete e2e/ "$cache/e2e/"
 SECONDS=0
 status=0
 TEST_RUNNER_APP_DATA=$data TEST_RUNNER_SHOTS=$results/shots \
