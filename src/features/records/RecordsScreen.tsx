@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import SelfNameStorage from 'expo-sqlite/kv-store';
-import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteGlyph, useTextScale } from '@/components';
+import { AppText, Button, EmptyState, Icon, Loading, Screen, ScreenHeader, TasteMark, useTextScale } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme, type IconName } from '@/theme';
 import { clearAll, createBrew, listBeans, listBrews, loadTimerSession } from '@/db';
@@ -141,7 +141,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
                   <Stat icon="duration" value={durationText(brew.durationSec)} />
                 </View>
               </View>
-              <TasteGlyph value={brew.taste} />
+              <TasteMark value={brew.taste} />
             </Pressable>
           ))}
         </View>

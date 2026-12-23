@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { AppText, BeanChooser, Button, ClockField, ConditionFacts, Fade, Icon, IconButton, Loading, PourList, Screen, TasteGlyph, useReduceMotion } from '@/components';
+import { AppText, BeanChooser, Button, ClockField, ConditionFacts, Fade, Icon, IconButton, Loading, PourList, Screen, TasteMark, useReduceMotion } from '@/components';
 import { describeTaste } from '@/components/taste';
 import * as db from '@/db';
 import type { Brew } from '@/domain/types';
@@ -17,7 +17,7 @@ import { useTimer } from './useTimer';
 
 type Timer = ReturnType<typeof useTimer>;
 
-// 前回の抽出の自分の味わいの小さな図。提案の理由として読むだけで、押せない。
+// 前回の抽出の自分の味わいの小さな印。提案の理由として読むだけで、押せない。
 function PreviousTaste({ previous }: { previous: Brew }) {
   const theme = useTheme();
   return (
@@ -29,7 +29,7 @@ function PreviousTaste({ previous }: { previous: Brew }) {
       accessibilityValue={{ text: describeTaste(previous.taste) }}
       style={{ minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}
     >
-      <TasteGlyph value={previous.taste} />
+      <TasteMark value={previous.taste} />
     </View>
   );
 }

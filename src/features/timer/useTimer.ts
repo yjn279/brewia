@@ -55,7 +55,7 @@ export function useTimer() {
 
   usePageLoad(refresh);
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
-  // 終了後の状態（抽出の確定と味の評価のページ）も、図を指で引いたときに隣のタブへ移らないよう、同じくページを変えない。
+  // 終了後の状態（抽出の確定と味の評価のページ）も、書いている途中に指が横へ動いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
 
   const edit = (field: ConditionField, value: string) => {

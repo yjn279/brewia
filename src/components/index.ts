@@ -9,7 +9,7 @@ export { FieldRow, FormGroup } from './FormGroup';
 export { OptionSheet, SelectField } from './SelectField';
 export { ListRow } from './ListRow';
 export { EmptyState, Badge } from './Notice';
-export { TasteGlyph, TastePad } from './TastePad';
+export { TasteMap, TasteMark } from './TasteMap';
 export { BeanChooser } from './BeanChooser';
 export { beanMarks, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { ClockField } from './ClockField';
