@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
+import { fakeEnv, fakeLimiter } from './testing';
 
 jest.mock('cloudflare:workers', () => ({ DurableObject: class {} }), { virtual: true });
 
@@ -17,27 +18,11 @@ type Fake = {
   ttls: number[];
 };
 
-// KV は Map に、上限は回数を数えて limit 回まで通す偽物にする。
-function fakeLimiter(limit: number) {
-  const counts = new Map<string, number>();
-  return {
-    limit: async ({ key }: { key: string }) => {
-      const count = (counts.get(key) ?? 0) + 1;
-      counts.set(key, count);
-      return { success: count <= limit };
-    },
-  };
-}
-
+// KV は Map にする。
 function fake(): Fake {
   const store = new Map<string, string>();
   const ttls: number[] = [];
-  const env: Env = {
-    INVITES: {
-      getByName: () => {
-        throw new Error('前の版の道筋は招待を使わない');
-      },
-    },
+  const env = fakeEnv({
     REQUESTS: {
       get: async (key) => store.get(key) ?? null,
       put: async (key, value, { expirationTtl }) => {
@@ -47,7 +32,7 @@ function fake(): Fake {
     },
     ISSUE_LIMITER: fakeLimiter(10),
     ANSWER_LIMITER: fakeLimiter(20),
-  };
+  });
   return { env, store, ttls };
 }
 
@@ -90,19 +75,21 @@ describe('wrangler.jsonc', () => {
     });
   });
 
-  it('招待は、無料プランで使える SQLite の Durable Object に置く', () => {
-    expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }] });
-    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }]);
+  it('招待とアカウントは、無料プランで使える SQLite の Durable Object に置く', () => {
+    expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }, { name: 'ACCOUNTS', class_name: 'Account' }] });
+    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }, { tag: 'v2', new_sqlite_classes: ['Account'] }]);
   });
 
   it('KV は binding だけで ID を持たない', () => {
     expect(config.kv_namespaces).toEqual([{ binding: 'REQUESTS' }]);
   });
 
-  it('発行と入力の回数を IP ごとに絞る', () => {
+  it('発行、入力、ログイン、同期の回数を IP ごとに絞る', () => {
     expect(config.ratelimits).toEqual([
       { name: 'ISSUE_LIMITER', namespace_id: '1471', simple: { limit: 10, period: 60 } },
       { name: 'ANSWER_LIMITER', namespace_id: '1472', simple: { limit: 20, period: 60 } },
+      { name: 'SESSION_LIMITER', namespace_id: '1473', simple: { limit: 10, period: 60 } },
+      { name: 'SYNC_LIMITER', namespace_id: '1474', simple: { limit: 60, period: 60 } },
     ]);
   });
 

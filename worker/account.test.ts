@@ -1,0 +1,580 @@
+import { DatabaseSync } from 'node:sqlite';
+import { expo } from '../app.json';
+import worker, { type Env, Account } from './index';
+import { fakeEnv, fakeLimiter } from './testing';
+
+// Durable Object の土台は、受け取った ctx を持つだけ。
+jest.mock('cloudflare:workers', () => ({
+  DurableObject: class {
+    ctx: unknown;
+    constructor(ctx: unknown) {
+      this.ctx = ctx;
+    }
+  },
+}), { virtual: true });
+
+const GOOGLE_CLIENT_ID = 'test.apps.googleusercontent.com';
+const APPLE_KEY_ID = 'TESTKEY001';
+const KEY = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{43}$/;
+
+// 秘密の鍵は、テストのたびに作る。
+let applePair: CryptoKeyPair;
+let applePem: string;
+beforeAll(async () => {
+  applePair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', applePair.privateKey)).toString('base64');
+  applePem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g)!.join('\n')}\n-----END PRIVATE KEY-----\n`;
+});
+
+// Google と Apple への通信は、偽の応答に差し替える。ログには何も書かない。
+let outside: jest.SpyInstance<Promise<Response>, [string, RequestInit]>;
+let logs: jest.SpyInstance[];
+beforeEach(() => {
+  jest.replaceProperty(expo.extra, 'googleClientId', GOOGLE_CLIENT_ID);
+  outside = jest.spyOn(globalThis, 'fetch') as unknown as typeof outside;
+  outside.mockRejectedValue(new Error('用意していない通信'));
+  logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => jest.spyOn(console, level));
+});
+afterEach(() => {
+  for (const log of logs) expect(log).not.toHaveBeenCalled();
+  jest.restoreAllMocks();
+});
+
+// size は、置き場の大きさ（バイト）として答える数。
+type Slot = { values: Map<string, unknown>; db: DatabaseSync; size: number; account: Account };
+
+// 名前ごとに 1 つの Account を作る。置いた値は、本物と同じく写しで受け渡す。
+function fakeAccounts() {
+  const slots = new Map<string, Slot>();
+  const slotOf = (name: string): Slot => {
+    const existing = slots.get(name);
+    if (existing) return existing;
+    const slot = { values: new Map(), db: new DatabaseSync(':memory:'), size: 0 } as unknown as Slot;
+    const storage = {
+      kv: {
+        get: (key: string) => structuredClone(slot.values.get(key)),
+        put: (key: string, value: unknown) => void slot.values.set(key, structuredClone(value)),
+      },
+      sql: {
+        get databaseSize() {
+          return slot.size;
+        },
+        exec: (query: string, ...bindings: (string | number)[]) => {
+          const rows = slot.db.prepare(query).all(...bindings);
+          return { toArray: () => rows };
+        },
+      },
+      transactionSync: (callback: () => void) => {
+        slot.db.exec('BEGIN');
+        try {
+          callback();
+          slot.db.exec('COMMIT');
+        } catch (error) {
+          slot.db.exec('ROLLBACK');
+          throw error;
+        }
+      },
+      deleteAll: async () => {
+        slot.values.clear();
+        slot.db = new DatabaseSync(':memory:');
+      },
+    };
+    slot.account = new Account({ storage } as unknown as ConstructorParameters<typeof Account>[0]);
+    slots.set(name, slot);
+    return slot;
+  };
+  const env: Env['ACCOUNTS'] = {
+    getByName: (name) => {
+      const { account } = slotOf(name);
+      return {
+        signIn: async (...args) => account.signIn(...args),
+        signOut: async (...args) => account.signOut(...args),
+        find: async (...args) => account.find(...args),
+        erase: async (...args) => account.erase(...args),
+        sync: async (...args) => account.sync(...args),
+      };
+    },
+  };
+  return { env, slots };
+}
+
+function fake(overrides: Partial<Env> = {}) {
+  const { env: ACCOUNTS, slots } = fakeAccounts();
+  const env = fakeEnv({
+    ACCOUNTS,
+    SESSION_LIMITER: fakeLimiter(10),
+    SYNC_LIMITER: fakeLimiter(60),
+    APPLE_PRIVATE_KEY: applePem,
+    APPLE_KEY_ID,
+    ...overrides,
+  });
+  return { env, slots };
+}
+
+const tables = ({ db }: Slot) => db.prepare('SELECT name FROM sqlite_master').all();
+const isEmpty = (slot: Slot) => slot.values.size === 0 && tables(slot).length === 0;
+
+let lastIp = 0;
+// 回数の上限を確かめるテストのほかは、毎回ちがう IP から呼ぶ。
+function anyIp(): string {
+  lastIp += 1;
+  return `2001:db8::${lastIp.toString(16)}`;
+}
+
+type Options = { key?: string; body?: unknown; ip?: string };
+
+function call(env: Env, method: string, path: string, { key, body, ip = anyIp() }: Options = {}): Promise<Response> {
+  const headers = new Headers({ 'CF-Connecting-IP': ip });
+  if (key !== undefined) headers.set('Authorization', `Bearer ${key}`);
+  const text = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);
+  if (text !== undefined) headers.set('Content-Length', String(new TextEncoder().encode(text).length));
+  return worker.fetch(new Request(`https://brewia.example${path}`, { method, headers, body: text }), env);
+}
+
+const google = (overrides: Record<string, unknown> = {}) => ({
+  provider: 'google', code: 'google-code', codeVerifier: 'v'.repeat(43), redirectUri: 'com.yjn279.brewia:/oauthredirect', ...overrides,
+});
+const apple = (overrides: Record<string, unknown> = {}) => ({ provider: 'apple', code: 'apple-code', ...overrides });
+const GRANTS = [['Google', google()], ['Apple', apple()]] as const;
+
+const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString());
+
+// 引き換えの成功の返事。名前とメールアドレスが届いても、使わない。
+function tokens(sub: unknown, overrides: Record<string, unknown> = {}): Response {
+  const claims = { sub, name: 'ゆい', email: 'yui@example.com' };
+  return Response.json({ access_token: 'access', refresh_token: 'refresh', id_token: `${base64url({ alg: 'RS256' })}.${base64url(claims)}.sign`, ...overrides });
+}
+
+const signIn = (env: Env, body: unknown, ip?: string) => call(env, 'POST', '/api/session', { body, ip });
+const signOut = (env: Env, key?: string) => call(env, 'DELETE', '/api/session', { key });
+const deleteAccount = (env: Env, key?: string) => call(env, 'DELETE', '/api/account', { key });
+const send = (env: Env, key: string | undefined, body: unknown) => call(env, 'POST', '/api/sync', { key, body });
+const sync = (env: Env, key: string | undefined, cursor: number, changes: unknown[] = [], format = 1) => send(env, key, { format, cursor, changes });
+
+// ログインして、鍵を返す。
+async function login(env: Env, sub: string, grant: object = google()): Promise<string> {
+  outside.mockResolvedValueOnce(tokens(sub));
+  const response = await signIn(env, grant);
+  expect(response.status).toBe(200);
+  return (await response.json()).key;
+}
+
+const uid = (number: number) => number.toString(16).padStart(32, '0');
+const bean = (number: number, name = `豆 ${number}`) => ({ uid: uid(number), kind: 'beans', editedAt: 1000 + number, data: { name } as object | null });
+
+async function sha256Hex(text: string): Promise<string> {
+  return Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex');
+}
+
+function expectCommonHeaders(response: Response) {
+  expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+}
+
+async function expectEmpty(response: Response, status: number) {
+  expect(response.status).toBe(status);
+  expect(await response.text()).toBe('');
+  expectCommonHeaders(response);
+}
+
+describe('ログイン', () => {
+  it('Google の引換コードを、秘密の値なしで引き換え、鍵を返す', async () => {
+    const { env, slots } = fake();
+    outside.mockResolvedValueOnce(tokens('1076'));
+    const response = await signIn(env, google());
+    expect(response.status).toBe(200);
+    expectCommonHeaders(response);
+    const body = await response.json();
+    expect(Object.keys(body)).toEqual(['key']);
+    expect(body.key).toMatch(KEY);
+    const [name, secret] = body.key.split('.');
+    expect(name).toBe(await sha256Hex('google:1076'));
+    const [[url, init]] = outside.mock.calls;
+    expect([url, init.method]).toEqual(['https://oauth2.googleapis.com/token', 'POST']);
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+      grant_type: 'authorization_code', client_id: GOOGLE_CLIENT_ID, code: 'google-code', code_verifier: 'v'.repeat(43), redirect_uri: 'com.yjn279.brewia:/oauthredirect',
+    });
+    expect([...slots.keys()]).toEqual([name]);
+    expect([...slots.get(name)!.values.values()]).toEqual([{ appleRefreshToken: null, keyHashes: [await sha256Hex(secret)] }]);
+  });
+
+  it('Apple の引換コードを、秘密鍵で署名した値を添えて引き換え、鍵を返す', async () => {
+    const { env, slots } = fake();
+    const [name, secret] = (await login(env, '0012.ab', apple())).split('.');
+    expect(name).toBe(await sha256Hex('apple:0012.ab'));
+    const [[url, init]] = outside.mock.calls;
+    expect([url, init.method]).toEqual(['https://appleid.apple.com/auth/token', 'POST']);
+    const { client_secret: clientSecret, ...rest } = Object.fromEntries(init.body as URLSearchParams);
+    expect(rest).toEqual({ grant_type: 'authorization_code', client_id: 'com.yjn279.brewia', code: 'apple-code' });
+    const [header, claims, signature] = clientSecret.split('.');
+    expect(decode(header)).toEqual({ alg: 'ES256', kid: APPLE_KEY_ID });
+    const { iat, exp, ...identity } = decode(claims);
+    expect(identity).toEqual({ iss: expo.ios.appleTeamId, sub: 'com.yjn279.brewia', aud: 'https://appleid.apple.com' });
+    expect(exp - iat).toBe(300);
+    expect(Math.abs(iat - Date.now() / 1000)).toBeLessThan(5);
+    expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, applePair.publicKey, Buffer.from(signature, 'base64url'), Buffer.from(`${header}.${claims}`))).toBe(true);
+    expect([...slots.get(name)!.values.values()]).toEqual([{ appleRefreshToken: 'refresh', keyHashes: [await sha256Hex(secret)] }]);
+  });
+
+  it('同じ人は何度ログインしても同じ置き場で、鍵は毎回ちがう。Google と Apple は、番号が同じでも別の置き場になる', async () => {
+    const { env, slots } = fake();
+    const keys = [await login(env, '1'), await login(env, '1'), await login(env, '1', apple())];
+    expect(new Set(keys).size).toBe(3);
+    const [first, second, third] = keys.map((key) => key.split('.')[0]);
+    expect(first).toBe(second);
+    expect(third).not.toBe(first);
+    expect(slots.size).toBe(2);
+  });
+
+  it.each(GRANTS)('%s がコードを認めなければ 401 で、何も作らない', async (_, grant) => {
+    const { env, slots } = fake();
+    outside.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    await expectEmpty(await signIn(env, grant), 401);
+    expect(slots.size).toBe(0);
+  });
+
+  it.each(GRANTS)('%s に届かない・設定の誤り・知らない返事は 502 で、何も作らない', async (_, grant) => {
+    const { env, slots } = fake();
+    const failures = [
+      () => Promise.reject(new TypeError('届かない')),
+      async () => Response.json({ error: 'invalid_client' }, { status: 400 }),
+      async () => Response.json({ error: 'invalid_client' }, { status: 401 }),
+      async () => new Response('<html>', { status: 503 }),
+      async () => new Response('<html>'),
+      async () => tokens('1', { id_token: undefined }),
+      async () => tokens(undefined),
+      async () => tokens(''),
+    ];
+    for (const failure of failures) {
+      outside.mockImplementationOnce(failure);
+      await expectEmpty(await signIn(env, grant), 502);
+    }
+    expect(outside).toHaveBeenCalledTimes(failures.length);
+    expect(slots.size).toBe(0);
+  });
+
+  it('Apple の返事に取り消しのための値がなければ 502 で、何も作らない', async () => {
+    const { env, slots } = fake();
+    outside.mockResolvedValueOnce(tokens('1', { refresh_token: undefined }));
+    await expectEmpty(await signIn(env, apple()), 502);
+    expect(slots.size).toBe(0);
+  });
+
+  it('Google のクライアント ID が空なら 502', async () => {
+    jest.replaceProperty(expo.extra, 'googleClientId', '');
+    const { env } = fake();
+    outside.mockImplementationOnce(async (_, { body }) => {
+      expect((body as URLSearchParams).get('client_id')).toBe('');
+      return Response.json({ error: 'invalid_request' }, { status: 400 });
+    });
+    await expectEmpty(await signIn(env, google()), 502);
+  });
+
+  it('Apple の秘密が入っていなければ、Apple のログインだけが 502 で、Google のログイン・同期・削除は動く', async () => {
+    const { env } = fake({ APPLE_PRIVATE_KEY: undefined, APPLE_KEY_ID: undefined });
+    await expectEmpty(await signIn(env, apple()), 502);
+    expect(outside).not.toHaveBeenCalled();
+    const key = await login(env, '1');
+    expect((await sync(env, key, 0, [bean(1)])).status).toBe(200);
+    expect((await deleteAccount(env, key)).status).toBe(204);
+  });
+
+  it('決まりから外れた本文は 400 で、どこにも通信しない', async () => {
+    const { env } = fake();
+    const { redirectUri, ...withoutRedirect } = google();
+    const invalid: unknown[] = [
+      {}, null, [], '', 'code=x', '{"provider":',
+      { ...apple(), provider: 'google' }, { ...google(), provider: 'apple' }, apple({ provider: 'x' }), withoutRedirect,
+      apple({ code: '' }), apple({ code: 1 }), apple({ name: 'ゆい' }), google({ codeVerifier: '' }), google({ codeVerifier: null }),
+      ...['', 1, 'https://example.com/', 'com.example.app:/oauthredirect', `x${redirectUri}`, 'com.yjn279.brewia.other:/oauthredirect'].map((uri) => google({ redirectUri: uri })),
+      apple({ code: 'x'.repeat(4096) }),
+    ];
+    for (const body of invalid) await expectEmpty(await signIn(env, body), 400);
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it('同じ IP からのログイン・ログアウト・削除は、合わせて 11 回目から 429、IP が分からなければ 400', async () => {
+    const { env } = fake();
+    const ip = '192.0.2.1';
+    for (let i = 0; i < 4; i++) expect((await signIn(env, {}, ip)).status).toBe(400);
+    for (let i = 0; i < 3; i++) for (const path of ['/api/session', '/api/account']) expect((await call(env, 'DELETE', path, { ip })).status).toBe(401);
+    await expectEmpty(await signIn(env, google(), ip), 429);
+    for (const path of ['/api/session', '/api/account']) await expectEmpty(await call(env, 'DELETE', path, { ip }), 429);
+    expect((await worker.fetch(new Request('https://brewia.example/api/session', { method: 'POST' }), env)).status).toBe(400);
+  });
+});
+
+describe('同期', () => {
+  it('送った記録を、別の端末の鍵で、送った順にそのまま受け取れる', async () => {
+    const { env } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    const changes = [
+      { uid: 'self', kind: 'people', editedAt: 1, data: { name: 'ゆい 😀' } },
+      { uid: uid(1), kind: 'people', editedAt: 2, data: { name: 'けん' } },
+      bean(2),
+      { uid: uid(3), kind: 'presets', editedAt: 4, data: { name: '朝', pours: [{ start: 0, water: 40 }] } },
+      { uid: uid(4), kind: 'brews', editedAt: 5, data: { bean: uid(2), notes: null } },
+      { uid: `${uid(4)}.self`, kind: 'tastes', editedAt: 6, data: { strength: -1, bias: 0 } },
+      { uid: `${uid(4)}.${uid(1)}`, kind: 'tastes', editedAt: 7, data: null },
+    ];
+    const sent = await sync(env, mine, 0, changes);
+    expect(sent.status).toBe(200);
+    expect(sent.headers.get('Content-Type')).toBe('application/json');
+    expectCommonHeaders(sent);
+    expect(await sent.json()).toEqual({ accepted: true, cursor: 7, news: [] });
+    expect(await (await sync(env, other, 0)).json()).toEqual({ accepted: false, cursor: 7, news: changes });
+    expect(await (await sync(env, other, 7)).json()).toEqual({ accepted: true, cursor: 7, news: [] });
+  });
+
+  it('cursor より新しい記録があれば、受け取らずに、新しいものをすべて返す', async () => {
+    const { env } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    await sync(env, mine, 0, [bean(1), bean(2), bean(3)]);
+    const refused = { accepted: false, cursor: 3, news: [bean(2), bean(3)] };
+    expect(await (await sync(env, other, 1, [bean(1, '競合')])).json()).toEqual(refused);
+    expect(await (await sync(env, other, 1)).json()).toEqual(refused);
+    expect(await (await sync(env, other, 3, [bean(1, '取り込んだあと')])).json()).toEqual({ accepted: true, cursor: 4, news: [] });
+  });
+
+  it('上書きすると続き番号が進み、最後の中身だけが、新しい番号の順で残る', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    await sync(env, key, 0, [bean(1), bean(2)]);
+    expect((await (await sync(env, key, 2, [bean(2, '直した')])).json()).cursor).toBe(3);
+    expect((await (await sync(env, key, 3, [bean(1, '1 回目'), bean(1, '2 回目')])).json()).cursor).toBe(5);
+    expect(await (await sync(env, key, 0)).json()).toEqual({ accepted: false, cursor: 5, news: [bean(2, '直した'), bean(1, '2 回目')] });
+  });
+
+  it('消した印は消えずに残り、ほかの端末に届く', async () => {
+    const { env } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    await sync(env, mine, 0, [bean(1)]);
+    const deleted = { ...bean(1), editedAt: 2000, data: null };
+    await sync(env, mine, 1, [deleted]);
+    await sync(env, mine, 2, [bean(2)]);
+    for (const cursor of [0, 1]) expect((await (await sync(env, other, cursor)).json()).news).toEqual([deleted, bean(2)]);
+  });
+
+  it('1 件でも形が誤っていれば 400 で、1 件も入らない', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    const wrong = [
+      null, 'x', [], {}, { ...bean(2), extra: 1 }, { uid: uid(2), kind: 'beans', editedAt: 1 },
+      { ...bean(2), kind: 'invites' }, { ...bean(2), kind: 1 },
+      ...['', 'self', '2', uid(2).toUpperCase().replace('2', 'A'), `${uid(2)}0`, `${uid(2)}.${uid(3)}`, `${uid(2)}\n`, 2, null].map((id) => ({ ...bean(2), uid: id })),
+      { ...bean(2), kind: 'tastes' }, { ...bean(2), kind: 'tastes', uid: `self.${uid(2)}` },
+      ...[-1, 1.5, '1', null].map((editedAt) => ({ ...bean(2), editedAt })),
+      ...['x', 1, [], true].map((data) => ({ ...bean(2), data })),
+    ];
+    for (const change of wrong) await expectEmpty(await sync(env, key, 0, [bean(1), change]), 400);
+    const valid = { format: 1, cursor: 0, changes: [] };
+    for (const body of [
+      '', 'x', '[]', null, {}, { cursor: 0, changes: [] }, { ...valid, extra: 1 }, { ...valid, format: '1' }, { ...valid, format: -1 },
+      { ...valid, cursor: -1 }, { ...valid, cursor: 0.5 }, { ...valid, cursor: null }, { ...valid, changes: {} }, { ...valid, changes: null },
+    ]) await expectEmpty(await send(env, key, body), 400);
+    expect(await (await sync(env, key, 0)).json()).toEqual({ accepted: true, cursor: 0, news: [] });
+  });
+
+  it('書いている途中で失敗したら、1 件も入らない', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1');
+    const { db } = slots.get(key.split('.')[0])!;
+    const { prepare } = db;
+    let writes = 0;
+    jest.spyOn(db, 'prepare').mockImplementation((query) => {
+      if (query.startsWith('INSERT') && ++writes === 3) throw new Error('書けない');
+      return prepare.call(db, query);
+    });
+    await expect(sync(env, key, 0, [bean(1), bean(2), bean(3)])).rejects.toThrow('書けない');
+    expect(await (await sync(env, key, 0)).json()).toEqual({ accepted: true, cursor: 0, news: [] });
+  });
+
+  it('自分より新しい format で書かれた記録があれば 409 で、受け取らない', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    await sync(env, key, 0, [bean(1)], 1);
+    expect((await sync(env, key, 1, [], 2)).status).toBe(200);
+    expect((await sync(env, key, 1, [], 1)).status).toBe(200);
+    await sync(env, key, 1, [bean(2)], 2);
+    for (const cursor of [0, 2]) await expectEmpty(await sync(env, key, cursor, [bean(3)], 1), 409);
+    expect(await (await sync(env, key, 2, [bean(1, '新しい版')], 2)).json()).toEqual({ accepted: true, cursor: 3, news: [] });
+  });
+
+  it('cursor がいまの続き番号より大きければ 400 で、受け取らない', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    await expectEmpty(await sync(env, key, 1), 400);
+    await sync(env, key, 0, [bean(1)]);
+    await expectEmpty(await sync(env, key, 2, [bean(2)]), 400);
+    expect(await (await sync(env, key, 1)).json()).toEqual({ accepted: true, cursor: 1, news: [] });
+  });
+
+  it('置き場が 20 MB を超えたら、記録を受け取らずに 413。読むことと、ログアウト・削除はできる', async () => {
+    const { env, slots } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    const slot = slots.get(mine.split('.')[0])!;
+    slot.size = 20 * 1024 * 1024;
+    expect((await sync(env, mine, 0, [bean(1)])).status).toBe(200);
+    slot.size += 1;
+    await expectEmpty(await sync(env, mine, 1, [bean(2)]), 413);
+    expect(await (await sync(env, mine, 1)).json()).toEqual({ accepted: true, cursor: 1, news: [] });
+    expect(await (await sync(env, other, 0, [bean(2)])).json()).toEqual({ accepted: false, cursor: 1, news: [bean(1)] });
+    expect((await signOut(env, mine)).status).toBe(204);
+    expect((await deleteAccount(env, other)).status).toBe(204);
+  });
+
+  it('1 回に 200 件、1 件の data は 64 KB、本文は 1 MB まで', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    const many = Array.from({ length: 201 }, (_, i) => bean(i + 1));
+    await expectEmpty(await sync(env, key, 0, many), 400);
+    expect((await sync(env, key, 0, many.slice(0, 200))).status).toBe(200);
+
+    // 大きさは、文字の数ではなくバイトで数える。{"a":""} が 8 バイト、「あ」が 3 バイト。
+    const wide = (number: number, bytes: number) => ({ ...bean(number), data: { a: `${'あ'.repeat(Math.floor((bytes - 8) / 3))}${'a'.repeat((bytes - 8) % 3)}` } });
+    expect((await sync(env, key, 200, [wide(1, 64 * 1024)])).status).toBe(200);
+    await expectEmpty(await sync(env, key, 201, [wide(1, 64 * 1024 + 1)]), 400);
+
+    const body = { format: 1, cursor: 201, changes: Array.from({ length: 17 }, (_, i) => wide(i + 1, 60000)) };
+    const room = 1024 * 1024 - new TextEncoder().encode(JSON.stringify(body)).length;
+    const full = JSON.stringify(body).replace('{', `{${' '.repeat(room)}`);
+    await expectEmpty(await send(env, key, full.replace('{', '{ ')), 400);
+    expect((await send(env, key, full)).status).toBe(200);
+  });
+
+  it('Content-Length が無い本文は 400', async () => {
+    const { env } = fake();
+    const headers = { 'CF-Connecting-IP': anyIp(), Authorization: `Bearer ${await login(env, '1')}` };
+    const request = new Request('https://brewia.example/api/sync', { method: 'POST', headers, body: JSON.stringify({ format: 1, cursor: 0, changes: [] }) });
+    await expectEmpty(await worker.fetch(request, env), 400);
+  });
+
+  it('同じ IP からは 61 回目から 429', async () => {
+    const { env } = fake();
+    const ip = '192.0.2.1';
+    for (let i = 0; i < 60; i++) expect((await call(env, 'POST', '/api/sync', { ip })).status).toBe(401);
+    await expectEmpty(await call(env, 'POST', '/api/sync', { ip }), 429);
+  });
+});
+
+describe('鍵', () => {
+  it('無効な鍵は、どの口でも 401 で、何も作らず、だれの記録も変わらない', async () => {
+    const { env, slots } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '2')];
+    await sync(env, mine, 0, [bean(1)]);
+    const [name, secret] = mine.split('.');
+    const [otherName, otherSecret] = other.split('.');
+    const refused = [
+      undefined, '', 'x', name, secret, `${mine}x`, `${name.toUpperCase()}.${secret}`,
+      `${name}.${otherSecret}`, `${otherName}.${secret}`, `${name}.${'A'.repeat(43)}`, `${'0'.repeat(64)}.${secret}`,
+    ];
+    for (const key of refused) {
+      for (const response of [await signOut(env, key), await deleteAccount(env, key), await sync(env, key, 0, [bean(2)]), await send(env, key, 'x')]) await expectEmpty(response, 401);
+    }
+    for (const [slotName, slot] of slots) expect(isEmpty(slot)).toBe(![name, otherName].includes(slotName));
+    expect((await (await sync(env, mine, 0)).json()).news).toEqual([bean(1)]);
+    expect((await (await sync(env, other, 0)).json()).news).toEqual([]);
+  });
+
+  it('ログアウトすると、その鍵だけが無効になり、記録は残る', async () => {
+    const { env } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    await sync(env, mine, 0, [bean(1)]);
+    await expectEmpty(await signOut(env, mine), 204);
+    for (const response of [await signOut(env, mine), await sync(env, mine, 0), await deleteAccount(env, mine)]) await expectEmpty(response, 401);
+    expect((await (await sync(env, other, 0)).json()).news).toEqual([bean(1)]);
+    await signOut(env, other);
+    expect((await (await sync(env, await login(env, '1'), 0)).json()).news).toEqual([bean(1)]);
+  });
+
+  it('置き場に、鍵そのものも、名前もメールアドレスも置かない', async () => {
+    const { env, slots } = fake();
+    const keys = [await login(env, '1'), await login(env, '1', apple())];
+    const saved = JSON.stringify([...slots.values()].map(({ values }) => [...values]));
+    for (const text of [...keys.map((key) => key.split('.')[1]), 'ゆい', 'yui@example.com', 'access']) expect(saved).not.toContain(text);
+  });
+});
+
+describe('アカウントの削除', () => {
+  it('Google のログインなら、どこにも伝えずに、置き場を空にし、全部の鍵を無効にする。ほかの人の記録は残る', async () => {
+    const { env, slots } = fake();
+    const [mine, second, other] = [await login(env, '1'), await login(env, '1'), await login(env, '2')];
+    await sync(env, mine, 0, [bean(1)]);
+    await sync(env, other, 0, [bean(2)]);
+    outside.mockClear();
+    await expectEmpty(await deleteAccount(env, second), 204);
+    expect(outside).not.toHaveBeenCalled();
+    expect(isEmpty(slots.get(mine.split('.')[0])!)).toBe(true);
+    for (const key of [mine, second]) for (const response of [await sync(env, key, 0), await signOut(env, key), await deleteAccount(env, key)]) await expectEmpty(response, 401);
+    expect((await (await sync(env, other, 0)).json()).news).toEqual([bean(2)]);
+    expect(await (await sync(env, await login(env, '1'), 0, [bean(3)])).json()).toEqual({ accepted: true, cursor: 1, news: [] });
+  });
+
+  it('Apple のログインなら、最後に受け取った値で取り消しを伝えてから、置き場を空にする', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1', apple());
+    outside.mockResolvedValueOnce(tokens('1', { refresh_token: 'latest' }));
+    await signIn(env, apple());
+    outside.mockClear();
+    outside.mockImplementationOnce(async () => {
+      expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(false);
+      return new Response(null);
+    });
+    await expectEmpty(await deleteAccount(env, key), 204);
+    const [[url, init]] = outside.mock.calls;
+    expect([url, init.method]).toEqual(['https://appleid.apple.com/auth/revoke', 'POST']);
+    const { client_secret: clientSecret, ...rest } = Object.fromEntries(init.body as URLSearchParams);
+    expect(rest).toEqual({ client_id: 'com.yjn279.brewia', token: 'latest', token_type_hint: 'refresh_token' });
+    expect(decode(clientSecret.split('.')[1]).sub).toBe('com.yjn279.brewia');
+    expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
+    await expectEmpty(await sync(env, key, 0), 401);
+  });
+
+  it('Apple を待つあいだに別の端末がログインしたら、何も消さずに 502 で、もう一度試すと消える', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1', apple());
+    await sync(env, key, 0, [bean(1)]);
+    let added = '';
+    outside.mockImplementationOnce(async () => {
+      outside.mockResolvedValueOnce(tokens('1', { refresh_token: 'latest' }));
+      added = (await (await signIn(env, apple())).json()).key;
+      return new Response(null);
+    });
+    await expectEmpty(await deleteAccount(env, key), 502);
+    for (const valid of [key, added]) expect((await (await sync(env, valid, 0)).json()).news).toEqual([bean(1)]);
+    outside.mockResolvedValueOnce(new Response(null));
+    await expectEmpty(await deleteAccount(env, key), 204);
+    expect((outside.mock.lastCall![1].body as URLSearchParams).get('token')).toBe('latest');
+    expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
+  });
+
+  it('Apple を待つあいだにその鍵がログアウトしたら、何も消さずに 401', async () => {
+    const { env } = fake();
+    const [key, other] = [await login(env, '1', apple()), await login(env, '1', apple())];
+    await sync(env, key, 0, [bean(1)]);
+    outside.mockImplementationOnce(async () => {
+      await signOut(env, key);
+      return new Response(null);
+    });
+    await expectEmpty(await deleteAccount(env, key), 401);
+    expect((await (await sync(env, other, 0)).json()).news).toEqual([bean(1)]);
+  });
+
+  it('Apple へ取り消しを伝えられなければ 502 で、何も消えず、もう一度試せる', async () => {
+    const { env } = fake();
+    const key = await login(env, '1', apple());
+    await sync(env, key, 0, [bean(1)]);
+    for (const failure of [
+      () => Promise.reject(new TypeError('届かない')),
+      async () => Response.json({ error: 'invalid_client' }, { status: 400 }),
+      async () => new Response(null, { status: 503 }),
+    ]) {
+      outside.mockImplementationOnce(failure);
+      await expectEmpty(await deleteAccount(env, key), 502);
+      expect((await (await sync(env, key, 0)).json()).news).toEqual([bean(1)]);
+    }
+    outside.mockResolvedValueOnce(new Response(null));
+    expect((await deleteAccount(env, key)).status).toBe(204);
+  });
+});

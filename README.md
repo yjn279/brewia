@@ -61,5 +61,13 @@ scripts/release.sh 0.2.0
   | スプラッシュ（明るい表示） | 透過 | `#94501F` |
   | スプラッシュ（暗い表示） | 透過 | `#D9A577` |
 
-- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口（`worker/`）を受け持ちます。受け渡し口は Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、写真は端末の中だけで読み取って残さず、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
+- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口と、ログインと同期の受け口（`worker/`）を受け持ちます。Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、写真は端末の中だけで読み取って残さず、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
+- Google のログインには、Google Cloud で作った iOS 用のクライアント ID が要ります。公開してよい値で、`app.json` の `expo.extra.googleClientId` に書きます。
+- Apple のログインには、Apple Developer で作った「Sign in with Apple」の秘密鍵が要ります。鍵のファイル（`.p8`）の中身と、鍵の番号（Key ID）を、Worker の秘密として入れます。リポジトリには書きません。入れるとすぐに公開中の Worker に反映され、デプロイし直しても残ります。
+
+  ```sh
+  pnpm dlx wrangler secret put APPLE_PRIVATE_KEY < <鍵のファイル>.p8
+  pnpm dlx wrangler secret put APPLE_KEY_ID
+  ```
+
 - App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。どちらも、`eas.json` の提出設定が読む App Store Connect の API キーの環境変数 `ASC_KEY_PATH`（キーのファイルの場所）・`ASC_KEY_ID`・`ASC_ISSUER_ID` が要ります。`eas.json` の `ascAppId` は、App Store Connect に登録したアプリの ID です。スクリーンショットは `store/apple/screenshot/ja/` に画面サイズごと（`APP_IPHONE_67` は 1320×2868、`APP_IPHONE_61` は 1206×2622）に 5〜10 枚ずつ置き、`store.config.json` の `screenshots` に登録しています。

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { COUNTRIES, ROASTS } from '../src/domain/choices';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env, Invite } from './index';
+import { fakeEnv, fakeLimiter } from './testing';
 
 // Durable Object の土台は、受け取った ctx を持つだけ。
 jest.mock('cloudflare:workers', () => ({
@@ -25,17 +26,6 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
 });
-
-function fakeLimiter(limit: number) {
-  const counts = new Map<string, number>();
-  return {
-    limit: async ({ key }: { key: string }) => {
-      const count = (counts.get(key) ?? 0) + 1;
-      counts.set(key, count);
-      return { success: count <= limit };
-    },
-  };
-}
 
 type Slot = { values: Map<string, unknown>; alarmAt: number | null; invite: Invite };
 
@@ -77,15 +67,7 @@ function fakeInvites() {
 
 function fake() {
   const invites = fakeInvites();
-  const unused = async () => {
-    throw new Error('招待は KV を使わない');
-  };
-  const env: Env = {
-    INVITES: invites.env,
-    REQUESTS: { get: unused, put: unused },
-    ISSUE_LIMITER: fakeLimiter(10),
-    ANSWER_LIMITER: fakeLimiter(20),
-  };
+  const env = fakeEnv({ INVITES: invites.env, ISSUE_LIMITER: fakeLimiter(10), ANSWER_LIMITER: fakeLimiter(20) });
   return { env, slots: invites.slots };
 }
 
