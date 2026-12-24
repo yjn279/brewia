@@ -6,7 +6,6 @@ import { succeeded } from '@/components/haptic';
 import * as db from '@/db';
 import type { Brew, Person } from '@/domain/types';
 import { useTasting, type Tasting } from '@/features/records/Tasting';
-import { useTheme } from '@/theme';
 import { saveTasting } from './storage';
 import { useFlight } from './useFlight';
 import { useTimer } from './useTimer';
@@ -42,7 +41,6 @@ const NO_PEOPLE: Person[] = [];
 // 状態と、終了した抽出の内容（総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、別のタブへ移っても残る。味わいの画面は、終了した抽出があるあいだだけある。
 // 「確定」で保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。保存した抽出は、以後の比べの基準にする。
 export default function TimerLayout() {
-  const theme = useTheme();
   const timer = useTimer();
   const screen = useRef<HostInstance>(null);
   const bead = useRef<HostInstance>(null);
@@ -77,7 +75,7 @@ export default function TimerLayout() {
   return (
     <TimerContext value={{ timer, flight, tasting, confirm, bead, mark }}>
       <View ref={screen} style={{ flex: 1 }} onTouchStart={flying ? land : undefined}>
-        <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: theme.colors.background } }}>
+        <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true }}>
           <Stack.Screen name="index" options={{ title: 'タイマー' }} />
           <Stack.Protected guard={finished !== null}>
             <Stack.Screen name="taste" options={{ title: '味わい', gestureEnabled: !(timer.busy || tasting?.busy), animation: finished?.brew.id === tasted ? 'none' : 'default' }} />
