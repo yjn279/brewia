@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Modal } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Fade } from './Fade';
 
 // 下から出る面。下へのスワイプと読み上げの戻る操作では閉じずに onClose を呼び、使う側が open を下ろすと閉じる。onClosed は閉じきったとき。
 export function Sheet({ open, onClose, onClosed, children }: { open: boolean; onClose: () => void; onClosed?: () => void; children: ReactNode }) {
@@ -8,5 +9,16 @@ export function Sheet({ open, onClose, onClosed, children }: { open: boolean; on
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onDismiss={onClosed}>
       <SafeAreaProvider accessibilityViewIsModal onAccessibilityEscape={onClose}>{children}</SafeAreaProvider>
     </Modal>
+  );
+}
+
+// 面はそのままで、中身だけがその場で薄れて替わる 2 枚。next があるあいだ、それを children の上に重ねる。
+export function SheetPages({ children, next }: { children: ReactNode; next: ReactNode }) {
+  const covered = Boolean(next);
+  return (
+    <>
+      <View accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} style={{ flex: 1 }}>{children}</View>
+      <Fade style={StyleSheet.absoluteFill}>{next}</Fade>
+    </>
   );
 }

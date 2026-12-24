@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, Button, EmptyState, IconButton, ListRow, Loading, Screen, ScreenTitle, TasteMark } from '@/components';
+import { AppText, Blank, Button, Header, IconButton, ListRow, RoastSwatch, Screen, TasteMark } from '@/components';
+import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
 import { useTheme } from '@/theme';
 import { createBrew, listBeans, listBrews } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
+import { markAdded } from './added';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
 
 // 一覧の重さの文字。未入力は「-」。
@@ -21,13 +23,13 @@ export default function RecordsScreen() {
 function RecordsList({ onReload }: { onReload: () => void }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  // 大きな文字では、日付を右に置かず、名前の下の数字の前に並べる。
+  // 2 行目の数字は列でそろえる。大きな文字では列をそろえず、入る所で折り返す。
   const stacked = fontScale >= theme.layout.stackFontScale;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [adding, setAdding] = useState(false);
   const busyRef = useRef(false);
 
-  // タイマーを使わなかった一杯を、その場で 1 件保存して記録の画面を開く。
+  // タイマーを使わなかった一杯を 1 件保存して、記録の画面を開く。その画面で「確定」しなければ、戻るときに消える。
   async function add() {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -35,10 +37,10 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     try {
       const [beans, brews] = await Promise.all([listBeans(), listBrews()]);
       const brew = await createBrew(laterBrew(beans, brews, Date.now()));
+      markAdded(brew.id);
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });
     } catch (cause) {
-      console.error('記録を追加できませんでした。', cause);
-      Alert.alert('記録を追加できませんでした', 'もう一度「追加」を押してください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
+      failed('記録を追加できませんでした', 'もう一度「追加」を押してください。', cause);
     } finally {
       busyRef.current = false;
       setAdding(false);
@@ -62,41 +64,37 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     return () => { active = false; };
   }, []));
 
+  const footer = {
+    loading: null,
+    error: <Button label="もう一度読み込む" onPress={onReload} />,
+    ready: <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { void add(); }} />,
+  }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { void add(); }} />}>
-      <ScreenTitle title="記録" action={<IconButton icon="self" label="自分と一緒に飲む人" onPress={() => router.push({ pathname: '/people/[id]', params: { id: SELF_ID } })} />} />
-      {state.status === 'loading' && <Loading />}
-      {state.status === 'error' && <>
-        <AppText tone="danger" accessibilityRole="alert">記録を読み込めませんでした。もう一度読み込んでください。</AppText>
-        <Button label="もう一度読み込む" tone="surface" onPress={onReload} />
-      </>}
-      {state.status === 'ready' && (state.entries.length === 0 ? (
-        <EmptyState icon="records" />
-      ) : (
-        <View>
-          {state.entries.map(({ brew, bean, date, spoken }) => {
-            const facts = [weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)];
-            return (
-              <ListRow
-                key={brew.id}
-                title={bean?.name ?? '-'}
-                description={
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
-                    {(stacked ? [date, ...facts] : facts).map((fact, index) => (
-                      <AppText key={index} variant="caption" tone="textMuted" style={{ minWidth: theme.size.fact }}>{fact}</AppText>
-                    ))}
-                  </View>
-                }
-                leading={<TasteMark value={tasteOf(brew, SELF_ID)} />}
-                trailing={!stacked && <AppText variant="caption" tone="textMuted">{date}</AppText>}
-                accessibilityLabel={spoken}
-                accessibilityHint="記録を開きます"
-                onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
-              />
-            );
-          })}
-        </View>
-      ))}
+    <Screen edges={['top', 'left', 'right']} footer={footer} header={
+      <Header title="記録">
+        <IconButton icon="self" label="自分と一緒に飲む人" onPress={() => router.push({ pathname: '/people/[id]', params: { id: SELF_ID } })} />
+      </Header>
+    }>
+      {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
+        : state.entries.length === 0 ? <Blank icon="records" />
+        : state.entries.map(({ brew, bean, date, spoken }) => (
+          <ListRow
+            key={brew.id}
+            title={bean?.name ?? '-'}
+            description={
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
+                {[date, weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)].map((fact, index) => (
+                  <AppText key={index} variant="caption" tone="textMuted" style={!stacked && { minWidth: index === 0 ? theme.size.date : theme.size.fact }}>{fact}</AppText>
+                ))}
+              </View>
+            }
+            leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
+            trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
+            accessibilityLabel={spoken}
+            accessibilityHint="記録を開きます"
+            onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
+          />
+        ))}
     </Screen>
   );
 }

@@ -8,8 +8,8 @@ import { Fade } from './Fade';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（タイマーの時計）、footer は下の帯（主ボタン）。
-  header?: ReactNode;
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタン）。
+  header: ReactNode;
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を消し、本文を下端まで広げる。
   footerIdle?: boolean;
@@ -183,7 +183,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
       <DialContext value={dial}>
         <BelowScreenContext value={0}>
           <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
-            {header && <View style={{ paddingHorizontal: theme.space.edge }}>{header}</View>}
+            {header}
             <View ref={root} style={{ flex: 1, overflow: 'hidden' }}>
               <ScrollView
                 ref={scroll}
