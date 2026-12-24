@@ -58,7 +58,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   if (state.status === 'finished') {
     return (
       <Button label="確定" busy={busy || !tasting || tasting.busy} disabled={tasting?.check.edit === null} accessibilityHint="抽出を保存し、味わいを書く画面へ進みます"
-        onPress={() => confirm(() => router.push('/taste'))} />
+        onPress={() => confirm(() => router.navigate('/taste'))} />
     );
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;

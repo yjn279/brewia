@@ -352,6 +352,23 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
     }
 
+    /// 味わいを書いている抽出を記録のタブで削除すると、タイマーは次の一杯の用意に戻っている。
+    func testDeleteWhileTasting() throws {
+        try launch(Sample.full + Sample.running)
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        openTab("記録")
+        settled(records.firstMatch)
+        tap(records.firstMatch)
+        tap("この抽出の記録を削除")
+        tap("削除する")
+        settled(button("記録を追加"))
+        openTab("タイマー")
+        settled(button("開始"))
+        XCTAssertFalse(button("抽出に戻る").exists || button("計測に戻る").exists)
+    }
+
     /// 計測中の画面で「終了」し、抽出の確定の画面が止まるのを待つ。
     func finishBrew() {
         let clock = settled(element(containing: "経過時間"))
