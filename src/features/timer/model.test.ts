@@ -111,7 +111,8 @@ describe('タイマー画面の状態', () => {
   it('いまの状態に当てはまる吹き出しを出す', () => {
     const snapshot = { beans, brews: [brew(1, 1, { tastes: own(0, 0) })], presets: [] };
     expect(timerTips({ status: 'loading' })).toEqual([]);
-    expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [] }, null))).toEqual(['number', 'start', 'bean']);
+    expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [] }, null))).toEqual(['number', 'start']);
+    expect(timerTips(prepareTimer({ beans: [], brews: [brew(1, null)], presets: [] }, null))).toEqual(['number', 'start', 'bean']);
     expect(timerTips(prepareTimer(snapshot, beans[0]))).toEqual(['number', 'start']);
     const suggested = prepareTimer({ ...snapshot, brews: [brew(1, 1, { tastes: own(1, 0) })] }, beans[0]);
     expect(timerTips(suggested)).toEqual(['apply', 'start']);

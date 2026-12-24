@@ -74,7 +74,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     error: <Button label="もう一度読み込む" onPress={onReload} />,
     ready: (
       <>
-        <Tip id="addRecord" points="down" />
+        <Tip id={entries.length > 0 ? 'addRecord' : null} points="down" />
         <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />
       </>
     ),

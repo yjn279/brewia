@@ -42,6 +42,8 @@ type TipProps = {
   at?: TipAt;
   // last は、文の前に添える前回の味わい（「酸っぱかった」）。
   last?: string;
+  // held は、順番は来ていても、いまは出せない間（ダイヤルの下の帯など）。後の順のものも、先に出さずに待たせる。
+  held?: boolean;
   style?: StyleProp<ViewStyle>;
   // ref は場所を取っている範囲で、上端か下端が指すものに接している。出ていない間は空。
   ref?: Ref<HostInstance>;
@@ -49,14 +51,14 @@ type TipProps = {
 
 // 矢印の付いた吹き出し。指すものの隣に、幅いっぱいの枠で場所を取って置く。何にも重ならず、下のものを押し下げる（down では、上のものを押し上げる）。
 // 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだだけ出し、画面全体で 1 度に 1 つだけにする。
-export function Tip({ id, points, at, last, style, ref }: TipProps) {
+export function Tip({ id, points, at, last, held = false, style, ref }: TipProps) {
   const focused = useIsFocused();
   const current = useTip(focused ? id : null);
   // 出す 1 つが決まるまでは何も描かない。決まってから置くので、開いた画面には、場所が開く動きなしで初めから出ている。
   if (current === null) return null;
   return (
     <Fold ref={ref} style={[{ justifyContent: points === 'up' ? 'flex-start' : 'flex-end' }, style]}>
-      {current && id !== null && <Bubble key={id} id={id} last={last} points={points} at={at} />}
+      {current && !held && id !== null && <Bubble key={id} id={id} last={last} points={points} at={at} />}
     </Fold>
   );
 }

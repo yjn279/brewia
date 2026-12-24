@@ -2136,6 +2136,7 @@ final class BrewiaUITests: AppTestCase {
             settled(button("開始"))
             waitForTip("number")
         }
+        // 数字と「開始」が済んでいれば、次は使う豆の面。
         tap(tip("number"))
         waitForTip("bean")
         tap(tip("bean"))
@@ -2206,14 +2207,18 @@ final class BrewiaUITests: AppTestCase {
     /// 豆が 1 つもなければ、豆の一覧とタイマーの使う豆の面で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
     func testBeanTips() throws {
         try launch(Sample.empty, tips: true)
-        openTab("豆")
-        waitForTip("addBean")
-        openTab("タイマー")
-        waitForTip("number")
         for id in ["number", "start"] {
             waitForTip(id)
             tap(tip(id))
         }
+        // 使う豆の面のものは、一杯目を記録するまで出さない。
+        waitForTip(nil)
+        openTab("豆")
+        waitForTip("addBean")
+        openTab("記録")
+        settled(button("記録を追加"))
+        waitForTip(nil)
+        try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;", tips: true)
         waitForTip("bean")
         openNewBean()
         waitForTip("photo")

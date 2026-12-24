@@ -80,18 +80,18 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   );
 }
 
-// 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように出さない。
+// 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように、閉じるまで待たせる。
 function TimerControlsTips({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const { size, space } = useTheme();
   const { width } = useWindowDimensions();
-  const { selected } = useScreenDial();
-  const tips = selected === null ? timerTips(state) : [];
+  const held = useScreenDial().selected !== null;
+  const tips = timerTips(state);
   const pour = (width - 2 * space.edge - space.md - size.finish) / 2;
   return (
     <>
-      <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} points="down" />
-      <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} points="down" at={{ left: pour }} />
-      <Tip id={tips.includes('finish') ? 'finish' : null} points="down" at={{ right: size.finish / 2 }} />
+      <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} held={held} points="down" />
+      <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} held={held} points="down" at={{ left: pour }} />
+      <Tip id={tips.includes('finish') ? 'finish' : null} held={held} points="down" at={{ right: size.finish / 2 }} />
     </>
   );
 }
