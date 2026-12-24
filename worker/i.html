@@ -413,24 +413,23 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     track = [];
     animate();
   });
+  // 動きと認めたら、触れてからの指の動きと同じだけ丸を動かす。認めるまでに動いた分も入れないと、速く払ったときに指に遅れたままになる。
+  const follow = (event) => {
+    const by = inMap(event).map((n, i) => n - held.from[i]);
+    if (!held.to && Math.hypot(...by) < SLOP) return;
+    held.to = by.map((n, i) => Math.max(disc / 2, Math.min(side - disc / 2, held.start[i] + n)));
+    track.push([performance.now(), ...held.to]);
+  };
   grip.addEventListener('pointermove', (event) => {
     if (held?.id !== event.pointerId) return;
-    const at = inMap(event);
-    const by = at.map((n, i) => n - held.from[i]);
-    if (!held.to && Math.hypot(...by) < SLOP) return;
-    // 動きと認めた所から付いて動かし、丸が跳ばないようにする。
-    if (!held.to) {
-      held.from = at;
-      held.to = held.start;
-    } else {
-      held.to = by.map((n, i) => Math.max(disc / 2, Math.min(side - disc / 2, held.start[i] + n)));
-    }
-    track.push([performance.now(), ...held.to]);
+    follow(event);
+    if (!held.to) return;
     paint();
     animate();
   });
   const release = (event) => {
     if (held?.id !== event.pointerId) return;
+    if (event.type === 'pointerup') follow(event);
     const { to } = held;
     const cell = to ? nearest(...to) : nearest(...inMap(event));
     held = null;
@@ -439,10 +438,14 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
       return animate();
     }
     if (!to) return press(cell);
-    // 離す前の 0.09 秒の動きから、離したときの速さを引き継ぐ。
+    // 離す前の 0.09 秒の動きから求めた速さのうち、収まる場所へ向かう分だけを、行き過ぎない範囲で引き継ぐ。
     const recent = track.filter(([time]) => performance.now() - time < 90);
     const [first, last] = [recent[0], recent.at(-1)];
-    if (first && last[0] > first[0]) [x.speed, y.speed] = [1, 2].map((i) => ((last[i] - first[i]) / (last[0] - first[0])) * 1000);
+    [x.speed, y.speed] = to.map((n, i) => {
+      const speed = last[0] > first[0] ? ((last[i + 1] - first[i + 1]) / (last[0] - first[0])) * 1000 : 0;
+      const most = ((centers[cell[1 - i]] - n) * SPRING.damping) / (2 * SPRING.mass);
+      return most > 0 ? Math.min(most, Math.max(0, speed)) : Math.max(most, Math.min(0, speed));
+    });
     [x.at, y.at] = to;
     choose(cell);
   };
