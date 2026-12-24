@@ -85,9 +85,9 @@ export function wantTip(id: TipId | null, listener: (current: TipId | null) => v
   };
 }
 
-// id が、いま出す 1 つか。id が null なら、当てはまらない。画面の吹き出しがすべて名乗り出て、出す 1 つが決まるまでは null。
-export function useTip(id: TipId | null): boolean | null {
+// id がいまの画面に当てはまることを伝え、いま出す 1 つを返す。画面の吹き出しがすべて名乗り出て、出す 1 つが決まるまでは undefined。
+export function useTip(id: TipId | null): TipId | null | undefined {
   const [current, setCurrent] = useState<TipId | null>();
   useLayoutEffect(() => wantTip(id, setCurrent), [id]);
-  return current === undefined ? null : id !== null && current === id;
+  return current;
 }

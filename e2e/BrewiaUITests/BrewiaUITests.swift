@@ -2485,6 +2485,8 @@ final class BrewiaUITests: AppTestCase {
             capture("apply")
             tap(button("提案を反映"))
             capture("bean")
+            // 反映の吹き出しまで本文を送っていた小さな画面でも、指している面が見える。
+            settled(button("使う豆"))
             openTab("豆")
             capture("addBean")
             tap("豆を追加")
