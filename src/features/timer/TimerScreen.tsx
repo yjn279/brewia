@@ -11,7 +11,7 @@ import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { plannedPours, sessionPlan, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, type FinishedState, type ReadyState, type RunningState } from './model';
+import { plannedPours, sessionPlan, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
@@ -122,13 +122,15 @@ export default function TimerScreen() {
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
   const preset = ready ? selectedPreset(ready.presets) : running?.session.preset;
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（なければ上端）、計測中はいちばん新しい投目と、その次の予定まで、抽出の確定では上端。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（なければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
-  const count = running?.session.pours.length ?? 0;
-  const focus = running && !loadFailed ? { key: `running-${count}`, latest: pours, rest: Math.max(0, sessionPlan(running.session).length - count - 1), slack: theme.space.md + theme.size.fieldInset, pin: true }
-    : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  const watched = running && !loadFailed ? watchedPours(running.session) : null;
+  const focus = watched ? {
+    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
+    pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
+  } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;

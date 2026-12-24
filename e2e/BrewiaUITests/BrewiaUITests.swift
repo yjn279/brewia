@@ -1919,6 +1919,7 @@ final class BrewiaUITests: AppTestCase {
             reveal(button("酸味"))
             tap(button("酸味"))
             tap("確定")
+            reveal(button("提案を反映"))
             capture("next", showing: button("提案を反映"))
         }
     }

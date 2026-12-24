@@ -183,6 +183,15 @@ export function startSession(state: ReadyState, now: number): TimerSession {
 // 計測中の投目の予定。プリセットを選ばずに始めたか、投目のないプリセットなら空。
 export const sessionPlan = (session: TimerSession): Pour[] => session.preset?.pours ?? [];
 
+// 計測中に見せる投目の行（1 投目が 1）。target はいま目安にする行で、注いでいる投目か、注いでいなければ次の予定。next は、入れば一緒に見せる、その次の予定。total は並ぶ行の数。
+// 予定がないか、予定より多く注いでいれば、target も next もいちばん新しい投目。
+export function watchedPours(session: TimerSession): { target: number; next: number; total: number } {
+  const { pours } = session;
+  const total = Math.max(pours.length, sessionPlan(session).length);
+  const next = Math.min(pours.length + 1, total);
+  return { target: nextPourStep(pours).phase === 'end' ? pours.length : next, next, total };
+}
+
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
 export function advanceSession(session: TimerSession, now: number): TimerSession {
   return { ...session, pours: advancePours(session.pours, session.startedAt, now, sessionPlan(session)) };

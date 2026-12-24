@@ -2,7 +2,7 @@ import { SELF_ID } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Person, Preset, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, startSession, suggestionDeltas, timerSuggestion, timerTip, type FinishedState, type ReadyState, type TimerState } from './model';
+import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, startSession, suggestionDeltas, timerSuggestion, timerTip, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -245,6 +245,13 @@ describe('プリセット', () => {
       preset: { name: 'プリセット 1', pours: pours.map((pour, index) => ({ ...pour, water: [70, 180, 300][index] })) },
     });
     expect(startSession(ready(), 5000).preset).toBeNull();
+  });
+  it('計測中に見せる行は、注いでいる投目とその次の予定で、注ぎ終えると次の予定に移る。予定がないか使い切れば、いちばん新しい投目', () => {
+    const start = startSession(choose(ready(), 1), 0);
+    const steps = [18_000, 46_000, 63_000, 92_000, 110_000, 130_000].reduce((all, at) => [...all, advanceSession(all.at(-1) ?? start, at)], [start]);
+    expect(steps.map(watchedPours).map(({ target, next, total }) => [target, next, total])).toEqual([[1, 2, 3], [2, 2, 3], [2, 3, 3], [3, 3, 3], [3, 3, 3], [3, 3, 3], [4, 4, 4]]);
+    const free = startSession(ready(), 0);
+    expect([free, advanceSession(free, 18_000)].map(watchedPours)).toEqual([{ target: 1, next: 1, total: 1 }, { target: 1, next: 1, total: 1 }]);
   });
   it('予定どおりに注ぐと、注ぎ終えるたびに累計湯量が入り、終了した抽出はそのまま保存できる値になる', () => {
     const start = startSession(choose(ready(), 1), 0);
