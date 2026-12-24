@@ -149,6 +149,19 @@ final class BrewiaUITests: AppTestCase {
         tap(button("はるか"))
         settled(button("はるかを削除"))
         check(title: "一緒に飲む人", back: "戻る", first: field("名前"))
+        tap("戻る")
+        tap("戻る")
+        openRecord("イルガチェフェ")
+        tap("プリセットに登録")
+        check(title: "新しいプリセット", back: nil, first: field("名前"), sheet: true)
+        tap("確定")
+        settledRecord()
+        tap("戻る")
+        openTab("タイマー")
+        tap(button("プリセット"))
+        check(title: "プリセット", back: nil, first: button("なし"), sheet: true)
+        tap("イルガチェフェ G1 を直す")
+        check(title: "プリセット", back: "プリセットの一覧に戻る", first: field("名前"), sheet: true)
     }
 
     /// 時計と、本文で見せたい要素（最新の投目、味わいの図）が、上端の行と下の帯の間に収まっている。
@@ -1412,6 +1425,158 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
     }
 
+    // MARK: プリセット
+
+    /// 記録から、その淹れ方を name のプリセットに登録し、タイマーに移る。
+    func registerPreset(from bean: String, as name: String, file: StaticString = #filePath, line: UInt = #line) {
+        openRecord(bean, file: file, line: line)
+        tap("プリセットに登録", file: file, line: line)
+        settled(field("名前"), file: file, line: line)
+        XCTAssertTrue(value(field("名前")).hasPrefix(bean), "名前は、初めから豆の名前: \(value(field("名前")))", file: file, line: line)
+        rename(to: name, file: file, line: line)
+        tap("確定", file: file, line: line)
+        waitUntil("登録の面が閉じる", file: file, line: line) { !field("名前").exists }
+        settledRecord(file: file, line: line)
+        tap("戻る", file: file, line: line)
+        openTab("タイマー", file: file, line: line)
+        waitUntil("プリセットを選べる", file: file, line: line) { button("プリセット").exists }
+    }
+
+    func choosePreset(_ name: String?, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("プリセット"), file: file, line: line)
+        tap(name.map { element(containing: "\($0)。豆 ") } ?? button("なし"), file: file, line: line)
+        waitUntil("プリセットが選ばれる", file: file, line: line) { value(button("プリセット")) == name ?? "なし" }
+        settled(button("開始"), file: file, line: line)
+    }
+
+    /// 記録から登録して選ぶと、条件と投目の予定が入り、予定を見ながら 3 投して終えると、累計湯量が入っている。
+    /// 次の一杯でも選ばれたままで、予定は「反映」の下に続き、反映すると上に詰まる。
+    func testBrewWithPreset() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        XCTAssertFalse(button("プリセット").exists, "プリセットが 1 つもなければ、入口も出ない")
+        registerPreset(from: "サンタ・ロサ", as: "いつもの")
+        XCTAssertEqual(value(button("プリセット")), "なし")
+        XCTAssertFalse(element("1 投目の予定").exists)
+        settled(button("提案を反映"))
+        choosePreset("いつもの")
+        XCTAssertTrue(app.staticTexts["いつもの"].exists, "名前が上端の見出しに出る")
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"))
+        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["20 グラム", "320 グラム", "20 クリック", "90 度"])
+        XCTAssertFalse(button("提案を反映").exists || element("次の一杯").exists, "出ていた提案は消える")
+        let plan = ["0:00 から 0:20、累計 50 g", "0:40 から 0:55、累計 120 g", "1:25 から 1:40、累計 200 g"]
+        XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
+        // 湯量を変えると同じ割合で変わり、戻すと元に戻る。
+        turn("湯量", by: 5)
+        XCTAssertEqual(value(element("3 投目の予定")), "1:25 から 1:40、累計 205 g")
+        turn("湯量", by: -5)
+        tap(button("湯量"))
+        XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
+        let rows = (1...3).map { settled(element("\($0) 投目の予定")) }
+
+        tap("開始")
+        XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 50 グラムまで")
+        XCTAssertEqual(value(element("1 投目")), "0:00 から、累計 50 g")
+        for (row, frame) in zip([element("1 投目"), element("2 投目の予定"), element("3 投目の予定")], rows) {
+            XCTAssertEqual(settled(row).minY, frame.minY, accuracy: 1, "「開始」の前後で \(row.label) の位置が変わらない")
+        }
+        XCTAssertTrue(app.staticTexts["いつもの"].exists)
+        XCTAssertFalse(button("プリセット").exists, "計測中は選べない")
+        tap("1 投目の注ぎ終わり")
+        XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで")
+        XCTAssertTrue(value(element("1 投目")).hasSuffix("、累計 50 g"))
+        app.terminate()
+        app.launch()
+        XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで", "開き直しても、予定が続く")
+        tap("2 投目の注ぎ始め")
+        tap("2 投目の注ぎ終わり")
+        tap("3 投目の注ぎ始め")
+        tap("終了して保存")
+        settled(button("確定"))
+        XCTAssertEqual((1...3).map { value(button("\($0) 投目の累計湯量")) }, ["50 グラム", "120 グラム", "200 グラム"])
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("酸味"))
+        tap("確定")
+
+        let apply = settled(button("提案を反映"))
+        XCTAssertEqual(value(button("プリセット")), "いつもの", "次の一杯でも選ばれたまま")
+        let row = settled(element("1 投目の予定"))
+        XCTAssertGreaterThan(row.minY, apply.maxY, "予定は「反映」の下に続く")
+        tap(button("提案を反映"))
+        waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 12)) < 1 }
+        XCTAssertEqual(value(button("挽き目")), "19 クリック")
+        choosePreset(nil)
+        XCTAssertFalse(app.staticTexts["いつもの"].exists || element("1 投目の予定").exists)
+        XCTAssertEqual(value(button("挽き目")), "20 クリック", "外すと、豆の前回の条件に戻る")
+    }
+
+    /// 計測中は、いちばん新しい投目と、その次の予定の行が、いつも下の帯の上に見える。
+    func testManyPlannedPours() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.manyPlanned)
+        app.launch()
+        tap("開始")
+        let top = settled(element(containing: "経過時間"))
+        for number in 1...10 {
+            if number > 1 { tap("\(number) 投目の注ぎ始め") }
+            settled(button("\(number) 投目の注ぎ終わり"))
+            assertShown([element("\(number) 投目")] + (number < 10 ? [element("\(number + 1) 投目の予定")] : []), above: button("\(number) 投目の注ぎ終わり"))
+            XCTAssertEqual(element(containing: "経過時間").frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
+            tap("\(number) 投目の注ぎ終わり")
+        }
+        settled(button("11 投目の注ぎ始め"))
+        XCTAssertEqual(value(button("11 投目の注ぎ始め")), "", "予定より多い投目には、予定を告げない")
+    }
+
+    /// 選ぶ面の鉛筆で直すと、予定だけが新しくなり、条件と記録は変わらない。最後の 1 つを消すと面が閉じ、条件は残り、入口が消える。
+    func testEditPreset() throws {
+        try launch(Sample.full)
+        registerPreset(from: "サンタ・ロサ", as: "いつもの")
+        choosePreset("いつもの")
+        turn("湯温", by: 2)
+        tap(button("湯温"))
+        tap(button("プリセット"))
+        tap("いつもの を直す")
+        settled(button("いつもの を削除"))
+        XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない")
+        turn("2 投目の累計湯量", by: 5)
+        rename(to: "")
+        waitUntil("名前が空なら「確定」を押せない") { button("確定").exists && !button("確定").isEnabled }
+        rename(to: "アイス")
+        tap("プリセットの一覧に戻る")
+        tap("続ける")
+        settled(button("いつもの を削除"))
+        tap("確定")
+        settled(button("アイス を直す"))
+        XCTAssertTrue(element(containing: "アイス。豆 20 g、湯 320 g、3 投").isSelected)
+        tap("閉じる")
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "アイス")
+        XCTAssertEqual(value(element("2 投目の予定")), "0:40 から 0:55、累計 125 g")
+        XCTAssertEqual(value(button("湯温")), "92 度", "用意の条件は変わらない")
+        openSelf()
+        reveal(button("すべてのデータを消去"))
+        tap("すべてのデータを消去")
+        settled(element(containing: "プリセット 1 件"))
+        tap("キャンセル")
+        tap("戻る")
+        openTab("タイマー")
+        tap(button("プリセット"))
+        tap("アイス を直す")
+        tap("アイス を削除")
+        settled(element("「アイス」を削除しますか？"))
+        shot("preset-delete")
+        tap("削除する")
+        settled(button("開始"))
+        waitUntil("入口が消える") { !button("プリセット").exists && !element("1 投目の予定").exists }
+        XCTAssertEqual(value(button("湯温")), "92 度", "条件は残る")
+        openRecord("サンタ・ロサ")
+        XCTAssertEqual(value(button("2 投目の累計湯量")), "120 グラム", "記録は変わらない")
+    }
+
     // MARK: データの移行
 
     /// 版 1 のデータが、いまの版へ欠けずに移る。飲んだ人は 1 人ずつの人になり、味わいの届いていない人も人としては残る。
@@ -1703,6 +1868,47 @@ final class BrewiaUITests: AppTestCase {
             reveal(field("メモ"))
             scroll(app.frame.height * 0.4)
             capture("taste-end", showing: button("確定"))
+        }
+    }
+
+    /// プリセットを登録し、選び、予定を見ながら注ぎ、次の一杯の用意と直す面までを、明るい表示と暗い表示で撮る。
+    func testPresetScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("preset-\(name)-\(look)")
+            }
+            openRecord("サンタ・ロサ")
+            capture("record", showing: button("プリセットに登録"))
+            tap("プリセットに登録")
+            capture("new", showing: button("確定"))
+            tap("確定")
+            registerPreset(from: "イルガチェフェ", as: "いつもの")
+            capture("ready", showing: button("プリセット"))
+            choosePreset("サンタ・ロサ")
+            capture("chosen", showing: button("開始"))
+            tap(button("プリセット"))
+            capture("list", showing: button("いつもの を直す"))
+            tap("サンタ・ロサ を直す")
+            capture("edit", showing: button("サンタ・ロサ を削除"))
+            tap("閉じる")
+            tap("開始")
+            tap("1 投目の注ぎ終わり")
+            capture("waiting", showing: button("2 投目の注ぎ始め"))
+            tap("2 投目の注ぎ始め")
+            capture("pouring", showing: button("2 投目の注ぎ終わり"))
+            tap("終了して保存")
+            capture("finished", showing: button("確定"))
+            tap("確定")
+            reveal(button("酸味"))
+            tap(button("酸味"))
+            tap("確定")
+            capture("next", showing: button("提案を反映"))
         }
     }
 

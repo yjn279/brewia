@@ -74,6 +74,12 @@ class AppTestCase: XCTestCase {
         return frame
     }
 
+    /// 止まって押せるようになったボタン。
+    func settledButton(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        settled(button(label), file: file, line: line)
+        return button(label)
+    }
+
     /// 2 つの枠が同じ位置と大きさ。座標の変換で出る、画面の 1 画素に満たない端数は見ない。
     func assertSameFrame(_ frame: CGRect, _ expected: CGRect, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         for side in [\CGRect.minX, \.minY, \.width, \.height] {
