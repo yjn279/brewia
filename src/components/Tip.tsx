@@ -103,20 +103,20 @@ function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'u
     };
   }, [id, tip]);
   const lines = last === undefined ? texts[id] : [`前回は${last}ので、`, ...texts[id]];
-  const { width, height, radius: round } = tip.arrow;
+  const { width, height, radius: round, root } = tip.arrow;
   const [near, nearMargin, nearPadding, nearCorner] = points === 'up' ? (['top', 'marginTop', 'paddingTop', 'borderTopLeftRadius'] as const)
     : (['bottom', 'marginBottom', 'paddingBottom', 'borderBottomRightRadius'] as const);
-  // 矢印は、先になる角だけを丸めた正方形を 45 度回した形の半分で、残りの半分は本体に隠れる。half は対角線の半分で、先の丸みで縮む分だけ高さより長い。
-  const half = height + round * (Math.SQRT2 - 1);
+  // 矢印は、先になる角だけを丸めた正方形を 45 度回した形の半分で、残りの半分は本体に隠れる。half は対角線の半分で、先の丸みで縮む分と、根元を沈める分だけ高さより長い。
+  const half = height + root + round * (Math.SQRT2 - 1);
   const side = half * Math.SQRT2;
   const [edge, align, margin] = at === undefined ? ([null, 'center', null] as const) : 'left' in at ? (['left', 'flex-start', 'marginLeft'] as const) : (['right', 'flex-end', 'marginRight'] as const);
   const reach = at === undefined ? 0 : 'left' in at ? at.left : at.right;
-  // 指すものが枠の端に近いときは、矢印の根元が本体の角の丸みに掛からないように、本体を枠の外へ少し出す。
+  // 指すものが枠の端に近いときは、矢印の根元が本体の角の丸みに少し掛かるところまで、本体を枠の外へ出す。沈めた根元が丸みに届くので、段は付かない。
   const out = edge === null ? 0 : Math.min(0, reach - tip.corner);
   return (
     <Animated.View style={{ [nearMargin]: tip.gap, transformOrigin: edge === null ? near : [edge === 'left' ? reach : '100%', points === 'up' ? 0 : '100%', 0], opacity: shown, transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [tip.from, 1] }) }] }}>
       <View style={{ [nearPadding]: height, opacity: pressed ? opacity.pressed : opacity.resting }}>
-        <View style={[{ position: 'absolute', [near]: height - side / 2 }, edge === null ? { left: 0, right: 0, alignItems: 'center' } : { [edge]: reach - side / 2 }]}>
+        <View style={[{ position: 'absolute', [near]: height + root - side / 2 }, edge === null ? { left: 0, right: 0, alignItems: 'center' } : { [edge]: reach - side / 2 }]}>
           <View style={{ width: side, height: side, [nearCorner]: round, backgroundColor: colors.tip, transform: [{ scaleX: width / (2 * half) }, { rotate: '45deg' }] }} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={lines.join('')} accessibilityHint="押すと閉じます"
