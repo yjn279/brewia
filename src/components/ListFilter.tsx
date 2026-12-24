@@ -6,13 +6,13 @@ import { Fold } from './Fade';
 import { IconButton } from './Icon';
 
 // 一覧の絞り込み。items は一覧のすべて、none は何も選んでいない欄の値。keep は一覧からなくなった値を「すべて」に戻し（変わらなければ同じものを返す）、apply は絞り込む。
-// filter は欄の値で、欄を閉じている間は null。閉じれば必ず元の一覧に戻り、閉じたまま絞り込まれていることはない。1 件以下の一覧には欄を出さない。
+// filter は欄の値で、欄を閉じている間は null。閉じれば必ず元の一覧に戻り、閉じたまま絞り込まれていることはない。空の一覧には欄もアイコンも出さない。
 // button は上端の行の右端に置くアイコン、shown は絞り込んだ一覧。欄の値は change で変え、reset で欄ごと閉じる。
 export function useListFilter<Item, Filter extends object>({ items, none, keep, apply }: {
   items: readonly Item[]; none: Filter; keep: (filter: Filter) => Filter; apply: (filter: Filter) => readonly Item[];
 }) {
   const [chosen, setFilter] = useState<Filter | null>(null);
-  const filterable = items.length >= 2;
+  const filterable = items.length > 0;
   const filter = chosen && filterable ? keep(chosen) : null;
   if (filter !== chosen) setFilter(filter);
   const found = (next: Filter | null) => (next ? apply(next) : items);

@@ -9,7 +9,7 @@ type ListRowProps = {
   title: string;
   // description は名前の下に置く 2 行目。省略すると、行を名前だけの高さにする。
   description?: ReactNode;
-  // leading は左の目印（焙煎度の色、国旗、味わいの印）、trailing は右に添えるもの（味わいの印、日付）。目印は読み上げからは隠したもの。
+  // leading は左の目印（国旗、焙煎度の色）、trailing は右に添えるもの（味わいの印、日付）。目印は読み上げからは隠したもの。
   // leading が null の行も目印の幅を空け、同じ一覧の名前の左端をそろえる。省略すると幅を空けない。
   leading?: ReactNode;
   trailing?: ReactNode;

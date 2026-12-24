@@ -65,6 +65,7 @@ describe('記録の表示', () => {
   });
   it('一覧の行の読み上げは、日時・豆・条件・味わいをつなぎ、豆なしと未入力を言葉にする', () => {
     expect(recordEntry(brew, bean, now).spoken).toBe('12月20日 08:05。ケニア。いつもの店。豆 15.5 g、湯 250 g、3:05。味わい、未記録');
+    expect(recordEntry(brew, { ...bean, country: 'kenya' }, now).spoken).toContain('。いつもの店。ケニア。豆 15.5 g');
     const bare = { ...brew, beanId: null, beanWeight: null, waterWeight: null, tastes: [rated(SELF_ID, { strength: 1, bias: -1 })] };
     expect(recordEntry(bare, null, now).spoken).toBe('12月20日 08:05。豆なし。豆 未設定、湯 未設定、3:05。味わい、濃い、酸味');
   });

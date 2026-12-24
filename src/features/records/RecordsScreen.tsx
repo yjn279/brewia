@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, FilterFields, Header, ListRow, RoastSwatch, RowFacts, Screen, SelectField, SelfButton, TasteMark, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CountryMark, FilterFields, Header, ListRow, RowFacts, Screen, SelectField, SelfButton, TasteMark, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
@@ -13,6 +13,8 @@ import { durationText, laterBrew, recordEntries, type RecordEntry } from './mode
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[]; brews: Brew[]; entries: RecordEntry[] };
 
+const orderOptions = [{ value: 'oldest', title: '古い順' }, { value: 'balanced', title: '味わいがちょうどいい順' }] as const;
+
 export default function RecordsScreen() {
   const [attempt, setAttempt] = useState(0);
   return <RecordsList key={attempt} onReload={() => setAttempt((value) => value + 1)} />;
@@ -24,7 +26,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   const { filter, change, reset, shown, button } = useListFilter({
     items: entries, none: ALL_RECORDS, keep: (next) => keepRecordFilter(next, beans), apply: (next) => filterRecords(entries, next),
   });
-  const choices = recordChoices(brews, beans, filter ?? ALL_RECORDS);
+  const choices = recordChoices(brews, beans, filter?.bean ?? null);
   const [adding, setAdding] = useState(false);
   const busyRef = useRef(false);
 
@@ -77,12 +79,15 @@ function RecordsList({ onReload }: { onReload: () => void }) {
           <>
             <FilterFields>
               {filter && (
-                <SelectField label="豆" empty="すべて" filters value={filter.bean}
-                  options={[
-                    ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: null }] : []),
-                    ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
-                  ]}
-                  onChange={(bean) => change({ bean })} />
+                <>
+                  <SelectField label="豆" empty="すべて" filters value={filter.bean}
+                    options={[
+                      ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: <CountryMark country={null} /> }] : []),
+                      ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
+                    ]}
+                    onChange={(bean) => change({ ...filter, bean })} />
+                  <SelectField label="並び順" empty="新しい順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
+                </>
               )}
             </FilterFields>
             {shown.length === 0 ? <Blank icon="filter" /> : shown.map(({ brew, bean, date, spoken }) => (
@@ -90,7 +95,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
                 key={brew.id}
                 title={bean?.name ?? '-'}
                 description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
-                leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
+                leading={<CountryMark country={bean?.country ?? null} />}
                 trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
                 accessibilityLabel={spoken}
                 accessibilityHint="記録を開きます"

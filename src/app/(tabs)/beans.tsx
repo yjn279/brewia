@@ -54,19 +54,13 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
             <FilterFields>
               {filter && (
                 <>
-                  {(countries.length > 0 || roasts.length > 0) && (
-                    <CellRow>
-                      {countries.length > 0 && (
-                        <SelectField label="生産国" empty="すべて" filters value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
-                          options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
-                      )}
-                      {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
-                      {roasts.length > 0 && (
-                        <SelectField label="焙煎度" empty="すべて" filters value={filter.roast}
-                          options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
-                      )}
-                    </CellRow>
-                  )}
+                  <CellRow>
+                    <SelectField label="生産国" empty="すべて" filters value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
+                      options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
+                    {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
+                    <SelectField label="焙煎度" empty="すべて" filters value={filter.roast}
+                      options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
+                  </CellRow>
                   <SelectField label="並び順" empty="最近淹れた順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
                 </>
               )}

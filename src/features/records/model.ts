@@ -1,3 +1,4 @@
+import { countryOf } from '@/domain/choices';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewEdit, NewBrew, Pour, Preset } from '@/domain/types';
 import { defaultBeanId, defaultConditions, selectedPreset } from '@/logic/defaults';
@@ -8,7 +9,7 @@ import { formatClock } from '@/logic/timer';
 import { isWaiting, liveInvites } from './invite';
 
 // bean は豆なしなら null。date と time は画面の短い日付と時刻、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
-// spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
+// spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。生産国。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
 // 記録のタブの「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
@@ -49,7 +50,7 @@ export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.no
   const dates = brewDates(brew.startedAt, now);
   const summary = spokenBrew(brew);
   const taste = describeTaste(tasteOf(brew, SELF_ID));
-  const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster].filter(Boolean) : ['豆なし']), summary, `味わい、${taste}`].join('。');
+  const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean) : ['豆なし']), summary, `味わい、${taste}`].join('。');
   return { brew, bean, ...dates, summary, taste, spoken };
 }
 

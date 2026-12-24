@@ -11,14 +11,14 @@ export function CellGroup({ children }: { children: ReactNode }) {
   return <View style={{ borderRadius: theme.radius.outer, overflow: 'hidden', gap: theme.space.hair }}>{children}</View>;
 }
 
-// 組の中で、面を同じ幅と高さで左右に並べる行。出さない面（false）は場所も空けない。大きな文字では 1 列に積む。
+// 組の中で、面を同じ幅と高さで左右に並べる行。大きな文字では 1 列に積む。
 export function CellRow({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   return (
     <View style={{ flexDirection: stacked ? 'column' : 'row', gap: theme.space.hair }}>
-      {Children.map(children, (cell) => cell && <View style={stacked ? undefined : { flex: 1 }}>{cell}</View>)}
+      {Children.map(children, (cell) => <View style={stacked ? undefined : { flex: 1 }}>{cell}</View>)}
     </View>
   );
 }

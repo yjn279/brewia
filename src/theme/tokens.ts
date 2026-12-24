@@ -83,6 +83,7 @@ const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 // iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
 // 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
+// flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
   figure: { fontSize: 32, lineHeight: 38, fontWeight: '400', marginLeft: -1 },
@@ -93,6 +94,7 @@ const typography = {
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   brand: { fontSize: 20, lineHeight: 24, fontWeight: '700' },
+  flag: { fontSize: 28, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
@@ -109,6 +111,7 @@ const maxFontScale: Record<TypographyName, number> = {
   caption: 2,
   overline: 0,
   brand: 1.2,
+  flag: 1,
 };
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。

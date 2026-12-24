@@ -21,7 +21,7 @@ type ChoiceCellProps = {
   // trailing は山形の左に添える印。読み上げの要素を持てる。
   trailing?: ReactNode;
   disabled?: boolean;
-  // locked は選び直せない間（計測中と抽出の確定）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
+  // locked は選べないとき（計測中と、選べる値が 1 つもない絞り込みの欄）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
   // clear があると、選んでいることを濃い面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
   clear?: { label: string; onPress: () => void };
@@ -106,7 +106,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
 }
 
 // 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
-// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。
+// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、押せない「-」になる。
 export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, onChange, disabled }: {
   label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean;
   onChange: (value: Value | null) => void; disabled?: boolean;
@@ -114,15 +114,16 @@ export function SelectField<Value extends string>({ label, value, options, empty
   const selected = options.find((option) => option.value === value);
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
   const emptyLabel = empty ?? '未選択';
+  const barren = filters && options.length === 0;
   const clear = filters && selected ? { label: `${label}の絞り込みを解除`, onPress: () => onChange(null) } : undefined;
   return (
-    <ChoiceCell label={label} name={label} spoken={selected?.title ?? emptyLabel} fromPhoto={fromPhoto} disabled={disabled} clear={clear} sheet={({ open, onClose }) => (
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? (barren ? 'なし' : emptyLabel)} fromPhoto={fromPhoto} disabled={disabled} locked={barren} clear={clear} sheet={({ open, onClose }) => (
       <Sheet open={open} onClose={onClose}>
         <OptionList title={label} value={value} options={options} emptyTitle={empty} emptyLabel={emptyLabel} onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
       </Sheet>
     )}>
       {mark}
-      <AppText name tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? empty ?? '-'}</AppText>
+      <AppText name tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? (barren ? undefined : empty) ?? '-'}</AppText>
     </ChoiceCell>
   );
 }
