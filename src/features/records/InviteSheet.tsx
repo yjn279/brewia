@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Animated, Keyboard, Share, StyleSheet, View } from 'react-native';
 import { Button, CellGroup, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField } from '@/components';
-import { failed } from '@/components/dialog';
+import { confirm, failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
-import type { Bean } from '@/domain/types';
+import type { Bean, Invite } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { inviteUrl, SITE_URL } from './invite';
 import type { Tasting } from './Tasting';
@@ -59,11 +59,13 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 }
 
 // 1 人への招待の QR コード。主ボタンで作り、できていれば同じ所にそのまま出して、主ボタンはリンクを送るボタンになる。
+// できている招待は QR コードの下のボタンで取り消せて、取り消すと人を決める所へ戻る。
 function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetProps & { personId: number; onBack: () => void }) {
   const theme = useTheme();
-  const { people, invites, inviting, createInvite } = tasting;
+  const { people, draft, invites, busy, createInvite, cancelInvite } = tasting;
   const name = personLabel(personOf(people, personId));
-  const invite = invites.find((candidate) => candidate.personId === personId);
+  const invite = invites.find((candidate) => candidate.personId === personId) ?? null;
+  const tasted = draft.tastes.some((item) => item.personId === personId && item.taste !== null);
   const url = invite && inviteUrl(invite, { by: personOf(people, SELF_ID).name, bean: bean?.name ?? '', to: name });
 
   async function share(link: string) {
@@ -74,14 +76,28 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
     }
   }
 
+  async function cancel(target: Invite) {
+    if (await cancelInvite(target)) onBack();
+  }
+
+  const confirmCancel = (target: Invite) => confirm({
+    title: `${name}への招待を取り消しますか？`,
+    message: `${name}に渡したリンクでは、味わいを書けなくなります。${tasted ? 'すでに入っている味わいは残ります。' : `${name}は、この一杯を飲んだ人からも外れます。`}`,
+    cancel: '招待を残す', action: '取り消す',
+    onConfirm: () => { void cancel(target); },
+  });
+
   return (
-    <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={inviting} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
+    <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={busy} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
       footer={url
-        ? <Button label="リンクを送る" icon="share" onPress={() => { void share(url); }} />
-        : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(personId); }} />}>
-      <View style={{ alignSelf: 'center', width: theme.qr.side, height: theme.qr.side }}>
-        <Fade>{!url && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
-        <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>
+        ? <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { void share(url); }} />
+        : <Button label="招待する" busy={busy} onPress={() => { void createInvite(personId); }} />}>
+      <View style={{ alignItems: 'center', gap: theme.space.md }}>
+        <View style={{ width: theme.qr.side, height: theme.qr.side }}>
+          <Fade>{!url && <Pulse running={busy}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
+          <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>
+        </View>
+        <Fade>{invite && <Button label="招待を取り消す" tone="danger" size="small" busy={busy} onPress={() => confirmCancel(invite)} />}</Fade>
       </View>
     </Screen>
   );

@@ -17,7 +17,7 @@ type RateLimiter = {
 
 // Durable Object の公開メソッドは、呼び出し側からはすべて Promise を返す。
 type InviteStub = {
-  [Method in 'create' | 'isOpen' | 'read' | 'write']: (
+  [Method in 'create' | 'isOpen' | 'read' | 'write' | 'cancel']: (
     ...args: Parameters<Invite[Method]>
   ) => Promise<Awaited<ReturnType<Invite[Method]>>>;
 };
@@ -250,11 +250,14 @@ async function createInvite(request: Request, env: Env): Promise<Response> {
   return json({ id, url: `${new URL(request.url).origin}/i#${token}`, key, expiresAt }, 201);
 }
 
-async function readInvite(request: Request, env: Env, id: string): Promise<Response> {
+// アプリが鍵を使って、招待の回答を読む（GET）か、招待を取り消す（DELETE）。
+async function manageInvite(request: Request, env: Env, id: string): Promise<Response> {
   const authorization = request.headers.get('Authorization');
   if (!ID_PATTERN.test(id) || !authorization?.startsWith('Bearer ')) return notFound();
   const keyHash = await sha256Hex(authorization.slice('Bearer '.length));
-  const invite = await env.INVITES.getByName(id).read(keyHash);
+  const stub = env.INVITES.getByName(id);
+  if (request.method === 'DELETE') return await stub.cancel(keyHash) ? new Response(null, { status: 204 }) : notFound();
+  const invite = await stub.read(keyHash);
   return invite ? json(invite, 200) : notFound();
 }
 
@@ -292,8 +295,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === '/api/invitations' && request.method === 'POST') return createInvite(request, env);
   if (pathname === '/api/invitations/check' && request.method === 'POST') return checkInvite(request, env);
   if (pathname === '/api/invitations/answer' && request.method === 'POST') return answerInvite(request, env);
-  const reading = pathname.match(/^\/api\/invitations\/([^/]+)$/);
-  if (reading && request.method === 'GET') return readInvite(request, env, reading[1]);
+  const managing = pathname.match(/^\/api\/invitations\/([^/]+)$/);
+  if (managing && ['GET', 'DELETE'].includes(request.method)) return manageInvite(request, env, managing[1]);
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
   if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);

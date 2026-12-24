@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Blank, Button, Header, Screen } from '@/components';
 import { failed } from '@/components/dialog';
-import { deleteBrew, listBeans, listBrews, listPeople, listPresets } from '@/db';
+import { discardBrew, listBeans, listBrews, listPeople, listPresets } from '@/db';
 import type { Bean, Brew, Person, Preset } from '@/domain/types';
 import { forgetAdded, isAdded } from '@/features/records/added';
 import { RecordDetail } from '@/features/records/RecordDetail';
@@ -10,7 +10,7 @@ import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records
 
 type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[]; presets: Preset[] };
 
-// 記録の画面。一覧の「追加」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す。読み込みの途中や、読み込めなかった画面から戻っても同じ。
+// 記録の画面。一覧の「追加」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す（招待を渡した相手がいれば残す）。読み込みの途中や、読み込めなかった画面から戻っても同じ。
 export default function RecordScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
   const navigation = useNavigation();
@@ -23,7 +23,7 @@ export default function RecordScreen() {
   useEffect(() => {
     const unsubscribe = navigation.addListener('removed', () => {
       if (settled.current) return;
-      deleteBrew(Number(id)).catch((cause: unknown) => failed('追加をやめられませんでした', '記録の一覧から開いて、削除してください。', cause));
+      discardBrew(Number(id)).catch((cause: unknown) => failed('追加をやめられませんでした', '記録の一覧から開いて、削除してください。', cause));
     });
     return () => queueMicrotask(unsubscribe);
   }, [navigation, id]);

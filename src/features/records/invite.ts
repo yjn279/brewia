@@ -1,4 +1,4 @@
-// 一緒に飲んだ人が味わいを書けるページへの招待の発行と、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
+// 一緒に飲んだ人が味わいを書けるページへの招待の発行と取り消し、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
 import { ANSWER_NOTES_MAX_LENGTH, type Brew, type Invite, type InviteAnswer } from '../../domain/types';
 
 /** 公開ページと、招待のサーバーのある場所。 */
@@ -6,6 +6,9 @@ export const SITE_URL = 'https://brewia.yjn279.workers.dev/';
 
 /** 通信。fetch と同じ形で、テストでは差し替える。 */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** 通信を待つ長さの上限（ミリ秒）。 */
+const TIME_LIMIT = 10_000;
 
 /** URL に添える、人の名前と豆の名前の長さの上限。長いと QR コードのますが細かくなって読み取りにくい。 */
 const NAME_MAX_LENGTH = 12;
@@ -17,27 +20,32 @@ const isTasteValue = (value: unknown): value is number => Number.isInteger(value
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 /**
- * 通信して、決まった状態のときだけ本文を JSON で読む。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
+ * 通信して、応答が決まった状態のどれかのときだけ返す。TIME_LIMIT までに本文を読み終えなければ、打ち切って失敗にする。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
  * （例外はそのままログに残るため）。
  */
-async function send(fetcher: Fetcher, path: string, init: RequestInit, status: number, what: string): Promise<unknown> {
+async function send(fetcher: Fetcher, path: string, init: RequestInit, statuses: readonly number[], what: string): Promise<Response> {
   let response: Response;
   try {
-    response = await fetcher(`${SITE_URL}${path}`, init);
+    response = await fetcher(`${SITE_URL}${path}`, { ...init, signal: AbortSignal.timeout(TIME_LIMIT) });
   } catch {
     throw new Error(`${what} request failed`);
   }
-  if (response.status !== status) throw new Error(`${what} failed with status ${response.status}`);
+  if (!statuses.includes(response.status)) throw new Error(`${what} failed with status ${response.status}`);
+  return response;
+}
+
+/** 本文を JSON で読む。失敗の例外に本文を含めない。 */
+async function jsonOf(response: Response, what: string): Promise<unknown> {
   try {
     return await response.json();
   } catch {
-    throw new Error(`${what} returned a body that is not JSON`);
+    throw new Error(`${what} returned a body that could not be read as JSON`);
   }
 }
 
 /** 招待を発行する。だれの招待かも送らない。201 で決まった形のときだけ返し、それ以外は例外。 */
 export async function issueInvite(personId: number, fetcher: Fetcher): Promise<Invite> {
-  const body = await send(fetcher, 'api/invitations', { method: 'POST', headers: { 'Content-Length': '0' } }, 201, 'Invite issue');
+  const body = await jsonOf(await send(fetcher, 'api/invitations', { method: 'POST', headers: { 'Content-Length': '0' } }, [201], 'Invite issue'), 'Invite issue');
   if (
     !isRecord(body) || typeof body.id !== 'string' || !/^[0-9a-f]{64}$/.test(body.id) || typeof body.key !== 'string' || body.key === '' || !isTime(body.expiresAt) ||
     typeof body.url !== 'string' || !body.url.startsWith(`${SITE_URL}i#`) || !/^[A-Za-z0-9_-]{43}$/.test(body.url.slice(`${SITE_URL}i#`.length))
@@ -45,6 +53,15 @@ export async function issueInvite(personId: number, fetcher: Fetcher): Promise<I
     throw new Error('Invite issue returned an unexpected body');
   }
   return { personId, id: body.id, url: body.url, key: body.key, expiresAt: body.expiresAt, receivedAt: 0 };
+}
+
+/** アプリだけが知っている鍵で、その招待を読むか取り消す。 */
+const manage = (fetcher: Fetcher, { id, key }: Invite, method: 'GET' | 'DELETE', statuses: readonly number[], what: string) =>
+  send(fetcher, `api/invitations/${id}`, { method, headers: { Authorization: `Bearer ${key}` } }, statuses, what);
+
+/** 招待を取り消し、サーバーの中身を消す。もうサーバーになければ（404）、消えているのでそのまま終える。それ以外の失敗は例外で、打ち切ったときは消えたかどうか分からない。 */
+export async function revokeInvite(invite: Invite, fetcher: Fetcher): Promise<void> {
+  await manage(fetcher, invite, 'DELETE', [204, 404], 'Invite cancel');
 }
 
 function answerOf(value: unknown): InviteAnswer {
@@ -69,7 +86,7 @@ export const isWaiting = (invite: Invite) => invite.receivedAt === 0;
  * 通信の失敗と、決まった形でない応答は例外で、記録は変えない。
  */
 export async function receiveInvite(invite: Invite, fetcher: Fetcher, save: (inviteId: string, answer: InviteAnswer) => Promise<void>): Promise<boolean> {
-  const body = await send(fetcher, `api/invitations/${invite.id}`, { headers: { Authorization: `Bearer ${invite.key}` } }, 200, 'Invite receive');
+  const body = await jsonOf(await manage(fetcher, invite, 'GET', [200], 'Invite receive'), 'Invite receive');
   if (!isRecord(body) || body.answer === undefined) throw new Error('Invite receive returned an unexpected body');
   if (body.answer === null) return false;
   const answer = answerOf(body.answer);

@@ -1522,6 +1522,43 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
     }
 
+    /// 招待を取り消すと、待っている人は並びから外れ、味わいの届いた人は味わいを残して招待だけがなくなる。取り消すのをやめれば何も変わらず、書きかけも残る。
+    func testCancelInvite() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.invited)
+        app.launch()
+        openRecord("イルガチェフェ")
+        tap(button("どちらもちょうどいい"))
+        tap("飲んだ人を追加")
+        choosePerson("そうた")
+        tap(button("招待を取り消す"))
+        tap("招待を残す")
+        settled(button("リンクを送る"))
+        XCTAssertTrue(element("そうたへの招待の QR コード").exists)
+        tap(button("招待を取り消す"))
+        tap("取り消す")
+        // 人を決める所へ戻り、続けて別の人を選べる。
+        choosePerson("はるか")
+        tap(button("招待を取り消す"))
+        tap("取り消す")
+        choosePerson("はるか")
+        settled(button("招待する"))
+        XCTAssertFalse(button("招待を取り消す").exists)
+        XCTAssertFalse(element(containing: "への招待の QR コード").exists)
+        tap("閉じる")
+        waitUntil("待っていた人が並びから外れる") { button("飲んだ人を追加").isHittable && !button("そうた").exists }
+        XCTAssertEqual(value(button("はるか")), "濃い")
+        XCTAssertEqual(value(button("けんと")), "どちらもちょうどいい", "書きかけが残る")
+        tap("確定")
+        app.terminate()
+        app.launch()
+        openRecord("イルガチェフェ")
+        XCTAssertFalse(button("そうた").exists)
+        XCTAssertEqual(["けんと", "はるか"].map { value(button($0)) }, ["どちらもちょうどいい", "濃い"])
+    }
+
     // MARK: プリセット
 
     /// 記録から、その淹れ方を name のプリセットに登録し、タイマーに移る。
@@ -2066,6 +2103,8 @@ final class BrewiaUITests: AppTestCase {
             tap("飲んだ人を追加")
             choosePerson("そうた")
             capture("invite", showing: button("リンクを送る"))
+            tap(button("招待を取り消す"))
+            capture("invite-cancel", showing: button("招待を残す"))
             app.terminate()
             app.launch()
             openTab("豆")

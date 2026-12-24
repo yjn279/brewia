@@ -7,6 +7,7 @@ declare module 'cloudflare:workers' {
         put(key: string, value: unknown): void;
       };
       setAlarm(at: number): Promise<void>;
+      deleteAlarm(): Promise<void>;
       deleteAll(): Promise<void>;
     };
   };

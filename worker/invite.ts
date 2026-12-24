@@ -55,6 +55,14 @@ export class Invite extends DurableObject {
     return true;
   }
 
+  // 取り消し。中身と期限のアラームをすぐに消す。鍵が合わないか、招待がなければ、消さずに false を返す。
+  async cancel(keyHash: string): Promise<boolean> {
+    if (this.read(keyHash) === null) return false;
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
+    return true;
+  }
+
   async alarm(): Promise<void> {
     await this.ctx.storage.deleteAll();
   }

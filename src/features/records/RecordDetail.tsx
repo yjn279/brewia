@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Button, ConditionCells, Header, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
@@ -15,7 +15,7 @@ import { TastingPart, useTasting } from './Tasting';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えがあるときだけ出る「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、豆、味わいの部分（飲んだ人、図、メモ）、総抽出時間と条件、投目。数字と味わいの部分は、タイマーの画面と同じ部品で描く。上端のしおりで、この淹れ方をプリセットに登録する。
-// added は、記録の一覧の「追加」で足したばかりの記録で、「確定」を初めから出す。onSettled は、「確定」か削除を終えるか、招待を出して（渡した相手がいるので）、戻るときに記録を消さなくてよくなると呼ぶ。
+// added は、記録の一覧の「追加」で足したばかりの記録で、「確定」を初めから出す。onSettled は、「確定」か削除を終えて、戻るときに記録を消さなくてよくなると呼ぶ。
 export function RecordDetail({ entry, beans: initialBeans, brews, people, presets, added, onSettled }: {
   entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[]; presets: Preset[]; added: boolean; onSettled: () => void;
 }) {
@@ -27,8 +27,6 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const allowLeave = useConfirmDiscard(check.changed);
   const leave = () => { onSettled(); allowLeave(); router.back(); };
-  const invited = brew.invites.length > 0;
-  useEffect(() => { if (invited) onSettled(); }, [invited, onSettled]);
 
   async function confirm() {
     if (check.edit === null || !begin()) return;

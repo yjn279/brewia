@@ -210,6 +210,15 @@ describe('招待を出しているあいだの下書き', () => {
     expect(checkRecord(after, withSaved(recordDraft(waiting, NOW), waiting, after, NOW)).changed).toBe(false);
   });
 
+  it('招待を取り消すと、待っていた人だけが並びから外れ、味わいを選んでいる人、届いている人、書きかけは残る', () => {
+    const invited: Brew = { ...waiting, invites: [invite(2, { receivedAt: 100 }), ...waiting.invites] };
+    const edited: RecordDraft = { ...recordDraft(invited, NOW), notes: '書きかけ', tastes: recordDraft(invited, NOW).tastes.map((item) => (item.personId === 5 ? { ...item, taste } : item)) };
+    const cancelled = (...ids: number[]): Brew => ({ ...invited, invites: invited.invites.filter(({ personId }) => !ids.includes(personId)) });
+    expect(withSaved(edited, invited, cancelled(4), NOW)).toEqual({ ...edited, tastes: edited.tastes.filter(({ personId }) => personId !== 4) });
+    expect(withSaved(edited, invited, cancelled(5), NOW)).toEqual(edited);
+    expect(withSaved(edited, invited, cancelled(2), NOW)).toEqual(edited);
+  });
+
   it('開いているあいだに期限が切れても、待っていた人は並びに残る', () => {
     const draft = recordDraft(waiting, NOW);
     expect(withSaved(draft, waiting, waiting, 10_000)).toEqual(draft);
