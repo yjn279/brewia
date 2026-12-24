@@ -130,6 +130,8 @@ const icons = {
   blocked: 'nosign',
   back: 'chevron.left',
   choose: 'chevron.up.chevron.down',
+  filter: 'line.3.horizontal.decrease.circle',
+  filterOn: 'line.3.horizontal.decrease.circle.fill',
   preset: 'bookmark',
   edit: 'pencil',
   self: 'person.crop.circle',

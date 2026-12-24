@@ -6,6 +6,8 @@ final class BrewiaUITests: AppTestCase {
     let tastes = [["濃い、酸味", "濃い", "濃い、苦味"], ["酸味", "どちらもちょうどいい", "苦味"], ["薄い、酸味", "薄い", "薄い、苦味"]]
 
     var records: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。豆 ")) }
+    /// 豆の行。豆の一覧、豆を選ぶ面、記録の絞り込みの選択肢で、見本のロースターを持つもの。
+    var beans: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店。", "。サンプル焙煎所。")) }
     var selectedTastes: [String] { tastes.joined().filter { button($0).isSelected } }
 
     func openRecord(_ bean: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -696,7 +698,6 @@ final class BrewiaUITests: AppTestCase {
     /// 豆の一覧と豆を選ぶ面は、最後に淹れた順（淹れていない豆は登録した時刻で比べる）に並び、行が前回の味わいを持つ。
     func testBeanOrder() throws {
         try launch(Sample.full + "DELETE FROM brews WHERE bean_id = 5;")
-        let beans = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店", "。サンプル焙煎所"))
         let expected = [
             "イルガチェフェ G1。架空珈琲店。エチオピア。ライト。前回の味わい、酸味",
             "サンタ・ロサ。サンプル焙煎所。コロンビア。フルシティ。前回の味わい、濃い、苦味",
@@ -1586,6 +1587,127 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("2 投目の累計湯量")), "120 グラム", "記録は変わらない")
     }
 
+    // MARK: 一覧の絞り込み
+
+    /// 絞り込みの欄を開く。
+    func openFilter(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("絞り込み"), file: file, line: line)
+        waitUntil("欄が開く", file: file, line: line) { value(button("絞り込み")) == "開いています" }
+    }
+
+    /// 欄を押し、下から出た面で、option から始まる行を選ぶ。without は、その面に出ないはずの選択肢。
+    func filter(_ field: String, by option: String, without absent: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button(field), file: file, line: line)
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", option)).firstMatch
+        settled(row, file: file, line: line)
+        if let absent { XCTAssertFalse(button(absent).exists, "「\(absent)」は選べない", file: file, line: line) }
+        tap(row, file: file, line: line)
+        waitUntil("面が閉じる", file: file, line: line) { !button("閉じる").exists }
+        settled(button(field), file: file, line: line)
+    }
+
+    /// 記録を 1 つの豆に絞り込める。記録を開いて戻っても、タブを移っても残り、⊗ か、上端のアイコンか、「追加」で元に戻る。
+    func testFilterRecords() throws {
+        // 一覧が画面に収まらないよう、古い記録を足す。
+        try launch(Sample.full + "INSERT INTO brews (bean_id, started_at, duration_sec, pours) SELECT 2, started_at - 1000000000, duration_sec, '[]' FROM brews;")
+        openTab("記録")
+        settled(button("記録を追加"))
+        let first = settled(records.firstMatch)
+        XCTAssertEqual(value(button("絞り込み")), "閉じています")
+        scroll(app.frame.height * 0.4)
+        openFilter()
+        XCTAssertEqual(settled(button("豆")).minY, first.minY, accuracy: 1, "開くと、一覧の先頭に欄が出る")
+        XCTAssertEqual(value(button("豆")), "すべて")
+        XCTAssertEqual(settled(records.firstMatch).minY, button("豆").frame.maxY + 12, accuracy: 1, "一覧は欄のすぐ下から始まる")
+        XCTAssertEqual(records.count, 16, "選ぶまで絞り込まない")
+
+        filter("豆", by: "イルガチェフェ G1。")
+        waitUntil("選んだ豆の記録だけになる") { records.count == 2 && value(button("豆")) == "イルガチェフェ G1" }
+        tap(records.firstMatch)
+        settledRecord()
+        tap("戻る")
+        settled(button("記録を追加"))
+        openTab("豆")
+        settled(button("豆を追加"))
+        openTab("記録")
+        settled(button("豆"))
+        XCTAssertEqual(records.count, 2, "記録を開いて戻っても、タブを移っても、絞り込みは残る")
+        tap("豆の絞り込みを解除")
+        waitUntil("すべてに戻る") { records.count == 16 && value(button("豆")) == "すべて" }
+
+        filter("豆", by: "豆なし")
+        waitUntil("豆なしの記録だけになる") { records.count == 1 && value(button("豆")) == "豆なし" }
+        tap(button("絞り込み"))
+        waitUntil("欄が閉じて、元に戻る") { !button("豆").exists && records.count == 16 && value(button("絞り込み")) == "閉じています" }
+        assertSameFrame(settled(records.firstMatch), first, "一覧の位置も元に戻る")
+
+        openFilter()
+        filter("豆", by: "サンタ・ロサ。")
+        waitUntil("選んだ豆の記録だけになる") { records.count == 2 }
+        tap("記録を追加")
+        tap("戻る")
+        settled(button("記録を追加"))
+        waitUntil("「追加」で元に戻る") { !button("豆").exists && records.count == 16 }
+    }
+
+    /// 豆を生産国と焙煎度で絞り込み、並び順を替え、上端のアイコンを 1 回押して元に戻せる。
+    func testFilterBeans() throws {
+        try launch(Sample.full + "UPDATE beans SET country = 'ethiopia' WHERE id = 4; UPDATE beans SET name = 'アイス用' WHERE id = 5;")
+        func names() -> [String] { beans.allElementsBoundByIndex.map { String($0.label.prefix { $0 != "。" }) } }
+        let recent = ["イルガチェフェ G1", "サンタ・ロサ", "サンプルブレンド", "ニエリ AA", "アイス用"]
+        openTab("豆")
+        settled(button("豆を追加"))
+        XCTAssertEqual(names(), recent)
+        openFilter()
+        XCTAssertEqual(["生産国", "焙煎度", "並び順"].map { value(button($0)) }, ["すべて", "すべて", "最近淹れた順"])
+        filter("並び順", by: "名前順")
+        waitUntil("名前順に並ぶ") { names() == ["アイス用", "イルガチェフェ G1", "サンタ・ロサ", "サンプルブレンド", "ニエリ AA"] }
+        filter("並び順", by: "焙煎度の浅い順")
+        waitUntil("焙煎度の浅い順に並ぶ") { names() == ["イルガチェフェ G1", "サンプルブレンド", "ニエリ AA", "サンタ・ロサ", "アイス用"] }
+        filter("生産国", by: "エチオピア", without: "ケニア")
+        waitUntil("選んだ国の豆だけになる") { names() == ["イルガチェフェ G1", "ニエリ AA"] }
+        filter("焙煎度", by: "シティ", without: "フレンチ")
+        waitUntil("選んだ焙煎度の豆だけになる") { names() == ["ニエリ AA"] }
+        filter("生産国", by: "コロンビア")
+        waitUntil("選んだ国にない焙煎度は、すべてに戻る") { names() == ["サンタ・ロサ"] && value(button("焙煎度")) == "すべて" }
+        tap(button("絞り込み"))
+        waitUntil("1 回で、並び順も元に戻る") { !button("並び順").exists && names() == recent }
+        openFilter()
+        XCTAssertEqual(["生産国", "焙煎度", "並び順"].map { value(button($0)) }, ["すべて", "すべて", "最近淹れた順"])
+    }
+
+    /// 絞り込み中に最後の 1 件を消すと、欄を残した空の画面になり、⊗ で元に戻せる。選んでいた豆や国が一覧からなくなると、その欄だけが「すべて」に戻る。
+    func testFilterAfterDelete() throws {
+        try launch(Sample.full)
+        openTab("記録")
+        openFilter()
+        filter("豆", by: "ニエリ AA。")
+        waitUntil("選んだ豆の記録だけになる") { records.count == 1 }
+        tap(records.firstMatch)
+        settledRecord()
+        tap("この抽出の記録を削除")
+        tap("削除する")
+        settled(button("記録を追加"))
+        waitUntil("結果が空になる") { records.count == 0 }
+        XCTAssertEqual(value(settledButton("豆")), "ニエリ AA", "絞り込みは残る")
+        tap("豆の絞り込みを解除")
+        waitUntil("ほかの記録が出る") { records.count == 7 }
+
+        filter("豆", by: "サンタ・ロサ。")
+        waitUntil("選んだ豆の記録だけになる") { records.count == 2 }
+        openTab("豆")
+        openFilter()
+        filter("生産国", by: "コロンビア")
+        waitUntil("選んだ国の豆だけになる") { beans.count == 1 }
+        tap(beans.firstMatch)
+        tap("この豆を削除")
+        tap("削除する")
+        settled(button("豆を追加"))
+        waitUntil("国がすべてに戻る") { beans.count == 4 && value(button("生産国")) == "すべて" }
+        openTab("記録")
+        waitUntil("豆がすべてに戻る") { records.count == 7 && value(button("豆")) == "すべて" }
+    }
+
     // MARK: データの移行
 
     /// 版 1 のデータが、いまの版へ欠けずに移る。飲んだ人は 1 人ずつの人になり、味わいの届いていない人も人としては残る。
@@ -1921,6 +2043,43 @@ final class BrewiaUITests: AppTestCase {
             tap("確定")
             reveal(button("提案を反映"))
             capture("next", showing: button("提案を反映"))
+        }
+    }
+
+    /// 2 つの一覧の、絞り込みの欄、選択肢の面、絞り込み中、結果が空のときを、明るい表示と暗い表示で撮る。
+    func testFilterScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full + "UPDATE beans SET country = 'ethiopia' WHERE id = 4;")
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("filter-\(name)-\(look)")
+            }
+            openTab("豆")
+            openFilter()
+            capture("beans", showing: button("並び順"))
+            tap(button("生産国"))
+            capture("beans-countries", showing: button("エチオピア"))
+            tap("閉じる")
+            filter("生産国", by: "エチオピア")
+            filter("焙煎度", by: "シティ")
+            capture("beans-chosen", showing: button("並び順"))
+            openTab("記録")
+            openFilter()
+            capture("records", showing: button("豆"))
+            tap(button("豆"))
+            capture("records-beans", showing: button("豆なし"))
+            tap("閉じる")
+            filter("豆", by: "ニエリ AA。")
+            capture("records-chosen", showing: button("豆"))
+            tap(records.firstMatch)
+            settledRecord()
+            tap("この抽出の記録を削除")
+            tap("削除する")
+            capture("records-empty", showing: button("豆"))
         }
     }
 

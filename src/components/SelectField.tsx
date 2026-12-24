@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
@@ -21,6 +21,8 @@ type ChoiceCellProps = {
   disabled?: boolean;
   // locked は選び直せない間（計測中と抽出の確定）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
+  // clear があると、選んでいることを濃い面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
+  clear?: { label: string; onPress: () => void };
   // sheet は、押すと下から出す、選択肢の面。
   sheet: (state: { open: boolean; onClose: () => void }) => ReactNode;
   children: ReactNode;
@@ -28,15 +30,15 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, trailing, disabled = false, locked = false, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body');
   const [open, setOpen] = useState(false);
   return (
     <View style={{ flexGrow: 1 }}>
-      <CellSurface shown={!locked} />
+      <CellSurface shown={!locked} tone={clear ? 'primary' : 'surface'} />
       <SurfacePressable
-        look={locked ? 'none' : 'cell'}
+        look={locked || clear ? 'none' : 'cell'}
         accessibilityRole={locked ? 'text' : 'button'}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
@@ -52,18 +54,28 @@ export function ChoiceCell({ label, spoken, name, trailing, disabled = false, lo
         minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.lg,
       }}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, gap: theme.space.hair }}>
-          <AppText variant="caption" tone="textMuted">{name}</AppText>
+          <AppText variant="caption" tone={clear ? 'selectedMuted' : 'textMuted'}>{name}</AppText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
         </View>
         <Fade>
           {!locked && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md }}>
               {trailing}
-              <Icon name="choose" size="mark" scale={scale} />
+              {clear ? <View style={{ width: theme.size.iconSmall * scale }} /> : <Icon name="choose" size="mark" scale={scale} />}
             </View>
           )}
         </Fade>
       </View>
+      {/* ⊗ の真ん中を、山形の真ん中とそろえる。 */}
+      {clear && (
+        <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={clear.label} onPress={clear.onPress}
+          style={({ pressed }) => ({
+            position: 'absolute', top: 0, right: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: theme.space.lg - (theme.size.iconSmall - theme.size.iconMark) / 2,
+            opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+          })}>
+          <Icon name="clear" tone="selectedMuted" size="small" scale={scale} />
+        </Pressable>
+      )}
       {!locked && sheet({ open, onClose: () => setOpen(false) })}
     </View>
   );
@@ -74,16 +86,16 @@ type SelectOption<Value extends string> = {
   value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
 };
 
-// 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、選ばないは先頭の「-」で、emptyLabel がその読み上げのラベル。footer は下の帯（主ボタン）。
-export function OptionList<Value extends string>({ title, value, options, emptyLabel, footer, onChoose, onClose }: {
-  title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyLabel: string; footer?: ReactNode;
+// 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）。
+export function OptionList<Value extends string>({ title, value, options, emptyTitle = '-', emptyLabel, footer, onChoose, onClose }: {
+  title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyTitle?: string; emptyLabel: string; footer?: ReactNode;
   onChoose: (value: Value | null) => void; onClose: () => void;
 }) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   const marked = options.some((option) => option.leading !== undefined);
   return (
     <Screen footer={footer} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
-      <ListRow title="-" leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
+      <ListRow title={emptyTitle} leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
       {options.map(({ value: optionValue, ...row }) => (
         <ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
       ))}
@@ -91,20 +103,24 @@ export function OptionList<Value extends string>({ title, value, options, emptyL
   );
 }
 
-// 名前と、選んだ値（目印と名前。未選択は「-」）の面。mark は選んだ値の前の目印。
-export function SelectField<Value extends string>({ label, value, options, mark, onChange, disabled }: {
-  label: string; value: Value | null; options: readonly SelectOption<Value>[]; mark?: ReactNode; onChange: (value: Value | null) => void; disabled?: boolean;
+// 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
+// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。
+export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, onChange, disabled }: {
+  label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean;
+  onChange: (value: Value | null) => void; disabled?: boolean;
 }) {
   const selected = options.find((option) => option.value === value);
   if (value !== null && !selected) throw new RangeError(`${label}の値が選択肢にありません。`);
+  const emptyLabel = empty ?? '未選択';
+  const clear = filters && selected ? { label: `${label}の絞り込みを解除`, onPress: () => onChange(null) } : undefined;
   return (
-    <ChoiceCell label={label} name={label} spoken={selected?.title ?? '未選択'} disabled={disabled} sheet={({ open, onClose }) => (
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? emptyLabel} disabled={disabled} clear={clear} sheet={({ open, onClose }) => (
       <Sheet open={open} onClose={onClose}>
-        <OptionList title={label} value={value} options={options} emptyLabel="未選択" onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
+        <OptionList title={label} value={value} options={options} emptyTitle={empty} emptyLabel={emptyLabel} onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
       </Sheet>
     )}>
       {mark}
-      <AppText name>{selected?.title ?? '-'}</AppText>
+      <AppText name tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? empty ?? '-'}</AppText>
     </ChoiceCell>
   );
 }
