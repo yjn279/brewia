@@ -1,9 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-<path fill="#AD4C18" d="M0 0h1024v1024H0z"/>
-<path fill="none" stroke="#EC9A5E" stroke-width="36" d="M512 0V256M512 768V1024M0 512H384M640 512H1024"/>
-<defs><path id="half" d="M0-355C-43-356-62-364-105-343C-160-317-201-265-225-209C-277-93-277 91-226 207C-202 263-162 315-106 342C-63 364-44 356 0 355C-15 345-52 297-64 280C-93 237-113 191-108 138C-101 64-47 2-4-56C30-103 57-145 47-206C43-237 30-269 18-299C12-313 1-341 0-355Z"/></defs>
-<g transform="translate(512 512) rotate(-35)">
-<use href="#half" fill="#FFF8F0"/>
-<use href="#half" fill="#E5BFA4" transform="rotate(180)"/>
-</g>
+<path fill="#94501F" d="M0 0h1024v1024H0z"/>
+<path fill="none" stroke="#FFF8F0" stroke-width="52.4" stroke-linecap="round" d="M512 194A318 318 0 1 1 287.13 287.13"/>
+<path fill="#FFF8F0" d="M512 345L428.85 520.63A92 92 0 1 0 595.15 520.63Z"/>
 </svg>
