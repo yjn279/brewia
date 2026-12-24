@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Alert, Keyboard } from 'react-native';
+import { Keyboard } from 'react-native';
 import { Button, CellGroup, CellRow, CountryFlag, RoastSwatch, Screen, SelectField, TextField } from '@/components';
+import { failed } from '@/components/dialog';
+import { succeeded } from '@/components/haptic';
 import { createBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
@@ -30,7 +32,7 @@ export function useBeanForm(bean?: Bean) {
   return { bean, values, setValues, changed: beanFormChanged(values, bean), busy, begin, end, reset };
 }
 
-// 豆の登録と編集の欄と「保存」。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは保存を押せない。編集の「保存」は、書き換えがあるときだけ出す。
+// 豆の登録と編集の欄と「確定」。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。
 export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void }) {
   const { bean, values, setValues, changed, busy, begin, end } = form;
@@ -43,24 +45,23 @@ export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof us
   }
 
   async function save() {
-    if (!result.valid) throw new Error('保存できない入力で保存が押されました。');
+    if (!result.valid) throw new Error('保存できない入力で「確定」が押されました。');
     if (!begin()) return;
     Keyboard.dismiss();
     let saved: Bean;
     try {
       saved = await (bean ? updateBean(bean.id, result.input) : createBean(result.input));
     } catch (error) {
-      console.error('豆の保存に失敗しました', error);
-      Alert.alert('保存できませんでした', '入力内容はそのままです。もう一度保存してください。', [{ text: '閉じる' }]);
+      failed('保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。', error);
       end();
       return;
     }
+    succeeded('保存しました');
     onSaved(saved);
   }
 
   return (
-    <Screen footerIdle={bean !== undefined && !changed} footer={<Button label="保存" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
-      {header}
+    <Screen header={header} footerIdle={bean !== undefined && !changed} footer={<Button label="確定" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
       <CellGroup>
         <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />

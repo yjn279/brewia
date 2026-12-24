@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppText, BackBar, Button, Loading, Screen } from '@/components';
+import { Blank, Button, Header, Screen } from '@/components';
 import { getBean } from '@/db';
 import type { Bean } from '@/domain/types';
 import { BeanScreen } from '@/features/beans/BeanScreen';
 import { parseBeanId } from '@/features/beans/form';
 
-type LoadState = { status: 'loading' } | { status: 'ready'; bean: Bean } | { status: 'error'; message: string };
+type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; bean: Bean };
 
 export default function EditBeanScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
@@ -22,12 +22,10 @@ function BeanLoader({ id, onRetry }: { id: string | string[] | undefined; onRetr
     async function load() {
       try {
         const bean = await getBean(parseBeanId(id));
-        if (active) setState(bean
-          ? { status: 'ready', bean }
-          : { status: 'error', message: 'この豆は見つかりません。豆の一覧に戻って確認してください。' });
+        if (active) setState(bean ? { status: 'ready', bean } : { status: 'missing' });
       } catch (error) {
         console.error('豆の読み込みに失敗しました', error);
-        if (active) setState({ status: 'error', message: 'もう一度読み込むか、豆の一覧から開き直してください。' });
+        if (active) setState({ status: 'error' });
       }
     }
     void load();
@@ -35,13 +33,10 @@ function BeanLoader({ id, onRetry }: { id: string | string[] | undefined; onRetr
   }, [id]);
 
   if (state.status === 'ready') return <BeanScreen bean={state.bean} />;
+  const message = { loading: undefined, missing: 'この豆は見つかりません。', error: '豆を読み込めませんでした。' }[state.status];
   return (
-    <Screen>
-      <BackBar onBack={() => router.back()} />
-      {state.status === 'loading' ? <Loading /> : <>
-        <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。{'\n'}{state.message}</AppText>
-        <Button label="もう一度読み込む" tone="surface" onPress={onRetry} />
-      </>}
+    <Screen header={<Header title="豆" onBack={() => router.back()} />} footer={state.status === 'error' && <Button label="もう一度読み込む" onPress={onRetry} />}>
+      <Blank message={message} />
     </Screen>
   );
 }

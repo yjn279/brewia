@@ -14,7 +14,7 @@ type ButtonProps = {
   size?: 'large' | 'small';
   // disabled は、条件がそろわずに押せないとき。面をうすくする。
   disabled?: boolean;
-  // busy は処理中。見た目を変えずに、押しても受けない。長引いたときだけ、主ボタンの文字の左に回る印を出す。
+  // busy は処理中。見た目を変えずに、押しても受けない。長引いたときだけ、主ボタンのアイコンの位置（なければ文字の左）に回る印を出す。
   busy?: boolean;
   icon?: IconName;
   // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
@@ -47,6 +47,8 @@ export function Button({
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
   const { motion } = theme;
+  const symbol = icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
+  const waiting = busy && size === 'large';
   const press = (down: boolean) => {
     setPressed(down);
     if (!sinks) return;
@@ -75,10 +77,10 @@ export function Button({
         transform: [{ scale }],
       }, style]}
     >
-      {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />}
+      {symbol && waiting ? <Spinner tone={textTone}>{symbol}</Spinner> : symbol}
       {!iconOnly && (
         <View style={{ flexShrink: 1 }}>
-          {busy && size === 'large' && (
+          {waiting && !symbol && (
             <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
           )}
           <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>

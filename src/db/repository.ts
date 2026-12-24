@@ -367,6 +367,19 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Brew', id);
     },
 
+    /**
+     * 終了を取り消す。抽出を消し、「終了」を押す直前の計測中の状態を入れる。1 つのトランザクションで行う。
+     * 豆は抽出のいまの豆（消されていれば豆なし）にそろえる。返すのは、入れた計測中の状態。
+     */
+    async reopenBrew(id: number, session: TimerSession): Promise<TimerSession> {
+      const reopened = { ...session, beanId: (await requireBrew(id)).beanId };
+      await inTransaction(db, async () => {
+        await db.run('DELETE FROM brews WHERE id = ?', [id]);
+        await saveTimerSession(reopened);
+      });
+      return reopened;
+    },
+
     // 招待
     /** 抽出と人の組に招待を付ける。その組の前の招待は置き換える。 */
     async saveInvite(id: number, invite: Invite): Promise<Brew> {

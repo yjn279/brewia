@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
@@ -46,14 +46,13 @@ type IconButtonProps = {
   icon: IconName;
   label: string;
   onPress: () => void;
-  tone?: TextTone;
   disabled?: boolean;
   // busy は処理中。見た目を変えずに、押しても受けない。
   busy?: boolean;
 };
 
-// 画面の上端の、面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
-export function IconButton({ icon, label, onPress, tone = 'textMuted', disabled = false, busy = false }: IconButtonProps) {
+// 面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
+export function IconButton({ icon, label, onPress, disabled = false, busy = false }: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
@@ -68,32 +67,23 @@ export function IconButton({ icon, label, onPress, tone = 'textMuted', disabled 
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Icon name={icon} tone={disabled ? 'disabledText' : tone} />
+      <Icon name={icon} tone={disabled ? 'disabledText' : 'text'} />
     </Pressable>
   );
 }
 
-// 空の画面。残りの高さの中央に、何の画面かを示す大きなアイコンだけを置く。
-export function EmptyState({ icon }: { icon: IconName }) {
-  return (
-    <View style={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Icon name={icon} size="large" />
-    </View>
-  );
-}
-
-// 回る印。置いてすぐには出さず、待たせるほど長引いたときだけ出す。
-export function Spinner({ tone }: { tone: TextTone }) {
-  const { colors, motion } = useTheme();
+// 回る印。置いてすぐには出さず、待たせるほど長引いたときだけ出す。children は回る印が出るまで同じ場所に出しておくもの。
+export function Spinner({ tone, children }: { tone: TextTone; children?: ReactNode }) {
+  const { colors, motion, opacity } = useTheme();
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), motion.wait);
     return () => clearTimeout(timer);
   }, [motion]);
-  return late && <ActivityIndicator accessibilityLabel="読み込み中" accessibilityLanguage="ja-JP" color={colors[tone]} />;
-}
-
-// 画面の読み込み中。
-export function Loading() {
-  return <View style={{ paddingVertical: useTheme().space.xl }}><Spinner tone="textMuted" /></View>;
+  return (
+    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+      {children && <View style={{ opacity: late ? opacity.hidden : opacity.resting }}>{children}</View>}
+      {late && <ActivityIndicator accessibilityLabel="読み込み中" accessibilityLanguage="ja-JP" color={colors[tone]} style={children ? { position: 'absolute' } : undefined} />}
+    </View>
+  );
 }

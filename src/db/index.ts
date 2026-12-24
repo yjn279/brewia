@@ -24,6 +24,7 @@ export const getBrew = (id: number) => run((r) => r.getBrew(id));
 export const createBrew = (...a: Parameters<Repository['createBrew']>) => run((r) => r.createBrew(...a));
 export const updateBrew = (...a: Parameters<Repository['updateBrew']>) => run((r) => r.updateBrew(...a));
 export const deleteBrew = (id: number) => run((r) => r.deleteBrew(id));
+export const reopenBrew = (...a: Parameters<Repository['reopenBrew']>) => run((r) => r.reopenBrew(...a));
 export const saveInvite = (...a: Parameters<Repository['saveInvite']>) => run((r) => r.saveInvite(...a));
 export const receiveAnswer = (...a: Parameters<Repository['receiveAnswer']>) => run((r) => r.receiveAnswer(...a));
 
