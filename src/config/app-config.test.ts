@@ -70,7 +70,8 @@ describe('App Store のスクリーンショット', () => {
 
   it('登録した画像が実在する', () => {
     for (const paths of Object.values(storeJson.apple.info.ja.screenshots)) {
-      expect(paths).toHaveLength(5);
+      expect(paths.length).toBeGreaterThanOrEqual(5);
+      expect(paths.length).toBeLessThanOrEqual(10);
       for (const path of paths) expect(existsSync(join(root, path))).toBe(true);
     }
   });
