@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { useScreenDial } from '@/components/Screen';
 import { finishTip, useTip } from '@/components/tips';
@@ -98,6 +98,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 
 // 下の帯のボタン。計測中は「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
 // 「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 注いでいる手元はぶれるので、計測中のボタンの上で始めた指では戻らない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
@@ -112,11 +113,11 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;
   return (
-    <View style={{ flexDirection: 'row', gap: theme.space.md }}>
+    <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.md }}>
       <View style={{ flex: 1 }}><PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} /></View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
-    </View>
+    </NoSwipeBack>
   );
 }
 

@@ -83,10 +83,10 @@ export default function TimerLayout() {
   return (
     <TimerContext value={{ timer, flight, bean, chooseBean, tasting, confirm, bead, mark }}>
       <View ref={screen} style={{ flex: 1 }} onTouchStart={flying ? land : undefined}>
-        <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true }}>
+        <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
           <Stack.Screen name="index" options={{ title: 'タイマー' }} />
           <Stack.Protected guard={finished !== null}>
-            <Stack.Screen name="taste" options={{ title: '味わい', gestureEnabled: !(timer.busy || tasting?.busy), animation: finished?.brew.id === tasted ? 'none' : 'default' }} />
+            <Stack.Screen name="taste" options={{ title: '味わい', animation: finished?.brew.id === tasted ? 'none' : 'default' }} />
           </Stack.Protected>
         </Stack>
         {flyingBead}

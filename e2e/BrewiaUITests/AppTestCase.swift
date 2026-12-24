@@ -64,14 +64,15 @@ class AppTestCase: XCTestCase {
     }
 
     /// 要素が押せる状態で止まるまで待ち、その枠を返す。画面やページが動いている間は、押した点が外れるため。
+    /// 画面の外へ動いていく要素に isHittable を聞くと、待たずにテストが落ちるので、画面の中で止まってから聞く。
     @discardableResult
     func settled(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
         var frame = CGRect.null
         waitUntil("要素が押せる", file: file, line: line) {
-            guard element.exists, element.isHittable else { return false }
+            guard element.exists else { return false }
             let last = frame
             frame = element.frame
-            if frame == last { return true }
+            if frame == last { return app.frame.intersects(frame) && element.isHittable }
             Thread.sleep(forTimeInterval: 0.2)
             return false
         }

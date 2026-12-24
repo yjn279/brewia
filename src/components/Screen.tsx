@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
-import { Keyboard, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
+import { Keyboard, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
+import { requireNativeView } from 'expo';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
 import { Dial } from './Dial';
@@ -40,6 +41,26 @@ export function useScreenFocus() {
   return report;
 }
 
+// modules/back-swipe の、中のどこから始めた右へのスワイプでも戻る面。積み重ねた画面は指に付けて外し、そうでなければ onBack を呼ぶ。
+const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; onBack?: () => void }>('BackSwipe');
+
+// 中で始めた指では、右へのスワイプで戻らない View。押した指が横へずれても、押したことが消えない。
+export function NoSwipeBack(props: ViewProps) {
+  return <BackSwipe {...props} enabled={false} />;
+}
+
+type Back = (() => void) | null;
+
+const BackContext = createContext<((back: Back) => void) | null>(null);
+
+// 上端の行が、置かれた Screen に、右へのスワイプで行う操作を伝える。null なら、右へのスワイプでは戻らない。
+export function useSwipeBack(back: Back) {
+  const setBack = useContext(BackContext);
+  if (!setBack) throw new Error('上端の行は Screen の中に置いてください。');
+  useLayoutEffect(() => { setBack(back); });
+  useLayoutEffect(() => () => setBack(null), [setBack]);
+}
+
 // ダイヤルで決めている数字。id は数字の面ごとの印。
 type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'onChange'>;
 // 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ばれている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
@@ -61,6 +82,7 @@ export function useScreenDial() {
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
+// 上端の行に山形があれば、右へのスワイプでも同じ操作をする。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
 export function Screen({ children, header, footer, footerIdle = false, edges = ['top', 'right', 'bottom', 'left'], focus }: ScreenProps) {
   const theme = useTheme();
@@ -175,6 +197,9 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
   useFocusEffect(useCallback(() => () => setSelected(null), []));
   const turning = number !== null && number.id === selected ? number : null;
   const banded = Boolean(footer) && (!footerIdle || turning !== null);
+  const back = useRef<Back>(null);
+  const [swipes, setSwipes] = useState(false);
+  const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
   // 下のタブの帯がない画面は、端末の下端まで使う。
   const toEdge = edges.includes('bottom');
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
@@ -184,72 +209,76 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     reveal();
   };
   return (
-    <FocusContext value={reportFocus}>
-      <DialContext value={dial}>
-        <BelowScreenContext value={0}>
-          <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
-            {header}
-            <View ref={root} style={{ flex: 1, overflow: 'hidden' }}>
-              <ScrollView
-                ref={scroll}
-                innerViewRef={inner}
-                style={{ overflow: 'visible' }}
-                contentContainerStyle={{
-                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge,
-                  paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
-                }}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                automaticallyAdjustContentInsets={false}
-                contentInsetAdjustmentBehavior="never"
-                scrollEventThrottle={16}
-                onLayout={({ nativeEvent: { layout } }) => {
-                  sizes.current.viewport = layout.height;
-                  measured();
-                }}
-                onContentSizeChange={(_, content) => {
-                  sizes.current.content = content;
-                  measured();
-                }}
-                onScrollBeginDrag={() => { scrolling.current = true; focusing.current.focus = null; }}
-                onScrollEndDrag={(event) => {
-                  // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
-                  const { contentOffset, velocity } = event.nativeEvent;
-                  const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
-                  if (!resting) return;
-                  scrolling.current = false;
-                  settle();
-                }}
-                onMomentumScrollBegin={() => { scrolling.current = true; }}
-                onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
-                onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
-              >
-                {children}
-              </ScrollView>
-              {turning && (
-                <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>
-                  <Tip id="dial" points="down" />
-                  <View onTouchEnd={dial.keep}>
-                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
-                  </View>
-                </View>
-              )}
-              {footer && (
-                <Fade style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-                  {banded && (
-                    <View style={{
-                      paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0),
-                      backgroundColor: theme.colors.background,
-                    }}>
-                      {footer}
+    <BackContext value={setBack}>
+      <FocusContext value={reportFocus}>
+        <DialContext value={dial}>
+          <BelowScreenContext value={0}>
+            <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
+              <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
+                {header}
+                <View ref={root} style={{ flex: 1, overflow: 'hidden' }}>
+                  <ScrollView
+                    ref={scroll}
+                    innerViewRef={inner}
+                    style={{ overflow: 'visible' }}
+                    contentContainerStyle={{
+                      flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge,
+                      paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
+                    }}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    automaticallyAdjustContentInsets={false}
+                    contentInsetAdjustmentBehavior="never"
+                    scrollEventThrottle={16}
+                    onLayout={({ nativeEvent: { layout } }) => {
+                      sizes.current.viewport = layout.height;
+                      measured();
+                    }}
+                    onContentSizeChange={(_, content) => {
+                      sizes.current.content = content;
+                      measured();
+                    }}
+                    onScrollBeginDrag={() => { scrolling.current = true; focusing.current.focus = null; }}
+                    onScrollEndDrag={(event) => {
+                      // 離したときに速さがなく、端を越えていなければ、本文はそこで止まる。そうでなければ慣性か跳ね返りで動き、止まると onMomentumScrollEnd が届く。
+                      const { contentOffset, velocity } = event.nativeEvent;
+                      const resting = velocity?.y === 0 && contentOffset.y >= 0 && contentOffset.y <= sizes.current.content - sizes.current.viewport;
+                      if (!resting) return;
+                      scrolling.current = false;
+                      settle();
+                    }}
+                    onMomentumScrollBegin={() => { scrolling.current = true; }}
+                    onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
+                    onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+                  >
+                    {children}
+                  </ScrollView>
+                  {turning && (
+                    <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>
+                      <Tip id="dial" points="down" />
+                      <View onTouchEnd={dial.keep}>
+                        <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
+                      </View>
                     </View>
                   )}
-                </Fade>
-              )}
-            </View>
-          </SafeAreaView>
-        </BelowScreenContext>
-      </DialContext>
-    </FocusContext>
+                  {footer && (
+                    <Fade style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                      {banded && (
+                        <View style={{
+                          paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0),
+                          backgroundColor: theme.colors.background,
+                        }}>
+                          {footer}
+                        </View>
+                      )}
+                    </Fade>
+                  )}
+                </View>
+              </SafeAreaView>
+            </BackSwipe>
+          </BelowScreenContext>
+        </DialContext>
+      </FocusContext>
+    </BackContext>
   );
 }
