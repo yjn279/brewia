@@ -1,6 +1,6 @@
 import { createTestDb } from '../../db/testing';
 import { createRepository, type Repository } from '../../db/repository';
-import type { Brew, Invite } from '../../domain/types';
+import type { Bean, Brew, Invite } from '../../domain/types';
 import { qrCode } from '../../logic/qr';
 import { inviteUrl, issueInvite, liveInvites, receiveInvite, revokeInvite, SITE_URL, type Fetcher } from './invite';
 
@@ -159,20 +159,33 @@ describe('相手に渡す URL', () => {
     return { path, shown, note: JSON.parse(Buffer.from(note, 'base64url').toString('utf8')) as unknown };
   };
 
-  it('だれの、どの豆の一杯を、だれに書いてもらうかを「#」のあとに添え、決めていないものは null にする', () => {
-    expect(read(inviteUrl(invite, { by: 'けんと', bean: 'イルガチェフェ G1', to: 'ゆい' }))).toEqual({
-      path: `${SITE_URL}i`, shown: token, note: { by: 'けんと', bean: 'イルガチェフェ G1', to: 'ゆい' },
+  const bean: Bean = {
+    id: 1, name: 'イルガチェフェ G1', roaster: '架空珈琲店', country: 'ethiopia', region: 'ゲデオ', farm: '', variety: '', process: 'washed', roast: 'light',
+    priceJpy: 1800, notes: '花のような香り', createdAt: 1, updatedAt: 1,
+  };
+  const startedAt = new Date(2026, 11, 24, 23, 59).getTime();
+
+  it('だれと、いつ、どの豆を飲んだかを「#」のあとに添え、豆のほかの情報は添えない', () => {
+    expect(read(inviteUrl(invite, { by: 'けんと', bean, startedAt }))).toEqual({
+      path: `${SITE_URL}i`, shown: token, note: { by: 'けんと', bean: 'イルガチェフェ G1', on: 20261224, from: 'ethiopia', shop: '架空珈琲店', roast: 'light' },
     });
-    expect(read(inviteUrl(invite, { by: '', bean: '豆 "A" 😀', to: 'ゆい' })).note).toEqual({ by: null, bean: '豆 "A" 😀', to: 'ゆい' });
-    expect(read(inviteUrl(invite, { by: '', bean: '', to: 'ゆい' })).note).toEqual({ by: null, bean: null, to: 'ゆい' });
-    expect(inviteUrl(invite, { by: '>>>???', bean: '～～～', to: '???>>>' }).split('.').at(-1)).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(inviteUrl(invite, { by: '>>>???', bean: { ...bean, name: '～～～' }, startedAt }).split('.').at(-1)).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
-  it('人の名前は 12 文字、豆の名前は 24 文字を超えたら末尾を「…」にし、いちばん長い URL も QR コードに入る', () => {
-    const longest = { by: 'あ'.repeat(12), bean: 'い'.repeat(24), to: 'う'.repeat(12) };
-    expect(read(inviteUrl(invite, longest)).note).toEqual(longest);
-    const url = inviteUrl(invite, { by: '😀'.repeat(13), bean: '😀'.repeat(25), to: '😀'.repeat(13) });
-    expect(read(url).note).toEqual({ by: `${'😀'.repeat(11)}…`, bean: `${'😀'.repeat(23)}…`, to: `${'😀'.repeat(11)}…` });
+  it('決めていないものは添えず、日付は端末の時刻の日にする', () => {
+    expect(read(inviteUrl(invite, { by: '', bean: null, startedAt: new Date(2027, 0, 2, 0, 0).getTime() })).note).toEqual({ on: 20270102 });
+    expect(read(inviteUrl(invite, { by: '', bean: { ...bean, name: '豆 "A" 😀', roaster: '', country: null, roast: null }, startedAt })).note).toEqual({ bean: '豆 "A" 😀', on: 20261224 });
+  });
+
+  it('自分の名前は 12 文字、豆の名前は 24 文字、ロースターは 20 文字を超えたら末尾を「…」にし、いちばん長い URL も QR コードに入る', () => {
+    const longest = { by: 'あ'.repeat(12), bean: 'い'.repeat(24), shop: 'う'.repeat(20) };
+    expect(read(inviteUrl(invite, { by: longest.by, bean: { ...bean, name: longest.bean, roaster: longest.shop }, startedAt })).note).toMatchObject(longest);
+    const url = inviteUrl(invite, { by: '😀'.repeat(13), bean: { ...bean, name: '😀'.repeat(25), roaster: '😀'.repeat(21), country: 'papua_new_guinea', roast: 'full_city' }, startedAt });
+    expect(read(url).note).toMatchObject({ by: `${'😀'.repeat(11)}…`, bean: `${'😀'.repeat(23)}…`, shop: `${'😀'.repeat(19)}…` });
     expect(() => qrCode(url)).not.toThrow();
+  });
+
+  it('よくある長さの名前なら、QR コードの升は 1 辺 57 までに収まる', () => {
+    expect(qrCode(inviteUrl(invite, { by: 'けんと', bean, startedAt })).length).toBeLessThanOrEqual(57);
   });
 });

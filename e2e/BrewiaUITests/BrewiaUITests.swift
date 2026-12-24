@@ -273,7 +273,7 @@ final class BrewiaUITests: AppTestCase {
         tap("飲んだ人を追加")
         type("ゆう", into: "新しい名前")
         tap(button("追加"))
-        settled(button("招待する"))
+        settled(button("リンクを送る"))
         tap("閉じる")
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
@@ -1402,7 +1402,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 人と招待
 
-    /// 新しい名前で足した人も、これまでの人も、招待を作らずに閉じると、飲んだ人に加わって選ばれ、確定すると残る。自分と同じ名前は足せない。
+    /// 新しい名前で足した人も、これまでの人も、招待の面を閉じると、飲んだ人に加わって選ばれていて、味わいを代わりに選んで確定すると残る。自分と同じ名前は足せない。
     func testAddPeople() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
@@ -1417,14 +1417,14 @@ final class BrewiaUITests: AppTestCase {
         type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "ゆう", into: "新しい名前")
         XCTAssertLessThanOrEqual(settled(button("追加")).maxY, app.keyboards.firstMatch.frame.minY)
         tap(button("追加"))
-        assertSameFrame(settled(button("招待する")), confirm, "「招待する」が「確定」と同じ位置と大きさ")
+        assertSameFrame(settled(button("リンクを送る")), confirm, "「リンクを送る」が「確定」と同じ位置と大きさ")
         tap("閉じる")
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
         tap(button("濃い"))
         tap("飲んだ人を追加")
         choosePerson("はるか")
-        settled(button("招待する"))
+        settled(button("リンクを送る"))
         tap("閉じる")
         settled(button("飲んだ人を追加"))
         waitUntil("「はるか」が選ばれている") { button("はるか").isSelected && selectedTastes == [] }
@@ -1493,7 +1493,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("そうた").exists)
     }
 
-    /// 待っている人だけが並びで分かり、だれの招待も、その人の名前から QR コードとリンクを送るボタンをもう一度出せる。まだ招待のない人では、押すまで作らない。
+    /// 人を決めると、そのまま招待ができて、QR コードとリンクを送るボタンが出る。作れなければ、同じ面に理由とやり直すボタンが出る。
+    /// 期限内の招待は作り直さず、同じものをもう一度出す。回答を待っていて、まだ味わいのない人だけが並びで分かる。
     func testInvite() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -1507,17 +1508,26 @@ final class BrewiaUITests: AppTestCase {
         settled(button("リンクを送る"))
         XCTAssertTrue(element("はるかへの招待の QR コード").exists)
         tap("飲んだ人を選び直す")
+        server.isUp = false
         choosePerson("みなみ")
-        settled(button("招待する"))
+        settled(button("もう一度"))
+        XCTAssertTrue(element(containing: "招待を作れませんでした").exists)
         XCTAssertFalse(element(containing: "への招待の QR コード").exists)
+        server.isUp = true
+        tap(button("もう一度"))
+        waitUntil("みなみの招待ができる") { element("みなみへの招待の QR コード").exists && button("リンクを送る").exists }
+        XCTAssertTrue(element(containing: "みなみのスマートフォンで").exists)
         tap("閉じる")
         settled(button("みなみ"))
         waitUntil("「みなみ」が選ばれている") { button("みなみ").isSelected && selectedTastes == [] }
-        XCTAssertEqual(["はるか", "そうた", "みなみ"].map { value(button($0)) }, ["濃い", "未記録、招待中", "未記録"])
+        XCTAssertEqual(["はるか", "そうた", "みなみ"].map { value(button($0)) }, ["濃い", "未記録、招待中", "未記録、招待中"])
+        tap(button("苦味"))
+        waitUntil("代わりに選ぶと、待っている印が消える") { value(button("みなみ")) == "苦味" }
         tap("飲んだ人を追加")
         choosePerson("そうた")
         settled(button("リンクを送る"))
         XCTAssertTrue(element("そうたへの招待の QR コード").exists)
+        XCTAssertEqual(server.issued, 1, "作るのは、招待のない人の分だけ")
         tap("リンクを送る")
         waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
     }
@@ -1543,10 +1553,8 @@ final class BrewiaUITests: AppTestCase {
         choosePerson("はるか")
         tap(button("招待を取り消す"))
         tap("取り消す")
-        choosePerson("はるか")
-        settled(button("招待する"))
+        settled(field("新しい名前"))
         XCTAssertFalse(button("招待を取り消す").exists)
-        XCTAssertFalse(element(containing: "への招待の QR コード").exists)
         tap("閉じる")
         waitUntil("待っていた人が並びから外れる") { button("飲んだ人を追加").isHittable && !button("そうた").exists }
         XCTAssertEqual(value(button("はるか")), "濃い")
@@ -2085,13 +2093,15 @@ final class BrewiaUITests: AppTestCase {
             // 味わいを書き換えて、「確定」が出たところを撮る。
             tap(button("どちらもちょうどいい"))
             capture("record-changed", showing: button("確定"))
-            // 人を決める面と、名前を打っているところ、決めた人の、まだ招待のない面を撮る。
+            // 人を決める面と、名前を打っているところ、決めた人の招待を作れなかったところを撮る。
             tap("飲んだ人を追加")
             capture("invite-people", showing: button("そうた"))
             type("みさき", into: "新しい名前")
             capture("invite-typing", showing: button("追加"))
+            server.isUp = false
             tap(button("追加"))
-            capture("invite-none", showing: button("招待する"))
+            capture("invite-failed", showing: button("もう一度"))
+            server.isUp = true
             // 招待を出しているときの、飲んだ人の並びと、待っている人の招待の面を撮る。
             app.terminate()
             try Sample.update(Sample.invited)
