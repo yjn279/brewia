@@ -50,8 +50,11 @@ describe('ストア公開の設定', () => {
     expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
   });
 
-  it('アイコンとスプラッシュの背景色が、画面の背景色に合っている', () => {
-    expect(expo.icon).toBe('./assets/icon.png');
+  it('アイコンが、明るい表示・暗い表示・色合いを合わせた表示の 3 つある', () => {
+    expect(expo.ios.icon).toEqual({ light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' });
+  });
+
+  it('スプラッシュの背景色が、画面の背景色に合っている', () => {
     expect(splash[1].backgroundColor).toBe(themes.light.colors.background);
     expect(splash[1].dark.backgroundColor).toBe(themes.dark.colors.background);
   });
