@@ -382,6 +382,14 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Brew', id);
     },
 
+    /** 足したまま確定していない抽出を消す。招待を出しているか、招待で届いた味わいがあれば、消さずに残す。 */
+    async discardBrew(id: number): Promise<void> {
+      await db.run(
+        'DELETE FROM brews WHERE id = ? AND id NOT IN (SELECT brew_id FROM invites) AND id NOT IN (SELECT brew_id FROM tastes)',
+        [id],
+      );
+    },
+
     /**
      * 終了を取り消す。抽出を消し、「終了」を押す直前の計測中の状態を入れる。1 つのトランザクションで行う。
      * 豆は抽出のいまの豆（消されていれば豆なし）にそろえる。返すのは、入れた計測中の状態。
@@ -404,6 +412,13 @@ export function createRepository(db: Db) {
          ON CONFLICT (brew_id, person_id) DO UPDATE SET id = excluded.id, url = excluded.url, key = excluded.key, expires_at = excluded.expires_at, received_at = excluded.received_at`,
         [invite.id, id, invite.personId, invite.url, invite.key, invite.expiresAt, invite.receivedAt],
       );
+      return requireBrew(id);
+    },
+
+    /** 抽出の招待を 1 つ消す。その人の味わいとメモには触れない。招待がなければ例外。 */
+    async deleteInvite(id: number, inviteId: string): Promise<Brew> {
+      const { changes } = await db.run('DELETE FROM invites WHERE brew_id = ? AND id = ?', [id, inviteId]);
+      if (changes !== 1) throw new Error('Invite not found');
       return requireBrew(id);
     },
 

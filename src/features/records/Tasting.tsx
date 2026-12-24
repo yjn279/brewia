@@ -9,18 +9,18 @@ import { useLoop } from '@/components/Fade';
 import { haptic, succeeded } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
 import { finishTip } from '@/components/tips';
-import { createPerson, getBrew, listPeople, receiveAnswer, saveInvite } from '@/db';
+import { createPerson, deleteInvite, getBrew, listPeople, receiveAnswer, saveInvite } from '@/db';
 import { personLabel, personOf, SELF_ID } from '@/domain/people';
 import type { Bean, Brew, Invite, Person, Taste } from '@/domain/types';
 import type { PourField } from '@/logic/pours';
 import { useTheme } from '@/theme';
 import { InviteSheet } from './InviteSheet';
 import { checkRecord, recordDraft, withSaved, type RecordCheck, type RecordDraft } from './model';
-import { issueInvite, isWaiting, liveInvites, receiveInvite } from './invite';
+import { issueInvite, isWaiting, liveInvites, receiveInvite, revokeInvite } from './invite';
 
 // 1 つの抽出の味わいを書く部分。記録の画面とタイマーの味わいの画面の両方で使う。
 // 書いている内容（下書き）と保存済みの抽出は useTasting が持ち、TastingPart が、飲んだ人の並び・味わいの図・メモを描く。
-// 招待を作ることと、招待の回答の取り込みは、「確定」を待たずに保存し、ほかの書きかけには触れない。
+// 招待を作ることと取り消すこと、招待の回答の取り込みは、「確定」を待たずに保存し、ほかの書きかけには触れない。
 // 使う側が保存済みの抽出か人を読み直して渡し直すと、下書きのうち書き換えていない項目をその内容に合わせる。別の抽出を渡すと、その抽出の下書きを始める。
 // 処理（保存・削除・人を足す）は 1 つだけで、begin で始め、end で終える。処理中はどの操作も押せない。
 
@@ -48,10 +48,12 @@ export type Tasting = {
   setPersonId: (id: number) => void;
   // 名前の人を飲んだ人の並びに加えて（もういればそのまま）選び、その id を返す。いなければ人を足す。足せなければ null を返す。
   addPerson: (name: string) => Promise<number | null>;
-  // invites は期限内の招待。inviting は作っている途中か。
+  // invites は期限内の招待。inviting は作っているか取り消している途中か。
   invites: readonly Invite[];
   inviting: boolean;
   createInvite: (personId: number) => Promise<void>;
+  // サーバーから消せたときだけ、端末からも消して true を返す。
+  cancelInvite: (invite: Invite) => Promise<boolean>;
   receive: () => Promise<void>;
 };
 
@@ -156,6 +158,22 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     succeeded('招待を作りました');
   }
 
+  async function cancelInvite(invite: Invite) {
+    if (inviting) return false;
+    setInviting(true);
+    try {
+      await revokeInvite(invite, fetch);
+      applySaved(await deleteInvite(brewRef.current.id, invite.id));
+    } catch (cause) {
+      failed('招待を取り消せませんでした', '通信を確かめて、もう一度押してください。', cause);
+      return false;
+    } finally {
+      setInviting(false);
+    }
+    succeeded('招待を取り消しました');
+    return true;
+  }
+
   async function addPerson(name: string) {
     if (!begin()) return null;
     try {
@@ -178,7 +196,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
 
   return {
     brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
-    personId, setPersonId, addPerson, invites, inviting, createInvite, receive,
+    personId, setPersonId, addPerson, invites, inviting, createInvite, cancelInvite, receive,
   };
 }
 

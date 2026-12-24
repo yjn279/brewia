@@ -2,7 +2,7 @@ import { createTestDb } from '../../db/testing';
 import { createRepository, type Repository } from '../../db/repository';
 import type { Brew, Invite } from '../../domain/types';
 import { qrCode } from '../../logic/qr';
-import { inviteUrl, issueInvite, liveInvites, receiveInvite, SITE_URL } from './invite';
+import { inviteUrl, issueInvite, liveInvites, receiveInvite, revokeInvite, SITE_URL } from './invite';
 
 const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -45,11 +45,33 @@ describe('招待の発行', () => {
   });
 });
 
+describe('招待の取り消し', () => {
+  it.each([['消した', 204], ['もうサーバーにない', 404]])('鍵を付けて消しに行き、%s（%s）なら終える', async (_, status) => {
+    const fetcher = jest.fn(async () => new Response(null, { status }));
+    await revokeInvite(invite, fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(`${SITE_URL}api/invitations/${invite.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${invite.key}` } });
+  });
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ['通信の例外', () => Promise.reject(new Error(`offline: ${SITE_URL}api/invitations/${invite.id}`))],
+    ['500', () => new Response(null, { status: 500 })],
+    ['429', () => new Response(null, { status: 429 })],
+    ['200', () => new Response('x', { status: 200 })],
+  ])('%s は例外で、例外の文に URL と鍵を出さない', async (_, respond) => {
+    const failure = await revokeInvite(invite, async () => respond()).catch((cause: unknown) => cause);
+    expect(failure).toBeInstanceOf(Error);
+    const { message, stack } = failure as Error;
+    expect(message).toContain('Invite cancel');
+    for (const secret of [SITE_URL, invite.id, invite.key]) expect(`${message}\n${stack}`).not.toContain(secret);
+  });
+});
+
 describe('回答の受け取り', () => {
   it('鍵を Authorization: Bearer で付けて受け取り、招待を渡した人の味わいとメモにする', async () => {
     const fetcher = jest.fn(async () => answered(answer));
     expect(await receiveInvite(invite, fetcher, repo.receiveAnswer)).toBe(true);
-    expect(fetcher).toHaveBeenCalledWith(`${SITE_URL}api/invitations/${invite.id}`, { headers: { Authorization: `Bearer ${invite.key}` } });
+    expect(fetcher).toHaveBeenCalledWith(`${SITE_URL}api/invitations/${invite.id}`, { method: 'GET', headers: { Authorization: `Bearer ${invite.key}` } });
     expect(await repo.getBrew(brew.id)).toEqual({
       ...brew, tastes: [{ personId: invite.personId, taste: answer.taste, notes: answer.notes }], invites: [{ ...invite, receivedAt: 4_000 }],
     });

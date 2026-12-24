@@ -456,6 +456,36 @@ describe('招待と回答', () => {
     expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', -1, -1, '香りがいい'], ['はるか', 0, 0, '']]);
   });
 
+  it('招待を消すと、その回答はもう受け取らず、届いていた味わいとメモ、ほかの人の招待は残る', async () => {
+    await repo.receiveAnswer(yui.id, answer(100, undefined, '香りがいい'));
+    const before = (await repo.getBrew(brew.id))!;
+    expect(await repo.deleteInvite(brew.id, yui.id)).toEqual({ ...before, invites: [haruka] });
+    await expect(repo.receiveAnswer(yui.id, answer(200))).rejects.toThrow('Invite');
+    expect(await repo.deleteInvite(brew.id, haruka.id)).toEqual({ ...before, invites: [] });
+    expect(await repo.listPeople()).toHaveLength(3);
+  });
+
+  it('ない招待と、ほかの抽出の招待は消せず、何も変えない', async () => {
+    const other = await repo.createBrew(brewOf(null, 2));
+    await expect(repo.deleteInvite(brew.id, 'c'.repeat(64))).rejects.toThrow('Invite');
+    await expect(repo.deleteInvite(other.id, yui.id)).rejects.toThrow('Invite');
+    expect(await repo.getBrew(brew.id)).toEqual(brew);
+  });
+
+  it('足したまま確定していない抽出は消し、招待を出しているか、招待で届いた味わいがあれば残す', async () => {
+    const { id } = await repo.createBrew(brewOf(null, 2));
+    const invite = inviteOf(yui.personId, 'c');
+    const discarded = async () => { await repo.discardBrew(id); return await repo.getBrew(id) === null; };
+    await repo.saveInvite(id, invite);
+    expect(await discarded()).toBe(false);
+    await repo.receiveAnswer(invite.id, answer(100));
+    const { tastes } = await repo.deleteInvite(id, invite.id);
+    expect(await discarded()).toBe(false);
+    await repo.updateBrew(id, { ...editOf((await repo.getBrew(id))!), tastes: tastes.map(({ personId }) => ({ personId, taste: null })) });
+    expect(await discarded()).toBe(true);
+    expect(await repo.getBrew(brew.id)).toEqual(brew);
+  });
+
   it('抽出か人を消すと、その招待も一緒に消え、ほかは残る', async () => {
     await repo.deletePerson(yui.personId);
     expect((await repo.getBrew(brew.id))?.invites).toEqual([haruka]);
