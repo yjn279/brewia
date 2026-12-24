@@ -43,7 +43,7 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
   const remove = ({ id, name }: Preset) => confirm({
-    title: `「${name}」を削除しますか？`, message: 'これまでの記録は変わりません。', action: '削除する',
+    title: `プリセット「${name}」を削除しますか？`, message: '抽出の記録は残ります。元に戻すことはできません。', action: '削除する',
     onConfirm: () => onChange(() => deletePreset(id), presets.length === 1 ? onClose : showList, ['削除できませんでした', 'もう一度削除してください。']),
   });
 
@@ -53,7 +53,7 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
         <PresetForm form={form} others={presets.filter(({ id }) => id !== editing.id)} busy={busy} onSave={(input) => save(editing, input)}
           header={
             <Header title="プリセット" backLabel="プリセットの一覧に戻る" busy={busy} onBack={() => leave(showList)}>
-              <IconButton icon="delete" label={`${editing.name} を削除`} busy={busy} onPress={() => remove(editing)} />
+              <IconButton icon="delete" label={`${editing.name}を削除`} busy={busy} onPress={() => remove(editing)} />
               <IconButton icon="close" label="閉じる" busy={busy} onPress={close} />
             </Header>
           } />
@@ -61,12 +61,12 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
         <OptionList title="プリセット" value={selectedPreset(presets)?.id.toString() ?? null} emptyLabel="なし" onClose={onClose}
           onChoose={(id) => { onChoose(id === null ? null : Number(id)); onClose(); }}
           options={presets.map((preset) => {
-            const pours = `${preset.pours.length} 投`;
+            const count = preset.pours.length;
             return {
               value: String(preset.id), title: preset.name,
-              description: <RowFacts facts={[weightText(preset.beanWeight), weightText(preset.waterWeight), pours]} />,
-              accessibilityLabel: `${preset.name}。${spokenWeights(preset)}、${pours}`,
-              action: <IconButton inRow icon="edit" label={`${preset.name} を直す`} onPress={() => edit(preset)} />,
+              description: <RowFacts facts={[weightText(preset.beanWeight), weightText(preset.waterWeight), count === 0 ? '-' : `${count} 投`]} />,
+              accessibilityLabel: `${preset.name}。${spokenWeights(preset)}、${count === 0 ? '投目なし' : `${count} 投`}`,
+              action: <IconButton inRow icon="edit" label={`${preset.name}を編集`} onPress={() => edit(preset)} />,
             };
           })} />
       </SheetPages>
