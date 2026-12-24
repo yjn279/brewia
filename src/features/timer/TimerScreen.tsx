@@ -1,15 +1,16 @@
 import { Fragment, useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { Blank, Button, CellGroup, ConditionCells, Fade, Header, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Fade, Header, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { BeanChooser } from '@/features/beans/BeanChooser';
 import { previousTaste } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
+import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type RunningState } from './model';
+import { spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
@@ -19,8 +20,9 @@ const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定では、条件と投目が、下書きを書き換える面に戻る。豆は選び直せない。
-// 味わいの丸が飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
-function TimerBody({ state, pours }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null> }) {
+// 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
+// pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
+function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
   const theme = useTheme();
   const { timer, flight: { flying }, tasting, mark } = useTimerParts();
   const { busy } = timer;
@@ -29,12 +31,17 @@ function TimerBody({ state, pours }: { state: ReadyState | RunningState | Finish
   const deltas = suggestion ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
+  const next = flying ? null : timerTip(state);
+  const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
       {live && <KeepAwake />}
-      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
+      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={last}
         landing={{ ref: mark, waiting: flying }} locked={!ready} disabled={busy} onChoose={timer.selectBean} />
-      <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
+      <View>
+        <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
+        <Tip ref={tip} id={next === 'number' ? next : null} points="up" />
+      </View>
       {/* 投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。 */}
       <View>
         <Fade style={ready && overlaid}>
@@ -43,7 +50,12 @@ function TimerBody({ state, pours }: { state: ReadyState | RunningState | Finish
           )}
         </Fade>
         <Fade style={!ready && overlaid}>
-          {suggestion && <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={Object.values(deltas).some((delta) => delta.look === 'pending')} onApply={timer.apply} />}
+          {suggestion && (
+            <>
+              <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={next === 'apply'} onApply={timer.apply} />
+              <Tip ref={tip} id={next === 'apply' ? next : null} last={last ? pastTaste(last) : undefined} points="up" />
+            </>
+          )}
         </Fade>
       </View>
     </View>
@@ -51,7 +63,8 @@ function TimerBody({ state, pours }: { state: ReadyState | RunningState | Finish
 }
 
 // 下の帯。計測中は「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
-// 「終了」は投目のボタンより幅が狭く、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 投目のボタンの吹き出しはその上に置き、帯が上へ伸びるので、ボタンは動かない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
@@ -66,8 +79,11 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;
   return (
-    <View style={{ flexDirection: 'row', gap: theme.space.xxl }}>
-      <PourButton pours={state.session.pours} busy={busy} onPress={pour} style={{ flex: 1 }} />
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.md }}>
+      <View style={{ flex: 1 }}>
+        <Tip id={timerTip(state)} points="down" spill={theme.space.md + theme.size.finish} />
+        <PourButton pours={state.session.pours} busy={busy} onPress={pour} />
+      </View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
     </View>
@@ -90,10 +106,12 @@ export default function TimerScreen() {
     backLabel: '計測に戻る',
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
-  // 本文は、いまの状態で見たいものが見える位置まで送る。計測中はいちばん新しい投目まで、ほかは上端。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（なければ上端）、計測中はいちばん新しい投目まで、抽出の確定では上端。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
-  const focus = running && !loadFailed ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.md + theme.size.fieldInset, pin: true } : { key: state.status };
+  const tip = useRef<HostInstance>(null);
+  const focus = running && !loadFailed ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.md + theme.size.fieldInset, pin: true }
+    : state.status === 'ready' ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -122,7 +140,7 @@ export default function TimerScreen() {
           </CellGroup>
         )}
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
-          : <Fade key={round} appears={appears}><TimerBody key={state.bean?.id ?? 'none'} state={state} pours={pours} /></Fade>}
+          : <Fade key={round} appears={appears}><TimerBody key={state.bean?.id ?? 'none'} state={state} pours={pours} tip={tip} /></Fade>}
       </SurfaceAppears>
     </Screen>
   );

@@ -9,7 +9,8 @@ import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
-import { advanceSession, applySuggestion, chooseBean, editCondition, restoreTimer, type TimerState } from './model';
+import { finishTip, loadTips } from '@/components/tips';
+import { advanceSession, applySuggestion, chooseBean, editCondition, pourTip, restoreTimer, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -45,7 +46,11 @@ export function useTimer() {
       setLoadFailed(true);
     });
   }, [enqueue, update]);
-  const refresh = useCallback(() => load(async () => restoreTimer(await readTimer(db), current.current)), [load]);
+  const refresh = useCallback(() => load(async () => {
+    const snapshot = await readTimer(db);
+    await loadTips(snapshot.beans.length === 0 && snapshot.brews.length === 0);
+    return restoreTimer(snapshot, current.current);
+  }), [load]);
 
   usePageLoad(refresh);
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
@@ -54,7 +59,9 @@ export function useTimer() {
 
   const edit = (field: ConditionField, value: number | null) => {
     const next = editCondition(current.current, field, value);
-    if (next !== current.current) update(next);
+    if (next === current.current) return;
+    update(next);
+    finishTip('number');
   };
   // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。読み直しの途中に選んでも、読み直したあとの状態で選ぶ。
   const selectBean = (bean: Bean | null, beans: Bean[]) => {
@@ -66,6 +73,7 @@ export function useTimer() {
     const next = applySuggestion(value);
     if (next === value) return;
     update(next);
+    finishTip('apply');
     haptic(Haptics.selectionAsync());
     AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
@@ -88,6 +96,7 @@ export function useTimer() {
       const session = advanceSession(value.session, now);
       await db.saveTimerSession(session);
       update({ ...value, session });
+      finishTip(pourTip(value.session.pours));
       haptic(Haptics.selectionAsync());
     }, (cause) => failed('投目を保存できませんでした', '時刻を確認して、もう一度押してください。', cause));
   };

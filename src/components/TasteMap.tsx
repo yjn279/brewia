@@ -352,11 +352,11 @@ export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
   );
 }
 
-// 小さな印の、角の丸い地と十字の線。未記録（empty）では線を薄くする。tinted は、提案を反映するボタンの中で、ボタンに合わせた色にする。
-function MarkPlate({ empty, tinted = false }: { empty: boolean; tinted?: boolean }) {
+// 小さな印の、角の丸い地と十字の線。未記録（empty）では線を薄くする。
+function MarkPlate({ empty }: { empty: boolean }) {
   const { colors, tasteMark: { side, radius, half, line } } = useTheme();
   return (
-    <View style={{ width: side, height: side, borderRadius: radius, backgroundColor: tinted ? colors.accentFaint : colors.surfacePressed }}>
+    <View style={{ width: side, height: side, borderRadius: radius, backgroundColor: colors.surfacePressed }}>
       <Axes side={side} half={half} line={line} color={empty ? colors.tick : colors.tickMajor} />
     </View>
   );
@@ -376,14 +376,11 @@ export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) 
 }
 
 // 一覧などに添える、味わいの図を縮めた小さな印。未記録では、丸を置かない。読み上げは置かれた場所のラベルが担う。
-// tinted は提案を反映するボタンの中の印。
 // landing は、味わいの丸がほかの画面から飛んでくる印。ref は着地する丸で、waiting のあいだは場所だけを空け、着くとその丸はすぐに、地と線は薄く現れる。
-export function TasteMark({ value, tinted = false, landing }: {
-  value: TasteValue | null; tinted?: boolean; landing?: { ref: Ref<HostInstance>; waiting: boolean };
-}) {
+export function TasteMark({ value, landing }: { value: TasteValue | null; landing?: { ref: Ref<HostInstance>; waiting: boolean } }) {
   const { colors, opacity, tasteMark: { side, centers, disc } } = useTheme();
   const cell = value && tasteCell(value);
-  const plate = <MarkPlate empty={cell === null} tinted={tinted} />;
+  const plate = <MarkPlate empty={cell === null} />;
   return (
     <View accessibilityElementsHidden style={{ width: side, height: side }}>
       {landing ? <Fade style={StyleSheet.absoluteFill}>{!landing.waiting && plate}</Fade> : plate}

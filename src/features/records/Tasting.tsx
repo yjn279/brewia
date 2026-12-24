@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { Animated, AppState, Keyboard, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, Button, CellGroup, TasteMap, TextField } from '@/components';
+import { AppText, Button, CellGroup, TasteMap, TextField, Tip } from '@/components';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
 import { haptic, succeeded } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
+import { finishTip } from '@/components/tips';
 import { createPerson, getBrew, listPeople, receiveAnswer, saveInvite } from '@/db';
 import { personLabel, personOf, SELF_ID } from '@/domain/people';
 import type { Bean, Brew, Invite, Person, Taste } from '@/domain/types';
@@ -218,9 +219,11 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
   const { draft, setDraft, people, personId, setPersonId, invites, busy } = tasting;
   const [adding, setAdding] = useState(false);
   const drinkers = draft.tastes.map((item) => ({ ...item, name: personLabel(personOf(people, item.personId)) }));
-  const setTaste = (taste: Taste | null) => setDraft((current) => ({
-    ...current, tastes: current.tastes.map((item) => (item.personId === personId ? { ...item, taste } : item)),
-  }));
+  const selected = drinkers.findIndex((drinker) => drinker.personId === personId);
+  const setTaste = (taste: Taste | null) => {
+    setDraft((current) => ({ ...current, tastes: current.tastes.map((item) => (item.personId === personId ? { ...item, taste } : item)) }));
+    if (taste !== null) finishTip('taste');
+  };
   return (
     <View style={{ gap: theme.space.md }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
@@ -239,7 +242,10 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
         })}
         <Button size="small" tone="surface" icon="addPerson" iconOnly label="飲んだ人を追加" busy={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
       </View>
-      <TasteMap people={drinkers} selected={drinkers.findIndex((drinker) => drinker.personId === personId)} onChange={setTaste} disabled={busy} bead={bead} />
+      <View>
+        <TasteMap people={drinkers} selected={selected} onChange={setTaste} disabled={busy} bead={bead} />
+        <Tip id={drinkers[selected].taste === null ? 'taste' : null} points="up" />
+      </View>
       <InviteSheet open={adding} tasting={tasting} bean={bean} onClose={() => { setAdding(false); void tasting.receive(); }} />
     </View>
   );

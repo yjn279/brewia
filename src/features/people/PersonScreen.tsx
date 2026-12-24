@@ -1,15 +1,14 @@
 import { useCallback, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import GuideStorage from 'expo-sqlite/kv-store';
 import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { describeHistory } from '@/components/taste';
+import { forgetTips, resetTips } from '@/components/tips';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
-import { clearGuideDone } from '@/features/guide/done';
 import { useTheme } from '@/theme';
 
 // data は、すべてのデータの消去で消えるものの言い表し。
@@ -85,9 +84,11 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
     title: `${person.name}を削除しますか？`, message: `${person.name}の味わいとメモも消えます。抽出の記録は残ります。`, action: '削除する',
     onConfirm: () => { void run(() => deletePerson(id), leave, ['削除できませんでした', 'もう一度削除してください。']); },
   });
-  // 案内を終えた印を先に消す。印だけが消えても、豆か記録が残っていれば案内は出ない。
+  // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。
+  const showTips = () => { resetTips(); router.dismissTo('/'); };
+  // 吹き出しの印を先に消す。印だけが消えても、豆か記録が残っていれば吹き出しは出ない。
   const clear = async () => {
-    await clearGuideDone(GuideStorage);
+    await forgetTips();
     await clearAll();
   };
   const confirmClear = () => confirm({
@@ -99,7 +100,7 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
     <Screen footerIdle={!changed} footer={<Button label="確定" accessibilityHint="名前を保存して戻ります" busy={busy} disabled={missing || issue !== null} onPress={save} />}
       header={
         <Header title={titleOf(id)} busy={busy} onBack={() => router.back()}>
-          {self ? <IconButton icon="help" label="使い方" busy={busy} onPress={() => router.push('/guide')} />
+          {self ? <IconButton icon="help" label="使い方" busy={busy} onPress={showTips} />
             : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}
         </Header>
       }>

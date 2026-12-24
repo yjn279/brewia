@@ -1,10 +1,11 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewConditions, NewBrew, Person, Taste, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/logic/defaults';
-import { advancePours, closePours } from '@/logic/pours';
+import { advancePours, closePours, nextPourStep } from '@/logic/pours';
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
+import type { TipId } from '@/components/tips';
 
 export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; people: Person[]; session: TimerSession | null };
 // bean は選んだ豆（豆なしは null）、conditions はいまの条件。
@@ -134,6 +135,15 @@ export function applySuggestion(state: ReadyState): ReadyState {
   const pending = Object.entries(suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey)).filter(([, delta]) => delta.look === 'pending');
   if (pending.length === 0) return state;
   return { ...state, conditions: { ...state.conditions, ...Object.fromEntries(pending.map(([field, { amount }]) => [field, amount])) }, appliedSuggestionKey: suggestion.key };
+}
+
+// 投目のボタンを次に押すことを示す吹き出し。
+export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
+
+// いまの状態で、次の操作を示す吹き出し。用意では、反映できる提案があればその反映、なければ数字を決めること。計測中は、投目のボタン。
+export function timerTip(state: TimerState): TipId | null {
+  if (state.status === 'ready') return applySuggestion(state) === state ? 'number' : 'apply';
+  return state.status === 'running' && state.endedAt === null ? pourTip(state.session.pours) : null;
 }
 
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。

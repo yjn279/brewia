@@ -3,6 +3,7 @@ import type { RoastId } from '../domain/choices';
 
 // 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
 // 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#FFFCF8',
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
@@ -13,11 +14,11 @@ const lightColors = {
   textMuted: '#746357',
   primary: '#2B1A11',
   onPrimary: '#FFF8F0',
-  // selectedMuted は、選んだ面（primary）の上の名前・単位・取り消しの印。
+  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印。
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、反映するボタンの中の味わいの印の地。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸。
   accentSurface: '#FAE8DB',
   accentFaint: '#E5BFA4',
   disabledSurface: '#EFE6DB',
@@ -30,6 +31,9 @@ const lightColors = {
   // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
   faint: '#DCCFC1',
   danger: '#A3352B',
+  // onTip は吹き出しの文と閉じる印。
+  tip: '#FFD25E',
+  onTip: '#2B1A11',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
@@ -54,6 +58,8 @@ const darkColors: ThemeColors = {
   tickMajor: '#9A897B',
   faint: '#4B3D33',
   danger: '#F0A08F',
+  tip: '#FFD25E',
+  onTip: '#24160E',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -70,7 +76,7 @@ const roastColors = {
 } as const satisfies Record<RoastId, string>;
 
 // 本文の組は 3 つの間で並べる。hair は組の中の面のすき間、md は同じ話の組どうし、xl は話が変わる所。sm は見出し語と中身の間と、上端の行の上下、lg は面の内側、edge は画面の左右。
-const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24, xxl: 32 } as const;
+const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24 } as const;
 // inner は組の割れ目の角、outer は組の外側の角、full はボタンと印。
 const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 
@@ -115,7 +121,6 @@ const icons = {
   share: 'square.and.arrow.up',
   delete: 'trash',
   selected: 'checkmark',
-  keep: 'equal.circle',
   close: 'xmark',
   clear: 'xmark.circle.fill',
   up: 'arrow.up',
@@ -155,18 +160,16 @@ const shared = {
   },
   // これまでの味わいの図の大きさ（pt）。side は一辺。丸の直径は、一度も選んでいない場所で least、いちばん多く選んだ味わいで most。
   tasteHistory: { side: 300, least: 10, most: 56 },
-  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さ、centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
-  tasteMark: { side: 28, radius: 7, half: 10, line: 1.5, centers: [6, 14, 22], disc: 9, history: { least: 2.5, most: 7.5 } },
+  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
+  tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8, history: { least: 2.5, most: 5.5 } },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
-  // 案内の大きさ（pt）。dot・dotCurrent はページの点と、いまのページの点の直径、dotGap は点の間。
-  // gap は 1 文と部品の間で、conditions は条件の数字がタイマーと同じ高さに来る値、clock は時計の余白の分を詰めた値、least は画面が低いときの下限。
-  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の丸が現れる間（ミリ秒）。
-  guide: { dot: 6, dotCurrent: 10, dotGap: 8, gap: { conditions: 150, clock: 24, part: 48, least: 24 }, hint: { scale: 1.04, after: 800, every: 3000 }, arrival: 400 },
+  // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸み、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
+  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2 }, inset: 10, between: 10, from: 0.8 },
   radius,
   roastColors,
   typography,
@@ -208,7 +211,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },
