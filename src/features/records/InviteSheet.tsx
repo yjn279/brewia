@@ -62,7 +62,7 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 // できている招待は QR コードの下のボタンで取り消せて、取り消すと人を決める所へ戻る。
 function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetProps & { personId: number; onBack: () => void }) {
   const theme = useTheme();
-  const { people, draft, invites, inviting, createInvite, cancelInvite } = tasting;
+  const { people, draft, invites, busy, createInvite, cancelInvite } = tasting;
   const name = personLabel(personOf(people, personId));
   const invite = invites.find((candidate) => candidate.personId === personId) ?? null;
   const tasted = draft.tastes.some((item) => item.personId === personId && item.taste !== null);
@@ -88,16 +88,16 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
   });
 
   return (
-    <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={inviting} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
+    <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={busy} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
       footer={url
-        ? <Button label="リンクを送る" icon="share" busy={inviting} onPress={() => { void share(url); }} />
-        : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(personId); }} />}>
+        ? <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { void share(url); }} />
+        : <Button label="招待する" busy={busy} onPress={() => { void createInvite(personId); }} />}>
       <View style={{ alignItems: 'center', gap: theme.space.md }}>
         <View style={{ width: theme.qr.side, height: theme.qr.side }}>
-          <Fade>{!url && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
+          <Fade>{!url && <Pulse running={busy}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
           <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>
         </View>
-        <Fade>{invite && <Button label="招待を取り消す" tone="danger" size="small" busy={inviting} onPress={() => confirmCancel(invite)} />}</Fade>
+        <Fade>{invite && <Button label="招待を取り消す" tone="danger" size="small" busy={busy} onPress={() => confirmCancel(invite)} />}</Fade>
       </View>
     </Screen>
   );

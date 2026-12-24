@@ -52,6 +52,7 @@ function fakeInvites() {
         put: (key: string, value: unknown) => void values.set(key, structuredClone(value)),
       },
       setAlarm: async (at: number) => void (slot.alarmAt = at),
+      deleteAlarm: async () => void (slot.alarmAt = null),
       deleteAll: async () => values.clear(),
     };
     slot.invite = new Invite({ storage } as unknown as ConstructorParameters<typeof Invite>[0]);
@@ -347,7 +348,7 @@ describe('開いたときの確認', () => {
 
 describe('アプリが鍵で読む・取り消す', () => {
   it.each([['読む', read], ['取り消す', cancel]])('%s: 鍵なし・誤った鍵・別の招待の鍵・token・存在しない id・形の誤った id は、同じ 404 で、中身は変わらない', async (_, act) => {
-    const { env } = fake();
+    const { env, slots } = fake();
     const invite = await issue(env);
     const other = await issue(env);
     await send(env, answer(invite.token));
@@ -364,9 +365,10 @@ describe('アプリが鍵で読む・取り消す', () => {
     }
     expect((await answerOf(env, invite)).notes).toBe('華やか');
     expect(await answerOf(env, other)).toBeNull();
+    expect([invite, other].map(({ id }) => slots.get(id)!.alarmAt)).toEqual([invite.expiresAt, other.expiresAt]);
   });
 
-  it('取り消すと、中身がすぐにすべて消え、読む・確かめる・書く・もう一度取り消すのすべてが 404 になる。ほかの招待は変わらない', async () => {
+  it('取り消すと、中身と期限のアラームがすぐに消え、読む・確かめる・書く・もう一度取り消すのすべてが 404 になる。ほかの招待は変わらない', async () => {
     const { env, slots } = fake();
     const [invite, other] = [await issue(env), await issue(env)];
     for (const { token } of [invite, other]) await send(env, answer(token));
@@ -374,12 +376,13 @@ describe('アプリが鍵で読む・取り消す', () => {
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     expectCommonHeaders(response);
-    expect(slots.get(invite.id)!.values.size).toBe(0);
+    expect(slots.get(invite.id)).toMatchObject({ values: new Map(), alarmAt: null });
     for (const refused of [
       await read(env, invite.id, invite.key), await check(env, { token: invite.token }), await send(env, answer(invite.token)), await cancel(env, invite.id, invite.key),
     ]) expect(refused.status).toBe(404);
-    expect(slots.get(invite.id)!.values.size).toBe(0);
+    expect(slots.get(invite.id)).toMatchObject({ values: new Map(), alarmAt: null });
     expect((await answerOf(env, other)).notes).toBe('華やか');
+    expect(slots.get(other.id)!.alarmAt).toBe(other.expiresAt);
   });
 
   it('ページの道筋からは、書いた内容を読めない', async () => {
