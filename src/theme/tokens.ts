@@ -2,7 +2,7 @@ import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
 // 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
-// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタンと吹き出し、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
 const lightColors = {
   background: '#FFFCF8',
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
@@ -13,11 +13,11 @@ const lightColors = {
   textMuted: '#746357',
   primary: '#2B1A11',
   onPrimary: '#FFF8F0',
-  // selectedMuted は、選んだ面（primary）の上の名前・単位・取り消しの印。
+  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印と、吹き出しを閉じる印。
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、反映するボタンの中の味わいの印の地。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸。
   accentSurface: '#FAE8DB',
   accentFaint: '#E5BFA4',
   disabledSurface: '#EFE6DB',
@@ -115,7 +115,6 @@ const icons = {
   share: 'square.and.arrow.up',
   delete: 'trash',
   selected: 'checkmark',
-  keep: 'equal.circle',
   close: 'xmark',
   clear: 'xmark.circle.fill',
   up: 'arrow.up',
@@ -163,10 +162,8 @@ const shared = {
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
-  // 案内の大きさ（pt）。dot・dotCurrent はページの点と、いまのページの点の直径、dotGap は点の間。
-  // gap は 1 文と部品の間で、conditions は条件の数字がタイマーと同じ高さに来る値、clock は時計の余白の分を詰めた値、least は画面が低いときの下限。
-  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の丸が現れる間（ミリ秒）。
-  guide: { dot: 6, dotCurrent: 10, dotGap: 8, gap: { conditions: 150, clock: 24, part: 48, least: 24 }, hint: { scale: 1.04, after: 800, every: 3000 }, arrival: 400 },
+  // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸み、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
+  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2 }, inset: 10, between: 10, from: 0.8 },
   radius,
   roastColors,
   typography,

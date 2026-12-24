@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
-import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
+import { Keyboard, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
@@ -14,12 +14,11 @@ type ScreenProps = {
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を消し、本文を下端まで広げる。
   footerIdle?: boolean;
   edges?: Edge[];
-  contentStyle?: StyleProp<ViewStyle>;
   focus?: ScreenFocus;
 };
 
 // 本文を送る位置。key が変わるたびに決め直す。latest がなければ本文の上端。
-// latest は下端まで見せたい並び（投目）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
+// latest は下端まで見せたいもの（投目の並び、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
 // それを超えるときは、pin なら並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、pin でなければ本文の上端から見せる。latest の子は 1 行ずつの要素。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: boolean };
 
@@ -60,7 +59,7 @@ export function useScreenDial() {
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
 // ナビゲーションが安全領域を確保する辺は edges から外す。
-export function Screen({ children, header, footer, footerIdle = false, edges = ['top', 'right', 'bottom', 'left'], contentStyle, focus }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, edges = ['top', 'right', 'bottom', 'left'], focus }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -69,8 +68,6 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const keyboardHeightNow = useRef(0);
   const below = useContext(BelowScreenContext);
-  const { paddingBottom = theme.space.lg, ...container } = { flexGrow: 1, paddingHorizontal: theme.space.edge, ...StyleSheet.flatten(contentStyle) };
-  if (typeof paddingBottom !== 'number') throw new Error('本文の下の余白は数で指定してください。');
   const root = useRef<HostInstance>(null);
   // 本文の枠と中身の高さ。枠の下端は、下の帯があればその上端、なければ画面の下端で、送れる最大の位置は中身と枠の差。
   const sizes = useRef({ viewport: 0, content: 0 });
@@ -189,7 +186,10 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                 ref={scroll}
                 innerViewRef={inner}
                 style={{ overflow: 'visible' }}
-                contentContainerStyle={{ ...container, minHeight: reach, paddingBottom: paddingBottom + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below) }}
+                contentContainerStyle={{
+                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge,
+                  paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
+                }}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 automaticallyAdjustContentInsets={false}

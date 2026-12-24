@@ -198,14 +198,15 @@ async function userVersion(db: Db): Promise<number> {
   return rows[0].user_version;
 }
 
-/** 版 3 までの自分の名前を置いていた、データベースの外の置き場所。 */
+/** データベースの外の置き場所。版 3 までの自分の名前と、いまは使わない印 `guideDone` が残っていることがある。 */
 export type OldSettings = { getItemAsync: (key: string) => Promise<string | null>; removeItemAsync: (key: string) => Promise<unknown> };
 const OLD_SELF_NAME = 'selfName';
+const UNUSED_MARK = 'guideDone';
 
 /**
  * 起動のたびに呼ぶ。版を見て、新規なら版 5 の表を作り、版 0〜4 なら 1 つのトランザクションで版 5 に上げる。版 5 なら何もしない。
  * 版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では、元のデータと、データベースの外の自分の名前が残る）。
- * 外の自分の名前は、移し終えてから消す。
+ * 外の自分の名前と使わない印は、移し終えてから消す。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。
  */
 export async function initSchema(db: Db, settings: OldSettings): Promise<void> {
@@ -242,4 +243,5 @@ export async function initSchema(db: Db, settings: OldSettings): Promise<void> {
     await db.exec('PRAGMA foreign_keys = ON');
   }
   await settings.removeItemAsync(OLD_SELF_NAME);
+  await settings.removeItemAsync(UNUSED_MARK);
 }

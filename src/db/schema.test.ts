@@ -476,9 +476,10 @@ describe('版 4 の人と味わいの移行', () => {
     expect((await repo.createPerson('新しい人')).id).toBe(6);
   });
 
-  it('外に自分の名前が残っていても、版 4 の名前を保ち、外からは消す', async () => {
+  it('外に自分の名前と使わない印が残っていても、版 4 の名前を保ち、外からは消す', async () => {
     const db = await v4Database();
     const settings = createTestSettings('前の名前');
+    settings.items.set('guideDone', 'true');
     await initSchema(db, settings);
     expect((await peopleOf(db))[0]).toEqual({ id: 1, name: 'ゆう', created_at: 50 });
     expect(settings.items.size).toBe(0);

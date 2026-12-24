@@ -2,7 +2,7 @@ import { SELF_ID } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Person, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { abandonedTimer, advanceSession, applySuggestion, chooseBean, completedBrew, editCondition, flightTaste, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState, type ReadyState, type TimerState } from './model';
+import { abandonedTimer, advanceSession, applySuggestion, chooseBean, completedBrew, editCondition, flightTaste, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, type FinishedState, type ReadyState, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -107,6 +107,20 @@ describe('タイマー画面の状態', () => {
     const notesEdited = { ...refreshed, brews: refreshed.brews.map((item) => ({ ...item, notes: 'メモを修正' })) };
     expect(applySuggestion(notesEdited)).toBe(notesEdited);
     expect(history[0].waterWeight).toBe(250);
+  });
+  it('次の操作の吹き出しは、用意では数字か反映、計測中は投目のボタンの次の役目の、どれか 1 つになる', () => {
+    expect(timerTip({ status: 'loading' })).toBeNull();
+    expect(timerTip(prepareTimer([], [], null))).toBe('number');
+    expect(timerTip(prepareTimer(beans, [brew(1, 1, { tastes: own(0, 0) })], beans[0]))).toBe('number');
+    const suggested = prepareTimer(beans, [brew(1, 1, { tastes: own(1, 0) })], beans[0]);
+    expect(timerTip(suggested)).toBe('apply');
+    expect(timerTip(applySuggestion(suggested))).toBe('number');
+    const running = (now: TimerSession, endedAt: number | null = null): TimerState => ({ status: 'running', bean: beans[1], session: now, endedAt, saveFailed: false });
+    expect(timerTip(running(session))).toBe('pourEnd');
+    expect(timerTip(running(advanceSession(session, 21000)))).toBe('pourStart');
+    expect(timerTip(running(advanceSession(advanceSession(session, 21000), 41000)))).toBe('pourEnd');
+    expect(timerTip(running(session, 21000))).toBeNull();
+    expect(timerTip({ status: 'finished', bean: beans[1], brew: brew(5, 2), people, session })).toBeNull();
   });
   it('両軸 0 の提案には反映操作がない', () => {
     const state = prepareTimer(beans, [brew(1, 1, { tastes: own(0, 0) })], beans[0]);
