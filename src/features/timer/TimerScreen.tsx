@@ -1,8 +1,10 @@
 import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, IconButton, NumberCell, PourTable, Screen, SelfButton, SurfaceAppears, Tip } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, SelfButton, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
+import { useScreenDial } from '@/components/Screen';
+import { finishTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
 import { PresetSheet } from '@/features/presets/PresetSheet';
 import { previousTaste, selectedPreset } from '@/logic/defaults';
@@ -11,7 +13,7 @@ import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { plannedPours, sessionPlan, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
+import { plannedPours, sessionPlan, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTips, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
@@ -36,17 +38,20 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const planned = plan.length > 0;
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
-  const step = timerTip(state);
-  const next = flying ? null : step;
+  const tips = timerTips(state);
+  const applicable = tips.includes('apply');
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
       {live && <KeepAwake />}
-      <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
-        landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
+      <View>
+        <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
+          landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
+        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />
+      </View>
       <View>
         <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
-        <Tip ref={tip} id={next === 'number' ? next : null} points="up" />
+        <Tip ref={tip} id={!flying && tips.includes('number') ? 'number' : null} points="up" />
       </View>
       {/* 予定がなければ、投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。予定があれば、反映の下に続ける。 */}
       <View>
@@ -57,10 +62,10 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
         )}
         {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
         <Fold style={!ready && !planned && overlaid}>
-          {suggestion && (step === 'apply' || !planned) && (
+          {suggestion && (applicable || !planned) && (
             <View style={{ paddingBottom: planned ? theme.space.md : theme.space.none }}>
-              <NextCup applicable={next === 'apply'} onApply={timer.apply} />
-              <Tip ref={tip} id={next === 'apply' ? next : null} last={last ? pastTaste(last) : undefined} points="up" />
+              <NextCup applicable={applicable && !flying} onApply={timer.apply} />
+              <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
             </View>
           )}
         </Fold>
@@ -75,9 +80,24 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   );
 }
 
-// 下の帯。計測中は「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
+// 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように出さない。
+function TimerControlsTips({ state }: { state: ReadyState | RunningState | FinishedState }) {
+  const { size, space } = useTheme();
+  const { width } = useWindowDimensions();
+  const { selected } = useScreenDial();
+  const tips = selected === null ? timerTips(state) : [];
+  const pour = (width - 2 * space.edge - space.md - size.finish) / 2;
+  return (
+    <>
+      <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} points="down" />
+      <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} points="down" at={{ left: pour }} />
+      <Tip id={tips.includes('finish') ? 'finish' : null} points="down" at={{ right: size.finish / 2 }} />
+    </>
+  );
+}
+
+// 下の帯のボタン。計測中は「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
 // 「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
-// 投目のボタンの吹き出しはその上に置き、帯が上へ伸びるので、ボタンは動かない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
@@ -87,16 +107,13 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   if (state.status === 'finished') {
     return (
       <Button label="確定" busy={busy || !tasting || tasting.busy} disabled={tasting?.check.edit === null} accessibilityHint="抽出を保存し、味わいを書く画面へ進みます"
-        onPress={() => confirm(() => router.navigate('/taste'))} />
+        onPress={() => confirm(() => { finishTip('review'); router.navigate('/taste'); })} />
     );
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.md }}>
-      <View style={{ flex: 1 }}>
-        <Tip id={timerTip(state)} points="down" spill={theme.space.md + theme.size.finish} />
-        <PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} />
-      </View>
+    <View style={{ flexDirection: 'row', gap: theme.space.md }}>
+      <View style={{ flex: 1 }}><PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} /></View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
     </View>
@@ -143,7 +160,7 @@ export default function TimerScreen() {
         <Header tab="タイマー" {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
           <Fade>
             {ready !== null && ready.presets.length > 0 && !loadFailed && (
-              <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => setChoosing(true)} />
+              <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => { finishTip('preset'); setChoosing(true); }} />
             )}
           </Fade>
           <Fade>{!running && !finished && <SelfButton />}</Fade>
@@ -151,6 +168,7 @@ export default function TimerScreen() {
             <PresetSheet open={choosing} onClose={() => setChoosing(false)} presets={ready.presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
           )}
         </Header>
+        <HeaderTip id={!loadFailed && timerTips(state).includes('preset') ? 'preset' : null} place={1} />
         {!finished && (
           <View style={{ paddingHorizontal: theme.space.edge }}>
             <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
@@ -158,7 +176,7 @@ export default function TimerScreen() {
           </View>
         )}
       </Fade>}
-      footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <TimerControls state={state} />}>
+      footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
       <SurfaceAppears value={finished !== null}>
         {finished && (
           <CellGroup>

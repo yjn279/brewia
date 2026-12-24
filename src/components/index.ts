@@ -19,4 +19,4 @@ export { QrCode } from './QrCode';
 export { beanRow, CountryFlag, CountryMark, RoastSwatch } from './ChoiceMark';
 export { confirmDiscard, useConfirmDiscard } from './useConfirmDiscard';
 export { Fade, Fold } from './Fade';
-export { Tip } from './Tip';
+export { HeaderTip, Tip } from './Tip';

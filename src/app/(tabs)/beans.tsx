@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, ListRow, Screen, SelectField, SelfButton, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, HeaderTip, ListRow, Screen, SelectField, SelfButton, Tip, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
+import { finishTip } from '@/components/tips';
 import { listBeans, listBrews } from '@/db';
 import type { Bean, Brew } from '@/domain/types';
 import { countryOptions, roastOptions } from '@/features/beans/BeanForm';
@@ -19,7 +20,7 @@ export default function BeansScreen() {
 function BeansList({ onRetry }: { onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const beans = state.status === 'ready' ? state.beans : [];
-  const { filter, change, reset, shown, button } = useListFilter({
+  const { filter, change, reset, shown, button, many } = useListFilter({
     items: beans, none: ALL_BEANS, keep: (next) => keepBeanFilter(next, beans), apply: (next) => filterBeans(beans, next),
   });
   const { countries, roasts } = beanChoices(beans, filter?.country ?? null);
@@ -43,10 +44,15 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   const footer = {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onRetry} />,
-    ready: <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { reset(); router.push('/beans/new'); }} />,
+    ready: (
+      <>
+        <Tip id={beans.length === 0 ? 'addBean' : null} points="down" />
+        <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { finishTip('addBean'); reset(); router.push('/beans/new'); }} />
+      </>
+    ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} header={<Header tab="豆">{button}<SelfButton /></Header>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
+    <Screen edges={['top', 'left', 'right']} header={<><Header tab="豆">{button}<SelfButton /></Header><HeaderTip id={many ? 'filter' : null} place={1} /></>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
         : (

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Animated, Keyboard, Share, StyleSheet, View } from 'react-native';
-import { AppText, Button, CellGroup, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField } from '@/components';
+import { AppText, Button, CellGroup, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField, Tip } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
+import { finishTip } from '@/components/tips';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Invite } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -41,6 +42,7 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
     Keyboard.dismiss();
     const id = await addPerson(chosen.trim());
     if (id === null) return;
+    finishTip('invite');
     setName('');
     onChoose(id);
   }
@@ -48,11 +50,14 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
   return (
     <Screen header={<Header title="一緒に飲んだ人"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <View style={{ gap: theme.space.md }}>
-        <CellGroup>
-          <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
-            onSubmitEditing={() => { if (issue === null) void choose(name); }}
-            action={name.trim() !== '' && <IconButton icon="increase" label="追加" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
-        </CellGroup>
+        <View>
+          <CellGroup>
+            <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
+              onSubmitEditing={() => { if (issue === null) void choose(name); }}
+              action={name.trim() !== '' && <IconButton icon="increase" label="追加" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
+          </CellGroup>
+          <Tip id="invite" points="up" />
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
           {people.filter(({ id }) => id !== SELF_ID).map((person) => (
             <Button key={person.id} size="small" tone="surface" label={personLabel(person)} busy={busy} style={{ maxWidth: '100%' }} onPress={() => { void choose(personLabel(person)); }} />

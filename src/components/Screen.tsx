@@ -5,6 +5,8 @@ import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
 import { Dial } from './Dial';
 import { Fade } from './Fade';
+import { Tip } from './Tip';
+import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
@@ -226,8 +228,9 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
               </ScrollView>
               {turning && (
                 <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>
+                  <Tip id="dial" points="down" />
                   <View onTouchEnd={dial.keep}>
-                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={turning.onChange} />
+                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
                   </View>
                 </View>
               )}

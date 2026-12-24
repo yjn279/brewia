@@ -2,7 +2,7 @@ import { SELF_ID } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Person, Preset, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, startSession, suggestionDeltas, timerSuggestion, timerTip, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
+import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, startSession, suggestionDeltas, timerSuggestion, timerTips, knownTips, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -108,19 +108,28 @@ describe('タイマー画面の状態', () => {
     expect(applySuggestion(notesEdited)).toBe(notesEdited);
     expect(history[0].waterWeight).toBe(250);
   });
-  it('次の操作の吹き出しは、用意では数字か反映、計測中は投目のボタンの次の役目の、どれか 1 つになる', () => {
-    expect(timerTip({ status: 'loading' })).toBeNull();
-    expect(timerTip(prepareTimer({ beans: [], brews: [], presets: [] }, null))).toBe('number');
-    expect(timerTip(prepareTimer({ beans, brews: [brew(1, 1, { tastes: own(0, 0) })], presets: [] }, beans[0]))).toBe('number');
-    const suggested = prepareTimer({ beans, brews: [brew(1, 1, { tastes: own(1, 0) })], presets: [] }, beans[0]);
-    expect(timerTip(suggested)).toBe('apply');
-    expect(timerTip(applySuggestion(suggested))).toBe('number');
+  it('いまの状態に当てはまる吹き出しを出す', () => {
+    const snapshot = { beans, brews: [brew(1, 1, { tastes: own(0, 0) })], presets: [] };
+    expect(timerTips({ status: 'loading' })).toEqual([]);
+    expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [] }, null))).toEqual(['number', 'start', 'bean']);
+    expect(timerTips(prepareTimer(snapshot, beans[0]))).toEqual(['number', 'start']);
+    const suggested = prepareTimer({ ...snapshot, brews: [brew(1, 1, { tastes: own(1, 0) })] }, beans[0]);
+    expect(timerTips(suggested)).toEqual(['apply', 'start']);
+    expect(timerTips(applySuggestion(suggested))).toEqual(['number', 'start']);
     const running = (now: TimerSession, endedAt: number | null = null): TimerState => ({ status: 'running', bean: beans[1], session: now, endedAt, saveFailed: false });
-    expect(timerTip(running(session))).toBe('pourEnd');
-    expect(timerTip(running(advanceSession(session, 21000)))).toBe('pourStart');
-    expect(timerTip(running(advanceSession(advanceSession(session, 21000), 41000)))).toBe('pourEnd');
-    expect(timerTip(running(session, 21000))).toBeNull();
-    expect(timerTip({ status: 'finished', beans, brews: [], bean: beans[1], brew: brew(5, 2), people, session })).toBeNull();
+    expect(timerTips(running(session))).toEqual(['pourEnd']);
+    expect(timerTips(running(advanceSession(session, 21000)))).toEqual(['pourStart', 'finish']);
+    expect(timerTips(running(advanceSession(advanceSession(session, 21000), 41000)))).toEqual(['pourEnd']);
+    expect(timerTips(running(session, 21000))).toEqual([]);
+    expect(timerTips({ status: 'finished', beans, brews: [], bean: beans[1], brew: brew(5, 2), people, session })).toEqual(['review']);
+  });
+  it('豆も記録もない人は何も知らず、ほかの人は、最初の一杯までのことと、使ったことのある機能を知っている', () => {
+    const empty = { beans: [], brews: [], people, presets: [], session: null };
+    expect(knownTips(empty)).toEqual([]);
+    const known = knownTips({ ...empty, beans });
+    expect(known).toEqual(expect.arrayContaining(['number', 'finish', 'record']));
+    for (const id of ['photo', 'people', 'invite', 'savePreset', 'preset', 'filter'] as const) expect(known).not.toContain(id);
+    expect(knownTips({ ...empty, brews: [brew(1, null)], people: [...people, { id: 2, name: 'はるか', counts: [] }] })).toEqual(expect.arrayContaining(['number', 'people', 'invite']));
   });
   it('両軸 0 の提案には反映操作がない', () => {
     const state = prepareTimer({ beans, brews: [brew(1, 1, { tastes: own(0, 0) })], presets: [] }, beans[0]);
@@ -190,7 +199,7 @@ describe('プリセット', () => {
     expect(first.conditions).toEqual({ beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85 });
     expect(timerSuggestion(first)).toBeNull();
     expect(applySuggestion(first)).toBe(first);
-    expect(timerTip(first)).toBe('number');
+    expect(timerTips(first)).toContain('number');
     const second = choose(first, 2);
     expect(picked(second)).toEqual([2]);
     expect(second.conditions).toEqual({ beanWeight: 20, waterWeight: 180, grind: 30, waterTemp: 85 });

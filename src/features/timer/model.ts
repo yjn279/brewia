@@ -6,7 +6,7 @@ import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pour
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
-import type { TipId } from '@/components/tips';
+import { BASICS, type TipId } from '@/components/tips';
 
 // 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
 type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
@@ -166,10 +166,25 @@ export function applySuggestion(state: ReadyState): ReadyState {
 // 投目のボタンを次に押すことを示す吹き出し。
 export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
 
-// いまの状態で、次の操作を示す吹き出し。用意では、反映できる提案があればその反映、なければ数字を決めること。計測中は、投目のボタン。
-export function timerTip(state: TimerState): TipId | null {
-  if (state.status === 'ready') return applySuggestion(state) === state ? 'number' : 'apply';
-  return state.status === 'running' && state.endedAt === null ? pourTip(state.session.pours) : null;
+// いまの状態に当てはまる吹き出し。どれを先に出すかは、吹き出しの優先の順で決まる。
+// 用意では、反映できる提案があればその反映、なければ数字を決めること。開始は、いつも当てはまる。豆とプリセットは、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
+export function timerTips(state: TimerState): readonly TipId[] {
+  if (state.status === 'ready') {
+    const tips: TipId[] = [applySuggestion(state) === state ? 'number' : 'apply', 'start'];
+    if (state.beans.length === 0) tips.push('bean');
+    if (state.presets.length > 0 && !selectedPreset(state.presets)) tips.push('preset');
+    return tips;
+  }
+  if (state.status === 'finished') return ['review'];
+  if (state.status !== 'running' || state.endedAt !== null) return [];
+  const tip = pourTip(state.session.pours);
+  return tip === 'pourStart' ? [tip, 'finish'] : [tip];
+}
+
+// 吹き出しの印がまだない人が、もう知っているはずの操作。豆も記録もない人は、何も知らない。ほかの人は、最初の一杯までのことと、使ったことのある機能を知っている。
+export function knownTips({ beans, brews, people, presets }: TimerSnapshot): readonly TipId[] {
+  if (beans.length === 0 && brews.length === 0) return [];
+  return [...BASICS, ...(people.length > 1 ? ['people', 'invite'] as const : []), ...(presets.length > 0 ? ['savePreset', 'preset'] as const : [])];
 }
 
 // 開始。1 投目の注ぎ始めを兼ねる。投目の予定は計測の中に写し、計測の途中では変えない。

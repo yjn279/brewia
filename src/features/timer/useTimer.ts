@@ -9,7 +9,7 @@ import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
-import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, pourTip, restoreTimer, startSession, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, knownTips, pourTip, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -47,7 +47,7 @@ export function useTimer() {
   }, [enqueue, update]);
   const refresh = useCallback(() => load(async () => {
     const snapshot = await readTimer(db);
-    await loadTips(snapshot.beans.length === 0 && snapshot.brews.length === 0);
+    await loadTips(knownTips(snapshot));
     return restoreTimer(snapshot, current.current);
   }), [load]);
 
@@ -68,6 +68,7 @@ export function useTimer() {
     enqueue(async () => {
       update(chooseBean(current.current, bean, beans));
       if (current.current.status === 'finished') write(bean?.id ?? null);
+      if (bean) finishTip('bean');
     }, (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
   };
   // id が null なら、プリセットを外す。
@@ -103,6 +104,7 @@ export function useTimer() {
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
+      finishTip('start');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));
   };
@@ -130,6 +132,7 @@ export function useTimer() {
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
       const { beans, brews, people } = await readTimer(db);
       update({ status: 'finished', beans, brews, bean: ended.bean, brew, people, session: ended.session });
+      finishTip('finish');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
     }, (cause) => {

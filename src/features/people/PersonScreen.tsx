@@ -86,7 +86,7 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
   });
   // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。
   const showTips = () => { resetTips(); router.dismissTo('/'); };
-  // 吹き出しの印を先に消す。印だけが消えても、豆か記録が残っていれば吹き出しは出ない。
+  // 吹き出しの印を先に消す。印だけが消えても、次の読み込みで決め直すだけで、データは失わない。
   const clear = async () => {
     await forgetTips();
     await clearAll();
