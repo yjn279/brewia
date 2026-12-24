@@ -1503,6 +1503,12 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "いつもの", "次の一杯でも選ばれたまま")
         let row = settled(element("1 投目の予定"))
         XCTAssertGreaterThan(row.minY, apply.maxY, "予定は「反映」の下に続く")
+        tap("開始")
+        waitUntil("予定が投目の場所に収まる") { abs(element("1 投目").frame.minY - (row.minY - apply.height - 12)) < 1 }
+        tap("計測をやめる")
+        tap("やめる")
+        assertSameFrame(settled(button("提案を反映")), apply, "計測をやめると「反映」が戻る")
+        assertSameFrame(settled(element("1 投目の予定")), row, "予定も「反映」の下に戻る")
         tap(button("提案を反映"))
         waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 12)) < 1 }
         XCTAssertEqual(value(button("挽き目")), "19 クリック")
