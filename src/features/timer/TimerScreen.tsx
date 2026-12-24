@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { Fragment, useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
 import { Blank, Button, CellGroup, ConditionCells, Fade, Header, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
@@ -102,17 +102,17 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<>
-        <Header key={round} {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
+      header={<Fragment key={round}>
+        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
         {!finished && (
-          <Fade key={round} appears={appears}>
+          <Fade appears={appears}>
             <View style={{ paddingHorizontal: theme.space.edge }}>
               <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
                 uncovers={running !== null && seen.from === 'finished'} />
             </View>
           </Fade>
         )}
-      </>}
+      </Fragment>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <TimerControls state={state} />}>
       <SurfaceAppears value={finished !== null}>
         {finished && (
