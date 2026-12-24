@@ -22,42 +22,46 @@ body{max-width:430px;margin:0 auto;font:1rem/calc(24/17) -apple-system,BlinkMacS
 button,textarea{font:inherit;color:inherit;border:0;border-radius:0;background:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-#page,#gone{--pad:20px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:24px var(--pad) 0}
-@media(max-width:359px){#page,#gone{--pad:16px}}
+/* 見出し・図・メモ・「送る」・プライバシーポリシーを 1 画面に収める。高さが足りなければ図だけを縮め、余ればメモの欄を広げる。文字が大きくて入らないときは、縦に送る。 */
+#page,.end{--pad:20px;display:flex;flex-direction:column;min-height:100vh;min-height:100svh;padding:max(12px,env(safe-area-inset-top)) var(--pad) max(4px,env(safe-area-inset-bottom))}
+@media(max-width:359px){#page,.end{--pad:16px}}
+#page{gap:12px}
 .cap{font-size:calc(13rem/17);line-height:calc(18/13);color:var(--muted)}
-#whose{overflow-wrap:anywhere}
-h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:calc(32rem/17);line-height:1.25;font-weight:700}
+header{overflow-wrap:anywhere}
+h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:calc(32rem/17);line-height:1.25;font-weight:700;word-break:keep-all}
+@media(max-height:620px){h1{font-size:calc(24rem/17)}}
+#when{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#origin{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:2px}
+#origin i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:50%}
 /* 名前と値を持つ面。欄の文字が 16px より小さいと、iPhone が欄を押したときに画面を拡大する。 */
-.cell{position:relative;display:block;padding:10px 16px;border-radius:20px;background:var(--fill);cursor:text}
-.cell textarea{display:block;width:100%;min-width:0;outline:0;font-size:max(16px,1rem)}
+.cell{position:relative;flex:1 0 auto;display:flex;flex-direction:column;gap:2px;max-height:calc(38px + 90rem/17);padding:10px 16px;border-radius:20px;background:var(--fill);cursor:text}
+.cell textarea{flex:1 0 calc(48rem/17);width:100%;min-width:0;outline:0;font-size:max(16px,1rem);resize:none}
 .cell ::placeholder{color:var(--ink);opacity:1}
 .cell :focus::placeholder{opacity:0}
-.cell .cap{display:block;margin-bottom:2px}
-/* 招待を渡した人の名前。アプリの、飲んだ人の並びで選んでいる名前と同じ形。 */
-#to{align-self:center;max-width:100%;margin-top:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:10px 16px;border-radius:22px;font-weight:600;color:var(--on-primary);background:var(--primary)}
 #count{position:absolute;top:10px;right:16px;font-variant-numeric:tabular-nums}
 #count.over{color:var(--danger)}
-/* メモの欄は、同じ文字を持つ見えない写しと重ねて、中身の高さまで伸ばす。 */
-.grow{display:grid;min-height:72px}
-.grow::after{content:attr(data-text) " ";visibility:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-size:max(16px,1rem)}
-.grow::after,.grow textarea{grid-area:1/1;overflow:hidden;resize:none;overflow-wrap:anywhere}
-.policy{align-self:center;margin:8px 0;padding:13px 12px;text-decoration:none}
-.foot{position:sticky;bottom:0;z-index:5;margin:auto calc(-1*var(--pad)) 0;padding:12px var(--pad) max(12px,env(safe-area-inset-bottom));background:var(--bg)}
+.foot{display:flex;flex-direction:column;margin-top:auto}
 #error{padding-bottom:12px;text-align:center;color:var(--danger)}
-#status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.policy{align-self:center;padding:8px 12px;text-decoration:none}
 #send{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;padding:8px 16px;border-radius:28px;font-weight:600;color:var(--on-primary);background:var(--primary)}
 #send:disabled{color:var(--on-off);background:var(--off);cursor:default}
-#send.busy,#send.sent{color:var(--on-primary);background:var(--primary)}
+#send.busy{color:var(--on-primary);background:var(--primary)}
 #send:not(:disabled):active{opacity:.6}
-#send svg{display:none;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-#send.busy .spin{display:block;animation:spin .8s linear infinite}
-#send.sent .check{display:block}
+#send svg{display:none;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+#send.busy svg{display:block;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
-#gone{align-items:center;justify-content:center;padding-bottom:80px;text-align:center}
-#gone svg{margin-bottom:24px;fill:var(--faint)}
-#gone strong{margin-bottom:4px;font-weight:600}
+/* 書く画面の代わりに出す、終わりの画面。 */
+.end{align-items:center;justify-content:center;padding-bottom:80px;text-align:center}
+.end svg{margin-bottom:24px;fill:var(--faint)}
+.end strong{margin-bottom:4px;font-weight:600}
+#done svg{fill:var(--primary);stroke:var(--on-primary);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+#rewrite{margin-top:16px;padding:13px 16px;text-decoration:underline;text-underline-offset:.2em}
 /* 味わいの図。面は縦の送りだけを通し、丸をつかんだ指は、丸だけが受け取る。丸・点・軸の言葉は、中心を (0, 0) に置いて動かす。 */
-#taste{position:relative;margin:20px 0;border-radius:20px;background:var(--fill);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#taste{position:relative;flex:none;width:100%;aspect-ratio:1;border-radius:20px;background:var(--fill);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@supports(width:1cqh){
+.plane{--most:calc(min(100vw,430px) - 2*var(--pad));flex:1000 1 0;display:flex;align-items:center;justify-content:center;min-height:min(180rem/17,var(--most));max-height:var(--most);container-type:size}
+#taste{width:min(100cqw,100cqh)}
+}
 #taste>*{position:absolute;left:0;top:0}
 .axes{width:100%;height:100%;fill:none;stroke:var(--dot);stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .point,.ball{border-radius:50%;pointer-events:none;will-change:transform}
@@ -73,26 +77,31 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 </style>
 </head>
 <body>
-<main id="page">
-  <header><p id="whose" class="cap" hidden></p><h1 id="title"></h1></header>
-  <p id="to" hidden></p>
-  <div id="taste" role="group" aria-label="味わい">
-    <svg class="axes" aria-hidden="true"><path/></svg>
-    <span id="again" hidden>もう一度押すと取り消します</span>
+<main id="page" hidden>
+  <header><p id="when" class="cap"></p><h1 id="title"></h1><p id="origin" class="cap"></p></header>
+  <div class="plane">
+    <div id="taste" role="group" aria-label="味わい">
+      <svg class="axes" aria-hidden="true"><path/></svg>
+      <span id="again" hidden>もう一度押すと取り消します</span>
+    </div>
   </div>
-  <label class="cell"><span class="cap">メモ</span><span class="grow"><textarea id="notes" rows="1" placeholder="-" aria-label="メモ" aria-describedby="count"></textarea></span><span id="count" class="cap" hidden></span></label>
-  <a class="cap policy" href="/privacy/">プライバシーポリシー</a>
+  <label class="cell"><span class="cap">メモ</span><textarea id="notes" rows="2" placeholder="-" aria-label="メモ" aria-describedby="count"></textarea><span id="count" class="cap" hidden></span></label>
   <div class="foot">
     <p id="error" role="alert" hidden></p>
-    <p id="status" role="status"></p>
     <button type="button" id="send" disabled>
-      <svg class="spin" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>
-      <svg class="check" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.7 4.7 9.5-9.7"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>
       <span id="send-label">送る</span>
     </button>
+    <a class="cap policy" href="/privacy/" target="_blank" rel="noopener">プライバシーポリシー</a>
   </div>
 </main>
-<div id="gone" role="alert" hidden>
+<div id="done" class="end" role="alert" hidden>
+  <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="36" stroke="none"/><path d="m22 37 10 10 19-20" fill="none"/></svg>
+  <strong>送りました</strong>
+  <p>このページは閉じて大丈夫です。</p>
+  <button type="button" id="rewrite" class="cap">書き直す</button>
+</div>
+<div id="gone" class="end" role="alert" hidden>
   <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="15" cy="15" r="15"/><circle cx="48" cy="15" r="15"/><circle cx="81" cy="15" r="15"/><circle cx="15" cy="48" r="15"/><circle cx="48" cy="48" r="15"/><circle cx="81" cy="48" r="15"/><circle cx="15" cy="81" r="15"/><circle cx="48" cy="81" r="15"/><circle cx="81" cy="81" r="15"/></svg>
   <strong>この招待は使えません</strong>
   <p class="cap">新しい招待をもらってください</p>
@@ -112,24 +121,53 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   const [token, note = ''] = location.hash.slice(1).split('.');
   addEventListener('hashchange', () => location.reload());
 
-  // ---- 見出しと、招待を渡した人の名前。添え書きは { by, bean, to } の JSON の base64url。読めない添え書きは、ないものとして扱う。
+  // ---- 見出し。添え書きは、飲んだ相手 by、豆の名前 bean、日付 on（20261224 の形の数）、生産国 from、ロースター shop、焙煎度 roast の JSON の base64url。
+  // どれもなくてよく、読めないものは、ないものとして扱う。生産国と焙煎度は、アプリの選択肢（src/domain/choices.ts）の識別子。
+  const COUNTRIES = {
+    "brazil": "🇧🇷 ブラジル", "burundi": "🇧🇮 ブルンジ", "colombia": "🇨🇴 コロンビア", "costa_rica": "🇨🇷 コスタリカ", "el_salvador": "🇸🇻 エルサルバドル",
+    "ethiopia": "🇪🇹 エチオピア", "guatemala": "🇬🇹 グアテマラ", "honduras": "🇭🇳 ホンジュラス", "indonesia": "🇮🇩 インドネシア", "jamaica": "🇯🇲 ジャマイカ",
+    "kenya": "🇰🇪 ケニア", "nicaragua": "🇳🇮 ニカラグア", "panama": "🇵🇦 パナマ", "papua_new_guinea": "🇵🇬 パプアニューギニア", "rwanda": "🇷🇼 ルワンダ",
+    "tanzania": "🇹🇿 タンザニア", "vietnam": "🇻🇳 ベトナム", "yemen": "🇾🇪 イエメン", "blended": "ブレンド"
+  };
+  const ROASTS = {
+    "light": ["#BA8D5D", "ライトロースト"], "cinnamon": ["#AD7C4E", "シナモンロースト"], "medium": ["#9E6C41", "ミディアムロースト"], "high": ["#8D5D37", "ハイロースト"],
+    "city": ["#7B4F2F", "シティロースト"], "full_city": ["#68432B", "フルシティロースト"], "french": ["#533728", "フレンチロースト"], "italian": ["#3D2D27", "イタリアンロースト"]
+  };
   const readNote = () => {
     try {
       const bytes = Uint8Array.from(atob(note.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
-      const { by, bean, to } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      const text = (value) => (typeof value === 'string' ? value.trim() : '');
-      return { by: text(by), bean: text(bean), to: text(to) };
+      return Object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
     } catch {
-      return { by: '', bean: '', to: '' };
+      return {};
     }
   };
-  const { by, bean, to } = readNote();
-  const whose = by ? `${by}の一杯` : 'この一杯';
-  $('title').textContent = bean || whose;
-  $('whose').textContent = whose;
-  $('whose').hidden = !(by && bean);
-  $('to').textContent = to;
-  $('to').hidden = to === '';
+  const written = readNote();
+  const text = (key) => (typeof written[key] === 'string' ? written[key].trim() : '');
+  // 年は、今年と違うときだけ付ける。
+  const day = () => {
+    const [, year, month, date] = String(written.on).match(/^(\d{4})(\d{2})(\d{2})$/) ?? [];
+    if (!year) return '';
+    return `${Number(year) === new Date().getFullYear() ? '' : `${year}年`}${Number(month)}月${Number(date)}日に`;
+  };
+  const by = text('by');
+  // 言葉の切れ目でだけ行を分けられるように、見えない切れ目（U+200B）でつなぐ。
+  const when = [day(), by ? `${by}さんと` : '一緒に', '飲んだコーヒー'].join('\u200b');
+  $('title').textContent = text('bean') || when;
+  $('when').textContent = when;
+  $('when').hidden = text('bean') === '';
+  const origin = (words, color) => {
+    if (!words) return;
+    const item = document.createElement('span');
+    if (color) item.append(document.createElement('i'));
+    if (color) item.firstChild.style.background = color;
+    item.append(words);
+    $('origin').append(item);
+  };
+  const known = (table, key) => (Object.hasOwn(table, text(key)) ? table[text(key)] : undefined);
+  const [roastColor, roast] = known(ROASTS, 'roast') ?? [];
+  origin(known(COUNTRIES, 'from'));
+  origin(text('shop'));
+  origin(roast, roastColor);
 
   // ---- この端末に置くもの。置けない端末（非公開の閲覧など）では、置かずに続ける。
   const read = (key) => {
@@ -147,10 +185,12 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   const KEY = `invite:${token}`;
   const saved = read(KEY);
 
-  // ---- 状態。sent は最後に送った内容で、まだなら null。
+  // ---- 状態。sent は最後に送った内容で、まだなら null。rewriting は、送ったあとに書き直しているか。
   let taste = saved?.taste ?? null; // [行, 列]。行は上（濃い）から、列は左（酸味）から数える。
   let sent = saved?.sent ?? null;
   let busy = false;
+  let rewriting = false;
+  let closing;
   notes.value = saved?.notes ?? '';
   const content = () => JSON.stringify([taste, notes.value]);
   const save = () => write(KEY, { taste, notes: notes.value, sent });
@@ -184,7 +224,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 
   const still = matchMedia('(prefers-reduced-motion:reduce)');
   const moving = () => ({ at: 0, speed: 0 });
-  // 丸の中心と直径、選べる場所を示す点の直径。
+  // 丸の中心と直径、選べる場所を示す点の直径。点は、触れている場所と、離すと収まる場所だけを大きくする。
   const x = moving();
   const y = moving();
   const size = moving();
@@ -208,8 +248,8 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     visit(x, left);
     visit(y, top);
     visit(size, disc + (held ? PLANE.hold : 0));
-    const target = near();
-    CELLS.forEach((cell, i) => visit(dots[i], same(target, cell) ? PLANE.near : target ? PLANE.point : same(touched, cell) ? PLANE.near : 0));
+    const target = near() ?? touched;
+    CELLS.forEach((cell, i) => visit(dots[i], same(target, cell) ? PLANE.near : PLANE.point));
   };
   const place = () => {
     const move = (element, left, top, scale = 1) => {
@@ -255,14 +295,13 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     };
     frame = requestAnimationFrame(step);
   };
-  // 幅と文字の大きさから、丸の大きさと押せる範囲を決める（アプリの tastePlane と同じ）。言葉は 2 文字。
+  // 図の一辺と文字の大きさから、丸の大きさと押せる範囲を決める（アプリの tastePlane と同じ）。言葉は 2 文字。
   const measure = () => {
     const word = parseFloat(getComputedStyle(words[0].element).fontSize);
     const wide = word * 2;
     const tall = (word * 18) / 13;
     const { inset, aside, clear, apart, line, head } = PLANE;
     side = map.clientWidth;
-    map.style.height = `${side}px`;
     const middle = side / 2;
     const room = middle - apart - inset - wide;
     const base = 2 * room + clear;
@@ -307,16 +346,17 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   };
   const render = () => {
     const length = [...notes.value].length;
-    const done = sent !== null && sent === content();
-    notes.parentElement.dataset.text = notes.value;
+    const unchanged = sent === content();
+    $('done').hidden = !unchanged || rewriting;
+    page.hidden = !$('done').hidden;
     count.hidden = length <= MAX_NOTES - 50;
     count.textContent = `${length}/${MAX_NOTES}`;
     count.classList.toggle('over', length > MAX_NOTES);
     notes.readOnly = busy;
 
-    send.disabled = busy || done || taste === null || length > MAX_NOTES;
-    send.className = busy ? 'busy' : done ? 'sent' : '';
-    $('send-label').textContent = done ? '送りました' : sent === null ? '送る' : '送り直す';
+    send.disabled = busy || unchanged || taste === null || length > MAX_NOTES;
+    send.className = busy ? 'busy' : '';
+    $('send-label').textContent = sent === null ? '送る' : '送り直す';
 
     CELLS.forEach((cell, i) => {
       const on = same(taste, cell);
@@ -330,9 +370,9 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     measure();
   };
   const edited = () => {
+    rewriting = sent !== null;
     save();
     showError('');
-    $('status').textContent = '';
     render();
   };
   const choose = (value) => {
@@ -344,7 +384,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   // 場所を押す。置いた場所をもう一度押したら、未記録に戻す。
   const press = (cell) => choose(same(taste, cell) ? null : cell);
   const showGone = () => {
-    page.hidden = true;
+    page.hidden = $('done').hidden = true;
     $('gone').hidden = false;
   };
 
@@ -445,10 +485,18 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
       return showError(failure);
     }
     sent = sending;
+    rewriting = false;
     save();
     render();
-    $('status').textContent = '送りました';
     navigator.vibrate?.(10);
+    // 送れたことを見せてから、タブを閉じる。閉じることを許さないブラウザでは、終わりの画面が残る。
+    closing = setTimeout(() => window.close(), 1200);
+  });
+  $('rewrite').addEventListener('click', () => {
+    clearTimeout(closing);
+    rewriting = true;
+    render();
+    settle();
   });
 
   if (token === '') return showGone();
