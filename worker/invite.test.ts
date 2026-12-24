@@ -66,6 +66,7 @@ function fakeInvites() {
         isOpen: async () => invite.isOpen(),
         read: async (...args) => structuredClone(invite.read(...args)),
         write: async (...args) => invite.write(...args),
+        cancel: async (...args) => invite.cancel(...args),
       };
     },
   };
@@ -114,9 +115,12 @@ async function issue(env: Env): Promise<Issued & { token: string }> {
   return { ...issued, token: issued.url.split('#')[1] };
 }
 
-function read(env: Env, id: string, key?: string): Promise<Response> {
-  return call(env, `/api/invitations/${id}`, { headers: key === undefined ? {} : { Authorization: `Bearer ${key}` } });
+function manage(method: 'GET' | 'DELETE') {
+  return (env: Env, id: string, key?: string): Promise<Response> =>
+    call(env, `/api/invitations/${id}`, { method, headers: key === undefined ? {} : { Authorization: `Bearer ${key}` } });
 }
+const read = manage('GET');
+const cancel = manage('DELETE');
 
 async function answerOf(env: Env, { id, key }: Issued) {
   return (await (await read(env, id, key)).json()).answer;
@@ -336,26 +340,46 @@ describe('開いたときの確認', () => {
     await check(env, { token: secret('A') });
     await send(env, answer(secret('A')));
     await read(env, '0'.repeat(64), secret('A'));
+    await cancel(env, '0'.repeat(64), secret('A'));
     expect([...slots.values()].every(({ values, alarmAt }) => values.size === 0 && alarmAt === null)).toBe(true);
   });
 });
 
-describe('アプリが読む', () => {
-  it('鍵なし・誤った鍵・別の招待の鍵・token・存在しない id・形の誤った id は、同じ 404', async () => {
+describe('アプリが鍵で読む・取り消す', () => {
+  it.each([['読む', read], ['取り消す', cancel]])('%s: 鍵なし・誤った鍵・別の招待の鍵・token・存在しない id・形の誤った id は、同じ 404 で、中身は変わらない', async (_, act) => {
     const { env } = fake();
     const invite = await issue(env);
     const other = await issue(env);
+    await send(env, answer(invite.token));
     const refused = [
       ...[undefined, '', secret('x'), other.key, invite.token].map((key) => [invite.id, key] as const),
       ['0'.repeat(64), invite.key] as const,
       [invite.token, invite.key] as const,
     ];
     for (const [id, key] of refused) {
-      const response = await read(env, id, key);
+      const response = await act(env, id, key);
       expect(response.status).toBe(404);
       expect(await response.text()).toBe('');
       expectCommonHeaders(response);
     }
+    expect((await answerOf(env, invite)).notes).toBe('華やか');
+    expect(await answerOf(env, other)).toBeNull();
+  });
+
+  it('取り消すと、中身がすぐにすべて消え、読む・確かめる・書く・もう一度取り消すのすべてが 404 になる。ほかの招待は変わらない', async () => {
+    const { env, slots } = fake();
+    const [invite, other] = [await issue(env), await issue(env)];
+    for (const { token } of [invite, other]) await send(env, answer(token));
+    const response = await cancel(env, invite.id, invite.key);
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expectCommonHeaders(response);
+    expect(slots.get(invite.id)!.values.size).toBe(0);
+    for (const refused of [
+      await read(env, invite.id, invite.key), await check(env, { token: invite.token }), await send(env, answer(invite.token)), await cancel(env, invite.id, invite.key),
+    ]) expect(refused.status).toBe(404);
+    expect(slots.get(invite.id)!.values.size).toBe(0);
+    expect((await answerOf(env, other)).notes).toBe('華やか');
   });
 
   it('ページの道筋からは、書いた内容を読めない', async () => {
@@ -369,7 +393,7 @@ describe('アプリが読む', () => {
 });
 
 describe('期限', () => {
-  it('7 日を過ぎると、消える前でも、読む・確かめる・書くのすべてが 404', async () => {
+  it('7 日を過ぎると、消える前でも、読む・確かめる・書く・取り消すのすべてが 404', async () => {
     const { env } = fake();
     const invite = await issue(env);
     await send(env, answer(invite.token));
@@ -379,6 +403,7 @@ describe('期限', () => {
     expect((await send(env, answer(invite.token))).status).toBe(204);
     clock.mockReturnValue(invite.expiresAt);
     expect((await read(env, invite.id, invite.key)).status).toBe(404);
+    expect((await cancel(env, invite.id, invite.key)).status).toBe(404);
     expect((await check(env, { token: invite.token })).status).toBe(404);
     expect((await send(env, answer(invite.token))).status).toBe(404);
   });
@@ -397,13 +422,13 @@ describe('期限', () => {
 });
 
 describe('使えない招待の扱い', () => {
-  it('中身の形が違う招待は、確かめる・書く・読むのすべてが、存在しない招待と同じ 404 で、期限のアラームで消える', async () => {
+  it('中身の形が違う招待は、確かめる・書く・読む・取り消すのすべてが、存在しない招待と同じ 404 で、期限のアラームで消える', async () => {
     const { env, slots } = fake();
     const invite = await issue(env);
     const slot = slots.get(invite.id)!;
     slot.values.clear();
     slot.values.set('invite', { keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answers: [] });
-    for (const response of [await check(env, { token: invite.token }), await send(env, answer(invite.token)), await read(env, invite.id, invite.key)]) {
+    for (const response of [await check(env, { token: invite.token }), await send(env, answer(invite.token)), await read(env, invite.id, invite.key), await cancel(env, invite.id, invite.key)]) {
       expect(response.status).toBe(404);
       expect(await response.text()).toBe('');
       expectCommonHeaders(response);
