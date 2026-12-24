@@ -132,6 +132,12 @@ describe('味わいの小さな印', () => {
     expect(Math.hypot(radius - centers[0], radius - centers[0]) + disc / 2).toBeLessThanOrEqual(radius);
   });
 
+  it('線が、端に置いた丸の外まで伸びて、印の地に収まる', () => {
+    const { side, half, centers, disc } = tasteMark;
+    expect(half - (centers[2] - centers[1]) - disc / 2).toBeGreaterThanOrEqual(2);
+    expect(half).toBeLessThan(side / 2);
+  });
+
   it('これまでの味わいの丸は、隣どうしで重ならない', () => {
     expect(tasteMark.centers[1] - tasteMark.centers[0]).toBeGreaterThan(tasteMark.history.most);
   });
