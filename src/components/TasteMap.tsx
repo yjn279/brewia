@@ -198,7 +198,7 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, hold,
   return (
     <>
       {cells.map(({ key, row, column, taste }) => (
-        <Bead key={key} x={centers[column]} y={centers[row]} size={sameTaste(near, taste) ? tasteMap.near : near !== null ? tasteMap.point : sameTaste(touched, taste) ? tasteMap.near : 0}
+        <Bead key={key} x={centers[column]} y={centers[row]} size={sameTaste(near ?? touched, taste) ? tasteMap.near : tasteMap.point}
           largest={tasteMap.near} color={colors.tickMajor} still={still} />
       ))}
       {people.map((candidate) => {
@@ -284,7 +284,7 @@ function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, movin
           </Animated.View>
         </At>
       )}
-      {grip && <Grip {...grip} ball={ball} spot={{ x, y }} size={disc + 2 * tasteMap.reach} range={{ low, high }} onHold={setHeld} onLetGo={letGo} />}
+      {grip && <Grip {...grip} ball={ball} spot={{ x, y }} size={disc + 2 * tasteMap.reach} range={{ low, high }} still={still} onHold={setHeld} onLetGo={letGo} />}
     </>
   );
 }
@@ -292,14 +292,14 @@ function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, movin
 // 丸をつかむ範囲。四方に遊びを持つ縦横のスクロールで、触れた指はどの向きに動かしてもこのスクロールが取り、本文の送り・戻るスワイプ・タブのページ送りは始まらない。
 // スクロールの位置は丸の中心の計算（Ball）に入っているので、丸は指に付いて動く。動かさずに離したら、押した位置を onTap に渡す。
 // onHold は触れているか、onLetGo は指が離れたこと。つかんでいる途中でこの範囲がなくなったときも、手放して onLetGo を呼ぶ（スクロールの終わりは届かない）。
-function Grip({ ball, spot, size, range: { low, high }, onHold, onLetGo, onTap, onMove, onDrop }: GripInput & {
-  ball: Ball; spot: Spot; size: number; range: { low: number; high: number }; onHold: (held: boolean) => void; onLetGo: () => void;
+function Grip({ ball, spot, size, range: { low, high }, still, onHold, onLetGo, onTap, onMove, onDrop }: GripInput & {
+  ball: Ball; spot: Spot; size: number; range: { low: number; high: number }; still: boolean; onHold: (held: boolean) => void; onLetGo: () => void;
 }) {
-  const { play } = useTheme().tasteMap;
+  const { motion: { spring }, tasteMap: { play } } = useTheme();
   const frame = useRef<HostInstance>(null);
   const [offset] = useState(() => ball.start);
   const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { x: ball.pull.x, y: ball.pull.y } } }], { useNativeDriver: true, listener: ball.follow }));
-  useLayoutEffect(() => { ball.update({ low, high, onMove, onDrop: (at) => { onLetGo(); onDrop(at); } }); });
+  useLayoutEffect(() => { ball.update({ low, high, still, spring, onMove, onDrop: (at) => { onLetGo(); onDrop(at); } }); });
   useLayoutEffect(() => () => { ball.cancel(); onLetGo(); }, [ball, onLetGo]);
   const tap = (pageX: number, pageY: number) => {
     const rect = frame.current?.getBoundingClientRect();
@@ -328,24 +328,24 @@ function Grip({ ball, spot, size, range: { low, high }, onHold, onLetGo, onTap, 
         onScrollBeginDrag={ball.begin}
         onScrollEndDrag={ball.end}
       >
-        <Pressable accessible={false} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)}
+        <Pressable accessible={false} onTouchStart={ball.touch} onTouchMove={ball.slip} onTouchCancel={ball.lose} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)}
           onPress={({ nativeEvent: { pageX, pageY } }) => tap(pageX, pageY)} style={StyleSheet.absoluteFill} />
       </Animated.ScrollView>
     </View>
   );
 }
 
-// これまでの味わい。味わいの図と同じ平面に、選んだ回数が多いほど大きい丸を置き、選んだことのない場所は灰色の点にする。
+// これまでの味わい。味わいの図と同じ平面に、選んだ回数が多いほど大きい丸を置き、選んだことのない場所には、味わいの図と同じ点を置く。
 // 開いたときに点からふくらむ。読むだけなので面を敷かず、全体を 1 つの要素として読み上げる。
 export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
-  const { colors, tasteHistory } = useTheme();
+  const { colors, tasteHistory: { side, most }, tasteMap: { point } } = useTheme();
   const still = useReduceMotion();
   return (
     <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}>
-      <Plane size={tasteHistory.side}>
+      <Plane size={side}>
         {({ centers }) => cells.map(({ key, row, column, taste }) => (
-          <Bead key={key} x={centers[column]} y={centers[row]} size={historySize(tasteHistory, counts, taste)} from={tasteHistory.least} largest={tasteHistory.most}
-            color={tasteCount(counts, taste) > 0 ? colors.accent : colors.faint} still={still} />
+          <Bead key={key} x={centers[column]} y={centers[row]} size={historySize({ least: point, most }, counts, taste)} from={point} largest={most}
+            color={tasteCount(counts, taste) > 0 ? colors.accent : colors.tickMajor} still={still} />
         ))}
       </Plane>
     </View>

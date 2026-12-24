@@ -10,11 +10,12 @@ function setup() {
   const ball = new Ball({ x: 181, y: 181 }, { x: PLAY, y: PLAY });
   const center = ball.center(45, 317);
   const moves: Spot[] = [], drops: Spot[] = [];
-  ball.update({ low: 45, high: 317, onMove: (spot) => moves.push(spot), onDrop: (spot) => drops.push(spot) });
+  ball.update({ low: 45, high: 317, still: true, spring, onMove: (spot) => moves.push(spot), onDrop: (spot) => drops.push(spot) });
   // 動きの途中を待たずに、収まった形で確かめる。
   const place = (spot: Spot) => ball.place(spot, { shown: true, still: true, spring });
   place({ x: 181, y: 181 });
   const event = (offset: Spot, velocity = { x: 0, y: 0 }) => ({ nativeEvent: { contentOffset: offset, velocity } }) as Parameters<Ball['end']>[0];
+  const touch = (identifier: number, pageX: number, pageY: number, count = 1) => ({ timeStamp: 100, nativeEvent: { identifier, pageX, pageY, touches: Array(count).fill(null) } }) as unknown as Parameters<Ball['touch']>[0];
   let offset = ball.start;
   return {
     ball, place, moves, drops, event,
@@ -23,13 +24,21 @@ function setup() {
       const valueOf = (node: Animated.AnimatedInterpolation<number>) => (node as unknown as { __getValue: () => number }).__getValue();
       return { x: valueOf(center.x), y: valueOf(center.y) };
     },
-    grab: () => { offset = ball.start; ball.begin(); },
+    // 指が触れ、スクロールが数え始めるまでに (dx, dy) 動く。taken は、指の知らせが取り上げられてから数え始めるまでの時間（ミリ秒）。
+    grab: (dx = 0, dy = 0, taken: number | null = null) => {
+      offset = ball.start;
+      ball.touch(touch(1, 200, 400));
+      ball.touch(touch(2, 50, 50, 2));
+      ball.slip(touch(2, 90, 90, 2));
+      (taken === null ? ball.slip : ball.lose)(touch(1, 200 + dx, 400 + dy));
+      ball.begin({ timeStamp: 100 + (taken ?? 40) });
+    },
     drag: (dx: number, dy: number) => {
       offset = { x: offset.x - dx, y: offset.y - dy };
       ball.pull.setValue(offset);
       ball.follow(event(offset));
     },
-    release: () => ball.end(event(offset)),
+    release: (velocity?: Spot) => ball.end(event(offset, velocity)),
   };
 }
 
@@ -45,6 +54,38 @@ describe('つかんで動かす丸', () => {
     expect(seen()).toEqual({ x: 121, y: 111 });
     place({ x: 88, y: 88 });
     expect(seen()).toEqual({ x: 88, y: 88 });
+  });
+
+  it('スクロールが数え始めるまでに指が動いた分も、追い付いて動く', () => {
+    const { grab, drag, release, place, seen, moves, drops } = setup();
+    grab(60, -10);
+    expect(seen()).toEqual({ x: 241, y: 171 });
+    drag(40, -20);
+    expect(moves).toEqual([{ x: 281, y: 151 }]);
+    release();
+    expect(drops).toEqual([{ x: 281, y: 151 }]);
+    place({ x: 274, y: 181 });
+    expect(seen()).toEqual({ x: 274, y: 181 });
+    grab(-30, 0);
+    drag(-50, 0);
+    expect(seen()).toEqual({ x: 194, y: 181 });
+  });
+
+  it('数え始める前に指の知らせが取り上げられたら、測れなかった時間の動きを、離したときの速さで補う', () => {
+    const { grab, drag, release, drops } = setup();
+    // 取り上げられてから 46 ミリ秒。ふだんの遅れの 16 ミリ秒を引いた 30 ミリ秒を補う。
+    grab(20, 0, 46);
+    drag(30, 0);
+    release({ x: -1.5, y: 0 });
+    expect(drops).toEqual([{ x: 181 + 20 + 30 + 45, y: 181 }]);
+  });
+
+  it.each([['ふだんの遅れの中で数え始めたとき', 12, { x: -1.5, y: 0 }], ['指を止めてから離したとき', 46, { x: 0, y: 0 }]])('%s は補わない', (_, taken, velocity) => {
+    const { grab, drag, release, drops } = setup();
+    grab(20, 0, taken);
+    drag(30, 0);
+    release(velocity);
+    expect(drops).toEqual([{ x: 231, y: 181 }]);
   });
 
   it('何度動かしても、置いた場所から指に付いて動く', () => {
@@ -73,7 +114,7 @@ describe('つかんで動かす丸', () => {
     drag(50, 0);
     ball.end(event({ x: PLAY - 50, y: PLAY }, { x: -speed, y: 0 }));
     ball.place({ x, y: 181 }, { shown: true, still: false, spring: themes.light.motion.spring });
-    const { velocity } = spring.mock.calls[0][1] as { velocity: Spot };
+    const { velocity } = spring.mock.lastCall![1] as { velocity: Spot };
     expect(velocity.x).toBeCloseTo(expected);
     expect(velocity.y).toBeCloseTo(0);
     spring.mockRestore();

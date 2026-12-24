@@ -28,7 +28,7 @@ const lightColors = {
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#CCBDAE',
   tickMajor: '#8D7B6D',
-  // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
+  // faint は、味わいの図の未記録の丸。
   faint: '#DCCFC1',
   danger: '#A3352B',
   // onTip は吹き出しの文と閉じる印。
@@ -160,7 +160,7 @@ const shared = {
   dial: { height: 76, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
   // 味わいの図の大きさ（pt）。寸法の決め方は src/components/taste.ts の tastePlane。
   // word は軸の言葉で、width は幅、scale は拡大の上限。inset は面の端から矢印の先まで、aside は矢印の線から軸の言葉まで、clear は軸の言葉から丸まで、apart は隣り合う丸どうしのすき間。
-  // arrow は矢印の線の太さ line と、先の長さ head。point は、丸をつかんでいるあいだに選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
+  // arrow は矢印の線の太さ line と、先の長さ head。point は、選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
   // hold は触れている丸に足す直径。reach は、丸をつかめる範囲が丸の外へ広がる長さ。play は、つかんだ丸を動かすスクロールの四方の遊びで、何度動かしても端に着かない長さ。
   // behind は、真ん中にほかの人の丸があるときに、未記録の丸を右と下へずらす長さ（丸の直径に対する比）。names は丸の中の名前で、most は行数の上限、least はどの行にも入れる文字数、margin は丸の縁までの左右のすき間、scale は拡大の上限。
   tasteMap: {
@@ -168,8 +168,8 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの図の大きさ（pt）。side は一辺。丸の直径は、一度も選んでいない場所で least、いちばん多く選んだ味わいで most。
-  tasteHistory: { side: 300, least: 10, most: 56 },
+  // これまでの味わいの図の大きさ（pt）。side は一辺、most はいちばん多く選んだ味わいの丸の直径。一度も選んでいない場所は、味わいの図と同じ点（tasteMap の point）。
+  tasteHistory: { side: 300, most: 56 },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8, history: { least: 2.5, most: 5.5 } },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、

@@ -148,10 +148,11 @@ describe('これまでの味わい', () => {
   const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
 
   it('丸の面積は、選んだ回数に比例して点より大きくなり、いちばん多い味わいで most になる', () => {
-    expect(historySize(tasteHistory, counts, { strength: 1, bias: -1 })).toBe(56);
-    expect(historySize(tasteHistory, counts, { strength: 0, bias: 0 })).toBeCloseTo(10 + 46 * Math.sqrt(3 / 5));
-    expect(historySize(tasteHistory, counts, { strength: 1, bias: 1 })).toBe(10);
-    expect(historySize(tasteHistory, [], { strength: 0, bias: 0 })).toBe(10);
+    const sizes = { least: 8, most: 56 };
+    expect(historySize(sizes, counts, { strength: 1, bias: -1 })).toBe(56);
+    expect(historySize(sizes, counts, { strength: 0, bias: 0 })).toBeCloseTo(8 + 48 * Math.sqrt(3 / 5));
+    expect(historySize(sizes, counts, { strength: 1, bias: 1 })).toBe(8);
+    expect(historySize(sizes, [], { strength: 0, bias: 0 })).toBe(8);
   });
   it('いちばん大きい丸が並んでも、重ならず、味わいの図の丸より大きくならない', () => {
     expect(tasteHistory.most).toBeLessThanOrEqual(planeAt(tasteHistory.side, 1).disc);
