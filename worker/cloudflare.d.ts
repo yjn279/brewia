@@ -6,6 +6,10 @@ declare module 'cloudflare:workers' {
         get<T>(key: string): T | undefined;
         put(key: string, value: unknown): void;
       };
+      sql: {
+        exec<Row>(query: string, ...bindings: (string | number)[]): { toArray(): Row[] };
+      };
+      transactionSync(callback: () => void): void;
       setAlarm(at: number): Promise<void>;
       deleteAlarm(): Promise<void>;
       deleteAll(): Promise<void>;

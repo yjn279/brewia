@@ -1,10 +1,13 @@
-// 味わいの受け渡し口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
+// 味わいの受け渡し口と、ログインと同期の受け口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
 // 入力ページの HTML は Worker に文字列として取り込む。
+import type { Account } from './account';
 import invitePage from './i.html';
+import { type AppleKey, type Identity, identify, parseGrant, revokeApple } from './identity';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
 import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
 import inputPage from './t.html';
 
+export { Account } from './account';
 export { Invite } from './invite';
 
 type KVNamespace = {
@@ -21,11 +24,14 @@ type Stub<Target, Method extends keyof Target> = {
   [Name in Method]: Target[Name] extends (...args: infer Args) => infer Result ? (...args: Args) => Promise<Awaited<Result>> : never;
 };
 
-export type Env = {
+export type Env = AppleKey & {
   INVITES: { getByName(name: string): Stub<Invite, 'create' | 'isOpen' | 'read' | 'write' | 'cancel'> };
+  ACCOUNTS: { getByName(name: string): Stub<Account, 'signIn' | 'signOut' | 'find' | 'erase' | 'sync'> };
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
+  SESSION_LIMITER: RateLimiter;
+  SYNC_LIMITER: RateLimiter;
 };
 
 // Worker のすべての応答に付ける。検索に載せず、途中で保存させない。
@@ -42,6 +48,7 @@ const MIN_TTL_SECONDS = 60;
 const ID_PATTERN = /^[0-9a-f]{64}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY_BYTES = 4096;
+const MAX_SYNC_BYTES = 1024 * 1024;
 const MAX_NOTES_LENGTH = 500;
 
 type Answer = {
@@ -234,6 +241,70 @@ async function answerInvite(request: Request, env: Env): Promise<Response> {
   return written ? new Response(null, { status: 204 }) : notFound();
 }
 
+function unauthorized(): Response {
+  return new Response(null, { status: 401 });
+}
+
+function badGateway(): Response {
+  return new Response(null, { status: 502 });
+}
+
+// ログインの鍵は「<アカウント名>.<乱数>」。アカウント名で置き場を引く。鍵がないか形が違えば null。
+async function readKey(request: Request, env: Env) {
+  const key = request.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})\.([A-Za-z0-9_-]{43})$/);
+  return key ? { account: env.ACCOUNTS.getByName(key[1]), hash: await sha256Hex(key[2]) } : null;
+}
+
+async function signIn(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.SESSION_LIMITER);
+  if (limited) return limited;
+  const grant = parseGrant(await readJson(request));
+  if (!grant) return badRequest();
+  let identity: Identity | null;
+  try {
+    identity = await identify(grant, env);
+  } catch {
+    return badGateway();
+  }
+  if (!identity) return unauthorized();
+  const name = await sha256Hex(identity.user);
+  const secret = randomSecret();
+  await env.ACCOUNTS.getByName(name).signIn(await sha256Hex(secret), identity.appleRefreshToken);
+  return json({ key: `${name}.${secret}` }, 200);
+}
+
+async function signOut(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.SESSION_LIMITER);
+  if (limited) return limited;
+  const key = await readKey(request, env);
+  return await key?.account.signOut(key.hash) ? new Response(null, { status: 204 }) : unauthorized();
+}
+
+async function sync(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.SYNC_LIMITER);
+  if (limited) return limited;
+  const key = await readKey(request, env);
+  return key ? key.account.sync(key.hash, await readText(request, MAX_SYNC_BYTES)) : unauthorized();
+}
+
+// Apple のログインなら、先に Apple へ取り消しを伝える。伝わらなければ、何も消さない。
+async function deleteAccount(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.SESSION_LIMITER);
+  if (limited) return limited;
+  const key = await readKey(request, env);
+  const login = await key?.account.find(key.hash);
+  if (!key || !login) return unauthorized();
+  if (login.appleRefreshToken !== null) {
+    try {
+      await revokeApple(login.appleRefreshToken, env);
+    } catch {
+      return badGateway();
+    }
+  }
+  await key.account.erase();
+  return new Response(null, { status: 204 });
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === '/i' && request.method === 'GET') return showInvitePage();
@@ -248,6 +319,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === '/api/invitations/answer' && request.method === 'POST') return answerInvite(request, env);
   const managing = pathname.match(/^\/api\/invitations\/([^/]+)$/);
   if (managing && ['GET', 'DELETE'].includes(request.method)) return manageInvite(request, env, managing[1]);
+  if (pathname === '/api/session' && request.method === 'POST') return signIn(request, env);
+  if (pathname === '/api/session' && request.method === 'DELETE') return signOut(request, env);
+  if (pathname === '/api/sync' && request.method === 'POST') return sync(request, env);
+  if (pathname === '/api/account' && request.method === 'DELETE') return deleteAccount(request, env);
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
   if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);

@@ -7,6 +7,9 @@
     "userInterfaceStyle": "automatic",
     "platforms": ["ios"],
     "owner": "yjn279",
+    "extra": {
+      "googleClientId": ""
+    },
     "ios": {
       "bundleIdentifier": "com.yjn279.brewia",
       "appleTeamId": "54NL57R2BY",

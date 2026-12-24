@@ -75,19 +75,21 @@ describe('wrangler.jsonc', () => {
     });
   });
 
-  it('招待は、無料プランで使える SQLite の Durable Object に置く', () => {
-    expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }] });
-    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }]);
+  it('招待とアカウントは、無料プランで使える SQLite の Durable Object に置く', () => {
+    expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }, { name: 'ACCOUNTS', class_name: 'Account' }] });
+    expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }, { tag: 'v2', new_sqlite_classes: ['Account'] }]);
   });
 
   it('KV は binding だけで ID を持たない', () => {
     expect(config.kv_namespaces).toEqual([{ binding: 'REQUESTS' }]);
   });
 
-  it('発行と入力の回数を IP ごとに絞る', () => {
+  it('発行、入力、ログイン、同期の回数を IP ごとに絞る', () => {
     expect(config.ratelimits).toEqual([
       { name: 'ISSUE_LIMITER', namespace_id: '1471', simple: { limit: 10, period: 60 } },
       { name: 'ANSWER_LIMITER', namespace_id: '1472', simple: { limit: 20, period: 60 } },
+      { name: 'SESSION_LIMITER', namespace_id: '1473', simple: { limit: 10, period: 60 } },
+      { name: 'SYNC_LIMITER', namespace_id: '1474', simple: { limit: 60, period: 60 } },
     ]);
   });
 
