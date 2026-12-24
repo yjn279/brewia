@@ -28,6 +28,14 @@
       "expo-router",
       "expo-sqlite",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "コーヒー豆の袋や豆を撮って、書かれた情報と焙煎度を読み取るためにカメラを使います。写真はこの iPhone の中だけで読み取り、残しません。",
+          "photosPermission": "選んだ写真から、コーヒー豆の袋に書かれた情報と焙煎度を読み取ります。写真はこの iPhone の中だけで読み取り、残しません。",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash.png",

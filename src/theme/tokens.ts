@@ -136,6 +136,7 @@ const icons = {
   edit: 'pencil',
   self: 'person.crop.circle',
   help: 'questionmark.circle',
+  photo: 'camera',
 } as const;
 
 export type IconName = keyof typeof icons;

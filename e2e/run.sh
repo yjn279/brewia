@@ -67,6 +67,16 @@ data=$(xcrun simctl get_app_container "$udid" com.yjn279.brewia data)
 
 # xcodebuild は project の中に控えを書くので、写しで流す。中身が変わったファイルだけを今の時刻で写し、テストのビルドに変更を気づかせる。
 rsync -rc --delete e2e/ "$cache/e2e/"
+
+# 写真から読み取るテストが選ぶ写真を、シミュレータの写真に入れる。入れ直すと増えるので、同じ写真を入れてあれば飛ばす。
+# 「書類」フォルダの中のファイルを渡すと、macOS の許可を待って止まるので、写しを渡す。それでも返ってこなければ 60 秒で切る。
+photos=$(cat e2e/photos/*.jpg | shasum)
+if [[ $(cat "$cache/photos-$udid" 2> /dev/null) != "$photos" ]]; then
+  perl -e 'alarm 60; exec @ARGV' xcrun simctl addmedia "$udid" "$cache"/e2e/photos/*.jpg ||
+    fail "シミュレータに見本の写真を入れられません。xcrun simctl shutdown '$simulator' で止めてから流し直してください。"
+  echo "$photos" > "$cache/photos-$udid"
+fi
+
 SECONDS=0
 status=0
 TEST_RUNNER_APP_DATA=$data TEST_RUNNER_SHOTS=$results/shots \

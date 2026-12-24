@@ -1,6 +1,6 @@
 // 保存値は安定した識別子（id）、画面の表示は日本語（label）。
 // 生産国は国旗の絵文字（flag）を持つ。ブレンドは 1 つの国ではないので国旗を持たない（null）。
-// 焙煎度の色は見た目の決まりとして src/theme/tokens.ts の roastColors に置く。
+// 焙煎度は、豆の色の明るさの基準（CIELAB の L*、lightness）を持つ。画面に出す色は、見た目の決まりとして src/theme/tokens.ts の roastColors に置く。
 export const COUNTRIES = [
   { id: 'brazil', label: 'ブラジル', flag: '🇧🇷' },
   { id: 'burundi', label: 'ブルンジ', flag: '🇧🇮' },
@@ -24,14 +24,14 @@ export const COUNTRIES = [
 ] as const;
 
 export const ROASTS = [
-  { id: 'light', label: 'ライト' },
-  { id: 'cinnamon', label: 'シナモン' },
-  { id: 'medium', label: 'ミディアム' },
-  { id: 'high', label: 'ハイ' },
-  { id: 'city', label: 'シティ' },
-  { id: 'full_city', label: 'フルシティ' },
-  { id: 'french', label: 'フレンチ' },
-  { id: 'italian', label: 'イタリアン' },
+  { id: 'light', label: 'ライト', lightness: 62 },
+  { id: 'cinnamon', label: 'シナモン', lightness: 56 },
+  { id: 'medium', label: 'ミディアム', lightness: 50 },
+  { id: 'high', label: 'ハイ', lightness: 44 },
+  { id: 'city', label: 'シティ', lightness: 38 },
+  { id: 'full_city', label: 'フルシティ', lightness: 32 },
+  { id: 'french', label: 'フレンチ', lightness: 26 },
+  { id: 'italian', label: 'イタリアン', lightness: 20 },
 ] as const;
 
 export const PROCESSES = [

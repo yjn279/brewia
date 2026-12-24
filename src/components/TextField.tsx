@@ -3,7 +3,7 @@ import { Pressable, TextInput, View, type HostInstance, type TextInputInstance, 
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface } from './Cell';
+import { CellSurface, FieldName, FROM_PHOTO } from './Cell';
 import { useScreenFocus } from './Screen';
 
 type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'onBlur' | 'accessibilityLabel' | 'accessibilityHint'> & {
@@ -19,6 +19,8 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
   required?: boolean;
   // error は入力した値の誤り。値を危険色にし、面の右上に短い語句を出す。全文は読み上げが告げる。
   error?: InputIssue;
+  // fromPhoto は、値が写真から入ったままの欄。
+  fromPhoto?: boolean;
   // action は面の右端に重ねる、押せる大きさのアイコンのボタン。
   action?: ReactNode;
   // revealRange は入力中にキーボードと下の帯の上に見せる範囲。欄のすぐ下に押すボタンがあるときに、欄とボタンを囲む範囲を渡す。省略すると欄そのもの。
@@ -28,7 +30,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
 // 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
 // 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
 // 末尾から書けるように、入力していない欄を押した指は、面が受け取って文字の欄を選ぶ。文字の欄に直に届くと、iOS がカーソルを押した位置に置き、末尾へ動かす指示が効かないことがある。
-export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, fromPhoto = false, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -62,7 +64,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         scrollEnabled={false}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={accessibilityLabel}
-        accessibilityHint={[accessibilityHint, missing && '未入力', error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
+        accessibilityHint={[accessibilityHint, missing && '未入力', fromPhoto && FROM_PHOTO, error && `エラー。${error.spoken}`].filter(Boolean).join('。')}
         allowFontScaling
         maxFontSizeMultiplier={theme.maxFontScale[variant]}
         selectionColor={theme.colors.text}
@@ -77,7 +79,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
       />
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         style={{ position: 'absolute', top: inset, left: theme.space.lg, right, flexDirection: 'row', justifyContent: 'space-between' }}>
-        <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : 'textMuted'}>{label}</AppText>
+        <FieldName label={label} missing={missing} fromPhoto={fromPhoto} />
         {error && <AppText variant="caption" tone="danger">{error.text}</AppText>}
       </View>
       {/* 値と同じ位置に、空なら「-」を、単位があれば見えない値に続けて単位を重ねる。欄の placeholder は読み上げの名前に混ざるので使わない。 */}
