@@ -12,8 +12,13 @@ export function confirm({ title, message, cancel = 'キャンセル', action, on
   show(title, message, [{ text: cancel, style: 'cancel' }, { text: action, style: 'destructive', onPress: onConfirm }]);
 }
 
+// 操作の結果の知らせ。action は、閉じるほかにできること。
+export function inform(title: string, message: string, action?: { text: string; onPress: () => void }) {
+  show(title, message, action ? [{ text: '閉じる', style: 'cancel' }, action] : [{ text: '閉じる' }]);
+}
+
 // 操作の失敗の知らせ。cause は控えに残す。
 export function failed(title: string, message: string, cause: unknown) {
   console.error(`${title}。`, cause);
-  show(title, message, [{ text: '閉じる' }]);
+  inform(title, message);
 }

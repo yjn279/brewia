@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface, SurfacePressable } from './Cell';
+import { CellSurface, FieldName, FROM_PHOTO, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
 import { Header } from './Header';
 import { Icon, IconButton } from './Icon';
@@ -16,6 +16,8 @@ type ChoiceCellProps = {
   spoken: string;
   // name は値の上に出す名前。
   name: string;
+  // fromPhoto は、値が写真から入ったままの欄。
+  fromPhoto?: boolean;
   // trailing は山形の左に添える印。読み上げの要素を持てる。
   trailing?: ReactNode;
   disabled?: boolean;
@@ -30,7 +32,7 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, fromPhoto = false, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body');
   const [open, setOpen] = useState(false);
@@ -43,7 +45,7 @@ export function ChoiceCell({ label, spoken, name, trailing, disabled = false, lo
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
         accessibilityValue={{ text: spoken }}
-        accessibilityHint={locked ? undefined : '選択肢を開きます'}
+        accessibilityHint={locked ? undefined : [fromPhoto && FROM_PHOTO, '選択肢を開きます'].filter(Boolean).join('。')}
         accessibilityState={locked ? undefined : { disabled, expanded: open }}
         disabled={locked ? undefined : disabled}
         onPress={locked ? undefined : () => { Keyboard.dismiss(); setOpen(true); }}
@@ -54,7 +56,7 @@ export function ChoiceCell({ label, spoken, name, trailing, disabled = false, lo
         minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.lg,
       }}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, gap: theme.space.hair }}>
-          <AppText variant="caption" tone={clear ? 'selectedMuted' : 'textMuted'}>{name}</AppText>
+          <FieldName label={name} selected={clear !== undefined} fromPhoto={fromPhoto} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
         </View>
         <Fade>
@@ -105,8 +107,8 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
 
 // 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
 // empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。
-export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, onChange, disabled }: {
-  label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean;
+export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, onChange, disabled }: {
+  label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean;
   onChange: (value: Value | null) => void; disabled?: boolean;
 }) {
   const selected = options.find((option) => option.value === value);
@@ -114,7 +116,7 @@ export function SelectField<Value extends string>({ label, value, options, empty
   const emptyLabel = empty ?? '未選択';
   const clear = filters && selected ? { label: `${label}の絞り込みを解除`, onPress: () => onChange(null) } : undefined;
   return (
-    <ChoiceCell label={label} name={label} spoken={selected?.title ?? emptyLabel} disabled={disabled} clear={clear} sheet={({ open, onClose }) => (
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? emptyLabel} fromPhoto={fromPhoto} disabled={disabled} clear={clear} sheet={({ open, onClose }) => (
       <Sheet open={open} onClose={onClose}>
         <OptionList title={label} value={value} options={options} emptyTitle={empty} emptyLabel={emptyLabel} onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
       </Sheet>

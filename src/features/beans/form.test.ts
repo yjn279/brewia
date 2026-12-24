@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormChanged, beanFormValues, canSaveBean, parseBeanId, validateBeanForm } from './form';
+import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, parseBeanId, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -108,6 +108,46 @@ describe('保存を押せる条件', () => {
     ['価格が整数でない', { ...minimum, price: '1.5' }],
   ])('%s では押せない', (_, values) => {
     expect(canSaveBean(values)).toBe(false);
+  });
+});
+
+describe('写真から読んだ内容', () => {
+  const empty = { values: beanFormValues(), fromPhoto: [] };
+  const read = { name: '写真の豆', roaster: '架空珈琲', roast: 'city', notes: 'カシス' } as const;
+  const first = fillFromPhoto(empty, read)!;
+
+  it('空の欄に入り、写真から入った欄が分かる', () => {
+    expect(first).toEqual({ values: { ...beanFormValues(), ...read }, fromPhoto: ['name', 'roaster', 'roast', 'notes'] });
+  });
+  it('自分で書いた内容は変えず、読めなかった欄もそのまま残す', () => {
+    const values = { ...beanFormValues(), name: '自分で書いた豆', country: 'ethiopia', region: 'シダマ', notes: '　', price: '1500' } as const;
+    expect(fillFromPhoto({ values, fromPhoto: [] }, read)).toEqual({ values: { ...values, roaster: '架空珈琲', roast: 'city', notes: 'カシス' }, fromPhoto: ['roaster', 'roast', 'notes'] });
+  });
+  it.each([
+    ['名前もロースターもない', {}], ['ロースターが会社の名前', { roaster: '株式会社 架空珈琲' }], ['名前の空白だけが違う', { name: '写真 の豆' }],
+  ])('同じ袋の裏（%s）を続けて読むと、表の内容に足し、名前とロースターは初めに読んだままにする', (_, same) => {
+    expect(fillFromPhoto(first, { ...same, country: 'kenya', process: 'washed' })).toEqual({
+      values: { ...first.values, country: 'kenya', process: 'washed' }, fromPhoto: ['name', 'roaster', 'roast', 'notes', 'country', 'process'],
+    });
+  });
+  it.each([
+    ['名前', { name: '別の豆', country: 'brazil' }, { name: '別の豆', country: 'brazil' }], ['ロースター', { roaster: '見本焙煎所', country: 'brazil' }, { roaster: '見本焙煎所', country: 'brazil' }],
+  ] as const)('%sの違う別の袋を読むと、前の写真から入ったままの欄は空に戻る', (_, other, values) => {
+    expect(fillFromPhoto(first, other)).toEqual({ values: { ...beanFormValues(), ...values }, fromPhoto: Object.keys(values) });
+  });
+  it('自分で書いた名前と違っても、別の袋とはみなさない', () => {
+    const edited = { values: { ...first.values, name: '直した名前' }, fromPhoto: first.fromPhoto.filter((key) => key !== 'name') };
+    expect(fillFromPhoto(edited, { name: '写真の豆', country: 'kenya' })).toEqual({
+      values: { ...first.values, name: '直した名前', country: 'kenya' }, fromPhoto: ['roaster', 'roast', 'notes', 'country'],
+    });
+  });
+  it('袋のあとに豆の写真を読むと、焙煎度だけが入れ替わる', () => {
+    expect(fillFromPhoto(first, { roast: 'high' })).toEqual({ values: { ...first.values, roast: 'high' }, fromPhoto: ['name', 'roaster', 'notes', 'roast'] });
+  });
+  it('入る欄がなければ null', () => {
+    expect(fillFromPhoto({ values: beanFormValues(fullBean), fromPhoto: [] }, read)).toBeNull();
+    expect(fillFromPhoto(first, { name: '写真の豆' })).toBeNull();
+    expect(fillFromPhoto({ values: { ...first.values, roast: 'light' }, fromPhoto: ['name'] }, { roast: 'high' })).toBeNull();
   });
 });
 

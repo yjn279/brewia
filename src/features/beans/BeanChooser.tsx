@@ -5,6 +5,7 @@ import { describeTaste } from '@/components/taste';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { BeanForm, useBeanForm } from './BeanForm';
+import { PhotoButton } from './PhotoButton';
 
 // brews はすべての抽出で、行の前回の味わいを引く。
 // onChoose の beans は、選んだ豆を含む豆の一覧。選ぶ面で登録した豆は、渡された一覧の先頭（いちばん新しい豆の位置）に加わっている。
@@ -49,6 +50,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean &
   const choose: ChooseBean['onChoose'] = (chosen, all) => { onChoose(chosen, all); onClose(); };
   const header = (
     <Header title="新しい豆" backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
+      <PhotoButton form={form} />
       <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
     </Header>
   );

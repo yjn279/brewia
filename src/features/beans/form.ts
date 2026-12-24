@@ -1,4 +1,5 @@
 import type { BeanInput, InputIssue } from '@/domain/types';
+import type { LabelBean } from '@/logic/label';
 
 export type BeanFormValues = Omit<BeanInput, 'priceJpy'> & { price: string };
 type BeanFormErrors = Partial<Record<'name' | 'price', InputIssue>>;
@@ -18,6 +19,32 @@ export function beanFormValues(bean?: BeanInput): BeanFormValues {
     roast: bean.roast, process: bean.process, region: bean.region,
     farm: bean.farm, variety: bean.variety, notes: bean.notes,
     price: bean.priceJpy === null ? '' : String(bean.priceJpy),
+  };
+}
+
+// 豆の書きかけ。fromPhoto は、写真から入ったまま、自分では書き換えていない欄。
+export type BeanDraft = { values: BeanFormValues; fromPhoto: readonly (keyof LabelBean)[] };
+
+// 袋を見分ける欄。
+const identity: readonly (keyof LabelBean)[] = ['name', 'roaster'];
+// 同じ名前か。会社の種類・空白・記号・大文字と小文字の違いと、片方がもう片方を含むこと（「月見珈琲」と「株式会社月見珈琲」）は、違いとみなさない。
+function isSameName(first: string, second: string): boolean {
+  const [a, b] = [first, second].map((name) => name.normalize('NFKC').toLowerCase().replace(/株式会社|有限会社|合同会社|[^a-z0-9ぁ-んァ-ヶー一-龠]/g, ''));
+  return a.includes(b) || b.includes(a);
+}
+
+// 写真から読んだ内容を、空の欄と、前の写真から入ったままの欄に入れる。自分で書いた内容は変えない。1 つも入らなければ null。
+// 続けて読んだ写真は、同じ袋の表と裏や、袋と豆とみなして足し合わせる。名前かロースターが前の写真と違えば別の袋なので、前の写真から入ったままの欄を空に戻してから入れる。
+export function fillFromPhoto({ values, fromPhoto }: BeanDraft, read: LabelBean): BeanDraft | null {
+  const another = identity.some((key) => fromPhoto.includes(key) && read[key] !== undefined && !isSameName(values[key] ?? '', read[key]));
+  const filled = (Object.keys(read) as (keyof LabelBean)[])
+    .filter((key) => !values[key]?.trim() || (fromPhoto.includes(key) && (another || !identity.includes(key))));
+  if (filled.length === 0) return null;
+  const empty = beanFormValues();
+  const cleared = another ? fromPhoto : [];
+  return {
+    values: { ...values, ...Object.fromEntries([...cleared.map((key) => [key, empty[key]]), ...filled.map((key) => [key, read[key]])]) },
+    fromPhoto: [...fromPhoto.filter((key) => !cleared.includes(key) && !filled.includes(key)), ...filled],
   };
 }
 
