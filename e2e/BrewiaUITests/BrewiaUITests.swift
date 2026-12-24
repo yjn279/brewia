@@ -926,9 +926,7 @@ final class BrewiaUITests: AppTestCase {
             if relaunched {
                 app.terminate()
                 app.launch()
-                // アプリを入れた直後と同じように、案内から始まる。
-                waitForGuide(page: 1)
-                skipGuide()
+                settled(button("開始"))
                 openTab("記録")
             }
             waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
@@ -937,6 +935,7 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertFalse(element(containing: "珈琲店").exists)
             openTab("タイマー")
             settled(button("開始"))
+            waitForTip(tips[0])
         }
     }
 
@@ -1457,100 +1456,147 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    // MARK: 案内
+    // MARK: 吹き出し
 
-    /// 初回は案内から始まり、5 ページを通して、前のページの値と味わいが次のページで使われる。終えるとタイマーになり、名前のほかは残らず、次の起動では出ない。
-    func testGuide() throws {
-        try launchGuide()
-        XCTAssertFalse(button("開始").exists)
-        turn("挽き目", by: 1)
-        let cell = button("挽き目").frame, reel = dial("挽き目").frame
-        XCTAssertEqual(reel.minY - cell.maxY, 12, accuracy: 1, "ダイヤルが数字のすぐ下に出る")
-        drag(from: CGPoint(x: reel.midX + 60, y: reel.midY), to: CGPoint(x: reel.midX - 60, y: reel.midY), seconds: 0.4)
-        Thread.sleep(forTimeInterval: 2)
-        waitForGuide(page: 1)
-        let grind = Int(value(button("挽き目")).prefix { $0.isNumber })!
-        XCTAssertGreaterThan(grind, 19, "ダイヤルを引くと、ページではなく値が動く")
-        tap(button("次へ"))
-        waitForGuide(page: 2)
-        for number in 1...3 {
-            tap(button("\(number) 投目の注ぎ始め"))
-            tap(button("\(number) 投目の注ぎ終わり"))
+    /// 吹き出しの文。初めての一杯で出る順。
+    let tips = ["数字を押して、回す", "注ぎ終わったら押す", "次を注ぐときに押す", "丸を、飲んだ味へ動かす", "前回の味から、数字を直す"]
+
+    /// 出ている吹き出しが text の 1 つだけになるのを待つ。nil は、しばらく待っても 1 つも出ないこと。
+    func waitForTip(_ text: String?, file: StaticString = #filePath, line: UInt = #line) {
+        if text == nil { Thread.sleep(forTimeInterval: 0.7) }
+        waitUntil("吹き出しが「\(text ?? "なし")」", file: file, line: line) { tips.filter { button($0).exists } == [text].compactMap { $0 } }
+    }
+
+    /// 入れた直後の起動でタイマーが出て、初めての一杯のあいだ、次の操作の隣に吹き出しが 1 つずつ出る。指した操作をすると消え、次の一杯でも、開き直しても出ない。
+    /// 投目のボタンは、吹き出しが出ても消えても動かない。
+    func testTips() throws {
+        try launch(Sample.empty)
+        let start = settled(button("開始"))
+        waitForTip(tips[0])
+        let number = settled(button(tips[0]))
+        XCTAssertEqual(number.minY - button("湯温").frame.maxY, 12, accuracy: 1, "条件のすぐ下に出る")
+        XCTAssertEqual(number.midX, app.frame.midX, accuracy: 1)
+        for label in conditionLabels {
+            tap(button(label))
+            waitForTip(nil)
         }
-        waitUntil("3 投目で終わる") { element("3 投目").exists && !button("3 投目の注ぎ始め").isEnabled }
-        let clock = element(containing: "経過時間").label
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertEqual(element(containing: "経過時間").label, clock)
-        // 指で送っても、ページが進む。
-        let blank = app.frame.height * 0.78
-        drag(from: CGPoint(x: app.frame.width * 0.9, y: blank), to: CGPoint(x: app.frame.width * 0.1, y: blank), seconds: 0.3)
-        waitForGuide(page: 3)
-        tap(button("酸味"))
-        waitUntil("酸味が選ばれている") { selectedTastes == ["酸味"] }
-        tap(button("次へ"))
-        waitForGuide(page: 4)
-        XCTAssertEqual(value(element("挽き目の提案")), "\(grind - 1) クリック に下げる")
-        XCTAssertEqual(value(element("湯温の提案")), "93 ℃ に上げる")
-        tap("提案を反映")
-        waitUntil("提案が反映される") { !button("提案を反映").exists && !element("湯温の提案").exists }
-        XCTAssertEqual(value(button("挽き目")), "\(grind - 1) クリック")
-        XCTAssertEqual(value(button("湯温")), "93 度")
-        tap(button("次へ"))
-        waitForGuide(page: 5)
-        waitUntil("「とばす」が消える") { !button("とばす").exists }
-        type("けんと\n", into: "名前")
-        waitForKeyboard(false)
-        tap(button("招待の QR コード"))
-        waitUntil("一緒に飲んだ人が加わる") { value(button("酸味")) == "けんと" && value(button("濃い")) == "はるか" && value(button("苦味")) == "ゆい" }
-        XCTAssertFalse(button("招待の QR コード").exists)
-        tap(button("はじめる"))
+        tap(button("湯温"))
+        tap("開始")
+        waitForTip(tips[1])
+        let pour = settled(button("1 投目の注ぎ終わり"))
+        assertAligned(pour: pour, finish: settled(button("終了して保存")), start: start)
+        let pouring = settled(button(tips[1]))
+        XCTAssertEqual(pour.minY - pouring.maxY, 12, accuracy: 1, "投目のボタンのすぐ上に出る")
+        XCTAssertEqual(pouring.minX, pour.minX, accuracy: 1)
+        assertShown([element("1 投目")], above: button(tips[1]))
+        tap("1 投目の注ぎ終わり")
+        waitForTip(tips[2])
+        assertSameFrame(settled(button("2 投目の注ぎ始め")), pour, "吹き出しが替わっても、投目のボタンが動かない")
+        tap("2 投目の注ぎ始め")
+        waitForTip(nil)
+        assertSameFrame(settled(button("2 投目の注ぎ終わり")), pour, "吹き出しが消えても、投目のボタンが動かない")
+        for round in 1...2 {
+            if round == 2 {
+                tap("開始")
+                waitForTip(nil)
+            }
+            tap("\(round == 1 ? 2 : 1) 投目の注ぎ終わり")
+            waitForTip(nil)
+            tap("終了して保存")
+            tap("確定")
+            settled(button("抽出に戻る"))
+            waitForTip(round == 1 ? tips[3] : nil)
+            let notes = settled(field("メモ"))
+            // 丸を動かしても、置く場所を押しても、できたことになる。
+            if round == 1 { dragBall(from: "どちらもちょうどいい", to: "酸味", seconds: 0.4) } else { tap(button("酸味")) }
+            waitUntil("酸味が選ばれている") { selectedTastes == ["酸味"] }
+            waitForTip(nil)
+            if round == 1 { XCTAssertEqual(notes.minY - settled(field("メモ")).minY, 56, accuracy: 1, "吹き出しの場所が詰まる") }
+            tap("確定")
+            let apply = settled(button("提案を反映"))
+            waitForTip(round == 1 ? tips[4] : nil)
+            if round == 1 { XCTAssertEqual(settled(button(tips[4])).minY - apply.maxY, 12, accuracy: 1, "「反映」のすぐ下に出る") }
+            tap(button("提案を反映"))
+            waitForTip(nil)
+        }
+        app.terminate()
+        app.launch()
         settled(button("開始"))
-        XCTAssertEqual(value(button("挽き目")), "未設定")
+        waitForTip(nil)
+    }
+
+    /// 吹き出しは、押すと閉じて、開き直しても二度と出ない。無視しても一杯を終えられ、無視したものは次に同じ場面が来たときにまた出る。
+    func testCloseTips() throws {
+        try launch(Sample.empty)
+        waitForTip(tips[0])
+        tap("開始")
+        waitForTip(tips[1])
+        tap(button(tips[1]))
+        waitForTip(nil)
+        tap("1 投目の注ぎ終わり")
+        waitForTip(tips[2])
+        tap("終了して保存")
+        settled(button("確定"))
+        waitForTip(nil)
+        tap("確定")
+        settled(button("抽出に戻る"))
+        waitForTip(tips[3])
+        tap("確定")
+        for relaunched in [false, true] {
+            if relaunched {
+                app.terminate()
+                app.launch()
+            }
+            settled(button("開始"))
+            waitForTip(tips[0])
+        }
+        tap(button(tips[0]))
+        waitForTip(nil)
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        waitForTip(nil)
+        tap("1 投目の注ぎ終わり")
+        waitForTip(tips[2])
+        tap("終了して保存")
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap("確定")
+        settled(button("開始"))
+        waitForTip(nil)
         openTab("記録")
-        settled(button("記録を追加"))
-        XCTAssertEqual(records.count, 0)
-        openSelf()
-        XCTAssertEqual(value(field("名前")), "けんと")
-        XCTAssertFalse(button("はるか").exists)
-        app.terminate()
-        app.launch()
-        settled(button("開始"))
+        settled(records.firstMatch)
+        XCTAssertEqual(records.count, 2)
     }
 
-    /// 途中で閉じると、次の起動で 1 ページ目から出る。飛ばすとタイマーになり、次の起動では出ない。
-    func testSkipGuide() throws {
-        try launchGuide()
-        tap(button("次へ"))
-        waitForGuide(page: 2)
-        app.terminate()
-        app.launch()
-        waitForGuide(page: 1)
-        skipGuide()
-        app.terminate()
-        app.launch()
-        settled(button("開始"))
-        XCTAssertFalse(button("とばす").exists)
-    }
-
-    /// 案内を終えたことがなくても、豆か記録があれば出ない。「使い方」からは開け、終えても飛ばしても自分の画面へ戻る。
-    func testGuideFromSelf() throws {
+    /// 豆か記録がすでにあれば、初めから出ない。「使い方」を押すとタイマーに移り、もう一度出る。味わいを書いている途中でも、書きかけは残る。
+    func testTipsFromSelf() throws {
         try launch(Sample.full + "DELETE FROM brews;")
         settled(button("開始"))
+        waitForTip(nil)
         try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;")
-        settled(button("開始"))
+        settled(button("提案を反映"))
+        waitForTip(nil)
         openSelf()
         tap("使い方")
-        waitForGuide(page: 1)
-        tap(button("とばす"))
-        settled(button("使い方"))
+        settled(button("開始"))
+        waitForTip(tips[4])
+        tap(button("提案を反映"))
+        waitForTip(tips[0])
+        tap("開始")
+        tap("1 投目の注ぎ終わり")
+        tap("終了して保存")
+        tap("確定")
+        waitForTip(tips[3])
+        tap(button("濃い"))
+        waitForTip(nil)
+        openSelf()
         tap("使い方")
-        for page in 1...4 {
-            waitForGuide(page: page)
-            tap(button("次へ"))
-        }
-        waitForGuide(page: 5)
-        tap(button("はじめる"))
-        settled(button("使い方"))
+        settled(button("総抽出時間"))
+        tap("確定")
+        settled(button("抽出に戻る"))
+        XCTAssertEqual(selectedTastes, ["濃い"])
+        tap(button("濃い"))
+        waitForTip(tips[3])
     }
 
     // MARK: 画像
@@ -1656,23 +1702,32 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 案内の 5 ページと、招待の QR コードが味わいの図に替わったところを、明るい表示と暗い表示で撮る。
-    func testGuideScreens() throws {
+    /// 5 つの吹き出しを、明るい表示と暗い表示で撮る。
+    func testTipScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
-            try launchGuide()
+            try launch(Sample.empty)
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
-            for page in 1...5 {
-                waitForGuide(page: page)
+            func capture(_ index: Int) {
+                waitForTip(tips[index])
                 Thread.sleep(forTimeInterval: 1)
-                shot("guide-\(page)-\(look)")
-                if page < 5 { tap(button("次へ")) }
+                shot("tip-\(index + 1)-\(look)")
             }
-            reveal(button("招待の QR コード"))
-            tap(button("招待の QR コード"))
-            waitUntil("一緒に飲んだ人が加わる") { value(button("苦味")) == "ゆい" }
-            Thread.sleep(forTimeInterval: 1)
-            shot("guide-people-\(look)")
+            capture(0)
+            for label in conditionLabels { select(label) }
+            tap(button("湯温"))
+            tap("開始")
+            capture(1)
+            tap("1 投目の注ぎ終わり")
+            capture(2)
+            tap("2 投目の注ぎ始め")
+            tap("終了して保存")
+            tap("確定")
+            capture(3)
+            reveal(button("酸味"))
+            tap(button("酸味"))
+            tap("確定")
+            capture(4)
         }
     }
 }
