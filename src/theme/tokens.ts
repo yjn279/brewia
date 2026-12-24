@@ -137,8 +137,7 @@ const icons = {
   filterOn: 'line.3.horizontal.decrease.circle.fill',
   preset: 'bookmark',
   edit: 'pencil',
-  self: 'person.crop.circle',
-  help: 'questionmark.circle',
+  menu: 'line.3.horizontal',
   photo: 'camera',
 } as const;
 

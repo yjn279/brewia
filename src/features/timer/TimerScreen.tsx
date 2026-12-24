@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, SelfButton, SurfaceAppears, Tip } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { useScreenDial } from '@/components/Screen';
 import { finishTip, useTip } from '@/components/tips';
@@ -158,18 +158,17 @@ export default function TimerScreen() {
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
       header={<Fade key={round} appears={appears}>
-        <Header {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
+        <Header menu {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
           <Fade>
             {ready !== null && ready.presets.length > 0 && !loadFailed && (
               <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => { finishTip('preset'); setChoosing(true); }} />
             )}
           </Fade>
-          <Fade>{!running && !finished && <SelfButton />}</Fade>
           {ready && (
             <PresetSheet open={choosing} onClose={() => setChoosing(false)} presets={ready.presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
           )}
         </Header>
-        <HeaderTip id={!loadFailed && timerTips(state).includes('preset') ? 'preset' : null} place={1} />
+        <HeaderTip id={!loadFailed && timerTips(state).includes('preset') ? 'preset' : null} place={0} />
         {!finished && (
           <View style={{ paddingHorizontal: theme.space.edge }}>
             <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CountryMark, FilterFields, Header, HeaderTip, ListRow, RowFacts, Screen, SelectField, SelfButton, TasteMark, Tip, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CountryMark, FilterFields, Header, HeaderTip, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
@@ -81,8 +81,8 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   }[state.status];
   return (
     <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={<>
-      <Header>{button}<SelfButton /></Header>
-      <HeaderTip id={many ? 'filter' : null} place={1} />
+      <Header menu>{button}</Header>
+      <HeaderTip id={many ? 'filter' : null} place={0} />
     </>}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
