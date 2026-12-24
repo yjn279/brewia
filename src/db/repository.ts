@@ -17,7 +17,7 @@ import {
 } from '../domain/types';
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
-import { availableName, inTransaction, type Db } from './db';
+import { inTransaction, type Db } from './db';
 
 type BeanRow = {
   id: number
@@ -46,7 +46,6 @@ type BrewRow = {
   water_temp: number | null
   pours: string
   notes: string
-  invite: string | null
 }
 
 type PersonRow = { id: number; name: string }
@@ -54,6 +53,8 @@ type PersonRow = { id: number; name: string }
 type CountRow = { person_id: number; strength: number; bias: number; count: number }
 
 type TasteRow = { brew_id: number; person_id: number; strength: number; bias: number; notes: string }
+
+type InviteRow = { id: string; brew_id: number; person_id: number; url: string; key: string; expires_at: number; received_at: number }
 
 // ロースターは任意で、空のロースターは表に NO_ROASTER（半角の空白 1 つ）で持ち、読むときに空文字に戻す。
 // 表のロースターの列は空文字を拒む（CHECK (length(roaster) > 0)）ため。書き込む値は前後の空白を除くので、入力と重ならない。
@@ -81,7 +82,22 @@ const toPersonTaste = (row: TasteRow): PersonTaste => ({
   personId: row.person_id, taste: { strength: row.strength, bias: row.bias }, notes: row.notes,
 });
 
-function toBrew(row: BrewRow, tastes: PersonTaste[]): Brew {
+const toInvite = (row: InviteRow): Invite => ({
+  personId: row.person_id, id: row.id, url: row.url, key: row.key, expiresAt: row.expires_at, receivedAt: row.received_at,
+});
+
+/** 行を、抽出の番号ごとに、並びを保って分ける。 */
+function byBrew<Row extends { brew_id: number }>(rows: readonly Row[]): Map<number, Row[]> {
+  const groups = new Map<number, Row[]>();
+  for (const row of rows) {
+    const group = groups.get(row.brew_id);
+    if (group) group.push(row);
+    else groups.set(row.brew_id, [row]);
+  }
+  return groups;
+}
+
+function toBrew(row: BrewRow, tastes: readonly TasteRow[], invites: readonly InviteRow[]): Brew {
   return {
     id: row.id,
     beanId: row.bean_id,
@@ -93,8 +109,8 @@ function toBrew(row: BrewRow, tastes: PersonTaste[]): Brew {
     waterTemp: row.water_temp,
     pours: JSON.parse(row.pours) as Pour[],
     notes: row.notes,
-    tastes,
-    invite: row.invite === null ? null : (JSON.parse(row.invite) as Invite),
+    tastes: tastes.map(toPersonTaste),
+    invites: invites.map(toInvite),
   };
 }
 
@@ -150,7 +166,8 @@ export function createRepository(db: Db) {
   async function getBrew(id: number): Promise<Brew | null> {
     const rows = await db.all<BrewRow>('SELECT * FROM brews WHERE id = ?', [id]);
     if (!rows[0]) return null;
-    return toBrew(rows[0], (await db.all<TasteRow>('SELECT * FROM tastes WHERE brew_id = ? ORDER BY rowid', [id])).map(toPersonTaste));
+    const tastes = await db.all<TasteRow>('SELECT * FROM tastes WHERE brew_id = ? ORDER BY rowid', [id]);
+    return toBrew(rows[0], tastes, await db.all<InviteRow>('SELECT * FROM invites WHERE brew_id = ? ORDER BY rowid', [id]));
   }
 
   async function requireBean(id: number): Promise<Bean> {
@@ -169,12 +186,6 @@ export function createRepository(db: Db) {
   async function assertNameFree(name: string, id: number | null): Promise<void> {
     const others = await db.all<PersonRow>('SELECT * FROM people WHERE id IS NOT ?', [id]);
     if (isNameTaken(others, personLabel({ name: name.trim() }))) throw new Error('Person name is taken');
-  }
-
-  /** 人を足して、その id を返す。名前が空か、すでにいる人と同じなら例外。 */
-  async function insertPerson(name: string): Promise<number> {
-    await assertNameFree(name, null);
-    return (await db.run('INSERT INTO people (name, created_at) VALUES (?, ?)', [name.trim(), Date.now()])).lastInsertId;
   }
 
   async function saveTimerSession(session: TimerSession): Promise<void> {
@@ -261,8 +272,11 @@ export function createRepository(db: Db) {
       }));
     },
 
+    /** 名前が空か、すでにいる人と同じなら例外。 */
     async createPerson(name: string): Promise<Person> {
-      return { id: await insertPerson(name), name: name.trim(), counts: [] };
+      await assertNameFree(name, null);
+      const { lastInsertId } = await db.run('INSERT INTO people (name, created_at) VALUES (?, ?)', [name.trim(), Date.now()]);
+      return { id: lastInsertId, name: name.trim(), counts: [] };
     },
 
     /** 名前の前後の空白を除いて変える。すべての記録の名前が変わる。空にできるのは自分だけで、ほかの人と同じ名前なら例外。 */
@@ -272,7 +286,7 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Person', id);
     },
 
-    /** 人と、その人の味わいをすべて消す。抽出は残る。自分は消せない。 */
+    /** 人と、その人の味わいと招待をすべて消す。抽出は残る。自分は消せない。 */
     async deletePerson(id: number): Promise<void> {
       if (id === SELF_ID) throw new Error('Self cannot be deleted');
       const { changes } = await db.run('DELETE FROM people WHERE id = ?', [id]);
@@ -282,12 +296,10 @@ export function createRepository(db: Db) {
     // 抽出
     /** 開始の新しい順。 */
     async listBrews(): Promise<Brew[]> {
-      const tastes = new Map<number, PersonTaste[]>();
-      for (const row of await db.all<TasteRow>('SELECT * FROM tastes ORDER BY rowid')) {
-        tastes.set(row.brew_id, [...(tastes.get(row.brew_id) ?? []), toPersonTaste(row)]);
-      }
+      const tastes = byBrew(await db.all<TasteRow>('SELECT * FROM tastes ORDER BY rowid'));
+      const invites = byBrew(await db.all<InviteRow>('SELECT * FROM invites ORDER BY rowid'));
       const rows = await db.all<BrewRow>('SELECT * FROM brews ORDER BY started_at DESC, id DESC');
-      return rows.map((row) => toBrew(row, tastes.get(row.id) ?? []));
+      return rows.map((row) => toBrew(row, tastes.get(row.id) ?? [], invites.get(row.id) ?? []));
     },
 
     /** 見つからなければ null。 */
@@ -356,47 +368,35 @@ export function createRepository(db: Db) {
     },
 
     // 招待
-    /** 抽出に招待を付ける。前の招待は置き換える。 */
+    /** 抽出と人の組に招待を付ける。その組の前の招待は置き換える。 */
     async saveInvite(id: number, invite: Invite): Promise<Brew> {
       assertInvite(invite);
-      const { changes } = await db.run('UPDATE brews SET invite = ? WHERE id = ?', [JSON.stringify(invite), id]);
-      assertChanged(changes, 'Brew', id);
+      await db.run(
+        `INSERT INTO invites (id, brew_id, person_id, url, key, expires_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (brew_id, person_id) DO UPDATE SET id = excluded.id, url = excluded.url, key = excluded.key, expires_at = excluded.expires_at, received_at = excluded.received_at`,
+        [invite.id, id, invite.personId, invite.url, invite.key, invite.expiresAt, invite.receivedAt],
+      );
       return requireBrew(id);
     },
 
     /**
-     * 招待に届いた回答（書かれた順）のうち、まだ取り込んでいないものを味わいとして入れる。抽出のほかの内容には触れない。
-     * 同じ端末からの書き直しは、前の行を新しい内容にする。初めての回答は、同じ名前の人の味わいにし（手で選んでおいた味わいは置き換える）、いなければ人を足す。
-     * 自分と同じ名前か、この抽出にもう別の端末の回答がある名前なら、別の人なので、名前の後ろに番号を付ける。
+     * 招待に届いた回答を、その招待を渡した人の味わいとメモにする。手で選んでおいた味わいは置き換え、ほかの人と、抽出のほかの内容には触れない。
+     * 取り込み済みの回答なら何もしない。招待が消えているか、作り直されていれば例外。
      */
-    async receiveAnswers(id: number, inviteId: string, answers: readonly InviteAnswer[]): Promise<Brew> {
+    async receiveAnswer(inviteId: string, { taste, notes, answeredAt }: InviteAnswer): Promise<void> {
+      assertTaste(taste);
+      if ([...notes].length > ANSWER_NOTES_MAX_LENGTH) throw new Error(`Answer notes must be up to ${ANSWER_NOTES_MAX_LENGTH} characters`);
       await inTransaction(db, async () => {
-        const { invite } = await requireBrew(id);
-        if (invite?.id !== inviteId) throw new Error('Invite not found');
-        const [self] = await db.all<PersonRow>('SELECT * FROM people WHERE id = ?', [SELF_ID]);
-        for (const { id: answerId, name, taste, notes, answeredAt } of answers) {
-          if (answeredAt <= invite.receivedAt) continue;
-          assertTaste(taste);
-          if ([...notes].length > ANSWER_NOTES_MAX_LENGTH) throw new Error(`Answer notes must be up to ${ANSWER_NOTES_MAX_LENGTH} characters`);
-          const rewritten = await db.all('SELECT 1 FROM tastes WHERE brew_id = ? AND answer_id = ?', [id, answerId]);
-          if (rewritten.length > 0) {
-            await db.run('UPDATE tastes SET strength = ?, bias = ?, notes = ? WHERE brew_id = ? AND answer_id = ?', [taste.strength, taste.bias, notes, id, answerId]);
-            continue;
-          }
-          const available = await availableName(name.trim(), async (candidate) => candidate === personLabel(self) || (await db.all(
-            'SELECT 1 FROM tastes JOIN people ON people.id = person_id WHERE brew_id = ? AND name = ? AND answer_id IS NOT NULL', [id, candidate],
-          )).length > 0);
-          const [person] = await db.all<{ id: number }>('SELECT id FROM people WHERE name = ?', [available]);
-          await db.run(
-            `INSERT INTO tastes (brew_id, person_id, strength, bias, notes, answer_id) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (brew_id, person_id) DO UPDATE SET strength = excluded.strength, bias = excluded.bias, notes = excluded.notes, answer_id = excluded.answer_id`,
-            [id, person?.id ?? await insertPerson(available), taste.strength, taste.bias, notes, answerId],
-          );
-        }
-        const receivedAt = Math.max(invite.receivedAt, ...answers.map((answer) => answer.answeredAt));
-        await db.run('UPDATE brews SET invite = ? WHERE id = ?', [JSON.stringify({ ...invite, receivedAt }), id]);
+        const [invite] = await db.all<InviteRow>('SELECT * FROM invites WHERE id = ?', [inviteId]);
+        if (!invite) throw new Error('Invite not found');
+        if (answeredAt <= invite.received_at) return;
+        await db.run(
+          `INSERT INTO tastes (brew_id, person_id, strength, bias, notes) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (brew_id, person_id) DO UPDATE SET strength = excluded.strength, bias = excluded.bias, notes = excluded.notes`,
+          [invite.brew_id, invite.person_id, taste.strength, taste.bias, notes],
+        );
+        await db.run('UPDATE invites SET received_at = ? WHERE id = ?', [answeredAt, inviteId]);
       });
-      return requireBrew(id);
     },
 
     // 計測中の状態（常に 1 件）

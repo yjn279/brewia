@@ -1,5 +1,5 @@
 import { sameNameIssue, SELF_ID } from '@/domain/people';
-import type { Bean, Brew, PersonTaste, Taste } from '@/domain/types';
+import type { Bean, Brew, Invite, PersonTaste, Taste } from '@/domain/types';
 import { checkRecord, durationText, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, withSaved, type RecordDraft } from './model';
 
 const bean: Bean = {
@@ -10,7 +10,7 @@ const brew: Brew = {
   id: 1, beanId: 1, startedAt: new Date(2026, 11, 20, 8, 5).getTime(), durationSec: 185,
   beanWeight: 15.5, waterWeight: 250, grind: null, waterTemp: null,
   pours: [{ start: 0, end: 20, water: 50 }, { start: 30, end: 45, water: 250 }],
-  notes: '朝の一杯\n少し冷ましてから', tastes: [{ personId: 2, taste: { strength: -1, bias: 1 }, notes: '' }], invite: null,
+  notes: '朝の一杯\n少し冷ましてから', tastes: [{ personId: 2, taste: { strength: -1, bias: 1 }, notes: '' }], invites: [],
 };
 const rated = (personId: number, taste: Taste, notes = ''): PersonTaste => ({ personId, taste, notes });
 
@@ -176,17 +176,49 @@ describe('記録の画面の検査', () => {
   });
 });
 
-describe('招待の回答を取り込んだあとの下書き', () => {
+describe('招待を出しているあいだの下書き', () => {
   const taste = { strength: 1, bias: -1 };
   const retasted = { strength: 0, bias: 0 };
+  const NOW = 5_000;
+  const invite = (personId: number, extra: Partial<Invite> = {}): Invite =>
+    ({ personId, id: String(personId).repeat(64), url: 'https://example.com/i#token', key: 'key', expiresAt: 10_000, receivedAt: 0, ...extra });
+  const waiting: Brew = { ...brew, invites: [invite(4), invite(5)] };
+  const idsOf = ({ tastes }: RecordDraft) => tastes.map(({ personId }) => personId);
 
-  it('加わった人を並びに入れ、書き換えに数えず、ほかの書きかけは残す', () => {
-    const edited: RecordDraft = { ...recordDraft(brew), notes: '書きかけ', tastes: [{ personId: SELF_ID, taste }, { personId: 2, taste: retasted }, { personId: 3, taste: null }] };
-    const after = { ...brew, tastes: [...brew.tastes, rated(4, taste, '届いたメモ')] };
-    const next = withSaved(edited, brew, after);
-    expect(next).toEqual({ ...edited, tastes: [edited.tastes[0], edited.tastes[1], { personId: 4, taste }, edited.tastes[2]] });
-    expect(checkRecord(after, next).edit?.tastes).toEqual([edited.tastes[0], edited.tastes[1]]);
-    expect(checkRecord(after, withSaved(recordDraft(brew), brew, after)).changed).toBe(false);
+  it('回答を待っている人を未記録で並びに加え、書き換えには数えない', () => {
+    const draft = recordDraft(waiting, NOW);
+    expect(draft.tastes).toEqual([{ personId: SELF_ID, taste: null }, { personId: 2, taste: brew.tastes[0].taste }, { personId: 4, taste: null }, { personId: 5, taste: null }]);
+    expect(checkRecord(waiting, draft).changed).toBe(false);
+  });
+
+  it('期限が切れた人と、届いた味わいを消して取り除いた人は加えない。味わいのある人は 1 度だけ並べる', () => {
+    expect(idsOf(recordDraft(waiting, 10_000))).toEqual([SELF_ID, 2]);
+    expect(idsOf(recordDraft({ ...brew, invites: [invite(4, { receivedAt: 100 }), invite(2)] }, NOW))).toEqual([SELF_ID, 2]);
+  });
+
+  it('下書きで足した人に招待を出しても、並びと書きかけは変わらない', () => {
+    const edited: RecordDraft = { ...recordDraft(brew, NOW), notes: '書きかけ', tastes: [...recordDraft(brew, NOW).tastes, { personId: 5, taste: null }, { personId: 4, taste }] };
+    expect(withSaved(edited, brew, waiting, NOW)).toEqual(edited);
+  });
+
+  it('あとから招待した人の回答が先に届いても、並びは変わらず、その人の味わいだけが入る', () => {
+    const after: Brew = { ...waiting, tastes: [...brew.tastes, rated(5, taste, '届いたメモ')], invites: [invite(4), invite(5, { receivedAt: 100 })] };
+    const edited: RecordDraft = { ...recordDraft(waiting, NOW), notes: '書きかけ', tastes: recordDraft(waiting, NOW).tastes.map((item) => (item.personId === 2 ? { ...item, taste: retasted } : item)) };
+    const next = withSaved(edited, waiting, after, NOW);
+    expect(next).toEqual({ ...edited, tastes: [...edited.tastes.slice(0, 3), { personId: 5, taste }] });
+    expect(checkRecord(after, next).edit?.tastes).toEqual([{ personId: 2, taste: retasted }]);
+    expect(checkRecord(after, withSaved(recordDraft(waiting, NOW), waiting, after, NOW)).changed).toBe(false);
+  });
+
+  it('開いているあいだに期限が切れても、待っていた人は並びに残る', () => {
+    const draft = recordDraft(waiting, NOW);
+    expect(withSaved(draft, waiting, waiting, 10_000)).toEqual(draft);
+  });
+
+  it('取り除いた人の書き直しが届いたら、並びの後ろに戻る', () => {
+    const removed: Brew = { ...brew, invites: [invite(4, { receivedAt: 100 })] };
+    const after: Brew = { ...removed, tastes: [...brew.tastes, rated(4, taste)], invites: [invite(4, { receivedAt: 200 })] };
+    expect(withSaved(recordDraft(removed, NOW), removed, after, NOW).tastes.at(-1)).toEqual({ personId: 4, taste });
   });
 
   it('書き直しが届いた人は、下書きで触れていなければ新しい味わいにし、書き換えていれば残す', () => {
@@ -196,11 +228,6 @@ describe('招待の回答を取り込んだあとの下書き', () => {
     expect(withSaved(edited, brew, after).tastes[1]).toEqual({ personId: 2, taste: retasted });
   });
 
-  it('足しただけで味わいを選んでいない人の回答が届いたら、その味わいになる', () => {
-    const edited = { ...recordDraft(brew), tastes: [...recordDraft(brew).tastes, { personId: 3, taste: null }] };
-    const after = { ...brew, tastes: [...brew.tastes, rated(3, taste)] };
-    expect(withSaved(edited, brew, after).tastes[2]).toEqual({ personId: 3, taste });
-  });
 });
 
 describe('ほかの画面で確定した内容の反映', () => {

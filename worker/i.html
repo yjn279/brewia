@@ -19,7 +19,7 @@ html{background:var(--bg);font-size:106.25%}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 body{max-width:430px;margin:0 auto;font:1rem/calc(24/17) -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-font-smoothing:antialiased}
-button,input,textarea{font:inherit;color:inherit;border:0;border-radius:0;background:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+button,textarea{font:inherit;color:inherit;border:0;border-radius:0;background:none;appearance:none;-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 #page,#gone{--pad:20px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:24px var(--pad) 0}
@@ -29,12 +29,12 @@ button{cursor:pointer}
 h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:calc(32rem/17);line-height:1.25;font-weight:700}
 /* 名前と値を持つ面。欄の文字が 16px より小さいと、iPhone が欄を押したときに画面を拡大する。 */
 .cell{position:relative;display:block;padding:10px 16px;border-radius:20px;background:var(--fill);cursor:text}
-.cell input,.cell textarea{display:block;width:100%;min-width:0;outline:0;font-size:max(16px,1rem)}
+.cell textarea{display:block;width:100%;min-width:0;outline:0;font-size:max(16px,1rem)}
 .cell ::placeholder{color:var(--ink);opacity:1}
 .cell :focus::placeholder{opacity:0}
 .cell .cap{display:block;margin-bottom:2px}
-#name-form{margin-top:16px}
-#name-form.need .cap{color:var(--ink);font-weight:600}
+/* 招待を渡した人の名前。アプリの、飲んだ人の並びで選んでいる名前と同じ形。 */
+#to{align-self:center;max-width:100%;margin-top:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:10px 16px;border-radius:22px;font-weight:600;color:var(--on-primary);background:var(--primary)}
 #count{position:absolute;top:10px;right:16px;font-variant-numeric:tabular-nums}
 #count.over{color:var(--danger)}
 /* メモの欄は、同じ文字を持つ見えない写しと重ねて、中身の高さまで伸ばす。 */
@@ -78,9 +78,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 <body>
 <main id="page">
   <header><p id="whose" class="cap" hidden></p><h1 id="title"></h1></header>
-  <form id="name-form" novalidate>
-    <label class="cell"><span class="cap">名前</span><input id="name" required maxlength="20" placeholder="-" autocomplete="nickname" enterkeyhint="done"></label>
-  </form>
+  <p id="to" hidden></p>
   <div id="taste" role="radiogroup" aria-label="味わい">
     <button type="button" class="clear" aria-label="味わいを消す"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="m8.7 8.7 6.6 6.6m0-6.6-6.6 6.6"/></svg></button>
   </div>
@@ -106,7 +104,6 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   const MAX_NOTES = 500;
   const $ = (id) => document.getElementById(id);
   const page = $('page');
-  const name = $('name');
   const notes = $('notes');
   const count = $('count');
   const send = $('send');
@@ -117,22 +114,24 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   const [token, note = ''] = location.hash.slice(1).split('.');
   addEventListener('hashchange', () => location.reload());
 
-  // ---- 見出し。添え書きは { by, bean } の JSON の base64url。読めない添え書きは、ないものとして扱う。
+  // ---- 見出しと、招待を渡した人の名前。添え書きは { by, bean, to } の JSON の base64url。読めない添え書きは、ないものとして扱う。
   const readNote = () => {
     try {
       const bytes = Uint8Array.from(atob(note.replace(/-/g, '+').replace(/_/g, '/')), (char) => char.charCodeAt(0));
-      const { by, bean } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      const { by, bean, to } = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       const text = (value) => (typeof value === 'string' ? value.trim() : '');
-      return { by: text(by), bean: text(bean) };
+      return { by: text(by), bean: text(bean), to: text(to) };
     } catch {
-      return { by: '', bean: '' };
+      return { by: '', bean: '', to: '' };
     }
   };
-  const { by, bean } = readNote();
+  const { by, bean, to } = readNote();
   const whose = by ? `${by}の一杯` : 'この一杯';
   $('title').textContent = bean || whose;
   $('whose').textContent = whose;
   $('whose').hidden = !(by && bean);
+  $('to').textContent = to;
+  $('to').hidden = to === '';
 
   // ---- この端末に置くもの。置けない端末（非公開の閲覧など）では、置かずに続ける。
   const read = (key) => {
@@ -147,20 +146,16 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
       localStorage.setItem(key, JSON.stringify(value));
     } catch { /* 開き直したときに戻せないだけで、書いて送ることはできる。 */ }
   };
-  const randomSecret = () =>
-    btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const KEY = `invite:${token}`;
   const saved = read(KEY);
 
-  // ---- 状態。answer は、この招待でのこの端末の番号で、同じ番号で送ると書き直しになる。sent は最後に送った内容で、まだなら null。
-  const answer = saved?.answer ?? randomSecret();
+  // ---- 状態。sent は最後に送った内容で、まだなら null。
   let taste = saved?.taste ?? null; // [行, 列]。行は上（濃い）から、列は左（酸味）から数える。
   let sent = saved?.sent ?? null;
   let busy = false;
-  name.value = saved?.name ?? read('name') ?? '';
   notes.value = saved?.notes ?? '';
-  const content = () => JSON.stringify([name.value.trim(), taste, notes.value]);
-  const save = () => write(KEY, { answer, name: name.value, taste, notes: notes.value, sent });
+  const content = () => JSON.stringify([taste, notes.value]);
+  const save = () => write(KEY, { taste, notes: notes.value, sent });
 
   // ---- 味わいの 3×3。粒の並びとばねは、アプリの味わいの図（src/theme/tokens.ts の tasteMap と motion）と同じ。
   const BEADS = { "side": 328, "even": 104, "evenCenters": [52, 164, 276], "sizes": [[150, 84, 52], [84, 66, 44], [52, 44, 36]], "centers": [[75, 201, 282], [42, 164, 286], [46, 127, 253]] };
@@ -297,17 +292,15 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     error.hidden = text === '';
   };
   const render = () => {
-    const trimmed = name.value.trim();
     const length = [...notes.value].length;
     const done = sent !== null && sent === content();
-    $('name-form').classList.toggle('need', trimmed === '');
     notes.parentElement.dataset.text = notes.value;
     count.hidden = length <= MAX_NOTES - 50;
     count.textContent = `${length}/${MAX_NOTES}`;
     count.classList.toggle('over', length > MAX_NOTES);
-    name.readOnly = notes.readOnly = busy;
+    notes.readOnly = busy;
 
-    send.disabled = busy || done || trimmed === '' || taste === null || length > MAX_NOTES;
+    send.disabled = busy || done || taste === null || length > MAX_NOTES;
     send.className = busy ? 'busy' : done ? 'sent' : '';
     $('send-label').textContent = done ? '送りました' : sent === null ? '送る' : '送り直す';
 
@@ -321,10 +314,10 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     for (const { element, axis, index } of words) element.classList.toggle('hot', chosen(axis) === index);
     clear.disabled = busy || taste === null;
     // 一度送ったら、選んだ粒に名前の札を付ける。
-    const tagged = sent !== null && taste !== null && trimmed !== '';
+    const tagged = sent !== null && taste !== null && to !== '';
     if (!tagged) tag.replaceChildren();
     else if (!tag.firstChild) tag.append(document.createElement('span'));
-    if (tagged) tag.firstChild.textContent = trimmed;
+    if (tagged) tag.firstChild.textContent = to;
     goal.style.opacity = tagged && same(taste, CELLS[CENTER]) ? 0 : 1;
     measure();
     if (tagged) tag.firstChild.style.maxWidth = `${TAG_WIDTH * ratio}px`;
@@ -348,12 +341,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   };
 
   // ---- 操作
-  name.addEventListener('input', edited);
   notes.addEventListener('input', edited);
-  $('name-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    name.blur();
-  });
   hits.forEach((hit, i) => {
     const touch = (value) => () => {
       touched = value;
@@ -381,10 +369,6 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   // ---- 通信
   const post = (path, body) =>
     fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const FAILURES = {
-    409: '書ける人数がいっぱいです',
-    429: '混み合っています。少し待ってください',
-  };
   send.addEventListener('click', async () => {
     const sending = content();
     busy = true;
@@ -392,11 +376,12 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     render();
     let failure = '送れませんでした';
     try {
-      const response = await post('/api/invites/answer', {
-        token, answer, name: name.value.trim(), taste: { strength: 1 - taste[0], bias: taste[1] - 1 }, notes: notes.value,
+      const response = await post('/api/invitations/answer', {
+        token, taste: { strength: 1 - taste[0], bias: taste[1] - 1 }, notes: notes.value,
       });
       if (response.status === 404) return showGone();
-      failure = response.ok ? '' : FAILURES[response.status] ?? failure;
+      if (response.ok) failure = '';
+      else if (response.status === 429) failure = '混み合っています。少し待ってください';
     } catch { /* 通信できなかった。下で知らせる。 */ }
     busy = false;
     if (failure !== '') {
@@ -405,7 +390,6 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     }
     sent = sending;
     save();
-    write('name', name.value.trim());
     render();
     $('status').textContent = '送りました';
     navigator.vibrate?.(10);
@@ -421,7 +405,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     place();
   }).observe(map);
   // 使えない招待だと分かったときだけ、画面を替える。確かめられなかったときは、送ったときに分かる。
-  post('/api/invites/check', { token }).then((response) => {
+  post('/api/invitations/check', { token }).then((response) => {
     if (response.status === 404) showGone();
   }, () => {});
 })();

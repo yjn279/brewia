@@ -1,40 +1,70 @@
 import { useState, type ReactNode } from 'react';
 import { Alert, Animated, Share, StyleSheet, View } from 'react-native';
-import { Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, Sheet, TextField } from '@/components';
+import { AppText, BackBar, Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, Sheet, TextField } from '@/components';
 import { useLoop } from '@/components/Fade';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
-import type { Bean, Invite } from '@/domain/types';
+import type { Bean } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { inviteUrl, SITE_URL } from './invite';
 import type { Tasting } from './Tasting';
 
 type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => void };
 
-// 飲んだ人を足す面。上に、味わいを書けるページへの招待の QR コード、下に、新しい名前の欄と、これまで一緒に飲んだ人を並べる。
-// 名前を決めるか、これまでの人を押すと、その人が加わって閉じる。招待は主ボタンで作り、できていればそのまま QR コードを出す。
-export function InviteSheet({ open, ...props }: InviteSheetProps & { open: boolean }) {
+// 一緒に飲んだ人を決めて、その人に味わいを書いてもらう面。
+// 名前を決めるか、これまでの人を押すと、その人が飲んだ人の並びに加わって選ばれ、面はそのままで、中身がその人の招待に替わる。
+export function InviteSheet({ open, onClose, ...props }: InviteSheetProps & { open: boolean }) {
+  const [personId, setPersonId] = useState<number | null>(null);
+  const showPeople = () => setPersonId(null);
   return (
-    <Sheet open={open} onClose={props.onClose}>
-      <InviteBody {...props} />
+    <Sheet open={open} onClose={onClose} onClosed={showPeople}>
+      {personId === null ? <ChoosePerson {...props} onClose={onClose} onChoose={setPersonId} />
+        : <PersonInvite {...props} personId={personId} onClose={onClose} onBack={showPeople} />}
     </Sheet>
   );
 }
 
-function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
+// 新しい名前の欄と、これまで一緒に飲んだ人。もうこの一杯にいる人も並べ、押すとその人の招待へ移る。
+function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose }: Pick<InviteSheetProps, 'tasting' | 'onClose'> & { onChoose: (personId: number) => void }) {
   const theme = useTheme();
-  const { draft, people, addPerson, busy, invite, inviting, createInvite } = tasting;
   const [name, setName] = useState('');
-  const isPresent = (id: number) => draft.tastes.some(({ personId }) => personId === id);
-  const issue = sameNameIssue(people.filter(({ id }) => isPresent(id)), name.trim());
-  const url = (issued: Invite) => inviteUrl(issued, personOf(people, SELF_ID).name, bean?.name ?? '');
+  const issue = sameNameIssue(people.filter(({ id }) => id === SELF_ID), name.trim());
 
-  async function add(chosen: string) {
-    if (chosen.trim() !== '' && await addPerson(chosen.trim())) onClose();
+  async function choose(chosen: string) {
+    if (chosen.trim() === '') return;
+    const id = await addPerson(chosen.trim());
+    if (id !== null) onChoose(id);
   }
 
-  async function share(issued: Invite) {
+  return (
+    <Screen>
+      <ScreenTitle action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
+      <View style={{ gap: theme.space.md }}>
+        <CellGroup>
+          <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
+            onSubmitEditing={() => { if (issue === null) void choose(name); }}
+            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
+        </CellGroup>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
+          {people.filter(({ id }) => id !== SELF_ID).map((person) => (
+            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} busy={busy} style={{ maxWidth: '100%' }} onPress={() => { void choose(personLabel(person)); }} />
+          ))}
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+// 1 人への招待の QR コード。主ボタンで作り、できていれば同じ所にそのまま出して、主ボタンはリンクを送るボタンになる。
+function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetProps & { personId: number; onBack: () => void }) {
+  const theme = useTheme();
+  const { people, invites, inviting, createInvite } = tasting;
+  const name = personLabel(personOf(people, personId));
+  const invite = invites.find((candidate) => candidate.personId === personId);
+  const url = invite && inviteUrl(invite, { by: personOf(people, SELF_ID).name, bean: bean?.name ?? '', to: name });
+
+  async function share(link: string) {
     try {
-      await Share.share({ url: url(issued) });
+      await Share.share({ url: link });
     } catch (cause) {
       console.error('共有の画面を開けませんでした。', cause);
       Alert.alert('共有の画面を開けませんでした', 'もう一度押してください。', [{ text: '閉じる' }]);
@@ -42,25 +72,17 @@ function InviteBody({ tasting, bean, onClose }: InviteSheetProps) {
   }
 
   return (
-    <Screen footer={invite
-      ? <Button label="リンクを送る" icon="share" onPress={() => { void share(invite); }} />
-      : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(); }} />}>
-      <ScreenTitle action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
-      <View style={{ alignSelf: 'center', width: theme.qr.side, height: theme.qr.side }}>
-        <Fade>{!invite && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
-        <Fade style={StyleSheet.absoluteFill}>{invite && <QrCode value={url(invite)} label="招待の QR コード" />}</Fade>
+    <Screen footer={url
+      ? <Button label="リンクを送る" icon="share" onPress={() => { void share(url); }} />
+      : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(personId); }} />}>
+      <View style={{ marginTop: theme.space.sm }}>
+        <BackBar label="飲んだ人を選び直す" busy={inviting} onBack={onBack} action={<IconButton icon="close" label="閉じる" onPress={onClose} />}>
+          <AppText variant="label" accessibilityRole="header" numberOfLines={1}>{name}</AppText>
+        </BackBar>
       </View>
-      <View style={{ marginTop: theme.space.xl, gap: theme.space.md }}>
-        <CellGroup>
-          <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
-            onSubmitEditing={() => { if (issue === null) void add(name); }}
-            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" busy={busy} disabled={issue !== null} onPress={() => { void add(name); }} />} />
-        </CellGroup>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
-          {people.filter(({ id }) => !isPresent(id)).map((person) => (
-            <Button key={person.id} size="small" tone="surface" label={personLabel(person)} busy={busy} onPress={() => { void add(personLabel(person)); }} />
-          ))}
-        </View>
+      <View style={{ alignSelf: 'center', width: theme.qr.side, height: theme.qr.side }}>
+        <Fade>{!url && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
+        <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>
       </View>
     </Screen>
   );

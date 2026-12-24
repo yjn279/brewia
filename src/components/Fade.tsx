@@ -43,11 +43,11 @@ export function Fade({ appears = false, style, children }: { appears?: boolean; 
   );
 }
 
-// 現れたときに、薄く小さい形から元の形になる。moves が false なら動かさない。「視差効果を減らす」では動かさずに出す。
-export function Appear({ moves = true, style, children }: { moves?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+// 現れたときに、薄く小さい形から元の形になる。「視差効果を減らす」では動かさずに出す。
+export function Appear({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
   const { motion, opacity } = useTheme();
   const still = useReduceMotion();
-  const [shown] = useState(() => new Animated.Value(moves ? 0 : 1));
+  const [shown] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (still) { shown.setValue(1); return; }
     const animation = Animated.timing(shown, { toValue: 1, duration: motion.fade, useNativeDriver: true });

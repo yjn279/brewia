@@ -92,14 +92,13 @@ enum Sample {
     WHERE id = 1;
     """
 
-    /// 見本のいちばん新しい記録に、招待を出している状態を足す。いまの版に移したあとのデータに使う。
+    /// 見本のいちばん新しい記録に、書き終えた「はるか」と、まだ待っている「そうた」への招待を足す。いまの版に移したあとのデータに使う。
     /// 招待は存在しない id で、回答の受け取りは 404 になり、記録は変わらない。
     static let invited = """
-    UPDATE brews SET invite = json_object(
-      'id', '0000000000000000000000000000000000000000000000000000000000000000',
-      'url', 'https://brewia.yjn279.workers.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',
-      'key', 'sample', 'expiresAt', (unixepoch() + 86400) * 1000, 'receivedAt', 0)
-    WHERE id = 1;
+    INSERT INTO invites (id, brew_id, person_id, url, key, expires_at, received_at)
+    SELECT printf('%064d', id), 1, id, 'https://brewia.yjn279.workers.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',
+      'sample', (unixepoch() + 86400) * 1000, name = 'はるか'
+    FROM people WHERE name IN ('はるか', 'そうた') ORDER BY id;
     UPDATE people SET name = 'けんと' WHERE id = 1;
     """
 

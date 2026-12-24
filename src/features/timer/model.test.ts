@@ -7,7 +7,7 @@ import { advanceSession, applySuggestion, completedBrew, editCondition, prepareT
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
 const conditions = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null };
-const brew = (id: number, beanId: number | null, extra: Partial<Brew> = {}): Brew => ({ ...conditions, id, beanId, startedAt: id * 1000, durationSec: 150, pours: [], notes: '', tastes: [], invite: null, ...extra });
+const brew = (id: number, beanId: number | null, extra: Partial<Brew> = {}): Brew => ({ ...conditions, id, beanId, startedAt: id * 1000, durationSec: 150, pours: [], notes: '', tastes: [], invites: [], ...extra });
 const own = (strength: number, bias: number) => [{ personId: SELF_ID, taste: { strength, bias }, notes: '' }];
 const people: Person[] = [{ id: SELF_ID, name: 'ゆう', counts: [] }];
 const session: TimerSession = { ...conditions, beanId: 2, startedAt: 1000, pours: [FIRST_POUR] };

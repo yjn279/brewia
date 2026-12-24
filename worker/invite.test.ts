@@ -106,7 +106,7 @@ function post(env: Env, path: string, body: unknown, ip = anyIp()): Promise<Resp
 type Issued = { id: string; url: string; key: string; expiresAt: number };
 
 function create(env: Env, ip = anyIp()): Promise<Response> {
-  return call(env, '/api/invites', { method: 'POST', headers: { 'CF-Connecting-IP': ip } });
+  return call(env, '/api/invitations', { method: 'POST', headers: { 'CF-Connecting-IP': ip } });
 }
 
 async function issue(env: Env): Promise<Issued & { token: string }> {
@@ -115,21 +115,21 @@ async function issue(env: Env): Promise<Issued & { token: string }> {
 }
 
 function read(env: Env, id: string, key?: string): Promise<Response> {
-  return call(env, `/api/invites/${id}`, { headers: key === undefined ? {} : { Authorization: `Bearer ${key}` } });
+  return call(env, `/api/invitations/${id}`, { headers: key === undefined ? {} : { Authorization: `Bearer ${key}` } });
 }
 
-async function answersOf(env: Env, { id, key }: Issued) {
-  return (await (await read(env, id, key)).json()).answers;
+async function answerOf(env: Env, { id, key }: Issued) {
+  return (await (await read(env, id, key)).json()).answer;
 }
 
-const check = (env: Env, body: unknown, ip?: string) => post(env, '/api/invites/check', body, ip);
-const send = (env: Env, body: unknown, ip?: string) => post(env, '/api/invites/answer', body, ip);
+const check = (env: Env, body: unknown, ip?: string) => post(env, '/api/invitations/check', body, ip);
+const send = (env: Env, body: unknown, ip?: string) => post(env, '/api/invitations/answer', body, ip);
 
-// 回答の番号を、文字 1 つから 43 文字で作る。
+// token や鍵と同じ形の文字列を、文字 1 つから 43 文字で作る。
 const secret = (letter: string) => letter.repeat(43);
 
 function answer(token: string, overrides: Record<string, unknown> = {}) {
-  return { token, answer: secret('a'), name: 'はるか', taste: { strength: 1, bias: -1 }, notes: '華やか', ...overrides };
+  return { token, taste: { strength: 1, bias: -1 }, notes: '華やか', ...overrides };
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -164,8 +164,8 @@ describe('招待を作る', () => {
     const second = await issue(env);
     expect(new Set([first.token, first.key, second.token, second.key]).size).toBe(4);
     expect([...slots.keys()]).toEqual([first.id, second.id]);
-    const saved = slots.get(first.id)!.values.get('invite');
-    expect(saved).toEqual({ keyHash: await sha256Hex(first.key), expiresAt: first.expiresAt, answers: [] });
+    const saved = [...slots.get(first.id)!.values.values()];
+    expect(saved).toEqual([{ keyHash: await sha256Hex(first.key), expiresAt: first.expiresAt, answer: null }]);
   });
 
   it('同じ IP からの 11 回目は 429、IP が分からなければ 400', async () => {
@@ -173,87 +173,65 @@ describe('招待を作る', () => {
     for (let i = 0; i < 10; i++) expect((await create(env, '192.0.2.1')).status).toBe(201);
     expect((await create(env, '192.0.2.1')).status).toBe(429);
     expect((await create(env, '192.0.2.2')).status).toBe(201);
-    expect((await call(env, '/api/invites', { method: 'POST' })).status).toBe(400);
+    expect((await call(env, '/api/invitations', { method: 'POST' })).status).toBe(400);
   });
 });
 
 describe('回答を書く', () => {
-  it('送った名前・味わい・メモを、アプリが鍵で読める。番号はハッシュだけが渡る', async () => {
+  it('送った味わいとメモを、アプリが鍵で読める', async () => {
     const { env } = fake();
     const invite = await issue(env);
-    expect(await answersOf(env, invite)).toEqual([]);
+    expect(await answerOf(env, invite)).toBeNull();
     clock.mockReturnValue(START + 1000);
-    const response = await send(env, answer(invite.token, { name: '　はるか ' }));
+    const response = await send(env, answer(invite.token));
     expect(response.status).toBe(204);
     expect(await response.text()).toBe('');
     expectCommonHeaders(response);
     const received = await read(env, invite.id, invite.key);
     expect(received.status).toBe(200);
     expectCommonHeaders(received);
-    expect(await received.json()).toEqual({
-      expiresAt: invite.expiresAt,
-      answers: [
-        { id: await sha256Hex(secret('a')), name: 'はるか', taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START + 1000 },
-      ],
-    });
+    expect(await received.json()).toEqual({ answer: { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START + 1000 } });
   });
 
-  it('同じ番号は上書きで、書かれた順に並び、期限は延びない', async () => {
+  it('置くのは、鍵のハッシュ・期限・味わい・メモ・時刻だけ', async () => {
     const { env, slots } = fake();
     const invite = await issue(env);
     await send(env, answer(invite.token));
-    clock.mockReturnValue(START + 1000);
-    await send(env, answer(invite.token, { answer: secret('b'), name: 'ゆうた' }));
-    clock.mockReturnValue(START + 2000);
-    await send(env, answer(invite.token, { name: 'ハルカ', taste: { strength: 0, bias: 0 }, notes: '' }));
-    expect(await answersOf(env, invite)).toEqual([
-      { id: await sha256Hex(secret('b')), name: 'ゆうた', taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START + 1000 },
-      { id: await sha256Hex(secret('a')), name: 'ハルカ', taste: { strength: 0, bias: 0 }, notes: '', answeredAt: START + 2000 },
+    expect([...slots.get(invite.id)!.values.values()]).toEqual([
+      { keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answer: { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START } },
     ]);
+  });
+
+  it('書き直しは上書きで、期限は延びない', async () => {
+    const { env, slots } = fake();
+    const invite = await issue(env);
+    await send(env, answer(invite.token));
+    clock.mockReturnValue(START + 2000);
+    await send(env, answer(invite.token, { taste: { strength: 0, bias: 0 }, notes: '' }));
+    expect(await answerOf(env, invite)).toEqual({ taste: { strength: 0, bias: 0 }, notes: '', answeredAt: START + 2000 });
     expect(slots.get(invite.id)!.alarmAt).toBe(invite.expiresAt);
   });
 
-  it('同時に書いても、全員の回答が残る', async () => {
+  it('同じ時刻に書き直しても、時計が戻っても、answeredAt は必ず進む', async () => {
     const { env } = fake();
     const invite = await issue(env);
-    const letters = [...'abcdefghijklmnopqrst'];
-    const statuses = await Promise.all(
-      letters.map(async (letter) => (await send(env, answer(invite.token, { answer: secret(letter), name: letter }))).status),
-    );
-    expect(statuses).toEqual(letters.map(() => 204));
-    const names = (await answersOf(env, invite)).map(({ name }: { name: string }) => name);
-    expect(names.sort()).toEqual(letters);
-  });
-
-  it('同じ時刻に書かれても、時計が戻っても、answeredAt は書かれた順に進む', async () => {
-    const { env } = fake();
-    const invite = await issue(env);
-    await send(env, answer(invite.token));
-    await send(env, answer(invite.token, { answer: secret('b') }));
-    clock.mockReturnValue(START - 1000);
-    await send(env, answer(invite.token));
-    const times = (await answersOf(env, invite)).map(({ answeredAt }: { answeredAt: number }) => answeredAt);
-    expect(times).toEqual([START + 1, START + 2]);
-  });
-
-  it('21 人目は 409 で、書いた人の書き直しはできる', async () => {
-    const { env } = fake();
-    const invite = await issue(env);
-    for (const letter of 'abcdefghijklmnopqrst') await send(env, answer(invite.token, { answer: secret(letter) }));
-    const full = await send(env, answer(invite.token, { answer: secret('u') }));
-    expect(full.status).toBe(409);
-    expect((await send(env, answer(invite.token, { name: '直した' }))).status).toBe(204);
-    const answers = await answersOf(env, invite);
-    expect(answers).toHaveLength(20);
-    expect(answers[19].name).toBe('直した');
+    const times: number[] = [];
+    for (const now of [START, START, START - 1000]) {
+      clock.mockReturnValue(now);
+      await send(env, answer(invite.token));
+      times.push((await answerOf(env, invite)).answeredAt);
+    }
+    expect(times).toEqual([START, START + 1, START + 2]);
   });
 
   it('ほかの招待には混ざらない', async () => {
     const { env } = fake();
-    const first = await issue(env);
-    const second = await issue(env);
-    await send(env, answer(first.token));
-    expect(await answersOf(env, second)).toEqual([]);
+    const [first, second] = [await issue(env), await issue(env)];
+    await send(env, answer(first.token, { notes: '1 人目' }));
+    expect(await answerOf(env, second)).toBeNull();
+    await send(env, answer(second.token, { notes: '2 人目' }));
+    await send(env, answer(second.token, { notes: '2 人目の書き直し' }));
+    expect([(await answerOf(env, first)).notes, (await answerOf(env, second)).notes]).toEqual(['1 人目', '2 人目の書き直し']);
   });
 
   it('決まりから外れた本文は 400 で、書かない', async () => {
@@ -268,16 +246,10 @@ describe('回答を書く', () => {
       answer(token, { taste: { strength: 1 } }),
       answer(token, { taste: { strength: 1, bias: 0, extra: 0 } }),
       answer(token, { taste: null }),
-      answer(token, { name: '' }),
-      answer(token, { name: ' 　\n' }),
-      answer(token, { name: 'あ'.repeat(21) }),
-      answer(token, { name: 1 }),
       answer(token, { notes: null }),
       answer(token, { notes: '😀'.repeat(501) }),
-      answer(token, { answer: 'a' }),
-      answer(token, { answer: 1 }),
-      answer(token, { answer: await sha256Hex(secret('a')) }),
       answer(token, { token: 1 }),
+      answer(token, { name: 'はるか' }),
       answer(token, { bean: 'エチオピア' }),
       withoutNotes,
       [answer(token)],
@@ -293,21 +265,21 @@ describe('回答を書く', () => {
       expectCommonHeaders(response);
     }
     expect(notes).toBe('華やか');
-    expect(await answersOf(env, invite)).toEqual([]);
+    expect(await answerOf(env, invite)).toBeNull();
   });
 
-  it('名前は 20 文字、メモは 500 文字まで通り、絵文字も 1 文字と数える', async () => {
+  it('メモは 500 文字まで通り、絵文字も 1 文字と数える', async () => {
     const { env } = fake();
     const invite = await issue(env);
-    expect((await send(env, answer(invite.token, { name: '😀'.repeat(20), notes: '😀'.repeat(500) }))).status).toBe(204);
-    expect((await send(env, answer(invite.token, { name: ` ${'あ'.repeat(20)} `, notes: 'あ'.repeat(500) }))).status).toBe(204);
+    expect((await send(env, answer(invite.token, { notes: '😀'.repeat(500) }))).status).toBe(204);
+    expect((await send(env, answer(invite.token, { notes: 'あ'.repeat(500) }))).status).toBe(204);
   });
 
   it('Content-Length が無い本文は読まずに 400', async () => {
     const { env } = fake();
     const { token } = await issue(env);
     const headers = { 'CF-Connecting-IP': anyIp() };
-    const request = new Request('https://brewia.example/api/invites/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
+    const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
     const reader = jest.spyOn(request.body!, 'getReader');
     expect((await worker.fetch(request, env)).status).toBe(400);
     expect(reader).not.toHaveBeenCalled();
@@ -329,7 +301,7 @@ describe('回答を書く', () => {
     const { env } = fake();
     const { token } = await issue(env);
     for (const [path, body] of [['check', { token }], ['answer', answer(token)]] as const) {
-      expect((await call(env, `/api/invites/${path}`, { method: 'POST', body: JSON.stringify(body) })).status).toBe(400);
+      expect((await call(env, `/api/invitations/${path}`, { method: 'POST', body: JSON.stringify(body) })).status).toBe(400);
     }
   });
 });
@@ -386,11 +358,11 @@ describe('アプリが読む', () => {
     }
   });
 
-  it('ページの道筋からは、ほかの人の回答を読めない', async () => {
+  it('ページの道筋からは、書いた内容を読めない', async () => {
     const { env } = fake();
     const { token } = await issue(env);
     await send(env, answer(token));
-    for (const path of ['/api/invites', '/api/invites/check', '/api/invites/answer', `/api/invites/${token}`]) {
+    for (const path of ['/api/invitations', '/api/invitations/check', '/api/invitations/answer', `/api/invitations/${token}`]) {
       expect((await call(env, path, { headers: { 'CF-Connecting-IP': anyIp() } })).status).toBe(404);
     }
   });
@@ -424,6 +396,23 @@ describe('期限', () => {
   });
 });
 
+describe('使えない招待の扱い', () => {
+  it('中身の形が違う招待は、確かめる・書く・読むのすべてが、存在しない招待と同じ 404 で、期限のアラームで消える', async () => {
+    const { env, slots } = fake();
+    const invite = await issue(env);
+    const slot = slots.get(invite.id)!;
+    slot.values.clear();
+    slot.values.set('invite', { keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answers: [] });
+    for (const response of [await check(env, { token: invite.token }), await send(env, answer(invite.token)), await read(env, invite.id, invite.key)]) {
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe('');
+      expectCommonHeaders(response);
+    }
+    await slot.invite.alarm();
+    expect(slot.values.size).toBe(0);
+  });
+});
+
 describe('入力ページ /i', () => {
   const page = readFileSync(join(__dirname, 'i.html'), 'utf8');
 
@@ -454,7 +443,8 @@ describe('入力ページ /i', () => {
     expect(page).not.toMatch(/\son[a-z]+=|\sstyle=|javascript:/i);
     expect(page).toContain("$('title').textContent = bean || whose;");
     expect(page).toContain("$('whose').textContent = whose;");
-    expect(page).toContain('tag.firstChild.textContent = trimmed;');
+    expect(page).toContain("$('to').textContent = to;");
+    expect(page).toContain('tag.firstChild.textContent = to;');
   });
 
   it('外部の資源を読まない', () => {
@@ -468,7 +458,12 @@ describe('入力ページ /i', () => {
     expect(page.match(/\bnote\b/g)).toHaveLength(2);
     expect(page).not.toMatch(/location\.(search|pathname|href)|[?&]token=/);
     expect(page.match(/fetch\(/g)).toHaveLength(1);
-    expect(page.match(/'\/api\/[^']+'/g)).toEqual(["'/api/invites/answer'", "'/api/invites/check'"]);
+    expect(page.match(/'\/api\/[^']+'/g)).toEqual(["'/api/invitations/answer'", "'/api/invitations/check'"]);
+    expect(page.replace(/\s+/g, ' ')).toContain("post('/api/invitations/answer', { token, taste: { strength: 1 - taste[0], bias: taste[1] - 1 }, notes: notes.value, })");
+  });
+
+  it('入力の欄はメモだけで、名前の欄を持たない', () => {
+    expect(page.match(/<(input|textarea|select)\b/g)).toEqual(['<textarea']);
   });
 
   it('共有したときに出る画像が、公開ページにある', () => {

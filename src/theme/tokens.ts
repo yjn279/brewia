@@ -178,9 +178,9 @@ const shared = {
   // 粒の直径は、一度も選んでいなければ least、いちばん多く選んだ味わいで most。goal は真ん中の点の直径で、真ん中の粒が goalFrom 以上のときだけ出す。
   tasteHistory: { side: 256, centers: [43, 128, 213], least: 10, most: 82, goal: 12, goalFrom: 36 },
   tasteHistoryMark: { side: 28, centers: [4, 14, 24], least: 3, most: 9 },
-  // 招待を出しているあいだ、人を足すボタンに並ぶ 3 つの点。size は直径、gap は間、width はボタンの幅、low は薄いときの不透明度、
+  // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
-  waiting: { size: 5, gap: 4, width: 80, low: 0.3, period: 1400, lag: 1 / 7 },
+  waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
