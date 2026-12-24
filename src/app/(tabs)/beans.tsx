@@ -52,7 +52,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} header={<><Header tab="豆">{button}<SelfButton /></Header><HeaderTip id={many ? 'filter' : null} place={1} /></>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
+    <Screen edges={['top', 'left', 'right']} header={<><Header>{button}<SelfButton /></Header><HeaderTip id={many ? 'filter' : null} place={1} /></>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
         : (

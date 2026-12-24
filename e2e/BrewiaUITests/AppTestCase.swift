@@ -106,7 +106,7 @@ class AppTestCase: XCTestCase {
         tap(element(label), file: file, line: line)
     }
 
-    /// 下のタブを押す。同じ名前の見出しがあるので、いちばん下の要素を選ぶ。
+    /// 下のタブを押す。絞り込みの欄「豆」のように同じ名前の部品があっても、いちばん下の要素を選ぶ。
     func openTab(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
         waitUntil("タブ「\(label)」がある", file: file, line: line) { named.count > 0 }

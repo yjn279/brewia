@@ -157,7 +157,7 @@ export default function TimerScreen() {
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
       header={<Fade key={round} appears={appears}>
-        <Header tab="タイマー" {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
+        <Header {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
           <Fade>
             {ready !== null && ready.presets.length > 0 && !loadFailed && (
               <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => { finishTip('preset'); setChoosing(true); }} />

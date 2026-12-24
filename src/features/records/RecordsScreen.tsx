@@ -81,7 +81,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   }[state.status];
   return (
     <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={<>
-      <Header tab="記録">{button}<SelfButton /></Header>
+      <Header>{button}<SelfButton /></Header>
       <HeaderTip id={many ? 'filter' : null} place={1} />
     </>}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />

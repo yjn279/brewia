@@ -93,7 +93,6 @@ const typography = {
   number: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  brand: { fontSize: 20, lineHeight: 24, fontWeight: '700' },
   flag: { fontSize: 28, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
 
@@ -110,7 +109,6 @@ const maxFontScale: Record<TypographyName, number> = {
   number: 2,
   caption: 2,
   overline: 0,
-  brand: 1.2,
   flag: 1,
 };
 

@@ -123,24 +123,17 @@ final class BrewiaUITests: AppTestCase {
         tap("豆を追加")
         check(title: "新しい豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true)
         tap("閉じる")
-        // 3 つのタブでは、アプリの名前（読み上げはタブの名前）と人のアイコンが、同じ位置にある。
+        // 3 つのタブでは、人のアイコンが同じ位置にある。
         settled(button("開始"))
-        var brand = CGRect.null, me = CGRect.null
+        let me = settled(button("自分と一緒に飲む人"))
+        XCTAssertEqual(me.midY, back.midY, accuracy: 1)
         func checkTab(_ tab: String, first: XCUIElement, line: UInt = #line) {
             openTab(tab, line: line)
             check(title: nil, back: nil, first: first, line: line)
-            let name = app.staticTexts.matching(NSPredicate(format: "label == %@", tab)).firstMatch.frame, icon = settled(button("自分と一緒に飲む人"), line: line)
-            if brand.isNull { (brand, me) = (name, icon) }
-            assertSameFrame(name, brand, "アプリの名前の位置", line: line)
-            assertSameFrame(icon, me, "人のアイコンの位置", line: line)
-            XCTAssertEqual(name.midY, back.midY, accuracy: 1, line: line)
-            XCTAssertEqual(icon.midY, back.midY, accuracy: 1, line: line)
+            assertSameFrame(settled(button("自分と一緒に飲む人"), line: line), me, "人のアイコンの位置", line: line)
         }
         checkTab("豆", first: app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。架空珈琲店")).firstMatch)
         checkTab("記録", first: records.firstMatch)
-        openTab("タイマー")
-        settled(button("開始"))
-        assertSameFrame(settled(button("自分と一緒に飲む人")), me, "人のアイコンの位置")
         openTab("豆")
         tap("豆を追加")
         check(title: "新しい豆", back: "戻る", first: field("名前"))
