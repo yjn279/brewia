@@ -18,19 +18,33 @@ final class InviteServer {
     /// これまでに発行した招待の数。
     var issued: Int { queue.sync { count } }
 
-    /// ポートは、e2e/run.sh がアプリに渡すものと同じ。
+    /// 待ち受けが始まるまで待つ。ポートは e2e/run.sh がアプリに渡すものと同じで、Mac 全体で 1 つなので、別のシミュレータで同時にテストを流していると始まらず、例外になる。
     func start() throws {
-        let parameters = NWParameters.tcp
-        parameters.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: parameters, on: 18787)
+        let listener = try NWListener(using: .tcp, on: 18787)
+        let settled = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready, .failed: settled.signal()
+            default: break
+            }
+        }
         listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
         listener.start(queue: queue)
         self.listener = listener
+        _ = settled.wait(timeout: .now() + 5)
+        guard listener.state == .ready else { throw NotListening(state: "\(listener.state)") }
     }
 
+    struct NotListening: Error { let state: String }
+
+    /// 口が閉じるまで待つ。待たないと、次のテストの待ち受けが始まらないことがある。
     func stop() {
-        listener?.cancel()
-        listener = nil
+        guard let listener else { return }
+        let closed = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { if $0 == .cancelled { closed.signal() } }
+        listener.cancel()
+        _ = closed.wait(timeout: .now() + 5)
+        self.listener = nil
     }
 
     private func serve(_ connection: NWConnection) {
