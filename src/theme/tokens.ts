@@ -70,7 +70,7 @@ const roastColors = {
 } as const satisfies Record<RoastId, string>;
 
 // 本文の組は 3 つの間で並べる。hair は組の中の面のすき間、md は同じ話の組どうし、xl は話が変わる所。sm は見出し語と中身の間と、上端の行の上下、lg は面の内側、edge は画面の左右。
-const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24, xxl: 32 } as const;
+const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24 } as const;
 // inner は組の割れ目の角、outer は組の外側の角、full はボタンと印。
 const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 

@@ -160,7 +160,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 計測中の投目のボタンと「終了」が、「開始」と同じ上端・下端に並び、2 つを合わせた左右の端が「開始」と同じ。「終了」は間を空けて右に狭く並ぶ。
+    /// 計測中の投目のボタンと「終了」が、「開始」と同じ上端・下端に並び、2 つを合わせた左右の端が「開始」と同じ。「終了」は、右に 12 pt 空けて狭く並ぶ。
     func assertAligned(pour: CGRect, finish: CGRect, start: CGRect, file: StaticString = #filePath, line: UInt = #line) {
         for (name, frame) in [("投目のボタン", pour), ("「終了」", finish)] {
             XCTAssertEqual(frame.minY, start.minY, accuracy: 1, "\(name) の上端が「開始」と同じ", file: file, line: line)
@@ -168,7 +168,8 @@ final class BrewiaUITests: AppTestCase {
         }
         XCTAssertEqual(pour.minX, start.minX, accuracy: 1, "投目のボタンの左端が「開始」と同じ", file: file, line: line)
         XCTAssertEqual(finish.maxX, start.maxX, accuracy: 1, "「終了」の右端が「開始」と同じ", file: file, line: line)
-        XCTAssertTrue(finish.minX > pour.maxX && finish.width < pour.width, "「終了」が投目のボタンの右に、間を空けて狭く並ぶ", file: file, line: line)
+        XCTAssertEqual(finish.minX - pour.maxX, 12, accuracy: 1, "「終了」が投目のボタンの右に、組どうしの余白だけ空けて並ぶ", file: file, line: line)
+        XCTAssertLessThan(finish.width, pour.width, "「終了」のほうが狭い", file: file, line: line)
     }
 
     /// 条件の 4 つの数字の読み上げの名前。

@@ -61,7 +61,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
 }
 
 // 下の帯。計測中は「開始」と同じ高さと左右の端に、投目のボタン（残りの幅いっぱい）と、その右に「終了」を並べる。
-// 「終了」は投目のボタンより幅が狭く、続けて投目を押しても誤って押さないよう間を大きく空ける。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
 // 投目のボタンの吹き出しはその上に置き、帯が上へ伸びるので、ボタンは動かない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
@@ -77,9 +77,9 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.xxl }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.md }}>
       <View style={{ flex: 1 }}>
-        <Tip id={timerTip(state)} points="down" spill={theme.space.xxl + theme.size.finish} />
+        <Tip id={timerTip(state)} points="down" spill={theme.space.md + theme.size.finish} />
         <PourButton pours={state.session.pours} busy={busy} onPress={pour} />
       </View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
