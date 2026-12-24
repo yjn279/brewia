@@ -44,7 +44,6 @@ const ID_PATTERN = /^[0-9a-f]{64}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY_BYTES = 4096;
 const MAX_NOTES_LENGTH = 500;
-const MAX_NAME_LENGTH = 20;
 
 type Answer = {
   taste: Taste;
@@ -272,23 +271,13 @@ async function checkInvite(request: Request, env: Env): Promise<Response> {
 async function answerInvite(request: Request, env: Env): Promise<Response> {
   const limited = await limitByIp(request, env.ANSWER_LIMITER);
   if (limited) return limited;
-  const body = await readBody(request, ['token', 'answer', 'name', 'taste', 'notes']);
-  if (!body) return badRequest();
-  const { token, answer, name, notes } = body;
-  if (typeof token !== 'string' || typeof answer !== 'string' || typeof name !== 'string' || typeof notes !== 'string') {
-    return badRequest();
-  }
+  const body = await readBody(request, ['token', 'taste', 'notes']);
+  if (!body || typeof body.token !== 'string' || typeof body.notes !== 'string') return badRequest();
   const taste = parseTaste(body.taste);
-  const trimmed = name.trim();
-  const nameLength = [...trimmed].length;
-  if (!taste || !TOKEN_PATTERN.test(answer) || nameLength === 0 || nameLength > MAX_NAME_LENGTH || [...notes].length > MAX_NOTES_LENGTH) {
-    return badRequest();
-  }
-  if (!TOKEN_PATTERN.test(token)) return notFound();
-  const invite = env.INVITES.getByName(await sha256Hex(token));
-  const result = await invite.write({ id: await sha256Hex(answer), name: trimmed, taste, notes });
-  if (result === 'gone') return notFound();
-  return new Response(null, { status: result === 'full' ? 409 : 204 });
+  if (!taste || [...body.notes].length > MAX_NOTES_LENGTH) return badRequest();
+  if (!TOKEN_PATTERN.test(body.token)) return notFound();
+  const written = await env.INVITES.getByName(await sha256Hex(body.token)).write(taste, body.notes);
+  return written ? new Response(null, { status: 204 }) : notFound();
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -300,10 +289,10 @@ async function route(request: Request, env: Env): Promise<Response> {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' },
     });
   }
-  if (pathname === '/api/invites' && request.method === 'POST') return createInvite(request, env);
-  if (pathname === '/api/invites/check' && request.method === 'POST') return checkInvite(request, env);
-  if (pathname === '/api/invites/answer' && request.method === 'POST') return answerInvite(request, env);
-  const reading = pathname.match(/^\/api\/invites\/([^/]+)$/);
+  if (pathname === '/api/invitations' && request.method === 'POST') return createInvite(request, env);
+  if (pathname === '/api/invitations/check' && request.method === 'POST') return checkInvite(request, env);
+  if (pathname === '/api/invitations/answer' && request.method === 'POST') return answerInvite(request, env);
+  const reading = pathname.match(/^\/api\/invitations\/([^/]+)$/);
   if (reading && request.method === 'GET') return readInvite(request, env, reading[1]);
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
