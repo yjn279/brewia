@@ -43,7 +43,7 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
   const remove = ({ id, name }: Preset) => confirm({
-    title: `プリセット「${name}」を削除しますか？`, message: '抽出の記録は残ります。元に戻すことはできません。', action: '削除する',
+    title: 'このプリセットを削除しますか？', message: `「${name}」を削除します。抽出の記録は残ります。元に戻すことはできません。`, action: '削除する',
     onConfirm: () => onChange(() => deletePreset(id), presets.length === 1 ? onClose : showList, ['削除できませんでした', 'もう一度削除してください。']),
   });
 

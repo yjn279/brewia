@@ -1439,7 +1439,10 @@ final class BrewiaUITests: AppTestCase {
         settledRecord(file: file, line: line)
         tap("戻る", file: file, line: line)
         openTab("タイマー", file: file, line: line)
+        settled(button("開始"), file: file, line: line)
         waitUntil("プリセットを選べる", file: file, line: line) { button("プリセット").exists }
+        // しおりが薄く現れ終わるまで待つ。
+        Thread.sleep(forTimeInterval: 0.5)
     }
 
     func choosePreset(_ name: String?, file: StaticString = #filePath, line: UInt = #line) {
@@ -1573,7 +1576,7 @@ final class BrewiaUITests: AppTestCase {
         tap(button("プリセット"))
         tap("アイスを編集")
         tap("アイスを削除")
-        settled(element("プリセット「アイス」を削除しますか？"))
+        settled(element(containing: "「アイス」を削除します。"))
         shot("preset-delete")
         tap("削除する")
         settled(button("開始"))
@@ -1894,6 +1897,8 @@ final class BrewiaUITests: AppTestCase {
             tap("プリセットに登録")
             capture("new", showing: button("確定"))
             tap("確定")
+            settledRecord()
+            tap("戻る")
             registerPreset(from: "イルガチェフェ", as: "いつもの")
             capture("ready", showing: button("プリセット"))
             choosePreset("サンタ・ロサ")

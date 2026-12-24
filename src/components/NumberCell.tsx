@@ -29,7 +29,8 @@ type NumberCellProps = {
   // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
   error?: string;
   hint?: string;
-  variant?: 'figure' | 'number' | 'clock';
+  // number は投目の表の数字。target は、その中で離れた所からも読む数字で、行の高さを変えずに大きくする。
+  variant?: 'figure' | 'number' | 'target' | 'clock';
   // look は投目の表での見せ方。live はいま注いでいる投目で強調色、next は次に注ぐ予定で太く、plan はそのほかの予定で控えめな色。
   look?: 'live' | 'next' | 'plan';
   // delta は、面の右上に出す提案の動き。
@@ -84,6 +85,8 @@ export function NumberCell({
   const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
   const mutedTone: TextTone = !selected ? (look === 'live' ? 'accent' : 'textMuted') : error ? 'onPrimary' : 'selectedMuted';
   const clock = variant === 'clock';
+  const target = variant === 'target';
+  const inTable = target || variant === 'number';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
@@ -99,15 +102,15 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: clock ? theme.space.none : theme.space.sm,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.sm,
           alignItems: clock ? 'center' : 'flex-start',
-          minHeight: { figure: theme.size.condition, number: name === undefined ? theme.size.touch : theme.size.field, clock: theme.size.clock }[variant],
-          paddingHorizontal: variant === 'number' ? theme.size.pourInset : theme.space.lg,
+          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
+          paddingLeft: inTable ? theme.size.pourInset : theme.space.lg, paddingRight: target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.lg,
         }}
       >
         {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
-          <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
+          <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
             {value === null ? '-' : dialText(spec, value)}
           </AppText>
           {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone}>{unit}</AppText>}
@@ -124,7 +127,7 @@ export function NumberCell({
           onPress={() => { dial.leave(id); onChange(null); }}
           style={({ pressed }) => ({
             position: 'absolute', right: 0, top: clock ? 0 : undefined, bottom: clock ? undefined : 0,
-            width: theme.size.touch, height: variant === 'number' ? theme.size.touch : theme.size.button, alignItems: 'center', justifyContent: 'center',
+            width: theme.size.touch, height: inTable ? theme.size.touch : theme.size.button, alignItems: 'center', justifyContent: 'center',
             opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           })}
         >

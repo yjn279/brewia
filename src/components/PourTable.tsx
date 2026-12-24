@@ -20,7 +20,7 @@ type PourTableProps = {
   // waterWeight は湯量で、累計湯量の始まりの値を決める。
   waterWeight: number | null;
   // live は計測が進んでいること。注いでいる投目は、番号と注ぎ始めと、どこまで注ぐか（予定の累計湯量）を強調色にし、注ぎ終わりの代わりに強調色の点を出す。
-  // 注いでいない間は、次に注ぐ予定の行だけを濃く太くする。
+  // 注いでいない間は、次に注ぐ予定の行だけを濃く太くする。どちらも、いま目安にする数字だけを大きくする。
   live?: boolean;
   // ref は並びの全体。子は、列の名前と投目の 1 行ずつ。
   ref?: Ref<HostInstance>;
@@ -46,8 +46,10 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
     const pour = written.end === null ? { ...written, water: plan[index]?.water ?? written.water } : written;
     const look = pouring ? 'live' : poured ? undefined : waiting && index === pours.length ? 'next' : 'plan';
     const strong = look === 'live' || look === 'next';
+    // 離れた所からも読む数字。注いでいる間はどこまで注ぐか、注いでいない間は次にいつ、どこまで注ぐか。
+    const targets: readonly PourField[] = look === 'live' ? ['water'] : look === 'next' ? ['start', 'water'] : [];
     const cell = (field: PourField, start: number) => (
-      <NumberCell kind={field === 'water' ? 'pourWater' : 'pourTime'} variant="number" label={`${index + 1} 投目の${names[field]}${field === 'water' ? '' : 'の時刻'}`}
+      <NumberCell kind={field === 'water' ? 'pourWater' : 'pourTime'} variant={targets.includes(field) ? 'target' : 'number'} label={`${index + 1} 投目の${names[field]}${field === 'water' ? '' : 'の時刻'}`}
         name={stacked ? names[field] : undefined} unit={field === 'water' ? 'g' : undefined} value={pour[field]} start={start} required={field === 'start'}
         onChange={onChange && ((value) => onChange(index, field, value))} disabled={disabled} look={look} error={issue?.index === index && issue.field === field ? issue.spoken : undefined} />
     );
