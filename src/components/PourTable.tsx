@@ -66,7 +66,7 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
           <CellRow>
             {cell('start', pour.start)}
             {pouring ? (
-              <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: theme.size.pourInset }}>
+              <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: theme.size.pourInset, paddingVertical: plan.length > 0 ? theme.space.sm : theme.space.none }}>
                 <View style={{ width: theme.size.liveDot, height: theme.size.liveDot, borderRadius: theme.radius.full, backgroundColor: theme.colors.accent }} />
               </View>
             ) : cell('end', pourEndStart(pour.start, rows[index + 1]?.start ?? null))}

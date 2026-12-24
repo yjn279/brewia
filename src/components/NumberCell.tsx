@@ -83,7 +83,7 @@ export function NumberCell({
   };
   const spec = dialSpecs[kind];
   const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
-  const mutedTone: TextTone = !selected ? (look === 'live' ? 'accent' : 'textMuted') : error ? 'onPrimary' : 'selectedMuted';
+  const mutedTone: TextTone = !selected ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
   const clock = variant === 'clock';
   const target = variant === 'target';
   const inTable = target || variant === 'number';
@@ -113,7 +113,7 @@ export function NumberCell({
           <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
             {value === null ? '-' : dialText(spec, value)}
           </AppText>
-          {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone}>{unit}</AppText>}
+          {unit !== undefined && value !== null && <AppText variant="caption" tone={look === 'live' ? 'accent' : mutedTone}>{unit}</AppText>}
         </View>
       </SurfacePressable>
       <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.lg }}>
