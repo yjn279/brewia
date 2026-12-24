@@ -5,13 +5,17 @@
     "scheme": "brewia",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/icon.png",
     "platforms": ["ios"],
     "owner": "yjn279",
     "ios": {
       "bundleIdentifier": "com.yjn279.brewia",
       "appleTeamId": "54NL57R2BY",
       "supportsTablet": false,
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
       "config": {
         "usesNonExemptEncryption": false
       },
