@@ -1,6 +1,6 @@
 import { SELF_ID } from '@/domain/people';
 import type { Brew, Taste } from '@/domain/types';
-import { SUGGEST, suggestNext, type Suggestion } from './suggest';
+import { pastTaste, SUGGEST, suggestNext, type Suggestion } from './suggest';
 
 /** 一緒に飲んだ人の味わいも加えた抽出。 */
 const withFriend = (own: Brew, taste: Taste): Brew => ({ ...own, tastes: [...own.tastes, { personId: 2, taste, notes: '' }] });
@@ -122,6 +122,15 @@ describe('豆量・湯量が未入力', () => {
     const hist = waterHistory([[280, 0], [300, -1], [230, 1], [250, 1]]);
     hist[3] = { ...hist[3], beanWeight: null };
     expect(text(suggestNext(hist, 1))).toEqual(['前回は濃かった、湯量を 15 g 増やします']);
+  });
+});
+
+describe('前回の味わいの言い表し', () => {
+  it.each([
+    [1, 0, '濃かった'], [-1, 0, '薄かった'], [0, -1, '酸っぱかった'], [0, 1, '苦かった'], [0, 0, 'ちょうどよかった'],
+    [1, -1, '濃くて酸っぱかった'], [1, 1, '濃くて苦かった'], [-1, -1, '薄くて酸っぱかった'], [-1, 1, '薄くて苦かった'],
+  ])('濃さ %i・偏り %i は「%s」', (strength, bias, words) => {
+    expect(pastTaste(t(strength, bias))).toBe(words);
   });
 });
 

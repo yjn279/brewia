@@ -6,6 +6,7 @@ import { confirm as ask } from '@/components/dialog';
 import { BeanChooser } from '@/features/beans/BeanChooser';
 import { previousTaste } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
+import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
@@ -31,10 +32,11 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
   const next = flying ? null : timerTip(state);
+  const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
       {live && <KeepAwake />}
-      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
+      <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={last}
         landing={{ ref: mark, waiting: flying }} locked={!ready} disabled={busy} onChoose={timer.selectBean} />
       <View>
         <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
@@ -51,7 +53,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           {suggestion && (
             <>
               <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={next === 'apply'} onApply={timer.apply} />
-              <Tip ref={tip} id={next === 'apply' ? next : null} points="up" />
+              <Tip ref={tip} id={next === 'apply' ? next : null} last={last ? pastTaste(last) : undefined} points="up" />
             </>
           )}
         </Fade>

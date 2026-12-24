@@ -119,6 +119,13 @@ function fitGrindDelta(tasted: TastedBrew[], latest: Brew, bias: number): number
   return delta !== 0 && sign(delta) === sign(bias) ? delta : null;
 }
 
+/** 前回の味わいの、「前回は」に続く言い表し。両方外れていれば「濃くて酸っぱかった」のようにつなぐ。 */
+export function pastTaste({ strength, bias }: Taste): string {
+  const thick = strength === 0 ? '' : strength > 0 ? '濃' : '薄';
+  if (bias === 0) return thick === '' ? 'ちょうどよかった' : `${thick}かった`;
+  return `${thick && `${thick}くて`}${bias < 0 ? '酸っぱかった' : '苦かった'}`;
+}
+
 const FITTED_BASIS = 'これまでの記録から';
 
 function strengthPart(
@@ -130,7 +137,7 @@ function strengthPart(
   if (taste.strength === 0) return null;
   const { beanWeight, waterWeight } = latest;
   const more = taste.strength > 0;
-  const fewBasis = `前回は${more ? '濃かった' : '薄かった'}`;
+  const fewBasis = `前回は${pastTaste({ ...taste, bias: 0 })}`;
   // 湯量が未入力なら、向きと量を示して手元で合わせてもらう
   if (waterWeight === null) {
     const delta = sign(taste.strength) * SUGGEST.waterStep;
@@ -161,7 +168,7 @@ function biasPart(
   if (taste.bias === 0) return null;
   const fitDelta = fitGrindDelta(tasted, latest, taste.bias);
   const sour = taste.bias < 0;
-  const basis = fitDelta === null ? `前回は${sour ? '酸っぱかった' : '苦かった'}` : FITTED_BASIS;
+  const basis = fitDelta === null ? `前回は${pastTaste({ ...taste, strength: 0 })}` : FITTED_BASIS;
   const direction = sour ? '細かく' : '粗く';
   if (latest.grind === null) {
     return { change: `挽き目を ${SUGGEST.grindStep} クリック${direction}してください`, basis, applied: false, moves: [move('grind', sign(taste.bias) * SUGGEST.grindStep, false)] };
@@ -210,7 +217,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null): Sugg
     return {
       kind: 'keep',
       conditions,
-      changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] }],
+      changes: [{ change: 'この条件を続けます', basis: `前回は${pastTaste(taste)}`, applied: true, moves: [] }],
     };
   }
 

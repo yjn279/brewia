@@ -2,7 +2,8 @@ import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
 // 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
-// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタンと吹き出し、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#FFFCF8',
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
@@ -13,7 +14,7 @@ const lightColors = {
   textMuted: '#746357',
   primary: '#2B1A11',
   onPrimary: '#FFF8F0',
-  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印と、吹き出しを閉じる印。
+  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印。
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
@@ -30,6 +31,9 @@ const lightColors = {
   // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
   faint: '#DCCFC1',
   danger: '#A3352B',
+  // onTip は吹き出しの文と閉じる印。
+  tip: '#FFD25E',
+  onTip: '#2B1A11',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
@@ -54,6 +58,8 @@ const darkColors: ThemeColors = {
   tickMajor: '#9A897B',
   faint: '#4B3D33',
   danger: '#F0A08F',
+  tip: '#FFD25E',
+  onTip: '#24160E',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -205,7 +211,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },
