@@ -19,8 +19,8 @@ export type ReadyState = TimerData & {
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
-// people は自分と一緒に飲む人。端末には残さず、開き直すと用意に戻る。
-export type FinishedState = { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
+// bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分と一緒に飲む人。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = Pick<TimerData, 'beans' | 'brews'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
@@ -55,8 +55,9 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   };
 }
 
-// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。同じ豆なら何も変えない。
+// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。抽出の確定では一覧だけを替え、選んだ豆は下書きが持つ。
 export function chooseBean(state: TimerState, bean: Bean | null, beans: Bean[]): TimerState {
+  if (state.status === 'finished') return { ...state, beans };
   return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer({ ...state, beans }, bean);
 }
 
@@ -96,7 +97,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, bean, brew: saved, people };
+      return { ...previous, beans, brews, bean, brew: saved, people };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。

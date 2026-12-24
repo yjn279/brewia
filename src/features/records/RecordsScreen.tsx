@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, FilterFields, Header, IconButton, ListRow, RoastSwatch, RowFacts, Screen, SelectField, TasteMark, useListFilter } from '@/components';
+import { beanRow, Blank, Button, FilterFields, Header, ListRow, RoastSwatch, RowFacts, Screen, SelectField, SelfButton, TasteMark, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
@@ -70,12 +70,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     ready: <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { void add(); }} />,
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={
-      <Header title="記録">
-        <IconButton icon="self" label="自分と一緒に飲む人" onPress={() => router.push({ pathname: '/people/[id]', params: { id: SELF_ID } })} />
-        {button}
-      </Header>
-    }>
+    <Screen edges={['top', 'left', 'right']} header={<Header tab="記録">{button}<SelfButton /></Header>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
         : (

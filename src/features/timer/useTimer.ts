@@ -63,8 +63,12 @@ export function useTimer() {
     finishTip('number');
   };
   // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。読み直しの途中に選んでも、読み直したあとの状態で選ぶ。
-  const selectBean = (bean: Bean | null, beans: Bean[]) => {
-    enqueue(async () => update(chooseBean(current.current, bean, beans)), (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
+  // 抽出の確定では、選んだ豆を下書きに書く（write）。
+  const selectBean = (bean: Bean | null, beans: Bean[], write: (beanId: number | null) => void) => {
+    enqueue(async () => {
+      update(chooseBean(current.current, bean, beans));
+      if (current.current.status === 'finished') write(bean?.id ?? null);
+    }, (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
   };
   // id が null なら、プリセットを外す。
   const selectPreset = (id: number | null) => {
@@ -124,7 +128,8 @@ export function useTimer() {
     enqueue(async () => {
       const brew = await finishTimer(db, ended.session, ended.endedAt);
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
-      update({ status: 'finished', bean: ended.bean, brew, people: await db.listPeople(), session: ended.session });
+      const { beans, brews, people } = await readTimer(db);
+      update({ status: 'finished', beans, brews, bean: ended.bean, brew, people, session: ended.session });
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
     }, (cause) => {

@@ -37,7 +37,7 @@ describe('計測の保存と復旧', () => {
   it('「確定」のあとは、先に読み直しが積まれていても終了後の状態から用意に戻り、用意ならそのまま', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const finished: FinishedState = { status: 'finished', bean: (await repository.listBeans())[0], brew, people: await repository.listPeople(), session };
+    const finished: FinishedState = { status: 'finished', beans: await repository.listBeans(), brews: await repository.listBrews(), bean: (await repository.listBeans())[0], brew, people: await repository.listPeople(), session };
     const refreshed = restoreTimer(await readTimer(repository), finished);
     expect(refreshed).toEqual(finished);
     const ready = await nextTimer(repository, refreshed);
@@ -90,6 +90,19 @@ describe('計測の保存と復旧', () => {
     expect(await saveTasting(repository, saved, next)).toEqual(saved);
     expect(update).not.toHaveBeenCalled();
   });
+  it('抽出の確定で選び直した豆は、記録のタブで先に確定した項目を消さずに保存され、次の一杯の初めの豆と条件と提案のもとになる', async () => {
+    await repository.saveTimerSession(session);
+    const brew = await finishTimer(repository, session, 151000);
+    const other = await repository.createBean({ name: '選び直した豆', roaster: '', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '' });
+    await repository.updateBrew(brew.id, { ...brew, waterTemp: 88, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: 0 } }] });
+    const saved = await saveTasting(repository, brew, { ...recordDraft(brew), beanId: other.id });
+    expect(saved).toMatchObject({ beanId: other.id, waterTemp: 88 });
+    const finished: FinishedState = { status: 'finished', beans: [], brews: [], bean: null, brew: saved, people: [], session };
+    const ready = await nextTimer(repository, finished);
+    if (ready.status !== 'ready') throw new Error('計測前の表示ではありません');
+    expect(ready).toMatchObject({ bean: other, conditions: { waterTemp: 88 } });
+    expect(timerSuggestion(ready)?.kind).toBe('adjust');
+  });
   it('「確定」は、抽出が消されていれば保存せずに失敗する', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
@@ -120,7 +133,7 @@ describe('計測の保存と復旧', () => {
     const [bean] = await repository.listBeans();
     const brew = await finishTimer(repository, pouring, 60000);
     await repository.updateBrew(brew.id, { ...brew, notes: '消えるメモ' });
-    const resumed = await resumeTimer(repository, { status: 'finished', bean, brew, people: [], session: pouring });
+    const resumed = await resumeTimer(repository, { status: 'finished', beans: [bean], brews: [brew], bean, brew, people: [], session: pouring });
     expect(resumed).toEqual({ status: 'running', bean, session: pouring, endedAt: null, saveFailed: false });
     expect(restoreTimer(await readTimer(repository))).toEqual(resumed);
     expect(await repository.listBrews()).toHaveLength(0);
@@ -132,7 +145,7 @@ describe('計測の保存と復旧', () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 60000);
     await repository.deleteBrew(brew.id);
-    expect(await resumeTimer(repository, { status: 'finished', bean: null, brew, people: [], session })).toMatchObject({ status: 'ready' });
+    expect(await resumeTimer(repository, { status: 'finished', beans: [], brews: [brew], bean: null, brew, people: [], session })).toMatchObject({ status: 'ready' });
     expect(await repository.loadTimerSession()).toBeNull();
   });
   it('終了の保存に失敗したあとに計測へ戻ると、抽出だけが保存されていても消え、二重に残らない', async () => {
@@ -190,7 +203,7 @@ describe('計測の保存と復旧', () => {
     expect(loaded.session?.preset).toEqual({ name: 'いつもの', pours });
     const brew = await finishTimer(repository, advanceSession(advanceSession(running, 17_000), 47_000), 65_000);
     expect(brew.pours).toEqual([{ start: 0, end: 15, water: 60 }, { start: 45, end: 65, water: 250 }]);
-    const resumed = await resumeTimer(repository, { status: 'finished', bean: ready.bean, brew, people: [], session: running });
+    const resumed = await resumeTimer(repository, { status: 'finished', beans: ready.beans, brews: [brew], bean: ready.bean, brew, people: [], session: running });
     expect(resumed).toMatchObject({ status: 'running', session: { preset: running.preset } });
   });
   it('豆なしで計測し、保存できる', async () => {

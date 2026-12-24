@@ -4,8 +4,9 @@ import { Stack } from 'expo-router';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import * as db from '@/db';
-import type { Brew, Person } from '@/domain/types';
+import type { Bean, Brew, Person } from '@/domain/types';
 import { useTasting, type Tasting } from '@/features/records/Tasting';
+import { findBean } from './model';
 import { saveTasting } from './storage';
 import { useFlight } from './useFlight';
 import { useTimer } from './useTimer';
@@ -13,6 +14,9 @@ import { useTimer } from './useTimer';
 type TimerParts = {
   timer: ReturnType<typeof useTimer>;
   flight: ReturnType<typeof useFlight>;
+  // bean は、いま出す使う豆（豆なしは null）。抽出の確定と味わいでは、下書きで選んだ豆。chooseBean で選び直す。
+  bean: Bean | null;
+  chooseBean: (bean: Bean | null, beans: Bean[]) => void;
   // tasting は、終了した抽出の下書き。終了後でない間と、終了した直後に下書きを始めるまでの間は null。
   tasting: Tasting | null;
   // 「確定」。書き換えがあれば下書き全体を保存して知らせ、保存できたか、書き換えがなければ then を行う。
@@ -38,7 +42,7 @@ const NO_BREW: Brew = {
 const NO_PEOPLE: Person[] = [];
 
 // タイマーのタブ。用意・計測中・抽出の確定の画面の上に、味わいの画面が右からすべって入り、右へのスワイプで戻る。
-// 状態と、終了した抽出の内容（総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、別のタブへ移っても残る。味わいの画面は、終了した抽出があるあいだだけある。
+// 状態と、終了した抽出の内容（豆・総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、別のタブへ移っても残る。味わいの画面は、終了した抽出があるあいだだけある。
 // 「確定」で保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。保存した抽出は、以後の比べの基準にする。
 export default function TimerLayout() {
   const timer = useTimer();
@@ -48,8 +52,12 @@ export default function TimerLayout() {
   const flight = useFlight(timer.state, { screen, bead, mark });
   const { state, flying, tasted, land, flyingBead } = flight;
   const finished = state.status === 'finished' ? state : null;
-  const latest = useTasting(finished?.brew ?? NO_BREW, finished?.people ?? NO_PEOPLE);
+  const latest = useTasting(finished?.brew ?? NO_BREW, finished?.people ?? NO_PEOPLE, finished?.beans);
   const tasting = latest.brew.id === finished?.brew.id ? latest : null;
+  // 選んだ豆がほかの画面で消されていれば、下書きが保存済みの豆に戻るまでの間も、保存済みの豆を出す。
+  const chosen = finished && tasting ? findBean(finished.beans, tasting.draft.beanId) : undefined;
+  const bean = chosen !== undefined ? chosen : state.status === 'loading' ? null : state.bean;
+  const chooseBean = (chosen: Bean | null, beans: Bean[]) => timer.selectBean(chosen, beans, (beanId) => latest.setDraft((current) => ({ ...current, beanId })));
 
   async function save({ brew, draft: written, check, begin, end, applySaved }: Tasting, then: () => void) {
     if (check.changed) {
@@ -73,7 +81,7 @@ export default function TimerLayout() {
   };
 
   return (
-    <TimerContext value={{ timer, flight, tasting, confirm, bead, mark }}>
+    <TimerContext value={{ timer, flight, bean, chooseBean, tasting, confirm, bead, mark }}>
       <View ref={screen} style={{ flex: 1 }} onTouchStart={flying ? land : undefined}>
         <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true }}>
           <Stack.Screen name="index" options={{ title: 'タイマー' }} />

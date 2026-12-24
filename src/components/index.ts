@@ -1,6 +1,7 @@
 export { AppText } from './AppText';
 export { Screen } from './Screen';
 export { Header } from './Header';
+export { SelfButton } from './SelfButton';
 export { Blank } from './Blank';
 export { Button } from './Button';
 export { Icon, IconButton, Spinner } from './Icon';

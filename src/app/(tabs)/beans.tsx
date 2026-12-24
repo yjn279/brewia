@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, ListRow, Screen, SelectField, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, ListRow, Screen, SelectField, SelfButton, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { listBeans, listBrews } from '@/db';
 import type { Bean, Brew } from '@/domain/types';
@@ -46,7 +46,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     ready: <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { reset(); router.push('/beans/new'); }} />,
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} header={<Header title="豆">{button}</Header>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
+    <Screen edges={['top', 'left', 'right']} header={<Header tab="豆">{button}<SelfButton /></Header>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
         : (

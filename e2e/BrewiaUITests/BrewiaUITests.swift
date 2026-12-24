@@ -123,8 +123,25 @@ final class BrewiaUITests: AppTestCase {
         tap("豆を追加")
         check(title: "新しい豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true)
         tap("閉じる")
+        // 3 つのタブでは、アプリの名前（読み上げはタブの名前）と人のアイコンが、同じ位置にある。
+        settled(button("開始"))
+        var brand = CGRect.null, me = CGRect.null
+        func checkTab(_ tab: String, first: XCUIElement, line: UInt = #line) {
+            openTab(tab, line: line)
+            check(title: nil, back: nil, first: first, line: line)
+            let name = app.staticTexts.matching(NSPredicate(format: "label == %@", tab)).firstMatch.frame, icon = settled(button("自分と一緒に飲む人"), line: line)
+            if brand.isNull { (brand, me) = (name, icon) }
+            assertSameFrame(name, brand, "アプリの名前の位置", line: line)
+            assertSameFrame(icon, me, "人のアイコンの位置", line: line)
+            XCTAssertEqual(name.midY, back.midY, accuracy: 1, line: line)
+            XCTAssertEqual(icon.midY, back.midY, accuracy: 1, line: line)
+        }
+        checkTab("豆", first: app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。架空珈琲店")).firstMatch)
+        checkTab("記録", first: records.firstMatch)
+        openTab("タイマー")
+        settled(button("開始"))
+        assertSameFrame(settled(button("自分と一緒に飲む人")), me, "人のアイコンの位置")
         openTab("豆")
-        check(title: "豆", back: nil, first: app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。架空珈琲店")).firstMatch)
         tap("豆を追加")
         check(title: "新しい豆", back: "戻る", first: field("名前"))
         tap(button("生産国"))
@@ -137,7 +154,6 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         openTab("記録")
         settled(button("記録を追加"))
-        check(title: "記録", back: nil, first: records.firstMatch)
         tap(records.firstMatch)
         settledRecord()
         check(title: nil, back: "戻る", first: button("使う豆"))
@@ -366,6 +382,46 @@ final class BrewiaUITests: AppTestCase {
         tap(records.firstMatch)
         settledRecord()
         XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
+    }
+
+    /// 抽出の確定で豆を選び直すか登録すると、ほかの書き換えと一緒に「確定」で保存され、次の一杯の初めの豆と条件と提案がその豆のものになる。
+    /// 確定する前に記録のタブで同じ抽出を書き換えても、選んだ豆は残り、記録のタブで書いた内容も消えない。
+    func testChangeBeanAfterFinish() throws {
+        try launch(Sample.full + Sample.running)
+        finishBrew()
+        tap("使う豆")
+        tap(element(containing: "サンタ・ロサ"))
+        waitUntil("選び直した豆が出る") { button("確定").isHittable && value(element("使う豆")).hasPrefix("サンタ・ロサ") }
+        openTab("記録")
+        settled(records.firstMatch)
+        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1"), "確定するまで保存されない")
+        tap(records.firstMatch)
+        turn("湯温", by: -3)
+        tap("確定")
+        settled(button("記録を追加"))
+        openTab("タイマー")
+        settled(button("確定"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("サンタ・ロサ"))
+        XCTAssertEqual(value(button("湯温")), "89 度")
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("濃い"))
+        tap("抽出に戻る")
+        openNewBean()
+        type("登録した豆", into: "名前")
+        closeKeyboard(besides: "名前")
+        tap("確定")
+        waitUntil("登録した豆が選ばれる") { button("計測に戻る").isHittable && value(element("使う豆")) == "登録した豆" }
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap("確定")
+        settled(button("開始"))
+        waitUntil("次の一杯が、登録した豆から始まる") { value(element("使う豆")) == "登録した豆" && value(element("前回の味わい")) == "濃い" }
+        XCTAssertEqual(value(button("湯温")), "89 度")
+        openTab("記録")
+        settled(records.firstMatch)
+        XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
+        XCTAssertTrue(records.firstMatch.label.contains("登録した豆") && records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
     }
 
     /// 味わいを書いている抽出を記録のタブで削除すると、タイマーは次の一杯の用意に戻っている。

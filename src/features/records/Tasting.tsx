@@ -57,7 +57,8 @@ export type Tasting = {
   receive: () => Promise<void>;
 };
 
-export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tasting {
+// beans は、下書きで選んだ豆がほかの画面で消されうるときに渡す、いまの豆の一覧。消されていれば、保存済みの豆に戻す。
+export function useTasting(initial: Brew, initialPeople: readonly Person[], beans?: readonly Bean[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
   const [busy, setBusy] = useState(false);
@@ -101,9 +102,13 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     });
   }, []);
 
+  const given = useRef({ initial, initialPeople });
   useEffect(() => {
-    if (initial !== brewRef.current || initialPeople !== peopleRef.current) applySaved(initial, initialPeople);
-  }, [initial, initialPeople, applySaved]);
+    if (initial === given.current.initial && initialPeople === given.current.initialPeople) return;
+    given.current = { initial, initialPeople };
+    applySaved(initial, initialPeople);
+    setDraft((current) => (!beans || current.beanId === null || beans.some(({ id }) => id === current.beanId) ? current : { ...current, beanId: initial.beanId }));
+  }, [initial, initialPeople, beans, applySaved]);
 
   // 期限内の招待のそれぞれの回答を受け取りに行く。失敗しても何も知らせず、次の機会にまた試す。1 つの失敗は、ほかの招待の受け取りを止めない。
   const receive = useCallback(async () => {

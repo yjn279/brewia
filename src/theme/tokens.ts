@@ -92,6 +92,7 @@ const typography = {
   number: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  brand: { fontSize: 20, lineHeight: 24, fontWeight: '700' },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
@@ -107,6 +108,7 @@ const maxFontScale: Record<TypographyName, number> = {
   number: 2,
   caption: 2,
   overline: 0,
+  brand: 1.2,
 };
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
