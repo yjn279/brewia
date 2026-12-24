@@ -7,6 +7,9 @@ export const SITE_URL = 'https://brewia.yjn279.workers.dev/';
 /** 通信。fetch と同じ形で、テストでは差し替える。 */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** 通信を待つ長さの上限（ミリ秒）。 */
+const TIME_LIMIT = 10_000;
+
 /** URL に添える、人の名前と豆の名前の長さの上限。長いと QR コードのますが細かくなって読み取りにくい。 */
 const NAME_MAX_LENGTH = 12;
 const BEAN_MAX_LENGTH = 24;
@@ -17,13 +20,13 @@ const isTasteValue = (value: unknown): value is number => Number.isInteger(value
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 /**
- * 通信して、応答が決まった状態のどれかのときだけ返す。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
+ * 通信して、応答が決まった状態のどれかのときだけ返す。TIME_LIMIT までに本文を読み終えなければ、打ち切って失敗にする。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
  * （例外はそのままログに残るため）。
  */
 async function send(fetcher: Fetcher, path: string, init: RequestInit, statuses: readonly number[], what: string): Promise<Response> {
   let response: Response;
   try {
-    response = await fetcher(`${SITE_URL}${path}`, init);
+    response = await fetcher(`${SITE_URL}${path}`, { ...init, signal: AbortSignal.timeout(TIME_LIMIT) });
   } catch {
     throw new Error(`${what} request failed`);
   }
@@ -36,7 +39,7 @@ async function jsonOf(response: Response, what: string): Promise<unknown> {
   try {
     return await response.json();
   } catch {
-    throw new Error(`${what} returned a body that is not JSON`);
+    throw new Error(`${what} returned a body that could not be read as JSON`);
   }
 }
 
@@ -56,7 +59,7 @@ export async function issueInvite(personId: number, fetcher: Fetcher): Promise<I
 const manage = (fetcher: Fetcher, { id, key }: Invite, method: 'GET' | 'DELETE', statuses: readonly number[], what: string) =>
   send(fetcher, `api/invitations/${id}`, { method, headers: { Authorization: `Bearer ${key}` } }, statuses, what);
 
-/** 招待を取り消し、サーバーの中身を消す。もうサーバーになければ（404）、消えているのでそのまま終える。それ以外の失敗は例外。 */
+/** 招待を取り消し、サーバーの中身を消す。もうサーバーになければ（404）、消えているのでそのまま終える。それ以外の失敗は例外で、打ち切ったときは消えたかどうか分からない。 */
 export async function revokeInvite(invite: Invite, fetcher: Fetcher): Promise<void> {
   await manage(fetcher, invite, 'DELETE', [204, 404], 'Invite cancel');
 }
