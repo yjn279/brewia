@@ -12,6 +12,8 @@ import {
   type Person,
   type PersonTaste,
   type Pour,
+  type Preset,
+  type PresetInput,
   type Taste,
   type TimerSession,
 } from '../domain/types';
@@ -47,6 +49,8 @@ type BrewRow = {
   pours: string
   notes: string
 }
+
+type PresetRow = Pick<BrewRow, 'id' | 'bean_weight' | 'water_weight' | 'grind' | 'water_temp' | 'pours'> & { name: string; selected: number }
 
 type PersonRow = { id: number; name: string }
 
@@ -113,6 +117,11 @@ function toBrew(row: BrewRow, tastes: readonly TasteRow[], invites: readonly Inv
     invites: invites.map(toInvite),
   };
 }
+
+const toPreset = (row: PresetRow): Preset => ({
+  id: row.id, name: row.name, beanWeight: row.bean_weight, waterWeight: row.water_weight, grind: row.grind, waterTemp: row.water_temp,
+  pours: JSON.parse(row.pours) as Pour[], selected: row.selected === 1,
+});
 
 function choose<T extends string>(value: string, guard: (v: string) => v is T): T {
   if (!guard(value)) throw new Error(`Unknown choice id: ${value}`);
@@ -213,6 +222,12 @@ export function createRepository(db: Db) {
     input.priceJpy,
     input.notes,
   ];
+
+  const presetParams = (input: PresetInput) => {
+    assertConditions(input);
+    assertPours(input.pours, input.waterWeight);
+    return [input.name.trim(), input.beanWeight, input.waterWeight, input.grind, input.waterTemp, JSON.stringify(input.pours)];
+  };
 
   return {
     // 豆
@@ -412,6 +427,39 @@ export function createRepository(db: Db) {
       });
     },
 
+    // プリセット。抽出と計測中の状態とは結び付かない
+    /** 新しく登録した順。 */
+    async listPresets(): Promise<Preset[]> {
+      return (await db.all<PresetRow>('SELECT * FROM presets ORDER BY created_at DESC, id DESC')).map(toPreset);
+    },
+
+    /** 選んでいないプリセットを足す。名前が空か、ほかのプリセットと同じなら例外。 */
+    async createPreset(input: PresetInput): Promise<Preset> {
+      const { lastInsertId } = await db.run('INSERT INTO presets (name, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
+      return { ...input, name: input.name.trim(), id: lastInsertId, selected: false };
+    },
+
+    /** 名前が空か、ほかのプリセットと同じなら例外。選んでいるかどうかは変わらない。 */
+    async updatePreset(id: number, input: PresetInput): Promise<void> {
+      const { changes } = await db.run('UPDATE presets SET name = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ? WHERE id = ?', [...presetParams(input), id]);
+      assertChanged(changes, 'Preset', id);
+    },
+
+    async deletePreset(id: number): Promise<void> {
+      const { changes } = await db.run('DELETE FROM presets WHERE id = ?', [id]);
+      assertChanged(changes, 'Preset', id);
+    },
+
+    /** 選ぶプリセットを替える。null なら、どれも選ばない。 */
+    async selectPreset(id: number | null): Promise<void> {
+      await inTransaction(db, async () => {
+        await db.run('UPDATE presets SET selected = 0 WHERE selected = 1');
+        if (id === null) return;
+        const { changes } = await db.run('UPDATE presets SET selected = 1 WHERE id = ?', [id]);
+        assertChanged(changes, 'Preset', id);
+      });
+    },
+
     // 計測中の状態（常に 1 件）
     saveTimerSession,
 
@@ -423,13 +471,14 @@ export function createRepository(db: Db) {
     },
 
     // すべて
-    /** 豆・抽出・自分のほかの人・計測中の状態を消し、自分の名前を空にする。1 つのトランザクションで行い、版の番号と番号の採番は残す。 */
+    /** 豆・抽出・自分のほかの人・プリセット・計測中の状態を消し、自分の名前を空にする。1 つのトランザクションで行い、版の番号と番号の採番は残す。 */
     async clearAll(): Promise<void> {
       await inTransaction(db, async () => {
         await db.run('DELETE FROM brews');
         await db.run('DELETE FROM beans');
         await db.run('DELETE FROM people WHERE id <> ?', [SELF_ID]);
         await db.run(`UPDATE people SET name = '' WHERE id = ?`, [SELF_ID]);
+        await db.run('DELETE FROM presets');
         await db.run('DELETE FROM timer_session');
       });
     },

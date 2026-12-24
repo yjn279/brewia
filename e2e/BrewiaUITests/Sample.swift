@@ -102,6 +102,13 @@ enum Sample {
     UPDATE people SET name = 'けんと' WHERE id = 1;
     """
 
+    /// 10 投のプリセットを選んでいるデータ。いまの版に移したあとのデータに使う。
+    static let manyPlanned = """
+    INSERT INTO presets (name, bean_weight, water_weight, pours, selected, created_at) VALUES ('多い', 15, 250, '[' || (
+      WITH RECURSIVE pour(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM pour WHERE n < 9)
+      SELECT group_concat(json_object('start', n * 20, 'end', n * 20 + 10, 'water', n * 25 + 25)) FROM pour) || ']', 1, unixepoch() * 1000);
+    """
+
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 

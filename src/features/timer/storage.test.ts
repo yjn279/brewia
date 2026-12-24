@@ -3,7 +3,7 @@ import { createTestDb } from '@/db/testing';
 import { SELF_ID } from '@/domain/people';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
-import { advanceSession, completedBrew, restoreTimer, timerSuggestion, type FinishedState, type RunningState } from './model';
+import { advanceSession, completedBrew, restoreTimer, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
@@ -12,7 +12,7 @@ let session: TimerSession;
 beforeEach(async () => {
   repository = createRepository(await createTestDb());
   const bean = await repository.createBean({ name: '豆', roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '' });
-  session = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, beanId: bean.id, startedAt: 1000, pours: [FIRST_POUR] };
+  session = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, beanId: bean.id, startedAt: 1000, pours: [FIRST_POUR], preset: null };
 });
 
 describe('計測の保存と復旧', () => {
@@ -173,6 +173,25 @@ describe('計測の保存と復旧', () => {
     await expect(finishTimer(repository, session, 10000)).rejects.toThrow('結果取得失敗');
     await finishTimer(repository, session, 20000);
     expect(await repository.listBrews()).toHaveLength(1);
+  });
+  it('選んだプリセットは、開き直しても、次の一杯でも選ばれたまま。計測中に直しても消しても、その計測の予定は変わらない', async () => {
+    const pours = [{ start: 0, end: 15, water: 60 }, { start: 45, end: 60, water: 250 }];
+    const input = { name: 'いつもの', beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours };
+    const { id } = await repository.createPreset(input);
+    await repository.selectPreset(id);
+    const ready = restoreTimer(await readTimer(repository));
+    if (ready.status !== 'ready') throw new Error('計測前の表示ではありません');
+    expect(ready.presets).toEqual([{ ...input, id, selected: true }]);
+    const running = startSession(ready, 1000);
+    await repository.saveTimerSession(running);
+    await repository.updatePreset(id, { ...input, name: '直した', pours: [] });
+    await repository.deletePreset(id);
+    const loaded = await readTimer(repository);
+    expect(loaded.session?.preset).toEqual({ name: 'いつもの', pours });
+    const brew = await finishTimer(repository, advanceSession(advanceSession(running, 17_000), 47_000), 65_000);
+    expect(brew.pours).toEqual([{ start: 0, end: 15, water: 60 }, { start: 45, end: 65, water: 250 }]);
+    const resumed = await resumeTimer(repository, { status: 'finished', bean: ready.bean, brew, people: [], session: running });
+    expect(resumed).toMatchObject({ status: 'running', session: { preset: running.preset } });
   });
   it('豆なしで計測し、保存できる', async () => {
     const bare = { ...session, beanId: null, beanWeight: null, waterWeight: null };

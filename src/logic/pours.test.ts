@@ -66,6 +66,17 @@ describe('投目の進み方', () => {
     expect(closePours([pour(0, 20)], startedAt, startedAt + 150_000)).toEqual([pour(0, 20)]);
     expect(closePours([], startedAt, startedAt + 150_000)).toEqual([]);
   });
+  it('予定があれば、注ぎ終えた時点で、その投目の累計湯量に予定の値を入れる。予定が未入力か、予定より多い投目は未入力のまま', () => {
+    const plan = [pour(0, 15, 60), pour(45, 60, null), pour(90, 105, 250)];
+    const one = advancePours([FIRST_POUR], startedAt, startedAt + 20_000, plan);
+    expect(one).toEqual([pour(0, 20, 60)]);
+    const two = advancePours(one, startedAt, startedAt + 50_000, plan);
+    expect(two).toEqual([pour(0, 20, 60), pour(50)]);
+    const three = advancePours(advancePours(two, startedAt, startedAt + 60_000, plan), startedAt, startedAt + 90_000, plan);
+    expect(three).toEqual([pour(0, 20, 60), pour(50, 60), pour(90)]);
+    expect(closePours(three, startedAt, startedAt + 100_000, plan)).toEqual([pour(0, 20, 60), pour(50, 60), pour(90, 100, 250)]);
+    expect(closePours([...plan, pour(130)], startedAt, startedAt + 140_000, plan)).toEqual([...plan, pour(130, 140)]);
+  });
   it('保存済みの 5 秒の倍数でない秒は、そのまま検査を通る', () => {
     expect(pourIssue([pour(0, 11), pour(23, 151)], null)).toBeNull();
   });

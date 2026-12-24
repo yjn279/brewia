@@ -28,6 +28,12 @@ export const reopenBrew = (...a: Parameters<Repository['reopenBrew']>) => run((r
 export const saveInvite = (...a: Parameters<Repository['saveInvite']>) => run((r) => r.saveInvite(...a));
 export const receiveAnswer = (...a: Parameters<Repository['receiveAnswer']>) => run((r) => r.receiveAnswer(...a));
 
+export const listPresets = () => run((r) => r.listPresets());
+export const createPreset = (...a: Parameters<Repository['createPreset']>) => run((r) => r.createPreset(...a));
+export const updatePreset = (...a: Parameters<Repository['updatePreset']>) => run((r) => r.updatePreset(...a));
+export const deletePreset = (id: number) => run((r) => r.deletePreset(id));
+export const selectPreset = (id: number | null) => run((r) => r.selectPreset(id));
+
 export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']>) => run((r) => r.saveTimerSession(...a));
 export const loadTimerSession = () => run((r) => r.loadTimerSession());
 export const clearTimerSession = () => run((r) => r.clearTimerSession());

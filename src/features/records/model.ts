@@ -1,8 +1,8 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewEdit, NewBrew, Pour } from '@/domain/types';
-import { defaultBeanId, defaultConditions } from '@/logic/defaults';
+import type { Bean, Brew, BrewEdit, NewBrew, Pour, Preset } from '@/domain/types';
+import { defaultBeanId, defaultConditions, selectedPreset } from '@/logic/defaults';
 import { pourIssue, type PourField, type PourIssue } from '@/logic/pours';
-import { conditionFields } from '@/components/conditions';
+import { conditionFields, spokenWeights } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
 import { isWaiting, liveInvites } from './invite';
@@ -12,9 +12,9 @@ import { isWaiting, liveInvites } from './invite';
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
 // 記録のタブの「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
-export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], startedAt: number): NewBrew {
+export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], presets: readonly Preset[], startedAt: number): NewBrew {
   const beanId = defaultBeanId(beans, brews);
-  return { ...defaultConditions(brews, beanId), beanId, startedAt, durationSec: null, pours: [], notes: '' };
+  return { ...defaultConditions(brews, beanId, selectedPreset(presets)), beanId, startedAt, durationSec: null, pours: [], notes: '' };
 }
 
 // 記録した日付と時刻を端末の現地時刻で示す。日付は、今年なら年を省き「12/20」、年が違えば「2025/12/20」。
@@ -36,14 +36,12 @@ function brewDates(timestamp: number, now: number): { date: string; time: string
   };
 }
 
-const spokenWeight = (label: string, value: number | null) => `${label} ${value === null ? '未設定' : `${value} g`}`;
-
 // 総抽出時間の表示「m:ss」と読み上げ。計っていない（null）ときは表示「-」、読み上げ「未計測」。
 export const durationText = (seconds: number | null) => (seconds === null ? '-' : formatClock(seconds));
 export const spokenDuration = (seconds: number | null) => (seconds === null ? '未計測' : formatClock(seconds));
 
 function spokenBrew(brew: Brew): string {
-  return `${spokenWeight('豆', brew.beanWeight)}、${spokenWeight('湯', brew.waterWeight)}、${spokenDuration(brew.durationSec)}`;
+  return `${spokenWeights(brew)}、${spokenDuration(brew.durationSec)}`;
 }
 
 export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.now()): RecordEntry {

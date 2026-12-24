@@ -2,7 +2,7 @@ import { useEffect, useState, type Ref } from 'react';
 import { Animated, Pressable, View, type HostInstance } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { useReduceMotion } from './Fade';
+import { Fold, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
 import { finishTip, useTip, type TipId } from './tips';
 
@@ -28,39 +28,13 @@ type TipProps = {
 };
 
 // 矢印の付いた吹き出し。指すものと同じ幅の枠の中で、指すものの隣に置く。何にも重ならず、下のものを押し下げる（down では、上のものを押し上げる）。
-// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。「視差効果を減らす」では動かさない。
+// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。
 export function Tip({ id, last, points, spill = 0, ref }: TipProps) {
-  const { motion } = useTheme();
-  const still = useReduceMotion();
-  const wanted = useTip(id) ? id : null;
-  // content はいま描いている吹き出し。出すものがなくなっても、薄れて消えるまでは直前のものを描く。
-  const [content, setContent] = useState(wanted);
-  const next = wanted ?? (still ? null : content);
-  if (next !== content) setContent(next);
-  const leaving = wanted === null && content !== null;
-  const [height, setHeight] = useState(0);
-  const [shown] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    if (!leaving) return;
-    const animation = Animated.timing(shown, { toValue: 0, duration: motion.fade, useNativeDriver: false });
-    animation.start(({ finished }) => { if (finished) setContent(null); });
-    return () => {
-      animation.stop();
-      shown.setValue(1);
-    };
-  }, [leaving, shown, motion]);
-  if (content === null) return null;
+  const left = useTip(id);
   return (
-    <Animated.View ref={ref} pointerEvents={leaving ? 'none' : 'auto'} accessibilityElementsHidden={leaving}
-      style={[
-        { justifyContent: points === 'up' ? 'flex-start' : 'flex-end' },
-        leaving && { opacity: shown, height: shown.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) },
-      ]}>
-      {/* 場所が詰まるあいだも、吹き出しの形は変えない。 */}
-      <View onLayout={({ nativeEvent: { layout } }) => setHeight(layout.height)} style={leaving && { height }}>
-        <Bubble key={content} id={content} last={last} points={points} spill={spill} />
-      </View>
-    </Animated.View>
+    <Fold ref={ref} style={{ justifyContent: points === 'up' ? 'flex-start' : 'flex-end' }}>
+      {left && id !== null && <Bubble key={id} id={id} last={last} points={points} spill={spill} />}
+    </Fold>
   );
 }
 

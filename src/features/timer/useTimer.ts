@@ -2,15 +2,14 @@ import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
-import type { Bean, TimerSession } from '@/domain/types';
-import { FIRST_POUR } from '@/logic/pours';
+import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
-import { advanceSession, applySuggestion, chooseBean, editCondition, pourTip, restoreTimer, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, pourTip, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -67,6 +66,22 @@ export function useTimer() {
   const selectBean = (bean: Bean | null, beans: Bean[]) => {
     enqueue(async () => update(chooseBean(current.current, bean, beans)), (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
   };
+  // id が null なら、プリセットを外す。
+  const selectPreset = (id: number | null) => {
+    enqueue(async () => {
+      await db.selectPreset(id);
+      update(choosePreset(current.current, id));
+    }, (cause) => failed('プリセットを選べませんでした', 'もう一度選んでください。', cause));
+  };
+  // プリセットを書き換え（write。直すか消す）、用意の一覧と予定をその内容にして done を行う。条件は変えない。
+  const changePresets = (write: () => Promise<void>, done: () => void, failure: [title: string, message: string]) => {
+    enqueue(async () => {
+      await write();
+      const presets = await db.listPresets();
+      if (current.current.status === 'ready') update({ ...current.current, presets });
+      done();
+    }, (cause) => failed(...failure, cause));
+  };
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
@@ -80,8 +95,7 @@ export function useTimer() {
   const start = () => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'ready') return;
-    // 開始は 1 投目の注ぎ始めを兼ねる。
-    const session: TimerSession = { ...value.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
+    const session = startSession(value, Date.now());
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
@@ -135,5 +149,5 @@ export function useTimer() {
   const next = () => {
     if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
   };
-  return { state, busy, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, abandon, resume, next };
+  return { state, busy, loadFailed, refresh, edit, selectBean, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
 }

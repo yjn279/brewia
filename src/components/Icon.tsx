@@ -4,12 +4,12 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
 
 // scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
-type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'regular' | 'tab' | 'large'; scale?: number };
+type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'tab' | 'large'; scale?: number };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
 export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
-  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, regular: theme.size.icon, tab: theme.size.iconTab, large: theme.size.iconLarge };
+  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, edit: theme.size.iconEdit, regular: theme.size.icon, tab: theme.size.iconTab, large: theme.size.iconLarge };
   const symbol = theme.icons[name];
   if (symbol === 'coffeeBean') return <CoffeeBean color={theme.colors[tone]} size={sizes[size] * scale} />;
   return <SymbolView name={symbol} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
@@ -49,16 +49,21 @@ type IconButtonProps = {
   disabled?: boolean;
   // busy は処理中。見た目を変えずに、押しても受けない。
   busy?: boolean;
+  // value は読み上げの値。
+  value?: string;
+  // inRow は、一覧の行の右端に置くとき。行の名前より目立たない色と大きさにする。
+  inRow?: boolean;
 };
 
 // 面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
-export function IconButton({ icon, label, onPress, disabled = false, busy = false }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, disabled = false, busy = false, value, inRow = false }: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={label}
+      accessibilityValue={value === undefined ? undefined : { text: value }}
       accessibilityState={{ busy }}
       disabled={disabled || busy}
       onPress={onPress}
@@ -67,7 +72,7 @@ export function IconButton({ icon, label, onPress, disabled = false, busy = fals
         opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Icon name={icon} tone={disabled ? 'disabledText' : 'text'} />
+      <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
     </Pressable>
   );
 }

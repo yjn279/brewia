@@ -6,7 +6,7 @@ import { Fade } from './Fade';
 import { IconButton } from './Icon';
 
 type HeaderProps = {
-  // title はそのものが何かの 1 語。時計のある画面では省く。spoken は、読み上げだけ言い方を変えるとき。
+  // title はそのものが何かの 1 語。時計のある画面では、選んでいるプリセットの名前だけを出す。spoken は、読み上げだけ言い方を変えるとき。
   title?: string;
   spoken?: string;
   // onBack があると、左に戻るの山形を出す。backLabel はその読み上げ。
@@ -27,11 +27,9 @@ export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabl
       flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginVertical: space.sm, paddingHorizontal: space.edge - (size.touch - size.icon) / 2,
     }}>
       <Fade>{onBack !== undefined && <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} />}</Fade>
-      {title !== undefined && (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 2 * size.touch, right: 2 * size.touch, height: size.touch, justifyContent: 'center' }}>
-          <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</AppText>
-        </View>
-      )}
+      <Fade style={{ position: 'absolute', left: 2 * size.touch, right: 2 * size.touch, height: size.touch, justifyContent: 'center' }}>
+        {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</AppText>}
+      </Fade>
       <View style={{ flexDirection: 'row' }}>{children}</View>
     </View>
   );

@@ -1,9 +1,9 @@
-import { personLabel, SELF_ID } from '../domain/people';
+import { availableName, personLabel, SELF_ID } from '../domain/people';
 import type { Pour, Taste } from '../domain/types';
 import { inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const BREWS = `
   CREATE TABLE brews (
@@ -55,6 +55,22 @@ const TASTES = `
   CREATE INDEX invites_person_id ON invites(person_id);
 `;
 
+// 淹れ方のプリセット。名前は重ならず、選んでいる（selected が 1 の）行は 1 つまで。
+const PRESETS = `
+  CREATE TABLE presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE CHECK (length(name) > 0),
+    bean_weight REAL CHECK (bean_weight IS NULL OR bean_weight > 0),
+    water_weight REAL CHECK (water_weight IS NULL OR water_weight > 0),
+    grind REAL,
+    water_temp REAL,
+    pours TEXT NOT NULL,
+    selected INTEGER NOT NULL DEFAULT 0 CHECK (selected IN (0, 1)),
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX presets_selected ON presets(selected) WHERE selected = 1;
+`;
+
 const TABLES_SQL = `
   CREATE TABLE beans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +90,7 @@ const TABLES_SQL = `
   ${BREWS}
   ${PEOPLE}
   ${TASTES}
+  ${PRESETS}
   CREATE TABLE timer_session (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL
@@ -81,7 +98,7 @@ const TABLES_SQL = `
 `;
 
 /** 前の版の表。 */
-const oldTables = (version: number) => ['beans', 'brews', 'timer_session', ...(version === 4 ? ['people', 'tastes'] : [])];
+const oldTables = (version: number) => ['beans', 'brews', 'timer_session', ...(version >= 4 ? ['people', 'tastes'] : []), ...(version === 5 ? ['invites'] : [])];
 
 /** 版 0 のラップ 1 件 { number, seconds, water }。形が違えば例外。 */
 type V0Lap = { number: number; seconds: number; water: number | null }
@@ -122,13 +139,6 @@ async function convertLaps(db: Db): Promise<void> {
 /** 版 1〜3 の抽出が持つゲスト。味わいがないのは、入力を頼んで待っていた人。 */
 type OldGuest = { name: string; taste: Taste | null; notes?: string };
 
-/** base か、それが使えなければ後ろに 2 からの番号を付けた名前（「ゆい 2」）のうち、最初に使えるもの。 */
-function availableName(base: string, taken: (name: string) => boolean): string {
-  let name = base;
-  for (let number = 2; taken(name); number += 1) name = `${base} ${number}`;
-  return name;
-}
-
 /**
  * 版 1〜3 のゲストを、古い抽出から順に人と味わいにする。同じ名前は 1 人にまとめ、足した時刻はその人が最初に出てくる抽出の開始時刻にする。
  * 自分と同じ名前（自分の名前を決めていなければ「自分」）のゲストと、1 つの抽出の中で重なる名前のゲストは、名前の後ろに番号を付けた別の人にして、味わいを失わない。
@@ -153,13 +163,26 @@ async function migrateGuests(db: Db, selfName: string): Promise<void> {
 const KEPT_COLUMNS = 'id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes';
 
 /**
- * 版 0〜4 → 版 5。brews と味わいの表を作り直す。版 3 までは、自分の名前を人として入れ、抽出が持つ味わいを人ごとの表に分ける。
+ * 版 0〜5 → 版 6。版 4 までは、先に brews と味わいの表を作り直す。プリセットの表を作り、計測中の状態を、プリセットを選んでいないものにする。
+ */
+async function migrate(db: Db, version: number, selfName: string): Promise<void> {
+  if (version === 0) await convertLaps(db);
+  if (version < 5) await rebuildBrews(db, version, selfName);
+  await db.exec(`
+    ${PRESETS}
+    UPDATE timer_session SET data = json_set(data, '$.preset', NULL);
+  `);
+  const broken = await db.all('PRAGMA foreign_key_check');
+  if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
+}
+
+/**
+ * 版 0〜4 の brews と味わいの表を作り直す。版 3 までは、自分の名前を人として入れ、抽出が持つ味わいを人ごとの表に分ける。
  * 版 4 は、人をそのまま残し、味わいを写す。版 4 の抽出が持つ招待は写さない。
  * 番号の続き（sqlite_sequence）は元の表のものを引き継ぎ、消した抽出の番号を使い回さない。
  * beans は作り直さないので、豆の外部キーの連鎖で抽出が消えることはない。
  */
-async function migrate(db: Db, version: number, selfName: string): Promise<void> {
-  if (version === 0) await convertLaps(db);
+async function rebuildBrews(db: Db, version: number, selfName: string): Promise<void> {
   await db.exec(`
     ALTER TABLE brews RENAME TO brews_old;
     DROP INDEX brews_bean_id;
@@ -185,8 +208,6 @@ async function migrate(db: Db, version: number, selfName: string): Promise<void>
     if (version > 0) await migrateGuests(db, selfName);
   }
   await db.exec('DROP TABLE brews_old');
-  const broken = await db.all('PRAGMA foreign_key_check');
-  if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
 }
 
 async function insertSelf(db: Db, name: string): Promise<void> {
@@ -204,7 +225,7 @@ const OLD_SELF_NAME = 'selfName';
 const UNUSED_MARK = 'guideDone';
 
 /**
- * 起動のたびに呼ぶ。版を見て、新規なら版 5 の表を作り、版 0〜4 なら 1 つのトランザクションで版 5 に上げる。版 5 なら何もしない。
+ * 起動のたびに呼ぶ。版を見て、新規なら版 6 の表を作り、版 0〜5 なら 1 つのトランザクションで版 6 に上げる。版 6 なら何もしない。
  * 版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では、元のデータと、データベースの外の自分の名前が残る）。
  * 外の自分の名前と使わない印は、移し終えてから消す。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。

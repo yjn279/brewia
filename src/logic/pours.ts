@@ -84,18 +84,15 @@ export function pourSeconds(startedAt: number, at: number): number {
   return Math.round(elapsedMs(startedAt, at) / (POUR_STEP_SEC * 1000)) * POUR_STEP_SEC;
 }
 
-/** 投目のボタンを押した時刻 now を、nextPourStep の示すところに記録した並びを返す。元の並びは変えない。 */
-export function advancePours(pours: readonly Pour[], startedAt: number, now: number): Pour[] {
-  const seconds = pourSeconds(startedAt, now);
-  const step = nextPourStep(pours);
-  if (step.phase === 'start') return [...pours, { start: seconds, end: null, water: null }];
-  return pours.map((pour, index) => (index === pours.length - 1 ? { ...pour, end: seconds } : pour));
+/** 投目のボタンを押した時刻 now を、nextPourStep の示すところに記録した並びを返す。元の並びは変えない。plan は投目の予定（なければ空）。 */
+export function advancePours(pours: readonly Pour[], startedAt: number, now: number, plan: readonly Pour[] = []): Pour[] {
+  if (nextPourStep(pours).phase === 'end') return closePours(pours, startedAt, now, plan);
+  return [...pours, { start: pourSeconds(startedAt, now), end: null, water: null }];
 }
 
-/** 終了の時刻で、注いでいる投目の注ぎ終わりを記録した並びを返す。注ぎ終わりは投目のボタンと同じく丸めた秒。 */
-export function closePours(pours: readonly Pour[], startedAt: number, endedAt: number): Pour[] {
+/** 時刻 at で、注いでいる投目の注ぎ終わりを記録した並びを返す。その投目に予定の累計湯量があれば、一緒に入れる。 */
+export function closePours(pours: readonly Pour[], startedAt: number, at: number, plan: readonly Pour[] = []): Pour[] {
   const last = pours.at(-1);
   if (!last || last.end !== null) return [...pours];
-  const end = pourSeconds(startedAt, endedAt);
-  return [...pours.slice(0, -1), { ...last, end }];
+  return [...pours.slice(0, -1), { ...last, end: pourSeconds(startedAt, at), water: plan[pours.length - 1]?.water ?? last.water }];
 }

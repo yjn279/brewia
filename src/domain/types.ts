@@ -99,11 +99,19 @@ export type BrewEdit = BrewConditions & {
   tastes: { personId: number; taste: Taste | null }[]
 }
 
+/** 淹れ方のプリセットの登録と書き直しで入力する内容。名前は空でなく、ほかのプリセットと重ならない。pours は投目の予定で、形と並びの規則は抽出の投目と同じ。 */
+export type PresetInput = BrewConditions & { name: string; pours: Pour[] };
+
+/** 淹れ方のプリセット。selected は、タイマーで選んでいること（全体で 1 つまで）。 */
+export type Preset = PresetInput & { id: number; selected: boolean };
+
 /** 計測中の状態。経過時間は常に現在時刻 − startedAt から求める。 */
 export type TimerSession = BrewConditions & {
   beanId: number | null
   startedAt: number
   pours: Pour[]
+  /** 開始したときに選んでいたプリセットの名前と、そのときの湯量に合わせた投目の予定。選んでいなければ null */
+  preset: { name: string; pours: Pour[] } | null
 }
 
 /**

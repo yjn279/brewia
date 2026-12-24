@@ -1,16 +1,17 @@
-import { Fragment, useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { Blank, Button, CellGroup, ConditionCells, Fade, Header, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, IconButton, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { BeanChooser } from '@/features/beans/BeanChooser';
-import { previousTaste } from '@/logic/defaults';
+import { PresetSheet } from '@/features/presets/PresetSheet';
+import { previousTaste, selectedPreset } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
 import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, type FinishedState, type ReadyState, type RunningState } from './model';
+import { plannedPours, sessionPlan, spokenSuggestion, suggestionDeltas, timerSuggestion, timerTip, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
@@ -21,17 +22,22 @@ const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定では、条件と投目が、下書きを書き換える面に戻る。豆は選び直せない。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
+// プリセットを選んでいれば、投目の予定を投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
 // pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
 function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
   const theme = useTheme();
   const { timer, flight: { flying }, tasting, mark } = useTimerParts();
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
-  const suggestion = ready && !flying && timerSuggestion(ready);
-  const deltas = suggestion ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
+  const suggestion = ready && timerSuggestion(ready);
+  const deltas = suggestion && !flying ? suggestionDeltas(suggestion, ready.conditions, suggestion.key === ready.appliedSuggestionKey) : {};
+  const spoken = suggestion && !flying ? spokenSuggestion(suggestion, deltas) : '';
+  const plan = state.status === 'ready' ? plannedPours(state) : sessionPlan(state.session);
+  const planned = plan.length > 0;
   const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
-  const next = flying ? null : timerTip(state);
+  const step = timerTip(state);
+  const next = flying ? null : step;
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
@@ -42,19 +48,26 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
         <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
         <Tip ref={tip} id={next === 'number' ? next : null} points="up" />
       </View>
-      {/* 投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。 */}
+      {/* 予定がなければ、投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。予定があれば、反映の下に続ける。 */}
       <View>
-        <Fade style={ready && overlaid}>
-          {brew.pours !== null && (
-            <PourTable ref={pours} pours={brew.pours} waterWeight={brew.waterWeight} live={live} issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
-          )}
-        </Fade>
-        <Fade style={!ready && overlaid}>
-          {suggestion && (
-            <>
-              <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={next === 'apply'} onApply={timer.apply} />
+        {/* ボタンの中では読まれないので、「反映」の場所に重ねる。 */}
+        {spoken !== '' && (
+          <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.button }} />
+        )}
+        {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
+        <Fold style={!ready && !planned && overlaid}>
+          {suggestion && (step === 'apply' || !planned) && (
+            <View style={{ paddingBottom: planned ? theme.space.md : theme.space.none }}>
+              <NextCup applicable={next === 'apply'} onApply={timer.apply} />
               <Tip ref={tip} id={next === 'apply' ? next : null} last={last ? pastTaste(last) : undefined} points="up" />
-            </>
+            </View>
+          )}
+        </Fold>
+        <Fade key={planned ? 'planned' : 'free'} style={ready && !planned && overlaid}>
+          {(planned || brew.pours !== null) && (
+            <PourTable ref={pours} pours={brew.pours ?? []} plan={tasting ? undefined : plan} waterWeight={brew.waterWeight} live={live}
+              issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
           )}
         </Fade>
       </View>
@@ -82,7 +95,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.md }}>
       <View style={{ flex: 1 }}>
         <Tip id={timerTip(state)} points="down" spill={theme.space.md + theme.size.finish} />
-        <PourButton pours={state.session.pours} busy={busy} onPress={pour} />
+        <PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} />
       </View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
@@ -97,6 +110,8 @@ export default function TimerScreen() {
   const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
   const { busy, loadFailed } = timer;
+  const [choosing, setChoosing] = useState(false);
+  const ready = state.status === 'ready' ? state : null;
   const running = state.status === 'running' ? state : null;
   const finished = state.status === 'finished' ? state : null;
   const back = running && !running.saveFailed ? {
@@ -106,12 +121,16 @@ export default function TimerScreen() {
     backLabel: '計測に戻る',
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（なければ上端）、計測中はいちばん新しい投目まで、抽出の確定では上端。
+  const preset = ready ? selectedPreset(ready.presets) : running?.session.preset;
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（なければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
-  const focus = running && !loadFailed ? { key: `running-${running.session.pours.length}`, latest: pours, slack: theme.space.md + theme.size.fieldInset, pin: true }
-    : state.status === 'ready' ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  const watched = running && !loadFailed ? watchedPours(running.session) : null;
+  const focus = watched ? {
+    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
+    pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
+  } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -120,17 +139,24 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<Fragment key={round}>
-        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
-        {!finished && (
-          <Fade appears={appears}>
-            <View style={{ paddingHorizontal: theme.space.edge }}>
-              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
-                uncovers={running !== null && seen.from === 'finished'} />
-            </View>
+      header={<Fade key={round} appears={appears}>
+        <Header {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
+          <Fade>
+            {ready !== null && ready.presets.length > 0 && !loadFailed && (
+              <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => setChoosing(true)} />
+            )}
           </Fade>
+          {ready && (
+            <PresetSheet open={choosing} onClose={() => setChoosing(false)} presets={ready.presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
+          )}
+        </Header>
+        {!finished && (
+          <View style={{ paddingHorizontal: theme.space.edge }}>
+            <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
+              uncovers={running !== null && seen.from === 'finished'} />
+          </View>
         )}
-      </Fragment>}
+      </Fade>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <TimerControls state={state} />}>
       <SurfaceAppears value={finished !== null}>
         {finished && (

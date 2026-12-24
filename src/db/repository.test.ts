@@ -2,7 +2,7 @@ import { createTestDb } from './testing';
 import { createQueue, type Db } from './db';
 import { createRepository, type Repository } from './repository';
 import { SELF_ID, tasteOf } from '../domain/people';
-import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, Taste } from '../domain/types';
+import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, PresetInput, Taste } from '../domain/types';
 
 const bean: BeanInput = {
   name: 'ゲイシャ',
@@ -27,6 +27,10 @@ const brewOf = (beanId: number | null, startedAt: number): NewBrew => ({
   waterTemp: 92,
   pours: [{ start: 0, end: 20, water: 50 }, { start: 30, end: 40, water: null }],
   notes: '',
+});
+
+const presetOf = (name: string): PresetInput => ({
+  name, beanWeight: 15, waterWeight: 250, grind: 18.5, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }],
 });
 
 const editOf = (brew: Brew): BrewEdit => ({
@@ -110,7 +114,7 @@ describe('beans', () => {
   it('計測中の豆を削除すると、計測は豆なしで続く（他の豆の削除では変わらない）', async () => {
     const a = await repo.createBean(bean);
     const b = await repo.createBean({ ...bean, name: '別の豆' });
-    const session = { beanId: a.id, startedAt: 1000, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }] };
+    const session = { beanId: a.id, startedAt: 1000, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }], preset: null };
     await repo.saveTimerSession(session);
     await repo.deleteBean(b.id);
     expect(await repo.loadTimerSession()).toEqual(session);
@@ -475,6 +479,67 @@ describe('招待と回答', () => {
   });
 });
 
+describe('プリセット', () => {
+  const names = async () => (await repo.listPresets()).map(({ name }) => name);
+  const selected = async () => (await repo.listPresets()).filter((preset) => preset.selected).map(({ name }) => name);
+
+  it('新しく登録した順に並び、名前の前後の空白を除いて、足す・直す・消すができる', async () => {
+    const first = await repo.createPreset(presetOf(' いつもの '));
+    expect(first).toEqual({ ...presetOf('いつもの'), id: 1, selected: false });
+    await repo.createPreset({ ...presetOf('アイス'), beanWeight: null, waterWeight: null, grind: null, pours: [] });
+    expect(await repo.listPresets()).toEqual([{ ...presetOf('アイス'), beanWeight: null, waterWeight: null, grind: null, pours: [], id: 2, selected: false }, first]);
+    await repo.updatePreset(first.id, { ...presetOf('濃いめ '), beanWeight: 18 });
+    expect((await repo.listPresets())[1]).toEqual({ ...presetOf('濃いめ'), beanWeight: 18, id: 1, selected: false });
+    await repo.deletePreset(2);
+    expect(await names()).toEqual(['濃いめ']);
+    await expect(repo.deletePreset(2)).rejects.toThrow('not found');
+    await expect(repo.updatePreset(2, presetOf('ない'))).rejects.toThrow('not found');
+  });
+
+  it('空の名前、同じ名前、正しくない条件と投目は拒否する', async () => {
+    await repo.createPreset(presetOf('いつもの'));
+    const { id } = await repo.createPreset(presetOf('アイス'));
+    const refused: [PresetInput, string][] = [
+      [presetOf(' '), 'CHECK'], [presetOf('いつもの '), 'UNIQUE'], [{ ...presetOf('A'), waterWeight: 0 }, 'positive'],
+      [{ ...presetOf('A'), waterWeight: 200 }, '湯量以下'], [{ ...presetOf('A'), pours: [{ start: 10, end: 5, water: null }] }, '注ぎ終わり'],
+    ];
+    for (const [input, message] of refused) {
+      await expect(repo.createPreset(input)).rejects.toThrow(message);
+      await expect(repo.updatePreset(id, input)).rejects.toThrow(message);
+    }
+    expect(await names()).toEqual(['アイス', 'いつもの']);
+    await repo.updatePreset(id, presetOf('アイス'));
+  });
+
+  it('選べるのは 1 つだけで、直しても選んだまま、消すとどれも選んでいない。ないプリセットを選ぶと例外で、選択は変わらない', async () => {
+    const [a, b] = [await repo.createPreset(presetOf('A')), await repo.createPreset(presetOf('B'))];
+    expect(await selected()).toEqual([]);
+    await repo.selectPreset(a.id);
+    await repo.selectPreset(b.id);
+    await repo.selectPreset(b.id);
+    expect(await selected()).toEqual(['B']);
+    await repo.updatePreset(b.id, presetOf('B2'));
+    expect(await selected()).toEqual(['B2']);
+    await expect(repo.selectPreset(99)).rejects.toThrow('not found');
+    expect(await selected()).toEqual(['B2']);
+    await repo.createPreset(presetOf('C'));
+    expect(await selected()).toEqual(['B2']);
+    await repo.deletePreset(b.id);
+    expect(await selected()).toEqual([]);
+    await repo.selectPreset(a.id);
+    await repo.selectPreset(null);
+    expect(await selected()).toEqual([]);
+  });
+
+  it('直しても消しても、抽出の記録は変わらない', async () => {
+    const brew = await repo.createBrew(brewOf(null, 1));
+    const { id } = await repo.createPreset(presetOf('いつもの'));
+    await repo.updatePreset(id, { ...presetOf('いつもの'), waterWeight: 300 });
+    await repo.deletePreset(id);
+    expect(await repo.listBrews()).toEqual([brew]);
+  });
+});
+
 describe('操作の順番', () => {
   it('同時に呼んでも 1 つずつ順に行い、失敗した操作のあとも続ける', async () => {
     const inOrder = createQueue();
@@ -498,6 +563,7 @@ describe('timer session', () => {
       grind: null,
       waterTemp: null,
       pours: [{ start: 0, end: null, water: null }],
+      preset: { name: 'いつもの', pours: [{ start: 0, end: 15, water: 60 }] },
     };
     await repo.saveTimerSession(session);
     expect(await repo.loadTimerSession()).toEqual(session);
@@ -510,7 +576,7 @@ describe('timer session', () => {
 
   it('終了を取り消すと、抽出が味わいごと消え、抽出のいまの豆の計測中の状態が入る', async () => {
     const [first, second] = [await repo.createBean(bean), await repo.createBean(bean)];
-    const session = { beanId: first.id, startedAt: 1000, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }] };
+    const session = { beanId: first.id, startedAt: 1000, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }], preset: null };
     const brew = await repo.createBrew(brewOf(first.id, 1000));
     await repo.updateBrew(brew.id, { ...editOf(brew), beanId: second.id, tastes: [own({ strength: 0, bias: 1 })] });
     expect(await repo.reopenBrew(brew.id, session)).toEqual({ ...session, beanId: second.id });
@@ -523,14 +589,14 @@ describe('timer session', () => {
   it('終了の取り消しが途中で失敗したら例外になり、抽出も計測中の状態も変わらない', async () => {
     const target = createRepository(await brokenDb('INSERT INTO timer_session'));
     const brew = await target.createBrew(brewOf(null, 1000));
-    await expect(target.reopenBrew(brew.id, { ...brewOf(null, 1000), pours: [{ start: 0, end: null, water: null }] })).rejects.toThrow('書き込めません');
+    await expect(target.reopenBrew(brew.id, { ...brewOf(null, 1000), pours: [{ start: 0, end: null, water: null }], preset: null })).rejects.toThrow('書き込めません');
     expect(await target.listBrews()).toEqual([brew]);
     expect(await target.loadTimerSession()).toBeNull();
   });
 });
 
 describe('すべての消去', () => {
-  const session = { beanId: null, startedAt: 1000, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }] };
+  const session = { beanId: null, startedAt: 1000, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }], preset: null };
 
   async function fill(target: Repository) {
     const b = await target.createBean(bean);
@@ -539,10 +605,11 @@ describe('すべての消去', () => {
     const brew = await target.createBrew(brewOf(b.id, 1000));
     await target.updateBrew(brew.id, { ...editOf(brew), tastes: [own({ strength: 0, bias: 1 }), { personId: friend.id, taste: { strength: 1, bias: 0 } }] });
     await target.createBrew(brewOf(null, 2000));
+    await target.selectPreset((await target.createPreset(presetOf('いつもの'))).id);
     await target.saveTimerSession({ ...session, beanId: b.id });
   }
 
-  it('豆・抽出・人・計測中の状態が空になり、名前のない自分だけが残る。版と番号の採番は残る', async () => {
+  it('豆・抽出・人・プリセット・計測中の状態が空になり、名前のない自分だけが残る。版と番号の採番は残る', async () => {
     const db = await createTestDb();
     const target = createRepository(db);
     await fill(target);
@@ -550,8 +617,9 @@ describe('すべての消去', () => {
     expect(await target.listBeans()).toEqual([]);
     expect(await target.listBrews()).toEqual([]);
     expect(await target.listPeople()).toEqual([{ id: SELF_ID, name: '', counts: [] }]);
+    expect(await target.listPresets()).toEqual([]);
     expect(await target.loadTimerSession()).toBeNull();
-    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 5 }]);
+    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 6 }]);
     const next = await target.createBean(bean);
     expect(next.id).toBe(2);
   });
@@ -559,13 +627,14 @@ describe('すべての消去', () => {
   it('途中で失敗したら例外になり、何も消えない', async () => {
     const target = createRepository(await brokenDb('DELETE FROM timer_session'));
     await fill(target);
-    const all = async () => ({ beans: await target.listBeans(), brews: await target.listBrews(), people: await target.listPeople(), session: await target.loadTimerSession() });
+    const all = async () => ({ beans: await target.listBeans(), brews: await target.listBrews(), people: await target.listPeople(), presets: await target.listPresets(), session: await target.loadTimerSession() });
     const before = await all();
     await expect(target.clearAll()).rejects.toThrow('書き込めません');
     expect(await all()).toEqual(before);
     expect(before.beans).toHaveLength(1);
     expect(before.brews).toHaveLength(2);
     expect(before.people).toHaveLength(2);
+    expect(before.presets).toHaveLength(1);
     expect(before.session).not.toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { SurfacePressable } from './Cell';
@@ -16,16 +16,18 @@ type ListRowProps = {
   onPress: () => void;
   // checked は選ぶ一覧の行で、選択中かどうか。選択中はチェックの印で示す。
   checked?: boolean;
+  // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を本文の右端にそろえる。
+  action?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
   accessibilityHint?: string;
 };
 
 // 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
-export function ListRow({ title, description, leading, trailing, onPress, checked, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, description, leading, trailing, onPress, checked, action, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const scale = useTextScale('label');
-  return (
+  const row = (
     <SurfacePressable
       look="row"
       accessibilityRole="button"
@@ -48,5 +50,25 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       {trailing}
       {checked !== undefined && <View style={{ minWidth: theme.size.iconSmall * scale }}>{checked && <Icon name="selected" tone="text" size="small" scale={scale} />}</View>}
     </SurfacePressable>
+  );
+  if (!action) return row;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: (theme.size.iconEdit - theme.size.touch) / 2 }}>
+      <View style={{ flex: 1 }}>{row}</View>
+      {action}
+    </View>
+  );
+}
+
+// 行の 2 行目に並べる短い値。値ごとの列で、行どうしの縦をそろえる。date があれば先頭に置く。大きな文字では列をそろえず、入る所で折り返す。
+export function RowFacts({ date, facts }: { date?: string; facts: readonly string[] }) {
+  const { layout, size, space } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= layout.stackFontScale;
+  const columns = [...(date === undefined ? [] : [{ text: date, width: size.date }]), ...facts.map((text) => ({ text, width: size.fact }))];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? space.lg : space.none }}>
+      {columns.map(({ text, width }, index) => <AppText key={index} variant="caption" tone="textMuted" style={!stacked && { minWidth: width }}>{text}</AppText>)}
+    </View>
   );
 }
