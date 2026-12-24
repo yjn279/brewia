@@ -1815,7 +1815,7 @@ final class BrewiaUITests: AppTestCase {
         openFilter()
         XCTAssertEqual(settled(button("豆")).minY, first.minY, accuracy: 1, "開くと、一覧の先頭に欄が出る")
         XCTAssertEqual(value(button("豆")), "すべて")
-        XCTAssertEqual(settled(records.firstMatch).minY, button("豆").frame.maxY + 12, accuracy: 1, "一覧は欄のすぐ下から始まる")
+        XCTAssertEqual(settled(records.firstMatch).minY, button("並び順").frame.maxY + 12, accuracy: 1, "一覧は欄のすぐ下から始まる")
         XCTAssertEqual(records.count, 16, "選ぶまで絞り込まない")
 
         filter("豆", by: "イルガチェフェ G1。")
@@ -1845,6 +1845,50 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("記録を追加"))
         waitUntil("「追加」で元に戻る") { !button("豆").exists && records.count == 16 }
+    }
+
+    /// 記録を、古い順と、自分の味わいがちょうどいい順に並べられる。豆での絞り込みと一緒に使え、上端のアイコンを 1 回押すと新しい順に戻る。
+    func testSortRecords() throws {
+        try launch(Sample.full)
+        // 見本の記録は、総抽出時間で見分けられる。
+        func times() -> [String] { records.allElementsBoundByIndex.map { String($0.label.components(separatedBy: "。味わい")[0].suffix(4)) } }
+        let newest = ["3:05", "3:30", "2:50", "3:20", "2:30", "3:10", "3:40", "3:25"]
+        openTab("記録")
+        settled(button("記録を追加"))
+        XCTAssertEqual(times(), newest)
+        openFilter()
+        XCTAssertEqual(value(button("並び順")), "新しい順")
+        filter("並び順", by: "古い順")
+        waitUntil("古い順に並ぶ") { times() == newest.reversed() }
+        filter("並び順", by: "味わいがちょうどいい順")
+        waitUntil("ちょうどいい味わいから並び、未記録は最後になる") { times() == ["2:30", "3:05", "2:50", "3:30", "3:40", "3:25", "3:20", "3:10"] }
+        filter("豆", by: "イルガチェフェ G1。")
+        waitUntil("絞り込んでも並び順が残る") { times() == ["3:05", "3:10"] && value(button("並び順")) == "味わいがちょうどいい順" }
+        tap(button("絞り込み"))
+        waitUntil("1 回で、絞り込みも並び順も元に戻る") { !button("並び順").exists && times() == newest }
+    }
+
+    /// 絞り込みの入口は、1 件でもあれば出て、空の一覧には出ない。登録した豆に生産国も焙煎度もなければ、その欄は押せない「-」になる。
+    func testFilterSingle() throws {
+        try launch(Sample.full + "DELETE FROM brews WHERE id <> 5; DELETE FROM beans WHERE id <> 2; UPDATE beans SET country = NULL, roast = NULL;")
+        openTab("豆")
+        openFilter()
+        for name in ["生産国", "焙煎度"] {
+            XCTAssertEqual(value(element(name)), "なし", name)
+            XCTAssertFalse(button(name).exists, "\(name) は押せない")
+        }
+        XCTAssertEqual(value(settledButton("並び順")), "最近淹れた順")
+        XCTAssertTrue(element(containing: "サンプルブレンド").exists)
+        openTab("記録")
+        openFilter()
+        filter("豆", by: "豆なし")
+        XCTAssertEqual(records.count, 1)
+        try launch(Sample.empty)
+        for (tab, add) in [("豆", "豆を追加"), ("記録", "記録を追加")] {
+            openTab(tab)
+            settled(button(add))
+            XCTAssertFalse(button("絞り込み").exists, "空の一覧には出ない")
+        }
     }
 
     /// 豆を生産国と焙煎度で絞り込み、並び順を替え、上端のアイコンを 1 回押して元に戻せる。
@@ -1921,14 +1965,14 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         let expected = [
-            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:05。味わい、酸味",
-            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:30。味わい、濃い、苦味",
-            "サンプルブレンド。架空珈琲店。豆 15 g、湯 240 g、2:50。味わい、薄い",
-            "ニエリ AA。サンプル焙煎所。豆 16 g、湯 260 g、3:20。味わい、未記録",
+            "イルガチェフェ G1。架空珈琲店。エチオピア。豆 15 g、湯 250 g、3:05。味わい、酸味",
+            "サンタ・ロサ。サンプル焙煎所。コロンビア。豆 20 g、湯 320 g、3:30。味わい、濃い、苦味",
+            "サンプルブレンド。架空珈琲店。ブレンド。豆 15 g、湯 240 g、2:50。味わい、薄い",
+            "ニエリ AA。サンプル焙煎所。ケニア。豆 16 g、湯 260 g、3:20。味わい、未記録",
             "豆なし。豆 未設定、湯 未設定、2:30。味わい、どちらもちょうどいい",
-            "イルガチェフェ G1。架空珈琲店。豆 15 g、湯 250 g、3:10。味わい、未記録",
-            "ブラジル ショコラ。架空珈琲店。豆 18 g、湯 300 g、3:40。味わい、薄い、苦味",
-            "サンタ・ロサ。サンプル焙煎所。豆 20 g、湯 320 g、3:25。味わい、濃い、酸味",
+            "イルガチェフェ G1。架空珈琲店。エチオピア。豆 15 g、湯 250 g、3:10。味わい、未記録",
+            "ブラジル ショコラ。架空珈琲店。ブラジル。豆 18 g、湯 300 g、3:40。味わい、薄い、苦味",
+            "サンタ・ロサ。サンプル焙煎所。コロンビア。豆 20 g、湯 320 g、3:25。味わい、濃い、酸味",
         ]
         // 行の読み上げは「日時。」のあとに内容が続く。
         XCTAssertEqual(records.allElementsBoundByIndex.map { $0.label.drop { $0 != "。" }.dropFirst() }.map(String.init), expected)
