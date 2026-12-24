@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
+import { fakeEnv, fakeLimiter } from './testing';
 
 jest.mock('cloudflare:workers', () => ({ DurableObject: class {} }), { virtual: true });
 
@@ -17,27 +18,11 @@ type Fake = {
   ttls: number[];
 };
 
-// KV は Map に、上限は回数を数えて limit 回まで通す偽物にする。
-function fakeLimiter(limit: number) {
-  const counts = new Map<string, number>();
-  return {
-    limit: async ({ key }: { key: string }) => {
-      const count = (counts.get(key) ?? 0) + 1;
-      counts.set(key, count);
-      return { success: count <= limit };
-    },
-  };
-}
-
+// KV は Map にする。
 function fake(): Fake {
   const store = new Map<string, string>();
   const ttls: number[] = [];
-  const env: Env = {
-    INVITES: {
-      getByName: () => {
-        throw new Error('前の版の道筋は招待を使わない');
-      },
-    },
+  const env = fakeEnv({
     REQUESTS: {
       get: async (key) => store.get(key) ?? null,
       put: async (key, value, { expirationTtl }) => {
@@ -47,7 +32,7 @@ function fake(): Fake {
     },
     ISSUE_LIMITER: fakeLimiter(10),
     ANSWER_LIMITER: fakeLimiter(20),
-  };
+  });
   return { env, store, ttls };
 }
 

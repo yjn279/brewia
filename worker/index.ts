@@ -2,6 +2,7 @@
 // 入力ページの HTML は Worker に文字列として取り込む。
 import invitePage from './i.html';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
+import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
 import inputPage from './t.html';
 
 export { Invite } from './invite';
@@ -16,14 +17,12 @@ type RateLimiter = {
 };
 
 // Durable Object の公開メソッドは、呼び出し側からはすべて Promise を返す。
-type InviteStub = {
-  [Method in 'create' | 'isOpen' | 'read' | 'write' | 'cancel']: (
-    ...args: Parameters<Invite[Method]>
-  ) => Promise<Awaited<ReturnType<Invite[Method]>>>;
+type Stub<Target, Method extends keyof Target> = {
+  [Name in Method]: Target[Name] extends (...args: infer Args) => infer Result ? (...args: Args) => Promise<Awaited<Result>> : never;
 };
 
 export type Env = {
-  INVITES: { getByName(name: string): InviteStub };
+  INVITES: { getByName(name: string): Stub<Invite, 'create' | 'isOpen' | 'read' | 'write' | 'cancel'> };
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
@@ -58,21 +57,13 @@ type Stored = {
   answer: Answer | null;
 };
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
 function notFound(): Response {
   return new Response(null, { status: 404 });
 }
 
 // 推測できない 256 ビットの乱数を、URL にそのまま置ける base64url（43 文字）にする。
 function randomSecret(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -116,51 +107,14 @@ function badRequest(): Response {
   return new Response(null, { status: 400 });
 }
 
-type Body = Record<string, unknown>;
-
-// 本文を 4096 バイトまで読む。Content-Length が無い・上限を超えるときは読まずに、
-// 実際の本文が上限を超えたらその時点で読むのをやめて、null を返す。
-async function readLimitedText(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get('Content-Length') ?? NaN);
-  if (!Number.isInteger(declared) || declared < 0 || declared > MAX_BODY_BYTES) return null;
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
+// 本文が 4096 バイトまでの JSON のときだけ、その値を返す。
+async function readJson(request: Request): Promise<unknown> {
+  const text = await readText(request, MAX_BODY_BYTES);
+  return text === null ? null : parseJson(text);
 }
 
-// 本文が 4096 バイトまでの JSON のオブジェクトで、キーがちょうど keys のときだけ返す。
 async function readBody(request: Request, keys: string[]): Promise<Body | null> {
-  const text = await readLimitedText(request);
-  if (text === null) return null;
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
-  const actual = Object.keys(body).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, i) => key !== expected[i])) return null;
-  return body as Body;
+  return parseObject(await readJson(request), keys);
 }
 
 function isAxis(value: unknown): value is number {
@@ -168,11 +122,8 @@ function isAxis(value: unknown): value is number {
 }
 
 function parseTaste(value: unknown): Taste | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const keys = Object.keys(value).sort();
-  if (keys.length !== 2 || keys[0] !== 'bias' || keys[1] !== 'strength') return null;
-  const { strength, bias } = value as Record<string, unknown>;
-  return isAxis(strength) && isAxis(bias) ? { strength, bias } : null;
+  const taste = parseObject(value, ['strength', 'bias']);
+  return taste && isAxis(taste.strength) && isAxis(taste.bias) ? { strength: taste.strength, bias: taste.bias } : null;
 }
 
 type Found = { id: string; stored: Stored; remainingSeconds: number };
