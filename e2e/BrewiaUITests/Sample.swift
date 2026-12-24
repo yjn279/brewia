@@ -93,7 +93,6 @@ enum Sample {
     """
 
     /// 見本のいちばん新しい記録に、書き終えた「はるか」と、まだ待っている「そうた」への招待を足す。いまの版に移したあとのデータに使う。
-    /// 招待は存在しない id で、回答の受け取りは 404 になり、記録は変わらない。取り消しも 404 で、端末の招待だけが消える。
     static let invited = """
     INSERT INTO invites (id, brew_id, person_id, url, key, expires_at, received_at)
     SELECT printf('%064d', id), 1, id, 'https://brewia.yjn279.workers.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',

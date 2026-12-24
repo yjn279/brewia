@@ -1,8 +1,8 @@
 // 一緒に飲んだ人が味わいを書けるページへの招待の発行と取り消し、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
-import { ANSWER_NOTES_MAX_LENGTH, type Brew, type Invite, type InviteAnswer } from '../../domain/types';
+import { ANSWER_NOTES_MAX_LENGTH, type Bean, type Brew, type Invite, type InviteAnswer } from '../../domain/types';
 
-/** 公開ページと、招待のサーバーのある場所。 */
-export const SITE_URL = 'https://brewia.yjn279.workers.dev/';
+/** 公開ページと、招待のサーバーのある場所。画面のテスト（e2e/run.sh）は、ビルドのときに手元の偽のサーバーへ替える。 */
+export const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL ?? 'https://brewia.yjn279.workers.dev/';
 
 /** 通信。fetch と同じ形で、テストでは差し替える。 */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
@@ -10,9 +10,10 @@ export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 /** 通信を待つ長さの上限（ミリ秒）。 */
 const TIME_LIMIT = 10_000;
 
-/** URL に添える、人の名前と豆の名前の長さの上限。長いと QR コードのますが細かくなって読み取りにくい。 */
-const NAME_MAX_LENGTH = 12;
+/** URL に添える、自分の名前、豆の名前、ロースターの長さの上限。長いと QR コードのますが細かくなって読み取りにくい。 */
+const BY_MAX_LENGTH = 12;
 const BEAN_MAX_LENGTH = 24;
+const SHOP_MAX_LENGTH = 20;
 
 const lengthOf = (text: string) => [...text].length;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -100,13 +101,18 @@ const base64url = (text: string) =>
   btoa(String.fromCharCode(...new TextEncoder().encode(text))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 /**
- * 相手に渡す URL。だれの（by）どの豆（bean）の一杯を、だれに（to）書いてもらうかを「#」のあとに添える。長い名前は末尾を「…」にし、決めていないものは null にする。
+ * 相手に渡す URL。飲んだ相手（自分の名前 by）と、いつ（開始時刻 startedAt）、どの豆（bean）を飲んだかを「#」のあとに添える。長い名前は末尾を「…」にし、決めていないものは添えない。
  * 「#」のあとはサーバーに送られず、開いたページだけが読む。
  */
-export function inviteUrl(invite: Invite, { by, bean, to }: { by: string; bean: string; to: string }): string {
-  const label = (text: string, max: number) => {
-    if (text === '') return null;
+export function inviteUrl(invite: Invite, { by, bean, startedAt }: { by: string; bean: Bean | null; startedAt: number }): string {
+  const label = (text: string | undefined, max: number) => {
+    if (!text) return undefined;
     return lengthOf(text) <= max ? text : `${[...text].slice(0, max - 1).join('')}…`;
   };
-  return `${invite.url}.${base64url(JSON.stringify({ by: label(by, NAME_MAX_LENGTH), bean: label(bean, BEAN_MAX_LENGTH), to: label(to, NAME_MAX_LENGTH) }))}`;
+  const date = new Date(startedAt);
+  const note = {
+    by: label(by, BY_MAX_LENGTH), bean: label(bean?.name, BEAN_MAX_LENGTH), on: (date.getFullYear() * 100 + date.getMonth() + 1) * 100 + date.getDate(),
+    from: bean?.country ?? undefined, shop: label(bean?.roaster, SHOP_MAX_LENGTH), roast: bean?.roast ?? undefined,
+  };
+  return `${invite.url}.${base64url(JSON.stringify(note))}`;
 }

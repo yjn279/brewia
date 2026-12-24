@@ -50,6 +50,7 @@ export type Tasting = {
   addPerson: (name: string) => Promise<number | null>;
   // invites は期限内の招待。
   invites: readonly Invite[];
+  // 作れなければ、知らせずに終える（invites に加わらない）。
   createInvite: (personId: number) => Promise<void>;
   // サーバーから消せたときだけ、端末からも消して true を返す。
   cancelInvite: (invite: Invite) => Promise<boolean>;
@@ -147,7 +148,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     try {
       applySaved(await saveInvite(brewRef.current.id, await issueInvite(id, fetch)));
     } catch (cause) {
-      failed('招待を作れませんでした', '通信を確かめて、もう一度押してください。', cause);
+      console.error('招待を作れませんでした。', cause);
       return;
     } finally {
       end();
@@ -196,7 +197,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
   };
 }
 
-// 招待の回答を待っている人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて面が濃いか。
+// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて面が濃いか。
 function WaitingDots({ selected }: { selected: boolean }) {
   const { colors, opacity, radius, waiting: { size, gap, low, period, lag } } = useTheme();
   const loop = useLoop(period, true);
@@ -243,7 +244,7 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
         {drinkers.map((drinker) => {
           const selected = drinker.personId === personId;
-          const waiting = invites.some((invite) => invite.personId === drinker.personId && isWaiting(invite));
+          const waiting = drinker.taste === null && invites.some((invite) => invite.personId === drinker.personId && isWaiting(invite));
           return (
             <Button key={drinker.personId} size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
               mark={waiting && <WaitingDots selected={selected} />} accessibilityValue={`${describeTaste(drinker.taste)}${waiting ? '、招待中' : ''}`}

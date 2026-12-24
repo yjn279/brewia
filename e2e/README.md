@@ -10,6 +10,7 @@ e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
 - リポジトリの `README.md` の「開発手順」にある道具と、CocoaPods が要ります。
 - 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。
 - 中のアプリのデータは、テストのたびに消して見本に入れ替えます。
+- 招待は、テストの中で動く代わりのサーバー（`BrewiaUITests/InviteServer.swift`）につなぎ、公開中のサーバーには触れません。
 - 同時に起動すると、先の実行が終わるまで待ちます。
 
 ## 結果

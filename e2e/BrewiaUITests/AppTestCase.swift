@@ -3,11 +3,15 @@ import XCTest
 /// 画面の操作の土台。要素は読み上げのラベルで探し、座標は要素か画面の枠から求める。
 class AppTestCase: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.yjn279.brewia")
+    let server = InviteServer()
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
+        try server.start()
     }
+
+    override func tearDown() { server.stop() }
 
     /// 失敗したときの画面を failed-<テスト名>.png に残す。
     override func record(_ issue: XCTIssue) {

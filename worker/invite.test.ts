@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { COUNTRIES, ROASTS } from '../src/domain/choices';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env, Invite } from './index';
 
@@ -469,9 +470,9 @@ describe('入力ページ /i', () => {
   it('受け取った文字を HTML やスクリプトとして解釈しない', () => {
     expect(page).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setHTML|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\b|new Function/);
     expect(page).not.toMatch(/\son[a-z]+=|\sstyle=|javascript:/i);
-    expect(page).toContain("$('title').textContent = bean || whose;");
-    expect(page).toContain("$('whose').textContent = whose;");
-    expect(page).toContain("$('to').textContent = to;");
+    expect(page).toContain("$('title').textContent = text('bean') || when;");
+    expect(page).toContain("$('when').textContent = when;");
+    expect(page).toContain('item.append(words);');
   });
 
   it('外部の資源を読まない', () => {
@@ -489,8 +490,21 @@ describe('入力ページ /i', () => {
     expect(page.replace(/\s+/g, ' ')).toContain("post('/api/invitations/answer', { token, taste: { strength: 1 - taste[0], bias: taste[1] - 1 }, notes: notes.value, })");
   });
 
-  it('入力の欄はメモだけで、名前の欄を持たない', () => {
+  it('入力の欄はメモだけで、書く人の名前を読まない', () => {
     expect(page.match(/<(input|textarea|select)\b/g)).toEqual(['<textarea']);
+    expect([...page.matchAll(/\btext\('(\w+)'\)|\bknown\(\w+, '(\w+)'\)|\bwritten\.(\w+)/g)].map(([, ...keys]) => keys.find(Boolean)).filter((key, i, all) => all.indexOf(key) === i).sort())
+      .toEqual(['bean', 'by', 'from', 'on', 'roast', 'shop']);
+  });
+
+  it('生産国と焙煎度の言葉と色が、アプリの選択肢と一致する', () => {
+    const table = (name: string) => JSON.parse(page.match(new RegExp(`^  const ${name} = (\\{[^;]+\\});$`, 'm'))![1]);
+    expect(table('COUNTRIES')).toEqual(Object.fromEntries(COUNTRIES.map(({ id, label, flag }) => [id, flag === null ? label : `${flag} ${label}`])));
+    expect(table('ROASTS')).toEqual(Object.fromEntries(ROASTS.map(({ id, label }) => [id, [themes.light.roastColors[id], `${label}ロースト`]])));
+  });
+
+  it('プライバシーポリシーは別のタブで開き、書きかけのページと、閉じられる状態を残す', () => {
+    expect(page).toContain('<a class="cap policy" href="/privacy/" target="_blank" rel="noopener">');
+    expect(page).toContain('window.close()');
   });
 
   it('共有したときに出る画像が、公開ページにある', () => {

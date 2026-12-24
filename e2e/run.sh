@@ -49,6 +49,8 @@ if [[ $(cat "$cache/built" 2> /dev/null) != "$tree" ]]; then
   mkdir -p "$cache/src"
   find "$cache/src" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
   git archive "$tree" | tar -x -C "$cache/src"
+  # 公開中の招待のサーバーに触れないよう、テストの中の代わりのサーバー（InviteServer.swift）へつなぐ。
+  echo 'EXPO_PUBLIC_SITE_URL=http://localhost:18787/' > "$cache/src/.env"
   (
     cd "$cache/src" &&
       pnpm install --frozen-lockfile &&
