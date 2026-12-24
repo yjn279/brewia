@@ -43,27 +43,6 @@ export function Fade({ appears = false, style, children }: { appears?: boolean; 
   );
 }
 
-// 現れたときに、薄く小さい形から元の形になる。「視差効果を減らす」では動かさずに出す。
-export function Appear({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const { motion, opacity } = useTheme();
-  const still = useReduceMotion();
-  const [shown] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (still) { shown.setValue(1); return; }
-    const animation = Animated.timing(shown, { toValue: 1, duration: motion.fade, useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [shown, still, motion]);
-  return (
-    <Animated.View style={[style, {
-      opacity: shown.interpolate({ inputRange: [0, 1], outputRange: [opacity.hidden, opacity.resting] }),
-      transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [motion.appearFrom, 1] }) }],
-    }]}>
-      {children}
-    </Animated.View>
-  );
-}
-
 // running のあいだ、period ミリ秒かけて 0 から 1 へ進むことを繰り返す値。止まっている間と、「視差効果を減らす」では null。
 export function useLoop(period: number, running: boolean): Animated.Value | null {
   const still = useReduceMotion();

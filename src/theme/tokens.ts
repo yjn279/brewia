@@ -5,7 +5,7 @@ import type { RoastId } from '../domain/choices';
 // 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
 const lightColors = {
   background: '#FFFCF8',
-  // surfacePressed は押しているあいだの面。
+  // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
   surface: '#F4EDE3',
   surfacePressed: '#E9DFD1',
   text: '#2B1A11',
@@ -17,17 +17,17 @@ const lightColors = {
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、反映するボタンの中の味わいの印の矢印。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、反映するボタンの中の味わいの印の地。
   accentSurface: '#FAE8DB',
   accentFaint: '#E5BFA4',
   disabledSurface: '#EFE6DB',
   disabledText: '#746357',
   // tab は選んでいないタブ。
   tab: '#968577',
-  // tick はダイヤルの目盛り、tickMajor は数字を添える太い目盛り、味わいの図と印の矢印、味わいを消す印。
+  // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#CCBDAE',
   tickMajor: '#8D7B6D',
-  // faint は、味わいの図で選べる場所を示す丸と、未記録の印の矢印。
+  // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
   faint: '#DCCFC1',
   danger: '#A3352B',
 } as const;
@@ -146,18 +146,19 @@ const shared = {
   // spare は、速く払って描き直しが遅れても目盛りが途切れないように、画面の左右に余らせて描く長さ。
   dial: { height: 76, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
   // 味わいの図の大きさ（pt）。寸法の決め方は src/components/taste.ts の tastePlane。
-  // word は軸の言葉で、width は幅、gap は矢印の先までのすき間、scale は拡大の上限。clear は矢印の先から丸まで、apart は隣り合う丸どうしのすき間。
-  // arrow は矢印の線の太さ line と、先の長さ head。place は選べる場所を示す丸の直径、touch は触れている丸に足す直径。
-  // tag は名前の札で、gap は 1 つの丸に積んだ札のすき間、scale は拡大の上限。
+  // word は軸の言葉で、width は幅、scale は拡大の上限。inset は面の端から矢印の先まで、aside は矢印の線から軸の言葉まで、clear は軸の言葉から丸まで、apart は隣り合う丸どうしのすき間。
+  // arrow は矢印の線の太さ line と、先の長さ head。point は、丸をつかんでいるあいだに選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
+  // hold は触れている丸に足す直径。reach は、丸をつかめる範囲が丸の外へ広がる長さ。play は、つかんだ丸を動かすスクロールの四方の遊びで、何度動かしても端に着かない長さ。
+  // behind は、真ん中にほかの人の丸があるときに、未記録の丸を右と下へずらす長さ（丸の直径に対する比）。names は丸の中の名前で、most は行数の上限、least はどの行にも入れる文字数、margin は丸の縁までの左右のすき間、scale は拡大の上限。
   tasteMap: {
-    word: { width: 26, gap: 4, scale: 1.6 },
-    clear: 8, apart: 3, arrow: { line: 2, head: 6 }, place: 28, touch: 8,
-    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, scale: 1.23 },
+    word: { width: 26, scale: 1.6 },
+    inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
+    names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
   // これまでの味わいの図の大きさ（pt）。side は一辺。丸の直径は、一度も選んでいない場所で least、いちばん多く選んだ味わいで most。
   tasteHistory: { side: 300, least: 10, most: 56 },
-  // 味わいの小さな印の大きさ（pt）。side は一辺、half は矢印の半分の長さ、centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
-  tasteMark: { side: 28, half: 13, arrow: { line: 1.5, head: 2.5 }, centers: [5, 14, 23], disc: 10, history: { least: 3, most: 8.5 } },
+  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さ、centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
+  tasteMark: { side: 28, radius: 7, half: 10, line: 1.5, centers: [6, 14, 22], disc: 9, history: { least: 2.5, most: 7.5 } },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
@@ -166,7 +167,7 @@ const shared = {
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
   // 案内の大きさ（pt）。dot・dotCurrent はページの点と、いまのページの点の直径、dotGap は点の間。
   // gap は 1 文と部品の間で、conditions は条件の数字がタイマーと同じ高さに来る値、clock は時計の余白の分を詰めた値、least は画面が低いときの下限。
-  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の札が現れる間（ミリ秒）。
+  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の丸が現れる間（ミリ秒）。
   guide: { dot: 6, dotCurrent: 10, dotGap: 8, gap: { conditions: 150, clock: 24, part: 48, least: 24 }, hint: { scale: 1.04, after: 800, every: 3000 }, arrival: 400 },
   radius,
   roastColors,
@@ -175,32 +176,30 @@ const shared = {
   // button は主ボタン、touch は押せる大きさの下限で、投目の行・人の名前・見出しの行・下のタブの帯の高さも同じ。
   // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、fact は記録の一覧の数字の列の幅。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconClear は味わいを消す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, clockTop: 30, apply: 52, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, fact: 56,
-    iconMark: 14, iconSmall: 18, iconClear: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    iconMark: 14, iconSmall: 18, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
   // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
-  // tasteSpring は味わいの丸が移るときと消えるとき、tastePop は丸が現れるときのばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
+  // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
   // flight は、味の評価を終えて選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
-  // tasteWord は、軸の言葉の色と、選んでいる人の丸の色が変わる長さ（ミリ秒）。
-  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと tastePop で戻る。
-  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものと、人を替えたときのその人の丸が、弾み始めるときの大きさの倍率。
+  // tone は、味わいの丸と、その中の名前と、軸の言葉の色が変わる長さ（ミリ秒）。
+  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
+  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
   // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
-    tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
-    tastePop: { stiffness: 260, damping: 17, mass: 1 },
-    flight: { stiffness: 180, damping: 22, mass: 1, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.1 },
-    tasteWord: 150,
+    spring: { stiffness: 260, damping: 30, mass: 1 },
+    flight: { stiffness: 180, damping: 26, mass: 1, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.1 },
+    tone: 150,
     press: { scale: 0.97, duration: 100 },
     fade: 200,
-    appearFrom: 0.8,
     wait: 400,
     pulse: 800,
     pulseLow: 0.5,

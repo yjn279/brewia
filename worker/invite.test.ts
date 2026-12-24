@@ -444,7 +444,6 @@ describe('入力ページ /i', () => {
     expect(page).toContain("$('title').textContent = bean || whose;");
     expect(page).toContain("$('whose').textContent = whose;");
     expect(page).toContain("$('to').textContent = to;");
-    expect(page).toContain('tag.firstChild.textContent = to;');
   });
 
   it('外部の資源を読まない', () => {
@@ -486,10 +485,9 @@ describe('入力ページ /i', () => {
   });
 
   it('味わいの図の寸法とばねが、アプリの図と一致する', () => {
-    const { tasteMap: { word, clear, apart, arrow, place, touch }, motion } = themes.light;
+    const { tasteMap: { inset, aside, clear, apart, arrow, point, near, hold, reach }, motion } = themes.light;
     const constant = (name: string) => JSON.parse(page.match(new RegExp(`^  const ${name} = (.+);$`, 'm'))![1]);
-    expect(constant('PLANE')).toEqual({ gap: word.gap, clear, apart, ...arrow, place, touch });
-    expect(constant('SPRING')).toEqual(motion.tasteSpring);
-    expect(constant('POP')).toEqual(motion.tastePop);
+    expect(constant('PLANE')).toEqual({ inset, aside, clear, apart, ...arrow, point, near, hold, reach });
+    expect(constant('SPRING')).toEqual(motion.spring);
   });
 });

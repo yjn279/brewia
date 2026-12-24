@@ -23,16 +23,23 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     const pairs = [
       [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
       [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
-      [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent],
+      [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent], [colors.text, colors.accentFaint], [colors.text, colors.faint],
       [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('タブと、味わいの図と印の矢印と丸を、地の色から識別できる', () => {
+  it('タブと、味わいの図の矢印と丸を、地の色から識別できる', () => {
     expect(contrast(colors.tab, colors.background)).toBeGreaterThanOrEqual(3);
     for (const color of [colors.tickMajor, colors.accent]) for (const ground of [colors.background, colors.surface]) expect(contrast(color, ground)).toBeGreaterThanOrEqual(3);
-    expect(contrast(colors.accent, colors.accentFaint)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('味わいの小さな印の丸を、印の地から識別できる', () => {
+    expect(contrast(colors.accent, colors.surfacePressed)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('選んでいる人の丸を、ほかの人の丸と未記録の丸から識別できる', () => {
+    for (const other of [colors.accentFaint, colors.faint]) expect(contrast(colors.accent, other)).toBeGreaterThanOrEqual(3);
   });
 
   it('押せる面と選んだ面を、色の差で見分けられる', () => {

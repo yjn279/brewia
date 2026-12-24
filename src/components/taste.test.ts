@@ -1,5 +1,5 @@
 import { themes } from '../theme/tokens';
-import { describeHistory, describeTaste, historySize, sameTaste, tasteCell, tasteFromCell, tastePlane, validateTaste, TASTE_INDICES, type TasteValue } from './taste';
+import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteFromCell, tastePlane, validateTaste, TASTE_INDICES, type TasteValue } from './taste';
 
 describe('味わいの格子座標', () => {
   it.each([
@@ -54,55 +54,82 @@ describe('味わいの言い表し方', () => {
 
 const { tasteHistory, tasteMap, tasteMark, size, space, typography } = themes.light;
 
-// side は平面の一辺、scale は軸の言葉の拡大の倍率。
+// side は面の一辺、scale は軸の言葉の拡大の倍率。
 const planeAt = (side: number, scale: number) => {
-  const word = { ...tasteMap.word, width: tasteMap.word.width * scale, height: typography.overline.lineHeight * scale };
+  const word = { width: tasteMap.word.width * scale, height: typography.overline.lineHeight * scale };
   return { word, ...tastePlane({ ...tasteMap, word }, side) };
 };
 
-describe('味わいの平面の寸法', () => {
-  it('幅 402 の画面では、直径 93 ほどの丸を、96 ほどの間で並べる', () => {
+describe('味わいの面の寸法', () => {
+  it('幅 402 の画面では、直径 90 ほどの丸を、93 ほどの間で並べる', () => {
     const { half, disc, centers, edges, words } = planeAt(402 - 2 * space.edge, 1);
-    expect(half).toBe(151);
-    expect(disc).toBeCloseTo(93.3, 1);
-    expect(centers.map(Math.round)).toEqual([85, 181, 277]);
-    expect(edges.map(Math.round)).toEqual([0, 133, 229, 362]);
-    expect(words).toEqual({ x: 168, y: 164 });
+    expect(half).toBe(165);
+    expect(disc).toBeCloseTo(90.4, 1);
+    expect(centers.map(Math.round)).toEqual([88, 181, 274]);
+    expect(edges.map(Math.round)).toEqual([0, 134, 228, 362]);
+    expect(words).toEqual({ strong: { x: 206, y: 25 }, weak: { x: 206, y: 337 }, sour: { x: 29, y: 202 }, bitter: { x: 333, y: 202 } });
   });
 
   // いちばん狭い画面は幅 320。
   describe.each([[320, 1], [320, tasteMap.word.scale], [375, 1], [375, tasteMap.word.scale], [440, 1]])('幅 %s の画面で、軸の言葉が %s 倍のとき', (screen, scale) => {
     const side = screen - 2 * space.edge;
     const { word, half, disc, centers, edges, words } = planeAt(side, scale);
+    const spots = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ x: centers[column], y: centers[row] })));
 
-    it('両端の丸が矢印の先に掛からず、隣り合う丸も重ならない', () => {
-      expect(side / 2 - half).toBeLessThanOrEqual(centers[0] - disc / 2 - tasteMap.arrow.head);
-      expect(side / 2 + half).toBeGreaterThanOrEqual(centers[2] + disc / 2 + tasteMap.arrow.head);
+    it('どこに置いた丸も、軸の言葉に触れず、矢印の先に掛からない', () => {
+      for (const at of Object.values(words)) for (const spot of spots) {
+        const gap = Math.hypot(Math.max(0, Math.abs(spot.x - at.x) - word.width / 2), Math.max(0, Math.abs(spot.y - at.y) - word.height / 2)) - disc / 2;
+        expect(gap).toBeGreaterThanOrEqual(tasteMap.clear - 0.001);
+      }
+      expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(side / 2 - half + tasteMap.arrow.head);
+    });
+
+    it('隣り合う丸が重ならない', () => {
       for (const index of [0, 1]) expect(centers[index + 1] - centers[index] - disc).toBeCloseTo(tasteMap.apart);
     });
 
-    it('軸の言葉が、矢印の先の外側に、正方形からはみ出さずに入る', () => {
-      expect(words.x - word.width / 2).toBeGreaterThan(half);
-      expect(words.y - word.height / 2).toBeGreaterThan(half);
-      expect(words.x + word.width / 2).toBeLessThanOrEqual(side / 2 + 0.001);
-      expect(words.y + word.height / 2).toBeLessThanOrEqual(side / 2 + 0.001);
-    });
-
-    it('押せる範囲は一辺 44 以上あり、選べる場所を示す丸は選んだ丸より小さい', () => {
+    it('押せる範囲は一辺 44 以上ある', () => {
       for (const index of TASTE_INDICES) expect(edges[index + 1] - edges[index]).toBeGreaterThanOrEqual(size.touch);
-      expect(tasteMap.place + tasteMap.touch).toBeLessThan(disc);
     });
+  });
+
+  it('離した所からいちばん近い場所に収まる', () => {
+    const { centers } = planeAt(362, 1);
+    expect(nearestTaste(centers, { x: 130, y: 140 })).toEqual({ strength: 0, bias: -1 });
+    expect(nearestTaste(centers, { x: 45, y: 317 })).toEqual({ strength: -1, bias: -1 });
+    expect(nearestTaste(centers, { x: 181, y: 181 })).toEqual({ strength: 0, bias: 0 });
+  });
+});
+
+describe('丸の中の名前', () => {
+  const { most, scale } = tasteMap.names;
+
+  it('入る人数までは全員を並べる', () => {
+    expect(namesInDisc(['自分'], '自分', most)).toEqual({ shown: ['自分'], rest: 0 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい'], 'はるか', most)).toEqual({ shown: ['自分', 'はるか', 'ゆい'], rest: 0 });
+  });
+  it('入らないときは、選んでいる人を残して、残りの人数をまとめる', () => {
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん'], 'れん', most)).toEqual({ shown: ['自分', 'れん'], rest: 2 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん', 'みお'], '自分', most)).toEqual({ shown: ['自分', 'はるか'], rest: 3 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん'], 'みお', most)).toEqual({ shown: ['自分', 'はるか'], rest: 2 });
+    expect(namesInDisc(['自分', 'はるか'], 'はるか', 1)).toEqual({ shown: ['はるか'], rest: 1 });
+  });
+  it.each([[402, 1, 3], [375, 1, 3], [402, tasteMap.word.scale, 2], [375, tasteMap.word.scale, 2]])('幅 %s の画面で、文字が %s 倍のとき、3 文字の名前を %s 行まで並べる', (screen, fontScale, rows) => {
+    const text = Math.min(fontScale, scale);
+    const least = 3 * typography.caption.fontSize * text;
+    const { disc } = planeAt(screen - 2 * space.edge, fontScale);
+    expect(nameRows(disc, typography.caption.lineHeight * text, { most, least: least + 2 * tasteMap.names.margin })).toBe(rows);
+    expect(nameWidth(disc, typography.caption.lineHeight * text, rows) - 2 * tasteMap.names.margin).toBeGreaterThanOrEqual(least);
   });
 });
 
 describe('味わいの小さな印', () => {
-  it.each([['選んだ丸', tasteMark.disc], ['これまでの味わいの丸', tasteMark.history.most]])('%s が、枠に収まり、真ん中の丸から離れて見分けられる', (_, disc) => {
-    const { side, half, centers } = tasteMark;
+  it.each([['選んだ丸', tasteMark.disc], ['これまでの味わいの丸', tasteMark.history.most]])('%s が、角の丸い地からはみ出さない', (_, disc) => {
+    const { side, radius, centers } = tasteMark;
     expect(centers[1]).toBe(side / 2);
     expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(0);
     expect(centers[2] + disc / 2).toBeLessThanOrEqual(side);
-    expect(centers[1] - centers[0]).toBeGreaterThanOrEqual(disc * 0.9);
-    expect(half).toBeLessThanOrEqual(side / 2 + 0.001);
+    expect(Math.hypot(radius - centers[0], radius - centers[0]) + disc / 2).toBeLessThanOrEqual(radius);
   });
 
   it('これまでの味わいの丸は、隣どうしで重ならない', () => {

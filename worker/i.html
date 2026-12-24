@@ -56,23 +56,19 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 #gone{align-items:center;justify-content:center;padding-bottom:80px;text-align:center}
 #gone svg{margin-bottom:24px;fill:var(--faint)}
 #gone strong{margin-bottom:4px;font-weight:600}
-/* 味わいの図。丸・札・軸の言葉は、中心を (0, 0) に置いて動かす。 */
-#taste{position:relative;margin:20px 0;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+/* 味わいの図。面は縦の送りだけを通し、丸をつかんだ指は、丸だけが受け取る。丸・点・軸の言葉は、中心を (0, 0) に置いて動かす。 */
+#taste{position:relative;margin:20px 0;border-radius:20px;background:var(--fill);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #taste>*{position:absolute;left:0;top:0}
 .axes{width:100%;height:100%;fill:none;stroke:var(--dot);stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.place,.cup{border-radius:50%;pointer-events:none;will-change:transform}
-.place{background:var(--faint)}
-.cup{z-index:1;background:var(--accent)}
-.word,.tag{z-index:2;display:flex;align-items:center;justify-content:center;width:0;height:0;white-space:nowrap;font-weight:600;pointer-events:none}
-.word{font-size:min(calc(13rem/17),21px);color:var(--muted);transition:color .15s}
+.point,.ball{border-radius:50%;pointer-events:none;will-change:transform}
+.point{background:var(--dot)}
+.ball{background:var(--faint);transition:background-color .15s}
+.ball.on{background:var(--accent)}
+.word{display:flex;align-items:center;justify-content:center;width:0;height:0;white-space:nowrap;font-size:min(calc(13rem/17),21px);font-weight:600;color:var(--muted);pointer-events:none;transition:color .15s}
 .word.hot{color:var(--ink)}
-.tag span{flex:none;overflow:hidden;text-overflow:ellipsis;padding:0 9px;border-radius:14px;font-size:min(calc(13rem/17),16px);line-height:calc(22/13);color:var(--on-primary);background:var(--primary);animation:tag .2s}
-@keyframes tag{from{opacity:0;transform:scale(.8)}}
-.hit{z-index:3}
-.hit:focus-visible{outline-offset:0;border-radius:12px}
-.clear{z-index:3;display:grid;place-items:center;width:44px;height:44px;margin:-22px 0 0 -22px;color:var(--dot);transition:opacity .2s}
-.clear:disabled{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
-.clear path{stroke:var(--bg);stroke-width:2;stroke-linecap:round}
+.hit:focus-visible{outline-offset:-4px;border-radius:20px}
+.grip{border-radius:50%;touch-action:none;cursor:grab}
+.grip.held{cursor:grabbing}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -80,9 +76,9 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 <main id="page">
   <header><p id="whose" class="cap" hidden></p><h1 id="title"></h1></header>
   <p id="to" hidden></p>
-  <div id="taste" role="radiogroup" aria-label="味わい">
+  <div id="taste" role="group" aria-label="味わい">
     <svg class="axes" aria-hidden="true"><path/></svg>
-    <button type="button" class="clear" aria-label="味わいを消す"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="m8.7 8.7 6.6 6.6m0-6.6-6.6 6.6"/></svg></button>
+    <span id="again" hidden>もう一度押すと取り消します</span>
   </div>
   <label class="cell"><span class="cap">メモ</span><span class="grow"><textarea id="notes" rows="1" placeholder="-" aria-label="メモ" aria-describedby="count"></textarea></span><span id="count" class="cap" hidden></span></label>
   <a class="cap policy" href="/privacy/">プライバシーポリシー</a>
@@ -160,9 +156,8 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   const save = () => write(KEY, { taste, notes: notes.value, sent });
 
   // ---- 味わいの図。寸法とばねは、アプリの味わいの図（src/theme/tokens.ts の tasteMap と motion、src/components/taste.ts の tastePlane）と同じ。
-  const PLANE = { "gap": 4, "clear": 8, "apart": 3, "line": 2, "head": 6, "place": 28, "touch": 8 };
-  const SPRING = { "stiffness": 260, "damping": 22, "mass": 1 };
-  const POP = { "stiffness": 260, "damping": 17, "mass": 1 };
+  const PLANE = { "inset": 16, "aside": 12, "clear": 2, "apart": 3, "line": 2, "head": 6, "point": 8, "near": 18, "hold": 8, "reach": 10 };
+  const SPRING = { "stiffness": 260, "damping": 30, "mass": 1 };
   const CELLS = [0, 1, 2].flatMap((row) => [0, 1, 2].map((column) => [row, column]));
   const CENTER = 4;
   const same = (a, b) => a !== null && b !== null && a[0] === b[0] && a[1] === b[1];
@@ -176,52 +171,53 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     return element;
   };
   const axes = map.querySelector('.axes');
-  const places = CELLS.map(() => add('i', 'place'));
-  const cup = add('i', 'cup');
-  const tag = add('div', 'tag', { 'aria-hidden': 'true' });
+  const points = CELLS.map(() => add('i', 'point'));
+  const ball = add('i', 'ball');
   // 軸の言葉。axis は味わいの行（0）か列（1）、index はその番号。
   const words = [['濃い', 0, 0], ['薄い', 0, 2], ['酸味', 1, 0], ['苦味', 1, 2]].map(([word, axis, index]) => {
     const element = add('span', 'word', { 'aria-hidden': 'true' });
     element.textContent = word;
     return { element, axis, index };
   });
-  const hits = CELLS.map((cell) => add('button', 'hit', { type: 'button', role: 'radio', 'aria-label': describe(cell) }));
-  const clear = map.querySelector('.clear');
-  map.append(clear);
+  const hits = CELLS.map((cell) => add('button', 'hit', { type: 'button', 'aria-label': describe(cell) }));
+  const grip = add('div', 'grip');
 
   const still = matchMedia('(prefers-reduced-motion:reduce)');
   const moving = () => ({ at: 0, speed: 0 });
-  // 丸の場所（真ん中からの列と行の数）と大きさ（1 が選んだ丸）、選べる場所を示す丸の直径。
+  // 丸の中心と直径、選べる場所を示す点の直径。
   const x = moving();
   const y = moving();
   const size = moving();
   const dots = CELLS.map(moving);
+  // side は図の一辺、disc は丸の直径、centers は 3 つの行（か列）の中心。
+  let side = 0;
+  let disc = 0;
+  let centers = [0, 0, 0];
   let touched = null;
   let frame = 0;
-  // word は軸の言葉の大きさ、middle は図の中心、pitch は隣り合う場所の間、disc は丸の直径。
-  let word = 0;
-  let middle = [0, 0];
-  let pitch = 0;
-  let disc = 0;
+  // 丸に触れている指。from は触れた所、start はそのときの丸の中心、to は指に付いて動かしているあいだの丸の中心（まだ動かしていなければ null）。
+  let held = null;
 
-  const chosen = (axis) => (taste === null ? null : taste[axis]);
-  // 動く値のそれぞれに、行き先とばねを渡す。未記録の丸は、その場所のまま縮む。
+  const nearest = (left, top) => [top, left].map((n) => centers.reduce((best, center, i) => (Math.abs(center - n) < Math.abs(centers[best] - n) ? i : best), 0));
+  const near = () => (held?.to ? nearest(...held.to) : null);
+  // 丸の置き場所。未記録なら真ん中。
+  const home = () => { const [row, column] = taste ?? CELLS[CENTER]; return [centers[column], centers[row]]; };
+  // 動く値のそれぞれに、行き先を渡す。
   const eachMoving = (visit) => {
-    visit(x, taste === null ? x.at : taste[1] - 1, SPRING);
-    visit(y, taste === null ? y.at : taste[0] - 1, SPRING);
-    visit(size, taste === null ? 0 : 1, taste === null ? SPRING : POP);
-    CELLS.forEach((cell, i) => {
-      const target = same(taste, cell) ? 0 : PLANE.place + (same(touched, cell) ? PLANE.touch : 0);
-      visit(dots[i], target, target === 0 ? SPRING : POP);
-    });
+    const [left, top] = held?.to ?? home();
+    visit(x, left);
+    visit(y, top);
+    visit(size, disc + (held ? PLANE.hold : 0));
+    const target = near();
+    CELLS.forEach((cell, i) => visit(dots[i], same(target, cell) ? PLANE.near : target ? PLANE.point : same(touched, cell) ? PLANE.near : 0));
   };
   const place = () => {
     const move = (element, left, top, scale = 1) => {
       element.style.transform = `translate(${left}px,${top}px) scale(${scale})`;
     };
-    const [cx, cy] = middle;
-    CELLS.forEach(([row, column], i) => move(places[i], cx + (column - 1) * pitch, cy + (row - 1) * pitch, Math.max(0, dots[i].at) / (PLANE.place + PLANE.touch)));
-    for (const element of [cup, tag]) move(element, cx + x.at * pitch, cy + y.at * pitch, Math.max(0, size.at));
+    CELLS.forEach(([row, column], i) => move(points[i], centers[column], centers[row], dots[i].at / PLANE.near));
+    move(ball, x.at, y.at, size.at / (disc + PLANE.hold));
+    move(grip, x.at, y.at);
   };
   const settle = () => {
     eachMoving((value, target) => {
@@ -239,14 +235,19 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
       const elapsed = Math.max(0, Math.min(32, Math.round(now - last)));
       last += elapsed;
       for (let i = 0; i < elapsed; i++) {
-        eachMoving((value, target, { stiffness, damping, mass }) => {
-          value.speed += (-stiffness * (value.at - target) - damping * value.speed) / mass / 1000;
+        eachMoving((value, target) => {
+          value.speed += (-SPRING.stiffness * (value.at - target) - SPRING.damping * value.speed) / SPRING.mass / 1000;
           value.at += value.speed / 1000;
         });
       }
+      // 指に付いて動かしているあいだは、指の下に置く。
+      if (held?.to) {
+        [x.at, y.at] = held.to;
+        x.speed = y.speed = 0;
+      }
       let running = false;
       eachMoving((value, target) => {
-        running ||= Math.abs(value.at - target) > 0.002 || Math.abs(value.speed) > 0.02;
+        running ||= Math.abs(value.at - target) > 0.05 || Math.abs(value.speed) > 0.5;
       });
       if (!running) return settle();
       place();
@@ -254,43 +255,55 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     };
     frame = requestAnimationFrame(step);
   };
-  // 幅と文字の大きさから、矢印の長さ、丸の大きさ、押せる範囲を決める。言葉は 2 文字。
+  // 幅と文字の大きさから、丸の大きさと押せる範囲を決める（アプリの tastePlane と同じ）。言葉は 2 文字。
   const measure = () => {
-    word = parseFloat(getComputedStyle(words[0].element).fontSize);
-    const width = map.clientWidth;
+    const word = parseFloat(getComputedStyle(words[0].element).fontSize);
     const wide = word * 2;
     const tall = (word * 18) / 13;
-    const half = width / 2 - wide - PLANE.gap;
-    const height = 2 * (half + PLANE.gap + tall);
-    const [cx, cy] = (middle = [width / 2, height / 2]);
-    disc = (half - PLANE.clear - PLANE.apart) / 1.5;
-    pitch = disc + PLANE.apart;
-    map.style.height = `${height}px`;
+    const { inset, aside, clear, apart, line, head } = PLANE;
+    side = map.clientWidth;
+    map.style.height = `${side}px`;
+    const middle = side / 2;
+    const room = middle - apart - inset - wide;
+    const base = 2 * room + clear;
+    disc = (2 * (base - Math.sqrt(base ** 2 - 3 * (room ** 2 + aside ** 2 - clear ** 2)))) / 3;
+    const pitch = disc + apart;
+    centers = [middle - pitch, middle, middle + pitch];
     // 両端矢印。縦と横で同じ形を、向きを替えて描く。
-    const { head } = PLANE;
-    const tips = [-half, half].map((end) => [end, end - Math.sign(end) * head]);
-    const line = (point) => `M${point(-half, 0)}L${point(half, 0)}` + tips.map(([end, back]) => `M${point(back, -head)}L${point(end, 0)}L${point(back, head)}`).join('');
-    axes.firstElementChild.setAttribute('d', line((along, across) => `${cx + along} ${cy + across}`) + line((along, across) => `${cx + across} ${cy + along}`));
-    axes.style.strokeWidth = PLANE.line;
+    const tips = [inset, side - inset].map((end, i) => [end, end + (i === 0 ? head : -head)]);
+    const arrow = (point) => `M${point(inset, 0)}L${point(side - inset, 0)}` + tips.map(([end, back]) => `M${point(back, -head)}L${point(end, 0)}L${point(back, head)}`).join('');
+    axes.firstElementChild.setAttribute('d', arrow((along, across) => `${along} ${middle + across}`) + arrow((along, across) => `${middle + across} ${along}`));
+    axes.style.strokeWidth = line;
     const circle = (element, diameter) => Object.assign(element.style, { width: `${diameter}px`, height: `${diameter}px`, margin: `${-diameter / 2}px 0 0 ${-diameter / 2}px` });
-    for (const element of places) circle(element, PLANE.place + PLANE.touch);
-    circle(cup, disc);
-    const edges = (center, end) => [0, center - pitch / 2, center + pitch / 2, end];
-    const [left, top] = [edges(cx, width), edges(cy, height)];
+    for (const element of points) circle(element, PLANE.near);
+    circle(ball, disc + PLANE.hold);
+    circle(grip, disc + 2 * PLANE.reach);
+    const edges = [0, middle - pitch / 2, middle + pitch / 2, side];
     CELLS.forEach(([row, column], i) => {
       Object.assign(hits[i].style, {
-        left: `${left[column]}px`, top: `${top[row]}px`, width: `${left[column + 1] - left[column]}px`, height: `${top[row + 1] - top[row]}px`,
+        left: `${edges[column]}px`, top: `${edges[row]}px`, width: `${edges[column + 1] - edges[column]}px`, height: `${edges[row + 1] - edges[row]}px`,
       });
     });
-    const outer = [half + PLANE.gap + wide / 2, half + PLANE.gap + tall / 2];
-    for (const { element, axis, index } of words) element.style.transform = `translate(${cx + (axis === 1 ? (index - 1) * outer[0] : 0)}px,${cy + (axis === 0 ? (index - 1) * outer[1] : 0)}px)`;
-    clear.style.transform = `translate(${cx - outer[0]}px,${cy + outer[1]}px)`;
+    // 言葉は矢印の先の脇で、縦の矢印は右、横の矢印は下に置く。
+    for (const { element, axis, index } of words) {
+      const end = inset + (axis === 0 ? tall : wide) / 2;
+      const along = index === 0 ? end : side - end;
+      const across = middle + aside + (axis === 0 ? wide : tall) / 2;
+      element.style.transform = axis === 0 ? `translate(${across}px,${along}px)` : `translate(${along}px,${across}px)`;
+    }
   };
 
   // ---- 画面
   const showError = (text) => {
     error.textContent = text;
     error.hidden = text === '';
+  };
+  // 丸と軸の言葉の色。動かしているあいだは、離すと収まる場所に合わせる。
+  const paint = () => {
+    const shown = near() ?? taste;
+    ball.classList.toggle('on', shown !== null);
+    grip.classList.toggle('held', Boolean(held?.to));
+    for (const { element, axis, index } of words) element.classList.toggle('hot', shown !== null && shown[axis] === index);
   };
   const render = () => {
     const length = [...notes.value].length;
@@ -307,19 +320,14 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
 
     CELLS.forEach((cell, i) => {
       const on = same(taste, cell);
-      hits[i].setAttribute('aria-checked', String(on));
+      hits[i].setAttribute('aria-pressed', String(on));
+      if (on) hits[i].setAttribute('aria-describedby', 'again');
+      else hits[i].removeAttribute('aria-describedby');
       hits[i].tabIndex = on || (taste === null && i === CENTER) ? 0 : -1;
       hits[i].disabled = busy;
     });
-    for (const { element, axis, index } of words) element.classList.toggle('hot', chosen(axis) === index);
-    clear.disabled = busy || taste === null;
-    // 一度送ったら、選んだ丸に名前の札を付ける。
-    const tagged = sent !== null && taste !== null && to !== '';
-    if (!tagged) tag.replaceChildren();
-    else if (!tag.firstChild) tag.append(document.createElement('span'));
-    if (tagged) tag.firstChild.textContent = to;
+    paint();
     measure();
-    if (tagged) tag.firstChild.style.maxWidth = `${disc}px`;
   };
   const edited = () => {
     save();
@@ -328,18 +336,13 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     render();
   };
   const choose = (value) => {
-    if (same(taste, value)) return;
-    // 置いていなかった丸は、新しい場所から始める。
-    if (taste === null) {
-      x.at = value[1] - 1;
-      y.at = value[0] - 1;
-      x.speed = y.speed = 0;
-    }
     taste = value;
     navigator.vibrate?.(8);
     edited();
     animate();
   };
+  // 場所を押す。置いた場所をもう一度押したら、未記録に戻す。
+  const press = (cell) => choose(same(taste, cell) ? null : cell);
   const showGone = () => {
     page.hidden = true;
     $('gone').hidden = false;
@@ -354,8 +357,58 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     };
     hit.addEventListener('pointerdown', touch(CELLS[i]));
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) hit.addEventListener(type, touch(null));
-    hit.addEventListener('click', () => choose(CELLS[i]));
+    hit.addEventListener('click', () => press(CELLS[i]));
   });
+  // 丸をつかむ。離すまでの指の動きは、ページの送りに渡さない。動かさずに離したら、その場所を押したことにする。
+  const SLOP = 5;
+  let track = [];
+  const inMap = ({ clientX, clientY }) => {
+    const box = map.getBoundingClientRect();
+    return [clientX - box.left, clientY - box.top];
+  };
+  grip.addEventListener('pointerdown', (event) => {
+    if (busy || held || event.button !== 0) return;
+    grip.setPointerCapture(event.pointerId);
+    held = { id: event.pointerId, from: inMap(event), start: [x.at, y.at], to: null };
+    track = [];
+    animate();
+  });
+  grip.addEventListener('pointermove', (event) => {
+    if (held?.id !== event.pointerId) return;
+    const at = inMap(event);
+    const by = at.map((n, i) => n - held.from[i]);
+    if (!held.to && Math.hypot(...by) < SLOP) return;
+    // 動きと認めた所から付いて動かし、丸が跳ばないようにする。
+    if (!held.to) {
+      held.from = at;
+      held.to = held.start;
+    } else {
+      held.to = by.map((n, i) => Math.max(disc / 2, Math.min(side - disc / 2, held.start[i] + n)));
+    }
+    track.push([performance.now(), ...held.to]);
+    paint();
+    animate();
+  });
+  const release = (event) => {
+    if (held?.id !== event.pointerId) return;
+    const { to } = held;
+    const cell = to ? nearest(...to) : nearest(...inMap(event));
+    held = null;
+    if (event.type === 'pointercancel') {
+      paint();
+      return animate();
+    }
+    if (!to) return press(cell);
+    // 離す前の 0.09 秒の動きから、離したときの速さを引き継ぐ。
+    const recent = track.filter(([time]) => performance.now() - time < 90);
+    const [first, last] = [recent[0], recent.at(-1)];
+    if (first && last[0] > first[0]) [x.speed, y.speed] = [1, 2].map((i) => ((last[i] - first[i]) / (last[0] - first[0])) * 1000);
+    [x.at, y.at] = to;
+    choose(cell);
+  };
+  grip.addEventListener('pointerup', release);
+  grip.addEventListener('pointercancel', release);
+  for (const type of ['touchstart', 'touchmove']) grip.addEventListener(type, (event) => event.preventDefault(), { passive: false });
   const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   map.addEventListener('keydown', (event) => {
     const from = CELLS[hits.indexOf(event.target)];
@@ -363,14 +416,9 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     if (!from || !arrow) return;
     event.preventDefault();
     const to = from.map((index, axis) => Math.max(0, Math.min(2, index + arrow[axis])));
-    choose(to);
+    if (!same(taste, to)) choose(to);
     hits[CELLS.findIndex((cell) => same(cell, to))].focus();
   });
-  clear.addEventListener('click', () => {
-    choose(null);
-    hits[CENTER].focus({ preventScroll: true });
-  });
-
   // ---- 通信
   const post = (path, body) =>
     fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -398,8 +446,6 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
     render();
     $('status').textContent = '送りました';
     navigator.vibrate?.(10);
-    size.at = 0.9;
-    animate();
   });
 
   if (token === '') return showGone();
@@ -407,7 +453,7 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   settle();
   new ResizeObserver(() => {
     measure();
-    place();
+    settle();
   }).observe(map);
   // 使えない招待だと分かったときだけ、画面を替える。確かめられなかったときは、送ったときに分かる。
   post('/api/invitations/check', { token }).then((response) => {

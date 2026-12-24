@@ -51,7 +51,7 @@ export function Button({
     setPressed(down);
     if (!sinks) return;
     (down ? Animated.timing(scale, { toValue: motion.press.scale, duration: motion.press.duration, useNativeDriver: true })
-      : Animated.spring(scale, { toValue: 1, ...motion.tastePop, useNativeDriver: true })).start();
+      : Animated.spring(scale, { toValue: 1, ...motion.spring, useNativeDriver: true })).start();
   };
   return (
     <AnimatedPressable

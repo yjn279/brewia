@@ -2,9 +2,6 @@ import type { TasteCount } from '@/domain/types';
 
 export type TasteValue = { strength: number; bias: number };
 
-// 味わいの平面の寸法を決めるもの（pt）。word は軸の言葉の大きさ（拡大したあと）と矢印の先までのすき間、clear は矢印の先から丸まで、apart は隣り合う丸どうしのすき間。
-type PlaneRule = { word: { width: number; height: number; gap: number }; clear: number; apart: number };
-
 const AXIS_LIMIT = 1;
 // 3×3 の行と列の番号。行は上（濃い）から、列は左（酸味）から数える。
 export const TASTE_INDICES = [0, 1, 2] as const;
@@ -30,19 +27,55 @@ export function tasteCell(value: TasteValue): { row: number; column: number } {
   return { row: AXIS_LIMIT - value.strength, column: value.bias + AXIS_LIMIT };
 }
 
-// 一辺が side の正方形の真ん中で、同じ長さの 2 本の矢印が交わる平面の寸法。両端の丸が矢印の先に掛からないところまで、丸を大きくする。
-// centers は 3 つの行（か列）の中心、edges は押せる範囲の境目（両端を含む 4 つ）で、隣り合う中心の真ん中。words は、正方形の中心から軸の言葉の中心までの、横と縦の長さ。
-export function tastePlane({ word, clear, apart }: PlaneRule, side: number) {
+// 味わいの面の寸法を決めるもの（pt）。inset は面の端から矢印の先まで、aside は矢印の線から軸の言葉まで、clear は軸の言葉から丸まで、apart は隣り合う丸どうしのすき間。
+// word は軸の言葉の大きさ（拡大したあと）。
+type PlaneRule = { word: { width: number; height: number }; inset: number; aside: number; clear: number; apart: number };
+
+// 一辺が side の面の真ん中で、同じ長さの 2 本の矢印が交わる平面の寸法。軸の言葉は、矢印の先の脇（縦の矢印は右、横の矢印は下）に置く。
+// disc は丸の直径で、左右の端の丸が、下の軸の言葉に触れないところまで大きくする。centers は 3 つの行（か列）の中心、edges は押せる範囲の境目（両端を含む 4 つ）で、隣り合う中心の真ん中。
+// half は矢印の半分の長さ、words は軸の言葉の中心。
+export function tastePlane({ word, inset, aside, clear, apart }: PlaneRule, side: number) {
   const middle = side / 2;
-  const half = middle - word.width - word.gap;
-  const disc = (half - clear - apart) / 1.5;
-  const pitch = disc + apart;
+  // 左の端の丸の中心（middle − 直径 − apart、高さは middle）から、左の言葉の右上の角までの長さが、半径 + clear になる半径を求める。
+  const room = middle - apart - inset - word.width;
+  const base = 2 * room + clear;
+  const radius = (base - Math.sqrt(base ** 2 - 3 * (room ** 2 + aside ** 2 - clear ** 2))) / 3;
+  const pitch = 2 * radius + apart;
+  const along = { x: aside + word.width / 2, y: aside + word.height / 2 };
+  const end = { x: inset + word.width / 2, y: inset + word.height / 2 };
   return {
-    half, disc,
+    half: middle - inset, disc: 2 * radius,
     centers: [middle - pitch, middle, middle + pitch],
     edges: [0, middle - pitch / 2, middle + pitch / 2, side],
-    words: { x: half + word.gap + word.width / 2, y: half + word.gap + word.height / 2 },
+    words: {
+      strong: { x: middle + along.x, y: end.y }, weak: { x: middle + along.x, y: side - end.y },
+      sour: { x: end.x, y: middle + along.y }, bitter: { x: side - end.x, y: middle + along.y },
+    },
   };
+}
+
+// spot にいちばん近い味わい。centers は 3 つの行（か列）の中心。
+export function nearestTaste(centers: readonly number[], spot: { x: number; y: number }): TasteValue {
+  const nearest = (at: number) => centers.reduce((best, center, index) => (Math.abs(center - at) < Math.abs(centers[best] - at) ? index : best), 0);
+  return tasteFromCell(nearest(spot.y), nearest(spot.x));
+}
+
+// 直径 disc の丸の中に、高さ line の名前を count 行並べたときの、行の幅。いちばん狭い上下の端の行に合わせる。
+export const nameWidth = (disc: number, line: number, count: number) => 2 * Math.sqrt(Math.max(0, (disc / 2) ** 2 - ((count * line) / 2) ** 2));
+
+// 直径 disc の丸の中に並べられる名前の行数。どの行にも幅 least の名前が入る、most 以下のいちばん大きい数（少なくとも 1）。
+export function nameRows(disc: number, line: number, { most, least }: { most: number; least: number }): number {
+  let count = most;
+  while (count > 1 && nameWidth(disc, line, count) < least) count -= 1;
+  return count;
+}
+
+// 1 つの丸に並べる名前。most 行までは全員を並べ、入らなければ、選んでいる人を必ず残して、残りの人数を最後の行にまとめる。並びは渡した順。
+export function namesInDisc<Person>(people: readonly Person[], selected: Person, most: number): { shown: Person[]; rest: number } {
+  if (people.length <= most) return { shown: [...people], rest: 0 };
+  const first = people.includes(selected) ? [selected, ...people.filter((person) => person !== selected)] : people;
+  const kept = first.slice(0, Math.max(1, most - 1));
+  return { shown: people.filter((person) => kept.includes(person)), rest: people.length - kept.length };
 }
 
 // 全画面と読み上げで共通の言い表し方。外れている軸の語を、濃さ・偏りの順に「、」でつなぐ。

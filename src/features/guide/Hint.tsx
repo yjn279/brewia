@@ -11,7 +11,7 @@ export function Hint({ on, style, children }: { on: boolean; style?: StyleProp<V
   const [scale] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (!on || still) return;
-    const spring = (toValue: number) => Animated.spring(scale, { toValue, ...motion.tasteSpring, useNativeDriver: true });
+    const spring = (toValue: number) => Animated.spring(scale, { toValue, ...motion.spring, useNativeDriver: true });
     const swell = () => Animated.sequence([spring(hint.scale), spring(1)]).start();
     let timer = setTimeout(function repeat() {
       swell();

@@ -119,7 +119,7 @@ export function NextPage({ current, hint, onTouch, conditions, taste }: PageStat
   );
 }
 
-// 5 ページ目。QR コードを押すと、同じ所が 3×3 に替わり、一緒に飲んだ人の名前の札が 1 つずつ現れる。
+// 5 ページ目。QR コードを押すと、同じ所が 3×3 に替わり、一緒に飲んだ人の丸が 1 つずつ現れる。
 // 名前は練習ではなく、「自分」の画面と同じ欄で、同じように保存する。others は一緒に飲む人。
 export function PeoplePage({ current, hint, onTouch, self, others, onRenamed, taste, onChange }: PageState & {
   self: Person; others: Person[]; onRenamed: () => Promise<void>; taste: Taste | null; onChange: (taste: Taste | null) => void;
