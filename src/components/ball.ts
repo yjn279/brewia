@@ -2,7 +2,7 @@ import { Animated, type NativeScrollEvent, type NativeSyntheticEvent } from 'rea
 
 export type Spot = { x: number; y: number };
 export type Spring = { stiffness: number; damping: number; mass: number };
-type ScrollEvent = NativeSyntheticEvent<Pick<NativeScrollEvent, 'contentOffset' | 'targetContentOffset' | 'velocity'>>;
+type ScrollEvent = NativeSyntheticEvent<Pick<NativeScrollEvent, 'contentOffset' | 'velocity'>>;
 // 丸の外から渡すもの。low と high は、丸の中心が動ける範囲。onMove は指で動かしているあいだ、onDrop は離したときに、丸の中心を受け取る。
 type BallInput = { low: number; high: number; onMove: (spot: Spot) => void; onDrop: (spot: Spot) => void };
 
@@ -16,7 +16,8 @@ export class Ball {
   private readonly home: Animated.ValueXY;
   private input: BallInput | null = null;
   private shown = false;
-  private speed = STILL;
+  // 離したときの、丸の中心と速さ（1 秒あたり）。
+  private thrown: { from: Spot; speed: Spot } | null = null;
   // つかんで動かしているあいだの、最後に届いたスクロールの位置。つかんでいなければ null。
   private held: Spot | null = null;
 
@@ -39,15 +40,20 @@ export class Ball {
     this.input = input;
   }
 
-  // 丸を spot に置く。見えていた丸は、離したときの速さのまま滑る。見えていなかった丸と、「視差効果を減らす」（still）では、動かさずに置く。
+  // 丸を spot に置く。見えていた丸は滑り、見えていなかった丸と、「視差効果を減らす」（still）では、動かさずに置く。
+  // 離したときの速さは、置く場所へ向かう分だけを引き継ぐ。近いのに速いと行き過ぎて戻るので、行き過ぎない速さまでに抑える。
   place(spot: Spot, { shown, still, spring }: { shown: boolean; still: boolean; spring: Spring }) {
     const slides = this.shown && shown && !still;
-    const speed = this.speed;
+    const { from, speed } = this.thrown ?? { from: spot, speed: STILL };
     this.spot = spot;
     this.shown = shown;
-    this.speed = STILL;
+    this.thrown = null;
     const home = each((axis) => spot[axis] + this.offset[axis]);
-    if (slides) Animated.spring(this.home, { toValue: home, velocity: speed, ...spring, useNativeDriver: true }).start();
+    const velocity = each((axis) => {
+      const most = ((spot[axis] - from[axis]) * spring.damping) / (2 * spring.mass);
+      return most > 0 ? Math.min(most, Math.max(0, speed[axis])) : Math.max(most, Math.min(0, speed[axis]));
+    });
+    if (slides) Animated.spring(this.home, { toValue: home, velocity, ...spring, useNativeDriver: true }).start();
     else this.home.setValue(home);
   }
 
@@ -61,12 +67,12 @@ export class Ball {
     this.require().onMove(this.at(contentOffset));
   };
 
-  readonly end = ({ nativeEvent: { contentOffset, targetContentOffset = contentOffset, velocity } }: ScrollEvent) => {
+  // 指が離れた。スクロールは惰性で動かずに、その場で止まる。
+  readonly end = ({ nativeEvent: { contentOffset, velocity } }: ScrollEvent) => {
     if (!this.held) return;
-    const free = this.freeAt(contentOffset);
-    const spot = this.rest(contentOffset, targetContentOffset);
-    // スクロールの速さは 1 ミリ秒あたりで、丸と逆向き。指が面の外まで出ていた向きには、速さを引き継がない。
-    this.speed = each((axis) => (velocity && free[axis] === spot[axis] ? -velocity[axis] * 1000 : 0));
+    const spot = this.rest(contentOffset);
+    // スクロールの速さは 1 ミリ秒あたりで、丸と逆向き。
+    if (velocity) this.thrown = { from: spot, speed: each((axis) => -velocity[axis] * 1000) };
     this.require().onDrop(spot);
   };
 
@@ -74,28 +80,23 @@ export class Ball {
   cancel() {
     if (!this.held) return;
     const { held } = this;
-    this.rest(held, held);
+    this.rest(held);
     this.pull.setValue(held);
   }
 
-  // スクロールが offset にあるときに指を離し、target で止まる。丸の見えている中心を返す。
-  private rest(offset: Spot, target: Spot): Spot {
+  // スクロールを offset で止めたことにする。丸の見えている中心を返す。
+  private rest(offset: Spot): Spot {
     const spot = this.at(offset);
     this.held = null;
-    this.offset = { x: target.x, y: target.y };
+    this.offset = { x: offset.x, y: offset.y };
     // 指が面の外まで出ていたら、丸の見えている所から動かす。
     this.home.setValue(each((axis) => spot[axis] + offset[axis]));
     return spot;
   }
 
-  private freeAt(offset: Spot): Spot {
-    return each((axis) => this.spot[axis] + this.offset[axis] - offset[axis]);
-  }
-
   private at(offset: Spot): Spot {
     const { low, high } = this.require();
-    const free = this.freeAt(offset);
-    return each((axis) => Math.min(high, Math.max(low, free[axis])));
+    return each((axis) => Math.min(high, Math.max(low, this.spot[axis] + this.offset[axis] - offset[axis])));
   }
 
   private require(): BallInput {

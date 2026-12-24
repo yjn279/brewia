@@ -1,4 +1,4 @@
-import type { Animated } from 'react-native';
+import { Animated } from 'react-native';
 import { themes } from '../theme/tokens';
 import { Ball, type Spot } from './ball';
 
@@ -14,7 +14,7 @@ function setup() {
   // 動きの途中を待たずに、収まった形で確かめる。
   const place = (spot: Spot) => ball.place(spot, { shown: true, still: true, spring });
   place({ x: 181, y: 181 });
-  const event = (offset: Spot, velocity = { x: 0, y: 0 }) => ({ nativeEvent: { contentOffset: offset, targetContentOffset: offset, velocity } }) as Parameters<Ball['end']>[0];
+  const event = (offset: Spot, velocity = { x: 0, y: 0 }) => ({ nativeEvent: { contentOffset: offset, velocity } }) as Parameters<Ball['end']>[0];
   let offset = ball.start;
   return {
     ball, place, moves, drops, event,
@@ -58,6 +58,25 @@ describe('つかんで動かす丸', () => {
       place({ x, y });
       expect(seen()).toEqual({ x, y });
     }
+  });
+
+  // 指の速さ（1 ミリ秒あたり）と、そのときに置く場所から、ばねに渡す初めの速さ（1 秒あたり）。場所までの長さの 15 倍（damping ÷ 2）を超えない。
+  it.each([
+    ['場所へ向かう、ゆっくりした速さは、そのまま引き継ぐ', 0.3, 274, 300],
+    ['場所へ向かう速すぎる速さは、行き過ぎない速さに抑える', 2, 274, 645],
+    ['場所と逆へ向かう速さは、引き継がない', 0.3, 181, 0],
+    ['もう場所にいれば、引き継がない', 2, 231, 0],
+  ])('%s', (_, speed, x, expected) => {
+    const { ball, grab, drag, event } = setup();
+    const spring = jest.spyOn(Animated, 'spring');
+    grab();
+    drag(50, 0);
+    ball.end(event({ x: PLAY - 50, y: PLAY }, { x: -speed, y: 0 }));
+    ball.place({ x, y: 181 }, { shown: true, still: false, spring: themes.light.motion.spring });
+    const { velocity } = spring.mock.calls[0][1] as { velocity: Spot };
+    expect(velocity.x).toBeCloseTo(expected);
+    expect(velocity.y).toBeCloseTo(0);
+    spring.mockRestore();
   });
 
   it('面の外まで引いても端で止まり、離すと見えている所から動く', () => {

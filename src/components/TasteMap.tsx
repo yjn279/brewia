@@ -314,8 +314,11 @@ function Grip({ ball, spot, size, range: { low, high }, onHold, onLetGo, onTap, 
         contentContainerStyle={{ width: 2 * play + size, height: 2 * play + size }}
         contentOffset={offset}
         bounces={false}
-        // 指を離したら、惰性で動かさずに止める。そのあとの動きは、丸のばねが受け持つ。
-        decelerationRate={0}
+        // 指を離したら、惰性で動かさずに、その場で止める。そのあとの動きは、丸のばねが受け持つ。
+        // 横は、1 画素ごとの止まる位置のうち、離した所の隣で止める。縦には同じ決まりがないので、惰性で進む長さの倍率（React Native の型にない）を 0 にする。
+        snapToInterval={1 / PixelRatio.get()}
+        disableIntervalMomentum
+        {...{ experimental_endDraggingSensitivityMultiplier: 0 }}
         scrollsToTop={false}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
