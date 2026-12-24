@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
 import { Blank, Button, CellGroup, ConditionCells, Fade, Header, NumberCell, PourTable, Screen, SurfaceAppears } from '@/components';
@@ -13,6 +13,8 @@ import { spokenSuggestion, suggestionDeltas, timerSuggestion, type FinishedState
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
+
+const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
@@ -33,13 +35,14 @@ function TimerBody({ state, pours }: { state: ReadyState | RunningState | Finish
       <BeanChooser bean={state.bean} beans={ready?.beans ?? []} brews={ready?.brews ?? []} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
         landing={{ ref: mark, waiting: flying }} locked={!ready} disabled={busy} onChoose={timer.selectBean} />
       <ConditionCells conditions={brew} deltas={deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
+      {/* 投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。 */}
       <View>
-        <Fade>
+        <Fade style={ready && overlaid}>
           {brew.pours !== null && (
             <PourTable ref={pours} pours={brew.pours} waterWeight={brew.waterWeight} live={live} issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
           )}
         </Fade>
-        <Fade style={!ready && { position: 'absolute', top: 0, left: 0, right: 0 }}>
+        <Fade style={!ready && overlaid}>
           {suggestion && <NextCup spoken={spokenSuggestion(suggestion, deltas)} applicable={Object.values(deltas).some((delta) => delta.look === 'pending')} onApply={timer.apply} />}
         </Fade>
       </View>
@@ -94,14 +97,18 @@ export default function TimerScreen() {
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
+  // 計測に戻った直後は、総抽出時間の面が時計の後ろで薄れて消える。from は、いまの状態の前の状態。
+  const [seen, setSeen] = useState({ status: state.status, from: state.status });
+  if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
       header={<>
-        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
+        <Header key={round} {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
         {!finished && (
           <Fade key={round} appears={appears}>
             <View style={{ paddingHorizontal: theme.space.edge }}>
-              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />
+              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
+                uncovers={running !== null && seen.from === 'finished'} />
             </View>
           </Fade>
         )}
