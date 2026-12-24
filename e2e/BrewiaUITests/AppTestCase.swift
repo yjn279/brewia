@@ -19,10 +19,10 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。
-    func launch(_ sample: String) throws {
+    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。
+    func launch(_ sample: String, tips: Bool = false) throws {
         app.terminate()
-        try Sample.install(sample)
+        try Sample.install(sample, tips: tips)
         app.launch()
     }
 
@@ -106,7 +106,7 @@ class AppTestCase: XCTestCase {
         tap(element(label), file: file, line: line)
     }
 
-    /// 下のタブを押す。同じ名前の見出しがあるので、いちばん下の要素を選ぶ。
+    /// 下のタブを押す。絞り込みの欄「豆」のように同じ名前の部品があっても、いちばん下の要素を選ぶ。
     func openTab(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
         waitUntil("タブ「\(label)」がある", file: file, line: line) { named.count > 0 }

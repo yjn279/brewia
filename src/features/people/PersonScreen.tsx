@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Keyboard, View } from 'react-native';
+import { Keyboard, Linking, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
@@ -10,14 +10,15 @@ import { clearAll, deletePerson, listBeans, listBrews, listPeople, listPresets, 
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
+import storeJson from '../../../store.config.json';
 
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
 
-const titleOf = (id: number) => (id === SELF_ID ? '自分' : '一緒に飲む人');
+const titleOf = (id: number) => (id === SELF_ID ? 'メニュー' : '一緒に飲む人');
 
-// 自分か、一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。名前は、書き換えると出る「確定」で保存する。
-// 自分の画面には、一緒に飲む人の一覧とすべてのデータの消去を続け、上端に使い方を置く。ほかの人の画面の上端には、削除のごみ箱を置く。
+// メニュー（自分の画面）か、一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。名前は、書き換えると出る「確定」で保存する。
+// メニューには、一緒に飲む人の一覧、使い方、プライバシーポリシー、すべてのデータの消去を続ける。ほかの人の画面の上端には、削除のごみ箱を置く。
 export function PersonScreen({ id }: { id: number }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -85,8 +86,16 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
     onConfirm: () => { void run(() => deletePerson(id), leave, ['削除できませんでした', 'もう一度削除してください。']); },
   });
   // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。
-  const showTips = () => { resetTips(); router.dismissTo('/'); };
-  // 吹き出しの印を先に消す。印だけが消えても、豆か記録が残っていれば吹き出しは出ない。
+  const showTips = () => {
+    if (busy) return;
+    resetTips();
+    router.dismissTo('/');
+  };
+  // App Store に出すものと同じページを、ブラウザで開く。
+  const openPolicy = () => {
+    Linking.openURL(storeJson.apple.info.ja.privacyPolicyUrl).catch((cause: unknown) => failed('プライバシーポリシーを開けませんでした', 'もう一度押してください。', cause));
+  };
+  // 吹き出しの印を先に消す。印だけが消えても、次の読み込みで決め直すだけで、データは失わない。
   const clear = async () => {
     await forgetTips();
     await clearAll();
@@ -100,14 +109,13 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
     <Screen footerIdle={!changed} footer={<Button label="確定" accessibilityHint="名前を保存して戻ります" busy={busy} disabled={missing || issue !== null} onPress={save} />}
       header={
         <Header title={titleOf(id)} busy={busy} onBack={() => router.back()}>
-          {self ? <IconButton icon="help" label="使い方" busy={busy} onPress={showTips} />
-            : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}
+          {!self && <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}
         </Header>
       }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xl }}>
         <CellGroup>
-          <TextField label="名前" value={name} onChangeText={setName} returnKeyType="done" required={!self} editable={!busy} error={issue ?? undefined} />
+          <TextField label={self ? '自分の名前' : '名前'} value={name} onChangeText={setName} returnKeyType="done" required={!self} editable={!busy} error={issue ?? undefined} />
         </CellGroup>
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
@@ -122,6 +130,12 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
                   accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
               ))}
             </View>
+          </View>
+        )}
+        {self && (
+          <View>
+            <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
+            <ListRow title="プライバシーポリシー" accessibilityHint="ブラウザで開きます" onPress={openPolicy} />
           </View>
         )}
         {self && data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}

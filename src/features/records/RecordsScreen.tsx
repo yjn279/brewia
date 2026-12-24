@@ -1,17 +1,21 @@
-import { useCallback, useRef, useState } from 'react';
+import { Fragment, useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, FilterFields, Header, IconButton, ListRow, RoastSwatch, RowFacts, Screen, SelectField, TasteMark, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CountryMark, FilterFields, Header, HeaderTip, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
+import { finishTip } from '@/components/tips';
 import { createBrew, listBeans, listBrews, listPresets } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew } from '@/domain/types';
+import { useTheme } from '@/theme';
 import { ALL_RECORDS, filterRecords, keepRecordFilter, NO_BEAN, recordChoices } from '@/logic/filter';
 import { markAdded } from './added';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[]; brews: Brew[]; entries: RecordEntry[] };
+
+const orderOptions = [{ value: 'oldest', title: '古い順' }, { value: 'balanced', title: '味わいがちょうどいい順' }] as const;
 
 export default function RecordsScreen() {
   const [attempt, setAttempt] = useState(0);
@@ -19,12 +23,13 @@ export default function RecordsScreen() {
 }
 
 function RecordsList({ onReload }: { onReload: () => void }) {
+  const theme = useTheme();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const { beans, brews, entries } = state.status === 'ready' ? state : { beans: [], brews: [], entries: [] };
-  const { filter, change, reset, shown, button } = useListFilter({
+  const { filter, change, reset, shown, button, many } = useListFilter({
     items: entries, none: ALL_RECORDS, keep: (next) => keepRecordFilter(next, beans), apply: (next) => filterRecords(entries, next),
   });
-  const choices = recordChoices(brews, beans, filter ?? ALL_RECORDS);
+  const choices = recordChoices(brews, beans, filter?.bean ?? null);
   const [adding, setAdding] = useState(false);
   const busyRef = useRef(false);
 
@@ -67,40 +72,48 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   const footer = {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onReload} />,
-    ready: <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { void add(); }} />,
+    ready: (
+      <>
+        <Tip id={entries.length > 0 ? 'addRecord' : null} points="down" />
+        <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />
+      </>
+    ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={
-      <Header title="記録">
-        <IconButton icon="self" label="自分と一緒に飲む人" onPress={() => router.push({ pathname: '/people/[id]', params: { id: SELF_ID } })} />
-        {button}
-      </Header>
-    }>
+    <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={<>
+      <Header menu>{button}</Header>
+      <HeaderTip id={many ? 'filter' : null} place={0} />
+    </>}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
         : (
           <>
             <FilterFields>
               {filter && (
-                <SelectField label="豆" empty="すべて" filters value={filter.bean}
-                  options={[
-                    ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: null }] : []),
-                    ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
-                  ]}
-                  onChange={(bean) => change({ bean })} />
+                <>
+                  <SelectField label="豆" empty="すべて" filters value={filter.bean}
+                    options={[
+                      ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: <CountryMark country={null} /> }] : []),
+                      ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
+                    ]}
+                    onChange={(bean) => change({ ...filter, bean })} />
+                  <SelectField label="並び順" empty="新しい順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
+                </>
               )}
             </FilterFields>
-            {shown.length === 0 ? <Blank icon="filter" /> : shown.map(({ brew, bean, date, spoken }) => (
-              <ListRow
-                key={brew.id}
-                title={bean?.name ?? '-'}
-                description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
-                leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
-                trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
-                accessibilityLabel={spoken}
-                accessibilityHint="記録を開きます"
-                onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
-              />
+            {shown.length === 0 ? <Blank icon="filter" /> : shown.map(({ brew, bean, date, spoken }, index) => (
+              <Fragment key={brew.id}>
+                <ListRow
+                  title={bean?.name ?? '-'}
+                  description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
+                  leading={<CountryMark country={bean?.country ?? null} />}
+                  trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
+                  accessibilityLabel={spoken}
+                  accessibilityHint="記録を開きます"
+                  onPress={() => { finishTip('record'); router.push({ pathname: '/records/[id]', params: { id: brew.id } }); }}
+                />
+                {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.md }} />}
+              </Fragment>
             ))}
           </>
         )}

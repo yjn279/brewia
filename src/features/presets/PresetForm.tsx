@@ -3,6 +3,7 @@ import { Keyboard, View } from 'react-native';
 import { Button, CellGroup, ConditionCells, confirmDiscard, Header, IconButton, PourTable, Screen, Sheet, TextField } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
+import { finishTip } from '@/components/tips';
 import { createPreset } from '@/db';
 import type { Bean, BrewConditions, Pour, Preset, PresetInput } from '@/domain/types';
 import { EMPTY_CONDITIONS } from '@/logic/defaults';
@@ -81,6 +82,7 @@ export function NewPreset({ recipe, bean, presets: initial, busy: outerBusy }: {
     <>
       <IconButton icon="preset" label="プリセットに登録" busy={outerBusy} onPress={() => {
         Keyboard.dismiss();
+        finishTip('savePreset');
         form.start(presetFrom(recipe, bean?.name ?? null, presets));
         setOpen(true);
       }} />

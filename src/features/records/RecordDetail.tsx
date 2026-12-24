@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button, ConditionCells, Header, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
+import { Button, ConditionCells, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { confirm as ask, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
@@ -64,12 +64,13 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
   return (
     <Screen footerIdle={!added && !check.changed} footer={
       <Button label="確定" accessibilityHint="保存して戻ります" busy={busy} disabled={(!added && !check.changed) || check.edit === null} onPress={() => { void confirm(); }} />
-    } header={
+    } header={<>
       <Header title={`${entry.date} ${entry.time}`} spoken={entry.spokenDate} busy={busy} onBack={() => router.back()}>
         <NewPreset recipe={draft} bean={bean} presets={presets} busy={busy} />
         <IconButton icon="delete" label="この抽出の記録を削除" busy={busy} onPress={confirmDelete} />
       </Header>
-    }>
+      <HeaderTip id={added ? null : 'savePreset'} place={1} />
+    </>}>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xl }}>
         <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {

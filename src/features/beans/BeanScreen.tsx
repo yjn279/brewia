@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { Header, IconButton, useConfirmDiscard } from '@/components';
+import { Header, HeaderTip, IconButton, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { deleteBean } from '@/db';
 import type { Bean } from '@/domain/types';
@@ -35,12 +35,13 @@ export function BeanScreen({ bean }: { bean?: Bean }) {
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BeanForm form={form} onSaved={leave} header={
+      <BeanForm form={form} onSaved={leave} header={<>
         <Header title={bean ? '豆' : '新しい豆'} busy={busy} onBack={() => router.back()}>
           <PhotoButton form={form} />
           {bean && <IconButton icon="delete" label="この豆を削除" busy={busy} onPress={() => confirmDelete(bean)} />}
         </Header>
-      } />
+        <HeaderTip id={bean ? null : 'photo'} place={0} />
+      </>} />
     </>
   );
 }

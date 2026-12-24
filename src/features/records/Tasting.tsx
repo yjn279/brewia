@@ -57,7 +57,8 @@ export type Tasting = {
   receive: () => Promise<void>;
 };
 
-export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tasting {
+// beans は、下書きで選んだ豆がほかの画面で消されうるときに渡す、いまの豆の一覧。消されていれば、保存済みの豆に戻す。
+export function useTasting(initial: Brew, initialPeople: readonly Person[], beans?: readonly Bean[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
   const [busy, setBusy] = useState(false);
@@ -101,9 +102,13 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[]): Tas
     });
   }, []);
 
+  const given = useRef({ initial, initialPeople });
   useEffect(() => {
-    if (initial !== brewRef.current || initialPeople !== peopleRef.current) applySaved(initial, initialPeople);
-  }, [initial, initialPeople, applySaved]);
+    if (initial === given.current.initial && initialPeople === given.current.initialPeople) return;
+    given.current = { initial, initialPeople };
+    applySaved(initial, initialPeople);
+    setDraft((current) => (!beans || current.beanId === null || beans.some(({ id }) => id === current.beanId) ? current : { ...current, beanId: initial.beanId }));
+  }, [initial, initialPeople, beans, applySaved]);
 
   // 期限内の招待のそれぞれの回答を受け取りに行く。失敗しても何も知らせず、次の機会にまた試す。1 つの失敗は、ほかの招待の受け取りを止めない。
   const receive = useCallback(async () => {
@@ -233,6 +238,14 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invites, busy } = tasting;
   const [adding, setAdding] = useState(false);
+  // 人を足すアイコンの真ん中の、並びの右端からの長さ。
+  const [iconAt, setIconAt] = useState<number | null>(null);
+  const measure = useCallback((icon: HostInstance | null) => {
+    const row = icon?.parentElement?.getBoundingClientRect();
+    if (!icon || !row) return;
+    const { x, width } = icon.getBoundingClientRect();
+    setIconAt(row.x + row.width - x - width / 2);
+  }, []);
   const drinkers = draft.tastes.map((item) => ({ ...item, name: personLabel(personOf(people, item.personId)) }));
   const selected = drinkers.findIndex((drinker) => drinker.personId === personId);
   const setTaste = (taste: Taste | null) => {
@@ -241,21 +254,26 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
   };
   return (
     <View style={{ gap: theme.space.md }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
-        {drinkers.map((drinker) => {
-          const selected = drinker.personId === personId;
-          const waiting = drinker.taste === null && invites.some((invite) => invite.personId === drinker.personId && isWaiting(invite));
-          return (
-            <Button key={drinker.personId} size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
-              mark={waiting && <WaitingDots selected={selected} />} accessibilityValue={`${describeTaste(drinker.taste)}${waiting ? '、招待中' : ''}`}
-              busy={busy} style={{ maxWidth: '100%' }} onPress={() => {
-                if (selected) return;
-                setPersonId(drinker.personId);
-                haptic(Haptics.selectionAsync());
-              }} />
-          );
-        })}
-        <Button size="small" tone="surface" icon="addPerson" iconOnly label="飲んだ人を追加" busy={busy} onPress={() => { Keyboard.dismiss(); setAdding(true); }} />
+      <View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
+          {drinkers.map((drinker) => {
+            const selected = drinker.personId === personId;
+            const waiting = drinker.taste === null && invites.some((invite) => invite.personId === drinker.personId && isWaiting(invite));
+            return (
+              <Button key={drinker.personId} size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
+                mark={waiting && <WaitingDots selected={selected} />} accessibilityValue={`${describeTaste(drinker.taste)}${waiting ? '、招待中' : ''}`}
+                busy={busy} style={{ maxWidth: '100%' }} onPress={() => {
+                  if (selected) return;
+                  setPersonId(drinker.personId);
+                  haptic(Haptics.selectionAsync());
+                }} />
+            );
+          })}
+          <View ref={measure} collapsable={false}>
+            <Button size="small" tone="surface" icon="addPerson" iconOnly label="飲んだ人を追加" busy={busy} onPress={() => { Keyboard.dismiss(); finishTip('people'); setAdding(true); }} />
+          </View>
+        </View>
+        <Tip id={drinkers.length === 1 && iconAt !== null ? 'people' : null} points="up" at={{ right: iconAt ?? 0 }} />
       </View>
       <View>
         <TasteMap people={drinkers} selected={selected} onChange={setTaste} disabled={busy} bead={bead} />

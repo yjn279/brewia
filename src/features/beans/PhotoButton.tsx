@@ -3,6 +3,7 @@ import { ActionSheetIOS, Keyboard, Linking, View } from 'react-native';
 import { Icon, IconButton, Spinner } from '@/components';
 import { failed, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
+import { finishTip } from '@/components/tips';
 import { roastOf } from '@/domain/choices';
 import { useTheme } from '@/theme';
 import type { useBeanForm } from './BeanForm';
@@ -18,6 +19,7 @@ export function PhotoButton({ form }: { form: ReturnType<typeof useBeanForm> }) 
 
   function choose() {
     Keyboard.dismiss();
+    finishTip('photo');
     ActionSheetIOS.showActionSheetWithOptions(
       { title: '袋か豆の写真から、豆の情報を読み取ります', options: [...sources.map(({ label }) => label), 'キャンセル'], cancelButtonIndex: sources.length, userInterfaceStyle: theme.scheme },
       (index) => { if (index < sources.length) void read(sources[index].from); },

@@ -65,6 +65,8 @@ fi
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl ui "$udid" content_size "${E2E_TEXT_SIZE:-large}"
 xcrun simctl install "$udid" "$cache/DerivedData/Build/Products/Release-iphonesimulator/Brewia.app"
+# 前の実行で入れたテストの本体が残っていると、テストを書き換えたあとの 1 回目に、書き換える前のものが動く。
+xcrun simctl uninstall "$udid" com.yjn279.brewia.uitests.xctrunner
 data=$(xcrun simctl get_app_container "$udid" com.yjn279.brewia data)
 
 # xcodebuild は project の中に控えを書くので、写しで流す。中身が変わったファイルだけを今の時刻で写し、テストのビルドに変更を気づかせる。

@@ -1,5 +1,10 @@
 import { ROASTS, type CountryId, type RoastId } from '@/domain/choices';
+import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew } from '@/domain/types';
+
+// 比べた順に並べる。比べて同じものどうしは、元の位置で比べ、渡された並びのままにする。
+const sorted = <Item>(items: readonly Item[], compare: (first: Item, second: Item) => number): Item[] =>
+  items.map((item, index) => ({ item, index })).sort((first, second) => compare(first.item, second.item) || first.index - second.index).map(({ item }) => item);
 
 /** 豆の一覧の絞り込みと並び。国と焙煎度の null は「すべて」。並びの null は渡された並び（最近淹れた順）のまま。 */
 export type BeanFilter = { country: CountryId | null; roast: RoastId | null; order: 'name' | 'roast' | null };
@@ -33,15 +38,16 @@ const comparisons = {
 /** 絞り込んで並べた豆。比べて同じ豆どうしは、渡された並びのまま。 */
 export function filterBeans(beans: readonly Bean[], { country, roast, order }: BeanFilter): Bean[] {
   const found = inCountry(beans, country).filter((bean) => roast === null || bean.roast === roast);
-  if (order === null) return found;
-  const compare = comparisons[order];
-  return found.map((bean, index) => ({ bean, index })).sort((first, second) => compare(first.bean, second.bean) || first.index - second.index).map(({ bean }) => bean);
+  return order === null ? found : sorted(found, comparisons[order]);
 }
 
-/** 記録の一覧の絞り込み。bean は豆の番号の文字列か NO_BEAN で、null は「すべて」。 */
-export type RecordFilter = { bean: string | null };
+/**
+ * 記録の一覧の絞り込みと並び。bean は豆の番号の文字列か NO_BEAN で、null は「すべて」。
+ * 並びの oldest は古い順、balanced は自分の味わいがちょうどいい順で、null は渡された並び（新しい順）のまま。
+ */
+export type RecordFilter = { bean: string | null; order: 'oldest' | 'balanced' | null };
 
-export const ALL_RECORDS: RecordFilter = { bean: null };
+export const ALL_RECORDS: RecordFilter = { bean: null, order: null };
 
 /** 豆なしの記録に絞り込む値。 */
 export const NO_BEAN = 'none';
@@ -50,16 +56,24 @@ const beanValue = (beanId: number | null) => (beanId === null ? NO_BEAN : String
 
 /** 選んでいる豆が消されていれば「すべて」に戻す。記録がなくなっただけなら、そのまま残す。beans はすべての豆。 */
 export function keepRecordFilter(filter: RecordFilter, beans: readonly Bean[]): RecordFilter {
-  return filter.bean === null || filter.bean === NO_BEAN || beans.some(({ id }) => beanValue(id) === filter.bean) ? filter : ALL_RECORDS;
+  return filter.bean === null || filter.bean === NO_BEAN || beans.some(({ id }) => beanValue(id) === filter.bean) ? filter : { ...filter, bean: null };
 }
 
 /** 選べる豆。記録のある豆と、選んでいる豆を、beans の並びのままで返す。none は、豆なしを選べるか。 */
-export function recordChoices(brews: readonly Pick<Brew, 'beanId'>[], beans: readonly Bean[], { bean }: RecordFilter): { beans: Bean[]; none: boolean } {
+export function recordChoices(brews: readonly Pick<Brew, 'beanId'>[], beans: readonly Bean[], bean: RecordFilter['bean']): { beans: Bean[]; none: boolean } {
   const values = new Set([bean, ...brews.map(({ beanId }) => beanValue(beanId))]);
   return { beans: beans.filter(({ id }) => values.has(beanValue(id))), none: values.has(NO_BEAN) };
 }
 
-/** 絞り込んだ記録。並びは変えない。 */
-export function filterRecords<Entry extends { brew: Pick<Brew, 'beanId'> }>(entries: readonly Entry[], { bean }: RecordFilter): Entry[] {
-  return entries.filter(({ brew }) => bean === null || beanValue(brew.beanId) === bean);
+// 自分の味わいが、どちらもちょうどいい所からどれだけ外れているか。未記録は、いちばん外れた味わい（2）より後ろ。
+function offBalance({ brew }: { brew: Pick<Brew, 'tastes'> }): number {
+  const taste = tasteOf(brew, SELF_ID);
+  return taste === null ? 3 : Math.abs(taste.strength) + Math.abs(taste.bias);
+}
+
+/** 絞り込んで並べた記録。同じだけ外れた味わいどうしは、渡された並び（新しい順）のまま。 */
+export function filterRecords<Entry extends { brew: Pick<Brew, 'beanId' | 'tastes'> }>(entries: readonly Entry[], { bean, order }: RecordFilter): Entry[] {
+  const found = entries.filter(({ brew }) => bean === null || beanValue(brew.beanId) === bean);
+  if (order === 'oldest') return found.reverse();
+  return order === null ? found : sorted(found, (first, second) => offBalance(first) - offBalance(second));
 }

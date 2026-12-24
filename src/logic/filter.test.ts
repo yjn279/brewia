@@ -1,4 +1,5 @@
 import type { CountryId, RoastId } from '@/domain/choices';
+import { SELF_ID } from '@/domain/people';
 import type { Bean } from '@/domain/types';
 import { ALL_BEANS, ALL_RECORDS, beanChoices, filterBeans, filterRecords, keepBeanFilter, keepRecordFilter, NO_BEAN, recordChoices } from './filter';
 
@@ -70,19 +71,31 @@ describe('豆の絞り込みを保つ', () => {
   });
 });
 
-describe('記録の絞り込み', () => {
-  const entries = [1, null, 2, 1].map((beanId, index) => ({ id: index + 1, brew: { beanId } }));
+describe('記録の絞り込みと並び', () => {
+  const taste = (personId: number, strength: number, bias: number) => ({ personId, taste: { strength, bias }, notes: '' });
+  const entry = (id: number, beanId: number | null, ...tastes: ReturnType<typeof taste>[]) => ({ id, brew: { beanId, tastes } });
+  // 新しい順。
+  const entries = [entry(1, 1), entry(2, null, taste(SELF_ID, 1, -1)), entry(3, 2, taste(SELF_ID, 0, 1)), entry(4, 1, taste(SELF_ID, 0, 0)), entry(5, 1, taste(SELF_ID, -1, 0), taste(2, 0, 0)), entry(6, 2, taste(2, 0, 0))];
   const brews = entries.map(({ brew }) => brew);
 
   it('選んだ豆の記録だけを、並びのまま残す。豆なしも選べる', () => {
     expect(filterRecords(entries, ALL_RECORDS)).toEqual(entries);
-    expect(ids(filterRecords(entries, { bean: '1' }))).toEqual([1, 4]);
-    expect(ids(filterRecords(entries, { bean: NO_BEAN }))).toEqual([2]);
-    expect(filterRecords(entries, { bean: '3' })).toEqual([]);
+    expect(ids(filterRecords(entries, { ...ALL_RECORDS, bean: '1' }))).toEqual([1, 4, 5]);
+    expect(ids(filterRecords(entries, { ...ALL_RECORDS, bean: NO_BEAN }))).toEqual([2]);
+    expect(filterRecords(entries, { ...ALL_RECORDS, bean: '3' })).toEqual([]);
+  });
+  it('古い順は、渡された並びの逆', () => {
+    expect(ids(filterRecords(entries, { ...ALL_RECORDS, order: 'oldest' }))).toEqual([6, 5, 4, 3, 2, 1]);
+    expect(ids(filterRecords(entries, { bean: '1', order: 'oldest' }))).toEqual([5, 4, 1]);
+    expect(ids(entries)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it('味わいがちょうどいい順は、自分の味わいの外れが小さい順で、同じ外れは新しい順、未記録は最後', () => {
+    expect(ids(filterRecords(entries, { ...ALL_RECORDS, order: 'balanced' }))).toEqual([4, 3, 5, 2, 1, 6]);
+    expect(ids(filterRecords(entries, { bean: '1', order: 'balanced' }))).toEqual([4, 5, 1]);
   });
   it('選択肢は、記録のある豆と選んでいる豆だけ。豆なしは、その記録があるか選んでいるときだけ', () => {
-    const choices = (from: typeof brews, value: string | null) => {
-      const { beans: found, none } = recordChoices(from, beans, { bean: value });
+    const choices = (from: Parameters<typeof recordChoices>[0], value: string | null) => {
+      const { beans: found, none } = recordChoices(from, beans, value);
       return [ids(found), none];
     };
     expect(choices(brews, null)).toEqual([[1, 2], true]);
@@ -90,11 +103,11 @@ describe('記録の絞り込み', () => {
     expect(choices([{ beanId: 2 }], null)).toEqual([[2], false]);
     expect(choices([{ beanId: 2 }], NO_BEAN)).toEqual([[2], true]);
   });
-  it('選んだ豆は、記録がなくなっても残し、豆が消えると「すべて」に戻す', () => {
+  it('選んだ豆は、記録がなくなっても残し、豆が消えると「すべて」に戻す。並びは残す', () => {
     for (const value of [null, NO_BEAN, '3']) {
-      const filter = { bean: value };
+      const filter = { bean: value, order: 'oldest' } as const;
       expect(keepRecordFilter(filter, beans)).toBe(filter);
     }
-    expect(keepRecordFilter({ bean: '7' }, beans)).toEqual(ALL_RECORDS);
+    expect(keepRecordFilter({ bean: '7', order: 'oldest' }, beans)).toEqual({ bean: null, order: 'oldest' });
   });
 });

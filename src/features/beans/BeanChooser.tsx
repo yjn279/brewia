@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Keyboard, View } from 'react-native';
-import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, Header, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
+import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, Header, HeaderTip, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -49,10 +49,13 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean &
   const close = () => leave(onClose);
   const choose: ChooseBean['onChoose'] = (chosen, all) => { onChoose(chosen, all); onClose(); };
   const header = (
-    <Header title="新しい豆" backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
-      <PhotoButton form={form} />
-      <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
-    </Header>
+    <>
+      <Header title="新しい豆" backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
+        <PhotoButton form={form} />
+        <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
+      </Header>
+      <HeaderTip id="photo" place={1} />
+    </>
   );
   return (
     <Sheet open={open} onClose={close} onClosed={showList}>

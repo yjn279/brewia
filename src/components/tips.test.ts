@@ -7,84 +7,123 @@ const mockStorage = {
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: mockStorage }));
 
 type Tips = typeof import('./tips');
+type TipId = import('./tips').TipId;
 
 // アプリを開き直す。端末に残した印だけが次へ残る。
 function launch() {
   jest.resetModules();
   return jest.requireActual<Tips>('./tips');
 }
-const all = ['number', 'pourEnd', 'pourStart', 'taste', 'apply'] as const;
-const leftOf = (tips: Tips) => all.filter(tips.isTipLeft);
+const some = ['number', 'dial', 'taste', 'photo', 'filter'] as const;
+const leftOf = (tips: Tips) => some.filter(tips.isTipLeft);
+const stored = (key: string) => { const value = mockItems.get(key); return value === undefined ? null : JSON.parse(value); };
 
 beforeEach(() => { mockItems.clear(); });
 
-describe('吹き出しの印', () => {
+describe('もう出さない吹き出し', () => {
   it('タイマーを読み込むまでは、1 つも出さない', () => {
     expect(leftOf(launch())).toEqual([]);
   });
-  it('初めて使う人にはすべてを出し、豆か記録がすでにある人には初めから出さない', async () => {
+  it('初めて使う人にはすべてを出し、もう知っている操作がある人には、それだけを初めから出さない', async () => {
     const beginner = launch();
-    await beginner.loadTips(true);
-    expect(leftOf(beginner)).toEqual(all);
+    await beginner.loadTips([]);
+    expect(leftOf(beginner)).toEqual(some);
     mockItems.clear();
     const experienced = launch();
-    await experienced.loadTips(false);
-    expect(leftOf(experienced)).toEqual([]);
-    expect(mockItems.get('tips')).toBe('[]');
+    await experienced.loadTips(experienced.BASICS);
+    expect(leftOf(experienced)).toEqual(['photo', 'filter']);
+    expect(stored('doneTips')).toEqual(experienced.BASICS);
   });
   it('一度決めたら、豆や記録が増えても減っても、決め直さない', async () => {
     const first = launch();
-    await first.loadTips(true);
-    await first.loadTips(false);
-    expect(leftOf(first)).toEqual(all);
+    await first.loadTips([]);
+    await first.loadTips(['number']);
+    expect(leftOf(first)).toEqual(some);
     const second = launch();
-    await second.loadTips(false);
-    expect(leftOf(second)).toEqual(all);
+    await second.loadTips(['number']);
+    expect(leftOf(second)).toEqual(some);
+  });
+  it('前の形で、まだ出すことになっていた吹き出しは、知っているはずの操作でも引き続き出す', async () => {
+    mockItems.set('tips', '["taste"]');
+    const tips = launch();
+    await tips.loadTips(['number', 'dial', 'taste']);
+    expect(leftOf(tips)).toEqual(['taste', 'photo', 'filter']);
+    expect([...mockItems.keys()]).toEqual(['doneTips']);
+  });
+  it('前の形で済ませていた吹き出しは、豆も記録もまだない人にも出さない', async () => {
+    mockItems.set('tips', '["taste","apply"]');
+    const tips = launch();
+    await tips.loadTips([]);
+    expect(leftOf(tips)).toEqual(['dial', 'taste', 'photo', 'filter']);
+    expect(stored('doneTips')).toEqual(['number', 'pourEnd', 'pourStart']);
   });
   it('できた操作か閉じた吹き出しは、開き直しても二度と出ない', async () => {
     const first = launch();
-    await first.loadTips(true);
+    await first.loadTips([]);
     first.finishTip('number');
     first.finishTip('taste');
     first.finishTip('taste');
-    expect(leftOf(first)).toEqual(['pourEnd', 'pourStart', 'apply']);
+    expect(leftOf(first)).toEqual(['dial', 'photo', 'filter']);
+    expect(stored('doneTips')).toEqual(['number', 'taste']);
     const second = launch();
-    await second.loadTips(true);
-    expect(leftOf(second)).toEqual(['pourEnd', 'pourStart', 'apply']);
+    await second.loadTips([]);
+    expect(leftOf(second)).toEqual(['dial', 'photo', 'filter']);
   });
   it('「使い方」で、すべてをもう一度出す', async () => {
     const tips = launch();
-    await tips.loadTips(false);
+    await tips.loadTips(some);
     tips.resetTips();
-    expect(leftOf(tips)).toEqual(all);
-    expect(JSON.parse(mockItems.get('tips')!)).toEqual(all);
+    expect(leftOf(tips)).toEqual(some);
+    expect(stored('doneTips')).toEqual([]);
   });
   it('すべてのデータを消すと、次の読み込みで決め直す', async () => {
     const tips = launch();
-    await tips.loadTips(false);
+    await tips.loadTips(some);
     await tips.forgetTips();
     expect(leftOf(tips)).toEqual([]);
-    expect(mockItems.has('tips')).toBe(false);
-    await tips.loadTips(true);
-    expect(leftOf(tips)).toEqual(all);
+    expect(mockItems.size).toBe(0);
+    await tips.loadTips([]);
+    expect(leftOf(tips)).toEqual(some);
   });
   it('印を読めなければ決めずに、次に読めたときに決める', async () => {
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
     const tips = launch();
     mockStorage.getItemAsync.mockRejectedValueOnce(new Error('読めません'));
-    await tips.loadTips(true);
+    await tips.loadTips([]);
     expect(leftOf(tips)).toEqual([]);
-    expect(mockItems.has('tips')).toBe(false);
+    expect(mockItems.size).toBe(0);
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
-    await tips.loadTips(true);
-    expect(leftOf(tips)).toEqual(all);
+    await tips.loadTips([]);
+    expect(leftOf(tips)).toEqual(some);
   });
   it('印を消せなければ、その失敗を伝え、いまの印を変えない', async () => {
     const tips = launch();
-    await tips.loadTips(true);
+    await tips.loadTips([]);
     mockStorage.removeItemAsync.mockRejectedValueOnce(new Error('消せません'));
     await expect(tips.forgetTips()).rejects.toThrow('消せません');
-    expect(leftOf(tips)).toEqual(all);
+    expect(leftOf(tips)).toEqual(some);
+  });
+});
+
+describe('1 度に出す 1 つ', () => {
+  it('いまの画面に当てはまるもののうち、優先の順でまだできていない最初の 1 つを出し、できると次に替わる', async () => {
+    const tips = launch();
+    await tips.loadTips([]);
+    const seen: (TipId | null)[] = [];
+    const releases = ([null, 'start', 'people', 'number'] as const).map((id) => tips.wantTip(id, (current) => seen.push(current)));
+    expect(seen.at(-1)).toBe('number');
+    const cover = tips.wantTip('photo', () => {});
+    expect(seen.at(-1)).toBe('photo');
+    cover();
+    expect(seen.at(-1)).toBe('number');
+    tips.finishTip('number');
+    expect(seen.at(-1)).toBe('start');
+    releases[1]();
+    expect(seen.at(-1)).toBe('people');
+    tips.finishTip('people');
+    expect(seen.at(-1)).toBeNull();
+    tips.resetTips();
+    expect(seen.at(-1)).toBe('number');
   });
 });

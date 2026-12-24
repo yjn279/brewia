@@ -111,18 +111,28 @@ enum Sample {
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 
-    /// データベースを sql の内容に作り直す。アプリは止めておく。
-    static func install(_ sql: String) throws {
+    /// 吹き出しをすべて済んだことにする、データベースの外の置き場所（kv-store）の中身。
+    private static let noTips = """
+    CREATE TABLE storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);
+    INSERT INTO storage VALUES ('doneTips', json_array(
+      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
+    PRAGMA user_version = 1;
+    """
+
+    /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。アプリは止めておく。
+    static func install(_ sql: String, tips: Bool) throws {
         let folder = file.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
-        if sql.isEmpty { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try update(sql)
+        if !sql.isEmpty { try update(sql) }
+        if !tips { try update(noTips, in: folder.appendingPathComponent("ExpoSQLiteStorage")) }
     }
 
     /// いまのデータベースに sql を流す。アプリは止めておく。
-    static func update(_ sql: String) throws {
-        try open { db in
+    static func update(_ sql: String) throws { try update(sql, in: file) }
+
+    private static func update(_ sql: String, in file: URL) throws {
+        try open(file) { db in
             XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
         }
     }
@@ -130,7 +140,7 @@ enum Sample {
     /// 端末にあるデータベースの版。
     static func version() throws -> Int32 {
         var version: Int32 = 0
-        try open { db in
+        try open(file) { db in
             var statement: OpaquePointer?
             XCTAssertEqual(sqlite3_prepare_v2(db, "PRAGMA user_version", -1, &statement, nil), SQLITE_OK)
             XCTAssertEqual(sqlite3_step(statement), SQLITE_ROW)
@@ -142,14 +152,14 @@ enum Sample {
 
     /// work の間、アプリがデータを書き込めないようにする。
     static func locked(_ work: () throws -> Void) throws {
-        try open { db in
+        try open(file) { db in
             XCTAssertEqual(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(db)))
             defer { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) }
             try work()
         }
     }
 
-    private static func open(_ work: (OpaquePointer?) throws -> Void) throws {
+    private static func open(_ file: URL, _ work: (OpaquePointer?) throws -> Void) throws {
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(file.path, &db), SQLITE_OK, file.path)
         defer { sqlite3_close(db) }

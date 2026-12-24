@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, ListRow, Screen, SelectField, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, HeaderTip, ListRow, Screen, SelectField, Tip, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
+import { finishTip } from '@/components/tips';
 import { listBeans, listBrews } from '@/db';
 import type { Bean, Brew } from '@/domain/types';
 import { countryOptions, roastOptions } from '@/features/beans/BeanForm';
@@ -19,7 +20,7 @@ export default function BeansScreen() {
 function BeansList({ onRetry }: { onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const beans = state.status === 'ready' ? state.beans : [];
-  const { filter, change, reset, shown, button } = useListFilter({
+  const { filter, change, reset, shown, button, many } = useListFilter({
     items: beans, none: ALL_BEANS, keep: (next) => keepBeanFilter(next, beans), apply: (next) => filterBeans(beans, next),
   });
   const { countries, roasts } = beanChoices(beans, filter?.country ?? null);
@@ -43,10 +44,15 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
   const footer = {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onRetry} />,
-    ready: <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { reset(); router.push('/beans/new'); }} />,
+    ready: (
+      <>
+        <Tip id={beans.length === 0 ? 'addBean' : null} points="down" />
+        <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { finishTip('addBean'); reset(); router.push('/beans/new'); }} />
+      </>
+    ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} header={<Header title="豆">{button}</Header>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
+    <Screen edges={['top', 'left', 'right']} header={<><Header menu>{button}</Header><HeaderTip id={many ? 'filter' : null} place={0} /></>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
         : (
@@ -54,19 +60,13 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
             <FilterFields>
               {filter && (
                 <>
-                  {(countries.length > 0 || roasts.length > 0) && (
-                    <CellRow>
-                      {countries.length > 0 && (
-                        <SelectField label="生産国" empty="すべて" filters value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
-                          options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
-                      )}
-                      {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
-                      {roasts.length > 0 && (
-                        <SelectField label="焙煎度" empty="すべて" filters value={filter.roast}
-                          options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
-                      )}
-                    </CellRow>
-                  )}
+                  <CellRow>
+                    <SelectField label="生産国" empty="すべて" filters value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
+                      options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
+                    {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
+                    <SelectField label="焙煎度" empty="すべて" filters value={filter.roast}
+                      options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
+                  </CellRow>
                   <SelectField label="並び順" empty="最近淹れた順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
                 </>
               )}

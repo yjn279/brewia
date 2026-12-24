@@ -28,7 +28,7 @@ const lightColors = {
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#CCBDAE',
   tickMajor: '#8D7B6D',
-  // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
+  // faint は、味わいの図の未記録の丸。
   faint: '#DCCFC1',
   danger: '#A3352B',
   // onTip は吹き出しの文と閉じる印。
@@ -83,6 +83,7 @@ const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 // iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
 // 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
+// flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
   figure: { fontSize: 32, lineHeight: 38, fontWeight: '400', marginLeft: -1 },
@@ -92,6 +93,7 @@ const typography = {
   number: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  flag: { fontSize: 28, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
@@ -106,7 +108,8 @@ const maxFontScale: Record<TypographyName, number> = {
   button: 2,
   number: 2,
   caption: 2,
-  overline: 0,
+  overline: 2,
+  flag: 1,
 };
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
@@ -134,8 +137,7 @@ const icons = {
   filterOn: 'line.3.horizontal.decrease.circle.fill',
   preset: 'bookmark',
   edit: 'pencil',
-  self: 'person.crop.circle',
-  help: 'questionmark.circle',
+  menu: 'line.3.horizontal',
   photo: 'camera',
 } as const;
 
@@ -155,7 +157,7 @@ const shared = {
   dial: { height: 76, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
   // 味わいの図の大きさ（pt）。寸法の決め方は src/components/taste.ts の tastePlane。
   // word は軸の言葉で、width は幅、scale は拡大の上限。inset は面の端から矢印の先まで、aside は矢印の線から軸の言葉まで、clear は軸の言葉から丸まで、apart は隣り合う丸どうしのすき間。
-  // arrow は矢印の線の太さ line と、先の長さ head。point は、丸をつかんでいるあいだに選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
+  // arrow は矢印の線の太さ line と、先の長さ head。point は、選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
   // hold は触れている丸に足す直径。reach は、丸をつかめる範囲が丸の外へ広がる長さ。play は、つかんだ丸を動かすスクロールの四方の遊びで、何度動かしても端に着かない長さ。
   // behind は、真ん中にほかの人の丸があるときに、未記録の丸を右と下へずらす長さ（丸の直径に対する比）。names は丸の中の名前で、most は行数の上限、least はどの行にも入れる文字数、margin は丸の縁までの左右のすき間、scale は拡大の上限。
   tasteMap: {
@@ -163,8 +165,8 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの図の大きさ（pt）。side は一辺。丸の直径は、一度も選んでいない場所で least、いちばん多く選んだ味わいで most。
-  tasteHistory: { side: 300, least: 10, most: 56 },
+  // これまでの味わいの図の大きさ（pt）。side は一辺、most はいちばん多く選んだ味わいの丸の直径。一度も選んでいない場所は、味わいの図と同じ点（tasteMap の point）。
+  tasteHistory: { side: 300, most: 56 },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8, history: { least: 2.5, most: 5.5 } },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
@@ -173,8 +175,9 @@ const shared = {
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
-  // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸み、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
-  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2 }, inset: 10, between: 10, from: 0.8 },
+  // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸みと、根元を本体に沈める長さ、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
+  // corner は、矢印の真ん中から本体の端までの、いちばん短い長さ。read は、文を読めるだけの長さ（ミリ秒）。
+  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2, root: 1 }, inset: 10, between: 10, from: 0.8, corner: 23, read: 3000 },
   radius,
   roastColors,
   typography,
