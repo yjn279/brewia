@@ -11,8 +11,8 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: theme.colors.background } }}>
       <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-      {/* 戻るのある画面は、画面のどこからでも右へのスワイプで戻る。 */}
-      <Stack screenOptions={{ headerShown: false, fullScreenGestureEnabled: true }}>
+      {/* 右へのスワイプで戻るのは Screen が受け持つ。 */}
+      <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="beans/new" options={{ title: '豆の登録' }} />
         <Stack.Screen name="beans/[id]" options={{ title: '豆の編集' }} />

@@ -51,11 +51,11 @@ final class BrewiaUITests: AppTestCase {
         tap(named.allElementsBoundByIndex.first { $0.isHittable }!, file: file, line: line)
     }
 
-    /// 要素の高さで、画面の中ほどから右へ、1 秒で引く（これより速い合成の指は、まれに戻る操作として扱われない）。
-    func swipeBack(from element: XCUIElement) {
+    /// 要素の高さで、画面の幅の start の所から右へ、seconds 秒で length だけ引く。slant は、横に対する縦の動きの比。
+    func swipeBack(from element: XCUIElement, start: CGFloat = 0.4, length: CGFloat = 160, seconds: Double = 0.4, slant: CGFloat = 0) {
         reveal(element)
-        let y = settled(element).midY
-        drag(from: CGPoint(x: app.frame.width * 0.4, y: y), to: CGPoint(x: app.frame.width - 4, y: y), seconds: 1)
+        let from = CGPoint(x: app.frame.width * start, y: settled(element).midY)
+        drag(from: from, to: CGPoint(x: from.x + length, y: from.y + length * slant), seconds: seconds)
     }
 
     // MARK: タブと計測
@@ -556,7 +556,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 計測をやめる・計測に戻る
 
-    /// 計測中の山形で確かめたあとに用意へ戻り、豆と条件は開始する前のまま、記録は増えない。右へのスワイプでは戻らない。
+    /// 計測中の山形で確かめたあとに用意へ戻り、豆と条件は開始する前のまま、記録は増えない。
     func testAbandonBrew() throws {
         try launch(Sample.full)
         tap("使う豆")
@@ -568,8 +568,6 @@ final class BrewiaUITests: AppTestCase {
         tap("1 投目の注ぎ終わり")
         tap("2 投目の注ぎ始め")
         settled(button("2 投目の注ぎ終わり"))
-        swipeBack(from: element("使う豆"))
-        XCTAssertTrue(button("2 投目の注ぎ終わり").exists && !element("計測をやめますか？").exists, "スワイプでは何も起きない")
         tap("計測をやめる")
         settled(element("計測をやめますか？"))
         shot("abandon")
@@ -602,8 +600,6 @@ final class BrewiaUITests: AppTestCase {
         tap(button("濃い"))
         swipeBack(from: button("酸味"))
         settled(button("総抽出時間"))
-        swipeBack(from: element("使う豆"))
-        XCTAssertTrue(button("総抽出時間").exists && !element("計測に戻りますか？").exists, "スワイプでは何も起きない")
         tap("計測に戻る")
         settled(element("計測に戻りますか？"))
         shot("resume")
@@ -1248,6 +1244,111 @@ final class BrewiaUITests: AppTestCase {
         tap("破棄して戻る")
         settled(button("豆を追加"))
         XCTAssertFalse(element(containing: "G1X").exists)
+    }
+
+    /// 山形のあるすべての画面と面で、始める位置と速さと傾きを変えた右へのスワイプが、山形と同じように戻す。始めた所のボタンは押されない。確認を「続ける」で閉じると画面と書き換えが残り、次のスワイプでまた確認が出る。
+    func testSwipeBack() throws {
+        try launch(Sample.full)
+        /// element の上で、位置と速さと傾きを変えてスワイプし、毎回 result になるのを確かめる。redo は、次のスワイプができる所まで戻す。
+        func swipe(_ place: String, from element: XCUIElement, to result: XCUIElement, redo: () -> Void) {
+            for (start, length, seconds, slant) in [(0.05, 200, 0.5, 0), (0.45, 90, 0.12, 0), (0.6, 120, 1.2, 0), (0.3, 180, 0.3, 0.4), (0.3, 180, 0.3, -0.4)] as [(CGFloat, CGFloat, Double, CGFloat)] {
+                swipeBack(from: element, start: start, length: length, seconds: seconds, slant: slant)
+                waitUntil("\(place) で、幅の \(start) から \(length) pt を \(seconds) 秒、傾き \(slant) のスワイプが戻す", timeout: 4) { result.exists && result.isHittable }
+                redo()
+            }
+        }
+        func openBean() { tap(element(containing: "イルガチェフェ")); settled(button("この豆を削除")) }
+        openTab("豆")
+        openBean()
+        swipe("豆の編集", from: button("精製方法"), to: button("豆を追加"), redo: openBean)
+        type("X", into: "名前")
+        closeKeyboard(besides: "名前")
+        swipe("書き換えた豆", from: button("精製方法"), to: button("続ける")) { tap("続ける") }
+        settled(button("確定"))
+        XCTAssertEqual(value(field("名前")), "イルガチェフェ G1X", "書き換えが残る")
+        tap("戻る")
+        tap("破棄して戻る")
+        openMenu()
+        func openPerson() { tap(button("はるか")); settled(button("はるかを削除")) }
+        openPerson()
+        swipe("一緒に飲む人", from: element("これまでの味わい"), to: field("自分の名前"), redo: openPerson)
+        tap("戻る")
+        tap("戻る")
+        func openNieri() { tap(element(containing: "ニエリ")); settled(button("この抽出の記録を削除")) }
+        settled(button("記録を追加"))
+        openNieri()
+        swipe("記録", from: element("使う豆"), to: button("記録を追加"), redo: openNieri)
+        tap(button("薄い"))
+        swipe("書き換えた記録", from: element("使う豆"), to: button("続ける")) { tap("続ける") }
+        settled(button("確定"))
+        XCTAssertEqual(selectedTastes, ["薄い"], "書き換えが残る")
+        tap("飲んだ人を追加")
+        choosePerson("はるか")
+        settled(button("リンクを送る"))
+        swipe("だれかの招待", from: button("リンクを送る"), to: field("新しい名前")) { choosePerson("はるか"); settled(button("リンクを送る")) }
+        tap("閉じる")
+        tap("戻る")
+        tap("破棄して戻る")
+        registerPreset(from: "サンタ・ロサ", as: "いつもの")
+        tap(button("プリセット"))
+        func openPreset() { tap("いつものを編集"); settled(button("いつものを削除")) }
+        openPreset()
+        swipe("プリセットの直す欄", from: field("名前"), to: button("いつものを編集"), redo: openPreset)
+        tap("閉じる")
+        openNewBean()
+        swipe("豆を選ぶ面の登録", from: button("精製方法"), to: button("豆を追加")) { tap("豆を追加"); settled(field("名前")) }
+        tap("閉じる")
+        tap("開始")
+        func clock() -> Int { Int(element(containing: "経過時間 ").label.filter(\.isNumber))! }
+        settled(button("1 投目の注ぎ終わり"))
+        let started = clock()
+        swipe("計測中", from: element("使う豆"), to: button("続ける")) { tap("続ける"); settled(button("1 投目の注ぎ終わり")) }
+        XCTAssertGreaterThan(clock(), started, "確認の間も計測は続く")
+        finishBrew()
+        turn("湯温", by: 1)
+        let temperature = value(button("湯温"))
+        swipe("抽出の確定", from: button("使う豆"), to: button("キャンセル")) { tap("キャンセル"); settled(button("確定")) }
+        XCTAssertEqual(value(button("湯温")), temperature, "書き換えが残る")
+        tap("確定")
+        settled(button("抽出に戻る"))
+        swipe("味わい", from: button("自分"), to: button("総抽出時間")) { tap("確定"); settled(button("抽出に戻る")) }
+    }
+
+    /// 計測中に投目のボタンを押した指が、右へずれてから離れても、注ぎが記録され、計測をやめる確認は出ない。
+    func testPourWithUnsteadyFinger() throws {
+        try launch(Sample.full)
+        tap("開始")
+        for (pressed, next, drift) in [("1 投目の注ぎ終わり", "2 投目の注ぎ始め", 20), ("2 投目の注ぎ始め", "2 投目の注ぎ終わり", 30)] as [(String, String, CGFloat)] {
+            let pour = settled(button(pressed))
+            drag(from: CGPoint(x: pour.midX, y: pour.midY), to: CGPoint(x: pour.midX + drift, y: pour.midY), seconds: 0.2)
+            waitUntil("\(drift) pt ずれても「\(pressed)」が記録される", timeout: 4) { button(next).exists }
+            XCTAssertFalse(button("続ける").exists, "確認は出ない")
+        }
+    }
+
+    /// 短く引いてゆっくり離した指と、数字のダイヤルと味わいの丸を右へ動かした指では、戻らない。
+    func testDragsNotBack() throws {
+        try launch(Sample.full)
+        openRecord("イルガチェフェ")
+        swipeBack(from: element("使う豆"), length: 30, seconds: 0.6)
+        settledRecord()
+        reveal(button("どちらもちょうどいい"))
+        let ball = settled(button("酸味"))
+        for seconds in [0.15, 0.6] {
+            drag(from: CGPoint(x: ball.midX, y: ball.midY), to: CGPoint(x: ball.midX + 180, y: ball.midY), seconds: seconds)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(button("続ける").exists || button("記録を追加").isHittable, "丸を動かした指では戻らない")
+            tap(button("酸味"))
+            waitUntil("丸を戻す") { selectedTastes == ["酸味"] }
+        }
+        select("湯量")
+        let reel = settled(dial("湯量"))
+        for seconds in [0.15, 0.6] {
+            drag(from: CGPoint(x: reel.midX - 60, y: reel.midY), to: CGPoint(x: reel.midX + 100, y: reel.midY), seconds: seconds)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(button("続ける").exists || button("記録を追加").isHittable, "ダイヤルを回した指では戻らない")
+        }
+        XCTAssertTrue(dial("湯量").exists)
     }
 
     // MARK: ダイヤルとキーボード

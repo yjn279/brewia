@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Keyboard, Linking, View } from 'react-native';
-import { router, Stack, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -112,7 +112,6 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
           {!self && <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}
         </Header>
       }>
-      <Stack.Screen options={{ gestureEnabled: !busy }} />
       <View style={{ gap: theme.space.xl }}>
         <CellGroup>
           <TextField label={self ? '自分の名前' : '名前'} value={name} onChangeText={setName} returnKeyType="done" required={!self} editable={!busy} error={issue ?? undefined} />

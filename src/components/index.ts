@@ -1,5 +1,5 @@
 export { AppText } from './AppText';
-export { Screen } from './Screen';
+export { NoSwipeBack, Screen } from './Screen';
 export { Header } from './Header';
 export { Blank } from './Blank';
 export { Button } from './Button';

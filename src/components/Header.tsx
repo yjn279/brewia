@@ -6,6 +6,7 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Fade } from './Fade';
 import { IconButton } from './Icon';
+import { useSwipeBack } from './Screen';
 
 type HeaderProps = {
   // menu は、3 つのタブの根の画面。戻る先がないあいだ、左にメニューを開くアイコンを出す。
@@ -13,7 +14,7 @@ type HeaderProps = {
   // title はそのものが何かの 1 語。時計のある画面では、選んでいるプリセットの名前だけを出す。spoken は、読み上げだけ言い方を変えるとき。
   title?: string;
   spoken?: string;
-  // onBack があると、左に戻るの山形を出す。backLabel はその読み上げ。
+  // onBack があると、左に戻るの山形を出し、右へのスワイプでも同じ操作をする。backLabel はその読み上げ。
   onBack?: () => void;
   backLabel?: string;
   backDisabled?: boolean;
@@ -26,6 +27,7 @@ type HeaderProps = {
 // 左にメニューか戻るの山形、画面の中央に見出し、右に操作のアイコンを置く。メニューと山形は同じ場所で、薄れて入れ替わる。左右の端のアイコンは、本文の左右の端にそろえる。
 export function Header({ menu = false, title, spoken, onBack, backLabel = '戻る', backDisabled, busy, children }: HeaderProps) {
   const { size, space } = useTheme();
+  useSwipeBack(onBack === undefined || backDisabled || busy ? null : onBack);
   const edge = space.edge - (size.touch - size.icon) / 2;
   return (
     <View style={{
