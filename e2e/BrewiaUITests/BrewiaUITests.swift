@@ -636,7 +636,8 @@ final class BrewiaUITests: AppTestCase {
         type("戻っても残る", into: "メモ")
         tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
-        swipeBack(from: button("濃い"))
+        // 丸は「濃い」にあるので、図の上でも、丸のない高さから引けば戻る。
+        swipeBack(from: button("薄い"))
         settled(button("湯温"))
         XCTAssertFalse(button("破棄して戻る").exists, "破棄の確認を出さない")
         XCTAssertEqual(value(button("湯温")), "89 度")
