@@ -5,6 +5,8 @@ import { json, parseJson, parseObject } from './payload';
 
 const MAX_CHANGES = 200;
 const MAX_DATA_BYTES = 64 * 1024;
+// 置き場がこれより大きくなったら、記録を受け取らない。人が使う量は 1 年で約 0.3 MB の見込み。
+const MAX_STORED_BYTES = 20 * 1024 * 1024;
 
 // 記録の種類と uid の組。自分だけは、どの端末でも self。味わいは、抽出と人の uid をつなぐ。
 const RECORD_PATTERN = /^(people:(self|[0-9a-f]{32})|(beans|presets|brews):[0-9a-f]{32}|tastes:[0-9a-f]{32}\.(self|[0-9a-f]{32}))$/;
@@ -62,9 +64,14 @@ export class Account extends DurableObject {
     return login?.keyHashes.some((known) => constantTimeEqual(keyHash, known)) ? { appleRefreshToken: login.appleRefreshToken } : null;
   }
 
-  // 記録も鍵も、置き場ごと消す。
-  async erase(): Promise<void> {
+  // 記録も鍵も、置き場ごと消す。Apple を待つあいだに、ログアウトや削除で鍵が無効になっていれば 401、
+  // 別のログインで Apple の値が revoked から変わっていれば 502 で、どちらも何も消さない。
+  async erase(keyHash: string, revoked: string | null): Promise<Response> {
+    const login = this.find(keyHash);
+    if (!login) return new Response(null, { status: 401 });
+    if (login.appleRefreshToken !== revoked) return new Response(null, { status: 502 });
     await this.ctx.storage.deleteAll();
+    return new Response(null, { status: 204 });
   }
 
   // 本文と返事は大きくなるので、無料の範囲では 1 回 10 ミリ秒までの Worker の計算時間を使わず、ここで開いて作る。text は、本文が上限を超えるか、長さが分からなければ null。
@@ -76,10 +83,13 @@ export class Account extends DurableObject {
     // 古い format の書き込みは受け取らないので、最新の記録の format がいちばん新しい。
     const [latest = { seq: 0, format: 0 }] = sql.exec<{ seq: number; format: number }>('SELECT seq, format FROM records ORDER BY seq DESC LIMIT 1').toArray();
     if (latest.format > body.format) return new Response(null, { status: 409 });
+    // 端末はログインのたびに 0 から始めるので、サーバーより先へは進まない。
+    if (body.cursor > latest.seq) return new Response(null, { status: 400 });
     const news = sql.exec<Change>('SELECT uid, kind, editedAt, data FROM records WHERE seq > ? ORDER BY seq', body.cursor).toArray();
     if (news.length > 0) {
       return json({ accepted: false, cursor: latest.seq, news: news.map((change) => ({ ...change, data: JSON.parse(change.data) })) }, 200);
     }
+    if (body.changes.length > 0 && sql.databaseSize > MAX_STORED_BYTES) return new Response(null, { status: 413 });
     this.ctx.storage.transactionSync(() => {
       body.changes.forEach(({ uid, kind, editedAt, data }, i) => {
         sql.exec('INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?, ?)', latest.seq + i + 1, uid, kind, editedAt, data, body.format);

@@ -7,6 +7,7 @@ declare module 'cloudflare:workers' {
         put(key: string, value: unknown): void;
       };
       sql: {
+        databaseSize: number;
         exec<Row>(query: string, ...bindings: (string | number)[]): { toArray(): Row[] };
       };
       transactionSync(callback: () => void): void;

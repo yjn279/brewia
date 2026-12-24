@@ -301,8 +301,7 @@ async function deleteAccount(request: Request, env: Env): Promise<Response> {
       return badGateway();
     }
   }
-  await key.account.erase();
-  return new Response(null, { status: 204 });
+  return key.account.erase(key.hash, login.appleRefreshToken);
 }
 
 async function route(request: Request, env: Env): Promise<Response> {

@@ -40,7 +40,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-type Slot = { values: Map<string, unknown>; db: DatabaseSync; account: Account };
+// size は、置き場の大きさ（バイト）として答える数。
+type Slot = { values: Map<string, unknown>; db: DatabaseSync; size: number; account: Account };
 
 // 名前ごとに 1 つの Account を作る。置いた値は、本物と同じく写しで受け渡す。
 function fakeAccounts() {
@@ -48,13 +49,16 @@ function fakeAccounts() {
   const slotOf = (name: string): Slot => {
     const existing = slots.get(name);
     if (existing) return existing;
-    const slot = { values: new Map(), db: new DatabaseSync(':memory:') } as unknown as Slot;
+    const slot = { values: new Map(), db: new DatabaseSync(':memory:'), size: 0 } as unknown as Slot;
     const storage = {
       kv: {
         get: (key: string) => structuredClone(slot.values.get(key)),
         put: (key: string, value: unknown) => void slot.values.set(key, structuredClone(value)),
       },
       sql: {
+        get databaseSize() {
+          return slot.size;
+        },
         exec: (query: string, ...bindings: (string | number)[]) => {
           const rows = slot.db.prepare(query).all(...bindings);
           return { toArray: () => rows };
@@ -86,7 +90,7 @@ function fakeAccounts() {
         signIn: async (...args) => account.signIn(...args),
         signOut: async (...args) => account.signOut(...args),
         find: async (...args) => account.find(...args),
-        erase: async () => account.erase(),
+        erase: async (...args) => account.erase(...args),
         sync: async (...args) => account.sync(...args),
       };
     },
@@ -397,6 +401,29 @@ describe('同期', () => {
     expect(await (await sync(env, key, 2, [bean(1, '新しい版')], 2)).json()).toEqual({ accepted: true, cursor: 3, news: [] });
   });
 
+  it('cursor がいまの続き番号より大きければ 400 で、受け取らない', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    await expectEmpty(await sync(env, key, 1), 400);
+    await sync(env, key, 0, [bean(1)]);
+    await expectEmpty(await sync(env, key, 2, [bean(2)]), 400);
+    expect(await (await sync(env, key, 1)).json()).toEqual({ accepted: true, cursor: 1, news: [] });
+  });
+
+  it('置き場が 20 MB を超えたら、記録を受け取らずに 413。読むことと、ログアウト・削除はできる', async () => {
+    const { env, slots } = fake();
+    const [mine, other] = [await login(env, '1'), await login(env, '1')];
+    const slot = slots.get(mine.split('.')[0])!;
+    slot.size = 20 * 1024 * 1024;
+    expect((await sync(env, mine, 0, [bean(1)])).status).toBe(200);
+    slot.size += 1;
+    await expectEmpty(await sync(env, mine, 1, [bean(2)]), 413);
+    expect(await (await sync(env, mine, 1)).json()).toEqual({ accepted: true, cursor: 1, news: [] });
+    expect(await (await sync(env, other, 0, [bean(2)])).json()).toEqual({ accepted: false, cursor: 1, news: [bean(1)] });
+    expect((await signOut(env, mine)).status).toBe(204);
+    expect((await deleteAccount(env, other)).status).toBe(204);
+  });
+
   it('1 回に 200 件、1 件の data は 64 KB、本文は 1 MB まで', async () => {
     const { env } = fake();
     const key = await login(env, '1');
@@ -502,6 +529,36 @@ describe('アカウントの削除', () => {
     expect(decode(clientSecret.split('.')[1]).sub).toBe('com.yjn279.brewia');
     expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
     await expectEmpty(await sync(env, key, 0), 401);
+  });
+
+  it('Apple を待つあいだに別の端末がログインしたら、何も消さずに 502 で、もう一度試すと消える', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1', apple());
+    await sync(env, key, 0, [bean(1)]);
+    let added = '';
+    outside.mockImplementationOnce(async () => {
+      outside.mockResolvedValueOnce(tokens('1', { refresh_token: 'latest' }));
+      added = (await (await signIn(env, apple())).json()).key;
+      return new Response(null);
+    });
+    await expectEmpty(await deleteAccount(env, key), 502);
+    for (const valid of [key, added]) expect((await (await sync(env, valid, 0)).json()).news).toEqual([bean(1)]);
+    outside.mockResolvedValueOnce(new Response(null));
+    await expectEmpty(await deleteAccount(env, key), 204);
+    expect((outside.mock.lastCall![1].body as URLSearchParams).get('token')).toBe('latest');
+    expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
+  });
+
+  it('Apple を待つあいだにその鍵がログアウトしたら、何も消さずに 401', async () => {
+    const { env } = fake();
+    const [key, other] = [await login(env, '1', apple()), await login(env, '1', apple())];
+    await sync(env, key, 0, [bean(1)]);
+    outside.mockImplementationOnce(async () => {
+      await signOut(env, key);
+      return new Response(null);
+    });
+    await expectEmpty(await deleteAccount(env, key), 401);
+    expect((await (await sync(env, other, 0)).json()).news).toEqual([bean(1)]);
   });
 
   it('Apple へ取り消しを伝えられなければ 502 で、何も消えず、もう一度試せる', async () => {
