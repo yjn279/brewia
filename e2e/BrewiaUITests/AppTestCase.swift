@@ -19,10 +19,10 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。
-    func launch(_ sample: String) throws {
+    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。
+    func launch(_ sample: String, tips: Bool = false) throws {
         app.terminate()
-        try Sample.install(sample)
+        try Sample.install(sample, tips: tips)
         app.launch()
     }
 
