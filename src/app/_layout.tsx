@@ -2,6 +2,9 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '@/theme';
 
+// アプリの外からのリンクで奥の画面を開いても、戻る先にタブがある。
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   const theme = useTheme();
   return (

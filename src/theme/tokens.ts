@@ -69,7 +69,7 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// hair は組の中の面のすき間、sm は近い組の間、lg は面の内側と組の間、edge は画面の左右、xl は離れた組の間。
+// 本文の組は 3 つの間で並べる。hair は組の中の面のすき間、md は同じ話の組どうし、xl は話が変わる所。sm は見出し語と中身の間と、上端の行の上下、lg は面の内側、edge は画面の左右。
 const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24, xxl: 32 } as const;
 // inner は組の割れ目の角、outer は組の外側の角、full はボタンと印。
 const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
@@ -79,7 +79,6 @@ const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 // 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
 const typography = {
   clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
-  title: { fontSize: 32, lineHeight: 44, fontWeight: '700' },
   figure: { fontSize: 32, lineHeight: 38, fontWeight: '400', marginLeft: -1 },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
@@ -92,10 +91,9 @@ const typography = {
 export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
-// 本文は端末の設定に従い、時計・数字・見出し・名前は面に収まる範囲で止める。ボタンは高さを変えずに 1 行で収まるところで止める。
+// 本文は端末の設定に従い、時計・数字・名前は面に収まる範囲で止める。ボタンと上端の見出し（button）は、高さを変えずに 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
-  title: 1.5,
   figure: 1.4,
   body: 0,
   label: 0,
@@ -173,14 +171,14 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタン、touch は押せる大きさの下限で、投目の行・人の名前・見出しの行・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。apply は提案を反映するボタン。大きな文字では中身に合わせて伸びる。clockTop は画面の上端から時計の面までの余白。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、fact は記録の一覧の数字の列の幅。
+  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
+  // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は記録の一覧の日付と数字の列の幅。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, clockTop: 30, apply: 52, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, fact: 56,
+    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
+    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
     iconMark: 14, iconSmall: 18, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
@@ -188,7 +186,7 @@ const shared = {
   // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
-  // flight は、味の評価を終えて選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
+  // flight は、味わいを確定して選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
   // tone は、味わいの丸と、その中の名前と、軸の言葉の色が変わる長さ（ミリ秒）。
   // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
   // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。

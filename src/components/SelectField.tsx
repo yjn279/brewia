@@ -4,10 +4,10 @@ import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
+import { Header } from './Header';
 import { Icon, IconButton } from './Icon';
 import { ListRow } from './ListRow';
 import { Screen } from './Screen';
-import { ScreenTitle } from './ScreenHeader';
 import { Sheet } from './Sheet';
 
 type ChoiceCellProps = {
@@ -82,8 +82,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyL
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   const marked = options.some((option) => option.leading !== undefined);
   return (
-    <Screen footer={footer}>
-      <ScreenTitle title={title} action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
+    <Screen footer={footer} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <ListRow title="-" leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
       {options.map(({ value: optionValue, ...row }) => (
         <ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />

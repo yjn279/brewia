@@ -7,7 +7,6 @@ import { haptic } from '@/components/haptic';
 import { describeTaste } from '@/components/taste';
 import { personLabel, SELF_ID, tasteOf } from '@/domain/people';
 import type { BrewConditions, Person, Taste } from '@/domain/types';
-import { NameField } from '@/features/people/PersonScreen';
 import { SITE_URL } from '@/features/records/invite';
 import { Clock } from '@/features/timer/Clock';
 import { applySuggestion, editCondition, previousBrew, spokenSuggestion, suggestionDeltas, timerSuggestion, type ReadyState } from '@/features/timer/model';
@@ -17,6 +16,7 @@ import { dialStarts } from '@/logic/dial';
 import { useTheme } from '@/theme';
 import { Hint } from './Hint';
 import { BEFORE_POURS, practiceFriends, practicePour, practiceTimer } from './model';
+import { NameField } from './NameField';
 import { Page } from './Page';
 
 // どのページも同じ決まり。current はこのページで止まっていること、hint は最初に触る部品をふくらませること。onTouch は、その部品に触れたときに呼ぶ。

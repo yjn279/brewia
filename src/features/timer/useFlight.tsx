@@ -4,30 +4,29 @@ import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useReduceMotion } from '@/components/Fade';
 import { haptic } from '@/components/haptic';
-import { SELF_ID, tasteOf } from '@/domain/people';
 import { useTheme } from '@/theme';
-import { previousBrew, type FinishedState, type TimerState } from './model';
+import { flightTaste, type FinishedState, type TimerState } from './model';
 
 type ViewRef = RefObject<HostInstance | null>;
 
-// 丸の中心と直径（pt）。位置は、タイマーの画面（screen）の左上から。
+// 丸の中心と直径（pt）。位置は、タイマーのタブ（screen）の左上から。
 type Spot = { x: number; y: number; size: number };
 
-// page は「確定」を押したときの味の評価のページ、from はその図の自分の丸（未記録なら null）。
-// step は、ページが薄れて消えるあいだ（leaving）、用意が現れて丸が飛んでいるあいだ（flying）、そのあと（landed）。
+// page は「確定」を押したときの味わいの画面、from はその図の自分の丸（未記録なら null）。
+// step は、画面が薄れて消えるあいだ（leaving）、用意が現れて丸が飛んでいるあいだ（flying）、そのあと（landed）。
 type Flight = { step: 'leaving' | 'flying' | 'landed'; page: FinishedState; from: Spot | null };
 
-// 味の評価のページの「確定」から次の一杯の用意へ移る動き。ページが薄れて消えてから用意が薄く現れ、選んだ自分の丸だけは消えずに、使う豆の面の前回の味わいの印へ飛ぶ。
-// タイマーの状態（actual）は「確定」の時点で用意に進んでいて、ここで遅らせるのは見せ方だけ。飛んでいる途中で画面を押すか、別のタブへ移るか、アプリが裏に回ると、すぐに着いた姿にする。
+// 味わいの画面の「確定」から次の一杯の用意へ移る動き。画面の中身が薄れて消えてから用意が薄く現れ、選んだ自分の丸だけは消えずに、使う豆の面の前回の味わいの印へ飛ぶ。
+// タイマーの状態（actual）は「確定」の時点で用意に進んでいて、ここで遅らせるのは見せ方だけ。飛んでいる途中で画面を押すか、豆を替えるか、別のタブへ移るか、アプリが裏に回ると、すぐに着いた姿にする。
 // 丸が飛ぶのは、自分の味わいがあり、いまの用意がその一杯を前回とするときだけ。「視差効果を減らす」では、動かさずに切り替える。
-// screen はタイマーの画面、bead は味の評価のページの図の自分の丸、mark は使う豆の面の印の中の丸。
+// screen はタイマーのタブ、bead は味わいの画面の図の自分の丸、mark は使う豆の面の印の中の丸。
 export function useFlight(actual: TimerState, { screen, bead, mark }: { screen: ViewRef; bead: ViewRef; mark: ViewRef }) {
   const { motion } = useTheme();
   const still = useReduceMotion();
   const [flight, setFlight] = useState<Flight | null>(null);
   const step = useCallback((next: Flight['step']) => setFlight((current) => current && { ...current, step: next }), []);
   const land = useCallback(() => step('landed'), [step]);
-  const takeOff = (page: FinishedState) => setFlight(still ? null : { step: 'leaving', page, from: bead.current && spotOf(bead, screen) });
+  const takeOff = (page: FinishedState) => setFlight({ step: still ? 'landed' : 'leaving', page, from: bead.current && spotOf(bead, screen) });
 
   const leaving = flight?.step === 'leaving' && actual.status === 'ready';
   useEffect(() => {
@@ -43,15 +42,16 @@ export function useFlight(actual: TimerState, { screen, bead, mark }: { screen: 
     };
   }, [land]));
 
-  const previous = actual.status === 'ready' ? previousBrew(actual) : undefined;
-  const from = flight && flight.step !== 'landed' && previous?.id === flight.page.brew.id && tasteOf(previous, SELF_ID) !== null ? flight.from : null;
+  const from = flight && flight.step !== 'landed' && flightTaste(actual, flight.page) !== null ? flight.from : null;
+  // 丸を飛ばさないと決まれば、すぐに着いた扱いにする。あとで豆を選び直しても、同じ一杯の丸は二度と飛ばない。
+  if (flight?.step === 'flying' && from === null) setFlight({ ...flight, step: 'landed' });
   const flying = from !== null && flight?.step === 'flying';
   return {
-    // state は、いま見せる状態。leaving のあいだは、味の評価のページのまま。
+    // state は、いま見せる状態。leaving のあいだは、終了後の状態のまま。
     state: leaving ? flight.page : actual,
     leaving, flying,
-    // appears は、用意を薄く現すか。
-    appears: flight !== null,
+    // tasted は、味わいの「確定」を終えた抽出の番号。その味わいの画面は、すべらずに消える。
+    tasted: flight?.page.brew.id ?? null,
     takeOff, land,
     flyingBead: from && <FlyingBead from={from} flying={flying} mark={mark} screen={screen} onLanded={land} />,
   };

@@ -6,69 +6,59 @@ import type { Bean, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
+import { failed } from '@/components/dialog';
+import { haptic } from '@/components/haptic';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
-import { advanceSession, applySuggestion, editCondition, prepareTimer, restoreTimer, type TimerState } from './model';
-import { finishTimer, nextTimer, readTimer, SAVED_NOTICE } from './storage';
+import { advanceSession, applySuggestion, chooseBean, editCondition, restoreTimer, type TimerState } from './model';
+import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
   const [state, setState] = useState<TimerState>({ status: 'loading' });
   const current = useRef<TimerState>(state);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const queue = useRef(Promise.resolve());
   const pending = useRef(0);
   const update = useCallback((next: TimerState) => { current.current = next; setState(next); }, []);
-  const report = useCallback((message: string, cause: unknown) => {
-    console.error(message, cause);
-    setError(message);
-  }, []);
-  const haptic = (kind: 'impact' | 'selection') => {
-    const feedback = kind === 'impact' ? Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium) : Haptics.selectionAsync();
-    void feedback.catch((cause: unknown) => report('触覚の反応を返せませんでした。', cause));
-  };
 
-  // 読み直しと書き込みを直列にし、途中の状態で次の操作を受け付けない。
-  const enqueue = useCallback((operation: () => Promise<void>, failure: string) => {
+  // 読み直しと書き込みを直列にし、途中の状態で次の操作を受け付けない。失敗は onFail が受け取る。
+  const enqueue = useCallback((operation: () => Promise<void>, onFail: (cause: unknown) => void) => {
     pending.current += 1;
     setBusy(true);
     queue.current = queue.current.then(async () => {
-      setError(null);
       try { await operation(); }
-      catch (cause) { report(failure, cause); }
+      catch (cause) { onFail(cause); }
       finally {
         pending.current -= 1;
         setBusy(pending.current > 0);
       }
     });
-  }, [report]);
+  }, []);
 
   // 端末から読んだ状態にする。読めなければ、次に読めるまで計測の操作を受け付けない。
   const load = useCallback((read: () => Promise<TimerState>) => {
     enqueue(async () => {
-      try { update(await read()); }
-      catch (cause) { setLoadFailed(true); throw cause; }
+      update(await read());
       setLoadFailed(false);
-    }, 'タイマーを読み込めませんでした。もう一度読み込んでください。');
+    }, (cause) => {
+      console.error('タイマーを読み込めませんでした。', cause);
+      setLoadFailed(true);
+    });
   }, [enqueue, update]);
   const refresh = useCallback(() => load(async () => restoreTimer(await readTimer(db), current.current)), [load]);
 
   usePageLoad(refresh);
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
-  // 終了後の状態（抽出の確定と味の評価のページ）も、書いている途中に指が横へ動いたときに隣のタブへ移らないよう、同じくページを変えない。
+  // 終了後の状態（抽出の確定と味わい）も、書いている途中に指が横へ動いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
 
   const edit = (field: ConditionField, value: number | null) => {
     const next = editCondition(current.current, field, value);
     if (next !== current.current) update(next);
   };
-  // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。
+  // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。読み直しの途中に選んでも、読み直したあとの状態で選ぶ。
   const selectBean = (bean: Bean | null, beans: Bean[]) => {
-    const value = current.current;
-    if (pending.current || value.status !== 'ready') return;
-    if ((bean?.id ?? null) === (value.bean?.id ?? null)) return;
-    update(prepareTimer(beans, value.brews, bean));
-    setError(null);
+    enqueue(async () => update(chooseBean(current.current, bean, beans)), (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
   };
   const apply = () => {
     const value = current.current;
@@ -76,7 +66,7 @@ export function useTimer() {
     const next = applySuggestion(value);
     if (next === value) return;
     update(next);
-    haptic('selection');
+    haptic(Haptics.selectionAsync());
     AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
   const start = () => {
@@ -86,9 +76,9 @@ export function useTimer() {
     const session: TimerSession = { ...value.conditions, beanId: value.bean?.id ?? null, startedAt: Date.now(), pours: [FIRST_POUR] };
     enqueue(async () => {
       await db.saveTimerSession(session);
-      update({ status: 'running', bean: value.bean, session, endedAt: null });
-      haptic('impact');
-    }, '計測の開始を保存できませんでした。もう一度開始してください。');
+      update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
+      haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
+    }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));
   };
   const pour = () => {
     const value = current.current;
@@ -98,27 +88,43 @@ export function useTimer() {
       const session = advanceSession(value.session, now);
       await db.saveTimerSession(session);
       update({ ...value, session });
-      haptic('selection');
-    }, '投目を保存できませんでした。時刻を確認して、もう一度押してください。');
+      haptic(Haptics.selectionAsync());
+    }, (cause) => failed('投目を保存できませんでした', '時刻を確認して、もう一度押してください。', cause));
   };
   const finish = () => {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'running') return;
-    const endedAt = value.endedAt ?? Date.now();
-    try { durationSeconds(value.session.startedAt, endedAt); }
-    catch (cause) { report('終了時刻が開始時刻より前です。端末の日時を確認してください。', cause); return; }
-    update({ ...value, endedAt });
+    const ended = { ...value, endedAt: value.endedAt ?? Date.now() };
+    try { durationSeconds(ended.session.startedAt, ended.endedAt); }
+    catch (cause) { failed('終了時刻が開始時刻より前です', '端末の日時を確認してください。', cause); return; }
+    update(ended);
     enqueue(async () => {
-      const brew = await finishTimer(db, value.session, endedAt);
-      haptic('impact');
-      AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
+      const brew = await finishTimer(db, ended.session, ended.endedAt);
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
-      update({ status: 'finished', bean: value.bean, brew, people: await db.listPeople() });
-    }, '終了処理を完了できませんでした。「保存を再試行」または「もう一度読み込む」を押してください。');
+      update({ status: 'finished', bean: ended.bean, brew, people: await db.listPeople(), session: ended.session });
+      haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
+      AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);
+    }, (cause) => {
+      update({ ...ended, saveFailed: true });
+      failed('終了処理を完了できませんでした', '「保存を再試行」を押してください。', cause);
+    });
   };
+  // 計測をやめて、開始する前の用意に戻す。
+  const abandon = () => enqueue(async () => {
+    const value = current.current;
+    if (value.status !== 'running') return;
+    update(await abandonTimer(db, value));
+    AccessibilityInfo.announceForAccessibility('計測をやめました');
+  }, (cause) => failed('計測をやめられませんでした', 'もう一度押してください。', cause));
+  // 終了を取り消して、「終了」を押す直前の計測中に戻す。
+  const resume = () => enqueue(async () => {
+    const value = current.current;
+    if (value.status !== 'running' && value.status !== 'finished') return;
+    update(await resumeTimer(db, value));
+  }, (cause) => failed('計測に戻れませんでした', 'もう一度押してください。', cause));
   // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
     if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
   };
-  return { state, busy, error, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, next, report };
+  return { state, busy, loadFailed, refresh, edit, selectBean, apply, start, pour, finish, abandon, resume, next };
 }
