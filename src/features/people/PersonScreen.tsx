@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Keyboard, View } from 'react-native';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import GuideStorage from 'expo-sqlite/kv-store';
-import { AppText, BackBar, Button, CellGroup, Icon, IconButton, ListRow, Loading, Screen, TasteHistory, TasteHistoryMark, TextField } from '@/components';
-import { haptic } from '@/components/haptic';
+import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
+import { confirm, failed } from '@/components/dialog';
+import { succeeded } from '@/components/haptic';
 import { describeHistory } from '@/components/taste';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
@@ -15,8 +15,10 @@ import { useTheme } from '@/theme';
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
 
-// 自分か、一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。
-// 自分の画面には、一緒に飲む人の一覧、使い方、すべてのデータの消去を続け、ほかの人の画面には、上端に削除のごみ箱を置く。
+const titleOf = (id: number) => (id === SELF_ID ? '自分' : '一緒に飲む人');
+
+// 自分か、一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。名前は、書き換えると出る「確定」で保存する。
+// 自分の画面には、一緒に飲む人の一覧とすべてのデータの消去を続け、上端に使い方を置く。ほかの人の画面の上端には、削除のごみ箱を置く。
 export function PersonScreen({ id }: { id: number }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -37,71 +39,76 @@ export function PersonScreen({ id }: { id: number }) {
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  if (state.status === 'ready') return <PersonDetail id={id} people={state.people} data={state.data} onChanged={load} />;
+  // 名前がこの画面の外で変わったら（すべてのデータの消去）、その名前から書き直す。
+  if (state.status === 'ready') return <PersonDetail key={personOf(state.people, id).name} id={id} people={state.people} data={state.data} onCleared={load} />;
+  const broken = state.status === 'error';
   return (
-    <Screen>
-      <BackBar onBack={() => router.back()} />
-      {state.status === 'loading' ? <Loading /> : <>
-        <AppText tone="danger" accessibilityRole="alert">人を読み込めませんでした。もう一度読み込んでください。</AppText>
-        <Button label="もう一度読み込む" tone="surface" onPress={() => { void load(); }} />
-      </>}
+    <Screen header={<Header title={titleOf(id)} onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+      <Blank message={broken ? '人を読み込めませんでした。' : undefined} />
     </Screen>
   );
 }
 
-function PersonDetail({ id, people, data, onChanged }: { id: number; people: Person[]; data: string[]; onChanged: () => Promise<void> }) {
+function PersonDetail({ id, people, data, onCleared }: { id: number; people: Person[]; data: string[]; onCleared: () => Promise<void> }) {
   const theme = useTheme();
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
+  const [name, setName] = useState(person.name);
   const [busy, setBusy] = useState(false);
+  const changed = name.trim() !== person.name;
+  // 空の自分の名前は「自分」と出るので、「自分」という人がいれば空にもできない。ほかの人の空の名前は、誤りではなく未入力。
+  const missing = !self && name.trim() === '';
+  const issue = missing ? null : sameNameIssue(others, personLabel({ name: name.trim() }));
+  const allowLeave = useConfirmDiscard(changed);
+  const leave = () => { allowLeave(); router.back(); };
 
-  // 人の削除か、すべてのデータの消去。消せたら done を行い、消せなければそのことを知らせる。
-  async function remove(work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
+  // 名前の保存、人の削除、すべてのデータの消去。終えたら done を行い、できなければそのことを知らせる。
+  async function run(work: () => Promise<void>, done: () => void | Promise<void>, failure: [title: string, message: string]) {
     if (busy) return;
     setBusy(true);
     try {
       await work();
       await done();
     } catch (cause) {
-      console.error(`${failure[0]}。`, cause);
-      Alert.alert(...failure, [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
+      failed(...failure, cause);
     } finally {
       setBusy(false);
     }
   }
 
-  function confirmDelete() {
+  const save = () => {
     Keyboard.dismiss();
-    Alert.alert(`${person.name}を削除しますか？`, `${person.name}の味わいとメモも消えます。抽出の記録は残ります。`, [
-      { text: 'キャンセル', style: 'cancel' },
-      { text: '削除する', style: 'destructive', onPress: () => { void remove(() => deletePerson(id), () => router.back(), ['削除できませんでした', 'もう一度削除してください。']); } },
-    ], { userInterfaceStyle: theme.scheme });
-  }
-
-  function confirmClear() {
-    Keyboard.dismiss();
-    Alert.alert('すべてのデータを消去しますか？', `${data.join('、')}を消去します。元に戻すことはできません。`, [
-      { text: 'キャンセル', style: 'cancel' },
-      { text: '消去する', style: 'destructive', onPress: () => { void remove(clear, onChanged, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); } },
-    ], { userInterfaceStyle: theme.scheme });
-  }
-
+    void run(() => renamePerson(id, name.trim()), () => { succeeded('保存しました'); leave(); }, ['名前を保存できませんでした', '書き換えた内容はそのままです。もう一度「確定」を押してください。']);
+  };
+  const confirmDelete = () => confirm({
+    title: `${person.name}を削除しますか？`, message: `${person.name}の味わいとメモも消えます。抽出の記録は残ります。`, action: '削除する',
+    onConfirm: () => { void run(() => deletePerson(id), leave, ['削除できませんでした', 'もう一度削除してください。']); },
+  });
   // 案内を終えた印を先に消す。印だけが消えても、豆か記録が残っていれば案内は出ない。
-  async function clear() {
+  const clear = async () => {
     await clearGuideDone(GuideStorage);
     await clearAll();
-  }
+  };
+  const confirmClear = () => confirm({
+    title: 'すべてのデータを消去しますか？', message: `${data.join('、')}を消去します。元に戻すことはできません。`, action: '消去する',
+    onConfirm: () => { void run(clear, () => { setName(''); return onCleared(); }, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); },
+  });
 
   return (
-    <Screen>
+    <Screen footerIdle={!changed} footer={<Button label="確定" accessibilityHint="名前を保存して戻ります" busy={busy} disabled={missing || issue !== null} onPress={save} />}
+      header={
+        <Header title={titleOf(id)} busy={busy} onBack={() => router.back()}>
+          {self ? <IconButton icon="help" label="使い方" busy={busy} onPress={() => router.push('/guide')} />
+            : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}
+        </Header>
+      }>
       <Stack.Screen options={{ gestureEnabled: !busy }} />
-      <BackBar busy={busy} onBack={() => router.back()} action={self ? undefined : <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={confirmDelete} />}>
-        {self && <AppText tone="textMuted" accessibilityRole="header">自分</AppText>}
-      </BackBar>
       <View style={{ gap: theme.space.xl }}>
-        <NameField key={person.name} person={person} others={others} disabled={busy} onRenamed={onChanged} />
-        <View style={{ gap: theme.space.md }}>
+        <CellGroup>
+          <TextField label="名前" value={name} onChangeText={setName} returnKeyType="done" required={!self} editable={!busy} error={issue ?? undefined} />
+        </CellGroup>
+        <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
           <TasteHistory counts={person.counts} />
         </View>
@@ -110,59 +117,14 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
             <AppText variant="caption" tone="textMuted" accessibilityRole="header">一緒に飲む人</AppText>
             <View>
               {others.map((other) => (
-                <ListRow key={other.id} title={other.name} leading={<TasteHistoryMark counts={other.counts} />}
+                <ListRow key={other.id} title={other.name} trailing={<TasteHistoryMark counts={other.counts} />}
                   accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
               ))}
             </View>
           </View>
         )}
-        {self && (
-          <View style={{ gap: theme.space.sm }}>
-            <ListRow title="使い方" leading={<View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View>} onPress={() => router.push('/guide')} />
-            {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
-          </View>
-        )}
+        {self && data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
       </View>
     </Screen>
-  );
-}
-
-// 名前の欄。入力を終えたときか、画面を離れるときに保存し、すべての記録の名前が変わる。
-// 空の名前（自分のほか）と、ほかの人と同じ名前は保存せず、元の名前に戻す。保存できなければ、打った文字を残して知らせる。
-export function NameField({ person, others, disabled, onRenamed }: { person: Person; others: Person[]; disabled: boolean; onRenamed: () => Promise<void> }) {
-  const theme = useTheme();
-  const [name, setName] = useState(person.name);
-  // 保存した（保存している）名前。欄の外を押して画面を離れたときに、同じ名前を続けて保存しない。
-  const saved = useRef(person.name);
-  // 自分の名前を空にすると「自分」と出るので、「自分」という人がいれば空にもできない。ほかの人の空の名前は、誤りにせず元に戻す。
-  const issue = person.id === SELF_ID || name.trim() !== '' ? sameNameIssue(others, personLabel({ name: name.trim() })) : null;
-
-  async function save() {
-    const next = name.trim();
-    const before = saved.current;
-    if (next === before || issue !== null || (next === '' && person.id !== SELF_ID)) {
-      setName(before);
-      return;
-    }
-    saved.current = next;
-    try {
-      await renamePerson(person.id, next);
-    } catch (cause) {
-      saved.current = before;
-      console.error('名前を保存できませんでした。', cause);
-      Alert.alert('名前を保存できませんでした', 'もう一度名前を決めてください。', [{ text: '閉じる' }], { userInterfaceStyle: theme.scheme });
-      return;
-    }
-    haptic(Haptics.selectionAsync());
-    await onRenamed();
-  }
-  const latest = useRef(save);
-  useEffect(() => { latest.current = save; });
-  useFocusEffect(useCallback(() => () => { void latest.current(); }, []));
-
-  return (
-    <CellGroup>
-      <TextField label="名前" value={name} onChangeText={setName} returnKeyType="done" editable={!disabled} error={issue ?? undefined} onBlur={() => { void save(); }} />
-    </CellGroup>
   );
 }

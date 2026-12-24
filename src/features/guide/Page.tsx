@@ -34,9 +34,9 @@ export function Page({ say, gap, dial = false, current, children }: PageProps) {
   const top = measured ? pageGap(room, gap, guide.gap.least) : gap;
   return (
     <View onLayout={measure('page')} style={{ flex: 1 }}>
-      <Screen edges={[]} contentStyle={{ paddingTop: space.lg, paddingBottom }} footer={dial && <View style={{ height: measured ? Math.max(0, room - top) : 0 }} />}>
+      <Screen edges={[]} header={null} contentStyle={{ paddingTop: space.lg, paddingBottom }} footer={dial && <View style={{ height: measured ? Math.max(0, room - top) : 0 }} />}>
         <View ref={heading} accessible accessibilityRole="header" accessibilityLanguage="ja-JP" accessibilityLabel={say} onLayout={measure('say')} style={{ marginBottom: top }}>
-          <AppText variant="title">{say}</AppText>
+          <AppText variant="figure" style={{ lineHeight: 44, fontWeight: '700' }}>{say}</AppText>
         </View>
         <View onLayout={measure('part')}>{children}</View>
       </Screen>

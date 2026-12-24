@@ -9,12 +9,12 @@ import { useTheme } from '@/theme';
 export function NextCup({ spoken, applicable, onApply, mark }: { spoken: string; applicable: boolean; onApply: () => void; mark?: ReactNode }) {
   const theme = useTheme();
   return (
-    <View style={{ minHeight: theme.size.apply }}>
+    <View style={{ minHeight: theme.size.button }}>
       {spoken !== '' && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none" style={StyleSheet.absoluteFill} />
       )}
       <Fade>
-        {applicable && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" mark={mark} onPress={onApply} style={{ minHeight: theme.size.apply, gap: theme.space.md }} />}
+        {applicable && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" mark={mark} onPress={onApply} style={{ gap: theme.space.md }} />}
       </Fade>
     </View>
   );

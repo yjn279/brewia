@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, beanRow, Button, EmptyState, ListRow, Loading, Screen, ScreenTitle } from '@/components';
+import { beanRow, Blank, Button, Header, ListRow, Screen } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { listBeans, listBrews } from '@/db';
 import type { Bean, Brew } from '@/domain/types';
@@ -15,7 +14,6 @@ export default function BeansScreen() {
 
 function BeansList({ onRetry }: { onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const register = () => router.push('/beans/new');
 
   // 読み直しのあいだは、前の一覧を出したままにする。
   usePageLoad(useCallback(() => {
@@ -33,23 +31,18 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     return () => { active = false; };
   }, []));
 
+  const footer = {
+    loading: null,
+    error: <Button label="もう一度読み込む" onPress={onRetry} />,
+    ready: <Button label="追加" accessibilityLabel="豆を追加" onPress={() => router.push('/beans/new')} />,
+  }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={state.status === 'ready' && <Button label="追加" accessibilityLabel="豆を追加" onPress={register} />}>
-      <ScreenTitle title="豆" />
-      {state.status === 'loading' && <Loading />}
-      {state.status === 'error' && <>
-        <AppText tone="danger" accessibilityRole="alert">豆を読み込めませんでした。もう一度読み込んでください。</AppText>
-        <Button label="もう一度読み込む" tone="surface" onPress={onRetry} />
-      </>}
-      {state.status === 'ready' && (state.beans.length === 0 ? (
-        <EmptyState icon="beans" />
-      ) : (
-        <View>
-          {state.beans.map((bean) => (
-            <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
-          ))}
-        </View>
-      ))}
+    <Screen edges={['top', 'left', 'right']} header={<Header title="豆" />} footer={footer}>
+      {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
+        : state.beans.length === 0 ? <Blank icon="beans" />
+        : state.beans.map((bean) => (
+          <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+        ))}
     </Screen>
   );
 }

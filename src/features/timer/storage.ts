@@ -1,6 +1,6 @@
 import type { Bean, Brew, BrewEdit, NewBrew, Person, TimerSession } from '@/domain/types';
 import { checkRecord, withSaved, type RecordDraft } from '@/features/records/model';
-import { completedBrew, restoreTimer, savedSessionBrew, type TimerSnapshot, type TimerState } from './model';
+import { abandonedTimer, completedBrew, findBean, restoreTimer, savedSessionBrew, type FinishedState, type ReadyState, type RunningState, type TimerSnapshot, type TimerState } from './model';
 
 export const SAVED_NOTICE = '抽出を保存しました';
 
@@ -11,6 +11,7 @@ type TimerStorage = {
   loadTimerSession: () => Promise<TimerSession | null>;
   clearTimerSession: () => Promise<void>;
   createBrew: (input: NewBrew) => Promise<Brew>;
+  reopenBrew: (id: number, session: TimerSession) => Promise<TimerSession>;
 };
 
 // 抽出が保存済みなら、残っている計測状態だけを消去する。
@@ -40,7 +41,27 @@ export async function finishTimer(storage: TimerStorage, session: TimerSession, 
   return brew;
 }
 
-// 抽出の確定と味の評価のページの「確定」の保存。before は下書きを書き始めた（最後に読み直した）抽出。
+// 計測をやめて、用意に戻す。計測中の状態は、ほかの読み込みがすべて済んでから消す。
+export async function abandonTimer(storage: TimerStorage, running: RunningState): Promise<ReadyState> {
+  const ready = abandonedTimer(await storage.listBeans(), await storage.listBrews(), running);
+  await storage.clearTimerSession();
+  return ready;
+}
+
+// 終了を取り消して、「終了」を押す直前の計測中に戻す。保存した抽出は消える。
+// 終了の保存に失敗したときは、抽出が保存されていなければ、計測中の状態がそのまま残っている。終了したあとに抽出が消されていれば、戻る計測もないので用意にする。
+export async function resumeTimer(storage: TimerStorage, state: RunningState | FinishedState): Promise<TimerState> {
+  const running = { status: 'running', endedAt: null, saveFailed: false } as const;
+  const brew = savedSessionBrew(await storage.listBrews(), state.session);
+  if (!brew) return state.status === 'finished' ? nextTimer(storage, state) : { ...running, bean: state.bean, session: state.session };
+  const beans = await storage.listBeans();
+  const session = await storage.reopenBrew(brew.id, state.session);
+  const bean = findBean(beans, session.beanId);
+  if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
+  return { ...running, bean, session };
+}
+
+// 抽出の確定と味わいの画面の「確定」の保存。before は下書きを書き始めた（最後に読み直した）抽出。
 // 保存されている今の抽出を読み、下書きを載せ替えて、タイマーで書き換えた項目だけを今の内容に重ねて保存する。書き換えが残らなければ保存しない。
 // 返すのは保存後の抽出（保存しなければ今の抽出）で、使う側はこれを以後の比べの基準にする。
 export async function saveTasting(

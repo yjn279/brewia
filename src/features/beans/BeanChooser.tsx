@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
-import { View } from 'react-native';
-import { AppText, BackBar, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, IconButton, OptionList, Sheet, TasteMark } from '@/components';
+import { Keyboard, View } from 'react-native';
+import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, Header, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -34,28 +34,27 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
 }
 
 // 豆を選ぶ面。行と並びは豆の一覧と同じで、先頭の「-」で豆なしを選べる。
-// 「追加」を押すと、面はそのままで中身が豆の登録に替わり、保存するとその豆を選んで閉じる。登録から戻るときも閉じるときも、書きかけがあれば確かめ、保存中は動かない。
+// 「追加」を押すと、面はそのままで中身が豆の登録に替わり、確定するとその豆を選んで閉じる。登録から戻るときも閉じるときも、書きかけがあれば確かめ、保存中は動かない。
 function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean & { open: boolean; onClose: () => void }) {
-  const theme = useTheme();
   const form = useBeanForm();
   const [adding, setAdding] = useState(false);
   const showList = () => { form.reset(); setAdding(false); };
   const leave = (then: () => void) => {
     if (form.busy) return;
-    if (form.changed) confirmDiscard(theme.scheme, then);
+    Keyboard.dismiss();
+    if (form.changed) confirmDiscard(then);
     else then();
   };
   const close = () => leave(onClose);
   const choose: ChooseBean['onChoose'] = (chosen, all) => { onChoose(chosen, all); onClose(); };
-  // 一覧と入れ替わっても閉じるボタンの高さが変わらないように、上の余白を一覧の見出しとそろえる。
   const header = (
-    <View style={{ marginTop: theme.space.sm }}>
-      <BackBar label="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)} action={<IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />} />
-    </View>
+    <Header title="新しい豆" backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
+      <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
+    </Header>
   );
   return (
     <Sheet open={open} onClose={close} onClosed={showList}>
-      {adding ? <BeanForm form={form} header={header} onSaved={(added) => choose(added, [added, ...beans])} /> : (
+      <SheetPages next={adding && <BeanForm form={form} header={header} onSaved={(added) => choose(added, [added, ...beans])} />}>
         <OptionList title="豆" value={bean && String(bean.id)} options={beans.map((candidate) => ({ value: String(candidate.id), ...beanRow(candidate, brews) }))} emptyLabel="なし"
           footer={<Button label="追加" accessibilityLabel="豆を追加" onPress={() => setAdding(true)} />}
           onClose={onClose}
@@ -64,7 +63,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean &
             if (chosen === undefined) throw new Error('選択した豆が見つかりません。');
             choose(chosen, beans);
           }} />
-      )}
+      </SheetPages>
     </Sheet>
   );
 }

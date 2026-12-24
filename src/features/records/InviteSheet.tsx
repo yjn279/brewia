@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Animated, Share, StyleSheet, View } from 'react-native';
-import { AppText, BackBar, Button, CellGroup, Fade, IconButton, QrCode, Screen, ScreenTitle, Sheet, TextField } from '@/components';
+import { Animated, Keyboard, Share, StyleSheet, View } from 'react-native';
+import { Button, CellGroup, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField } from '@/components';
+import { failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean } from '@/domain/types';
@@ -17,8 +18,9 @@ export function InviteSheet({ open, onClose, ...props }: InviteSheetProps & { op
   const showPeople = () => setPersonId(null);
   return (
     <Sheet open={open} onClose={onClose} onClosed={showPeople}>
-      {personId === null ? <ChoosePerson {...props} onClose={onClose} onChoose={setPersonId} />
-        : <PersonInvite {...props} personId={personId} onClose={onClose} onBack={showPeople} />}
+      <SheetPages next={personId !== null && <PersonInvite key={personId} {...props} personId={personId} onClose={onClose} onBack={showPeople} />}>
+        <ChoosePerson {...props} onClose={onClose} onChoose={setPersonId} />
+      </SheetPages>
     </Sheet>
   );
 }
@@ -31,18 +33,20 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 
   async function choose(chosen: string) {
     if (chosen.trim() === '') return;
+    Keyboard.dismiss();
     const id = await addPerson(chosen.trim());
-    if (id !== null) onChoose(id);
+    if (id === null) return;
+    setName('');
+    onChoose(id);
   }
 
   return (
-    <Screen>
-      <ScreenTitle action={<IconButton icon="close" label="閉じる" onPress={onClose} />} />
+    <Screen header={<Header title="一緒に飲んだ人"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <View style={{ gap: theme.space.md }}>
         <CellGroup>
           <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
             onSubmitEditing={() => { if (issue === null) void choose(name); }}
-            action={name.trim() !== '' && <IconButton icon="increase" label="追加" tone="text" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
+            action={name.trim() !== '' && <IconButton icon="increase" label="追加" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
         </CellGroup>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
           {people.filter(({ id }) => id !== SELF_ID).map((person) => (
@@ -66,20 +70,15 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
     try {
       await Share.share({ url: link });
     } catch (cause) {
-      console.error('共有の画面を開けませんでした。', cause);
-      Alert.alert('共有の画面を開けませんでした', 'もう一度押してください。', [{ text: '閉じる' }]);
+      failed('共有の画面を開けませんでした', 'もう一度押してください。', cause);
     }
   }
 
   return (
-    <Screen footer={url
-      ? <Button label="リンクを送る" icon="share" onPress={() => { void share(url); }} />
-      : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(personId); }} />}>
-      <View style={{ marginTop: theme.space.sm }}>
-        <BackBar label="飲んだ人を選び直す" busy={inviting} onBack={onBack} action={<IconButton icon="close" label="閉じる" onPress={onClose} />}>
-          <AppText variant="label" accessibilityRole="header" numberOfLines={1}>{name}</AppText>
-        </BackBar>
-      </View>
+    <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={inviting} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
+      footer={url
+        ? <Button label="リンクを送る" icon="share" onPress={() => { void share(url); }} />
+        : <Button label="招待する" busy={inviting} onPress={() => { void createInvite(personId); }} />}>
       <View style={{ alignSelf: 'center', width: theme.qr.side, height: theme.qr.side }}>
         <Fade>{!url && <Pulse running={inviting}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
         <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>

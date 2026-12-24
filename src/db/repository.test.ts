@@ -42,6 +42,15 @@ const editOf = (brew: Brew): BrewEdit => ({
 });
 const own = (taste: Taste | null) => ({ personId: SELF_ID, taste });
 
+/** start で始まる書き込みだけが失敗するデータベース。 */
+async function brokenDb(start: string): Promise<Db> {
+  const db = await createTestDb();
+  return { ...db, run: async (sql, params) => {
+    if (sql.startsWith(start)) throw new Error('書き込めません');
+    return db.run(sql, params);
+  } };
+}
+
 let repo: Repository;
 beforeEach(async () => {
   repo = createRepository(await createTestDb());
@@ -498,6 +507,26 @@ describe('timer session', () => {
     await repo.clearTimerSession();
     expect(await repo.loadTimerSession()).toBeNull();
   });
+
+  it('終了を取り消すと、抽出が味わいごと消え、抽出のいまの豆の計測中の状態が入る', async () => {
+    const [first, second] = [await repo.createBean(bean), await repo.createBean(bean)];
+    const session = { beanId: first.id, startedAt: 1000, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours: [{ start: 0, end: null, water: null }] };
+    const brew = await repo.createBrew(brewOf(first.id, 1000));
+    await repo.updateBrew(brew.id, { ...editOf(brew), beanId: second.id, tastes: [own({ strength: 0, bias: 1 })] });
+    expect(await repo.reopenBrew(brew.id, session)).toEqual({ ...session, beanId: second.id });
+    expect(await repo.loadTimerSession()).toEqual({ ...session, beanId: second.id });
+    expect(await repo.listBrews()).toEqual([]);
+    expect((await repo.listPeople())[0].counts).toEqual([]);
+    await expect(repo.reopenBrew(brew.id, session)).rejects.toThrow('not found');
+  });
+
+  it('終了の取り消しが途中で失敗したら例外になり、抽出も計測中の状態も変わらない', async () => {
+    const target = createRepository(await brokenDb('INSERT INTO timer_session'));
+    const brew = await target.createBrew(brewOf(null, 1000));
+    await expect(target.reopenBrew(brew.id, { ...brewOf(null, 1000), pours: [{ start: 0, end: null, water: null }] })).rejects.toThrow('書き込めません');
+    expect(await target.listBrews()).toEqual([brew]);
+    expect(await target.loadTimerSession()).toBeNull();
+  });
 });
 
 describe('すべての消去', () => {
@@ -528,15 +557,7 @@ describe('すべての消去', () => {
   });
 
   it('途中で失敗したら例外になり、何も消えない', async () => {
-    const db = await createTestDb();
-    const broken: Db = {
-      ...db,
-      run: async (sql, params) => {
-        if (sql === 'DELETE FROM timer_session') throw new Error('書き込めません');
-        return db.run(sql, params);
-      },
-    };
-    const target = createRepository(broken);
+    const target = createRepository(await brokenDb('DELETE FROM timer_session'));
     await fill(target);
     const all = async () => ({ beans: await target.listBeans(), brews: await target.listBrews(), people: await target.listPeople(), session: await target.loadTimerSession() });
     const before = await all();
