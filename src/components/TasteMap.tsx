@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { TasteCount } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { Ball, type Spot, type Spring } from './ball';
 import { Fade, useReduceMotion } from './Fade';
 import { haptic } from './haptic';
 import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteCount, tasteFromCell, tastePlane, TASTE_INDICES, type TasteValue } from './taste';
@@ -25,10 +26,7 @@ const CENTER: TasteValue = { strength: 0, bias: 0 };
 const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ key: `${row}-${column}`, row, column, taste: tasteFromCell(row, column) })));
 const AnimatedText = Animated.createAnimatedComponent(AppText);
 
-type Spring = { stiffness: number; damping: number; mass: number };
 type Position = Animated.Value | Animated.AnimatedInterpolation<number> | number;
-type Spot = { x: number; y: number };
-const each = (of: (axis: 'x' | 'y') => number): Spot => ({ x: of('x'), y: of('y') });
 
 // target へ動く値。motion は、ばねか、一定の時間（ミリ秒）。from は出始めの値。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。
 // still は「視差効果を減らす」の設定で、動かさずに、行き先に置いた値を描き直しと同時に渡す。
@@ -44,77 +42,6 @@ function useMoving(target: number, { motion, still, from = target, useNativeDriv
     else Animated.spring(value, { toValue: target, ...motion, useNativeDriver }).start();
   }, [value, target, motion, still, useNativeDriver]);
   return still ? settled : value;
-}
-
-type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
-// 丸の外から渡すもの。low と high は、丸の中心が動ける範囲。onMove は指で動かしているあいだ、onDrop は離したときに、丸の中心を受け取る。
-type BallInput = { low: number; high: number; onMove: (spot: Spot) => void; onDrop: (spot: Spot) => void };
-
-// 1 つの丸の動き。丸の中心は、home から、つかむ範囲（Grip）のスクロールの位置 pull を引いた所。指はスクロールだけを動かし、丸はネイティブの駆動で指に付いて動く。
-// 指を離してもスクロールは戻さず、その位置 offset の分だけ home をずらして、丸を置く場所に合わせる。
-class Ball {
-  readonly pull: Animated.ValueXY;
-  private readonly home: Animated.ValueXY;
-  private input: BallInput | null = null;
-  private shown = false;
-  private held = false;
-  private speed: Spot = { x: 0, y: 0 };
-
-  constructor(private spot: Spot, public offset: Spot) {
-    this.home = new Animated.ValueXY(each((axis) => spot[axis] + offset[axis]));
-    this.pull = new Animated.ValueXY(offset);
-  }
-
-  center(low: number, high: number) {
-    const within = (home: Animated.Value, pull: Animated.Value) => Animated.subtract(home, pull).interpolate({ inputRange: [low, high], outputRange: [low, high], extrapolate: 'clamp' });
-    return { x: within(this.home.x, this.pull.x), y: within(this.home.y, this.pull.y) };
-  }
-
-  update(input: BallInput) {
-    this.input = input;
-  }
-
-  // 丸を spot に置く。見えていた丸は、離したときの速さのまま滑る。見えていなかった丸と、「視差効果を減らす」（still）では、動かさずに置く。
-  place(spot: Spot, { shown, still, spring }: { shown: boolean; still: boolean; spring: Spring }) {
-    const slides = this.shown && shown && !still;
-    const speed = this.speed;
-    this.spot = spot;
-    this.shown = shown;
-    this.speed = { x: 0, y: 0 };
-    const home = each((axis) => spot[axis] + this.offset[axis]);
-    if (slides) Animated.spring(this.home, { toValue: home, velocity: speed, ...spring, useNativeDriver: true }).start();
-    else this.home.setValue(home);
-  }
-
-  readonly begin = () => {
-    this.held = true;
-  };
-
-  readonly follow = ({ nativeEvent: { contentOffset } }: ScrollEvent) => {
-    if (this.held) this.require().onMove(this.at(contentOffset));
-  };
-
-  readonly end = ({ nativeEvent: { contentOffset, targetContentOffset = contentOffset, velocity } }: ScrollEvent) => {
-    this.held = false;
-    const spot = this.at(contentOffset);
-    const free = each((axis) => this.spot[axis] + this.offset[axis] - contentOffset[axis]);
-    this.offset = { x: targetContentOffset.x, y: targetContentOffset.y };
-    // 指が面の外まで出ていたら、丸の見えている所から動かす。
-    this.home.setValue(each((axis) => spot[axis] + contentOffset[axis]));
-    // スクロールの速さは 1 ミリ秒あたりで、丸と逆向き。
-    this.speed = each((axis) => (velocity && free[axis] === spot[axis] ? -velocity[axis] * 1000 : 0));
-    this.require().onDrop(spot);
-  };
-
-  private at(offset: Spot): Spot {
-    const { low, high } = this.require();
-    return each((axis) => Math.min(high, Math.max(low, this.spot[axis] + this.offset[axis] - offset[axis])));
-  }
-
-  private require(): BallInput {
-    if (!this.input) throw new Error('丸の動ける範囲が決まっていません。');
-    return this.input;
-  }
 }
 
 // 中心を (x, y) に置いた、一辺 size の枠。中身は枠の真ん中に置く。front は重なりの順で、大きいほど手前。
@@ -208,17 +135,24 @@ function Plane({ size, plate = false, chosen = null, children }: { size?: number
   );
 }
 
+// 丸をつかんで動かしているあいだの状態。name は丸の人、spot は動かし始めた場所、near はいま離すと収まる場所。
+type Hold = { name: string; spot: Spot; near: TasteValue };
+
 // 味わいの図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味）の面で、selected の人の丸を 9 か所のどこかに置いて味わいを決める。
 // 未記録の丸は、うすい色で真ん中にある。つかんで動かすか、置く場所を押すと決まり、置いた場所をもう一度押すと未記録に戻る。
 // 選んだ味わいは呼び出し元に渡すだけで、保存は呼び出し元が行う。
 export function TasteMap(props: TasteMapProps) {
-  // 丸をつかんで動かしているあいだの、いま離すと収まる場所。
-  const [near, setNear] = useState<TasteValue | null>(null);
-  return <Plane plate chosen={near ?? props.people[props.selected].taste}>{(plane) => <Cups {...props} plane={plane} near={near} setNear={setNear} />}</Plane>;
+  const { name, taste } = props.people[props.selected];
+  const [hold, setHold] = useState<Hold | null>(null);
+  // 動かしている途中で、選んでいる人が替わるか、書き換えられなくなったら、手放す。
+  const lost = hold !== null && (props.disabled || hold.name !== name);
+  if (lost) setHold(null);
+  const held = lost ? null : hold;
+  return <Plane plate chosen={held?.near ?? taste}>{(plane) => <Cups {...props} plane={plane} hold={held} setHold={setHold} />}</Plane>;
 }
 
 // 面の上の丸と、選べる場所の点と、押せる範囲。
-function Cups({ people, selected, onChange, disabled = false, bead, plane, near, setNear }: TasteMapProps & { plane: PlaneSpace; near: TasteValue | null; setNear: (taste: TasteValue | null) => void }) {
+function Cups({ people, selected, onChange, disabled = false, bead, plane, hold, setHold }: TasteMapProps & { plane: PlaneSpace; hold: Hold | null; setHold: (hold: Hold | null) => void }) {
   const { colors, tasteMap, typography } = useTheme();
   const { centers, edges, disc } = plane;
   const { fontScale } = useWindowDimensions();
@@ -226,12 +160,14 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, near,
   const [touched, setTouched] = useState<TasteValue | null>(null);
   const person = people[selected];
   const value = person.taste;
+  const near = hold?.near ?? null;
   const own = people[0].taste && tasteCell(people[0].taste);
   // その場所の人。丸を動かしているあいだ、その人はどの場所にもいない。
   const drinkers = (taste: TasteValue) => people.filter((candidate) => sameTaste(candidate.taste, taste) && (near === null || candidate !== person));
   const spotOf = (taste: TasteValue) => { const { row, column } = tasteCell(taste); return { x: centers[column], y: centers[row] }; };
   // 未記録の丸の場所。真ん中にほかの人の丸があれば、後ろにずらして見せる。
   const behind = drinkers(CENTER).some((candidate) => candidate !== person) ? tasteMap.behind * disc : 0;
+  const placeOf = ({ taste }: Taster) => (taste ? spotOf(taste) : { x: centers[1] + behind, y: centers[1] + behind });
   const { most, least, margin, scale } = tasteMap.names;
   const text = Math.min(fontScale, scale);
   const line = typography.caption.lineHeight * text;
@@ -242,6 +178,7 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, near,
     return { shown, rest, down: (index: number) => (index - (count - 1) / 2) * line, width: nameWidth(disc, line, count) - 2 * margin };
   };
   const decide = (taste: TasteValue | null) => {
+    if (disabled) return;
     haptic(taste === null ? Haptics.selectionAsync() : sameTaste(taste, CENTER) ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
     onChange(taste);
   };
@@ -249,13 +186,14 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, near,
   const move = (spot: Spot) => {
     const next = nearestTaste(centers, spot);
     if (sameTaste(near, next)) return;
-    if (near !== null) haptic(Haptics.selectionAsync());
-    setNear(next);
+    if (hold) haptic(Haptics.selectionAsync());
+    // 動かしている途中で味わいが届いても、丸が指の下で跳ばないように、動かし始めた場所を持ち続ける。
+    setHold({ name: person.name, spot: hold?.spot ?? placeOf(person), near: next });
   };
   const drop = (spot: Spot) => {
     const taste = nearestTaste(centers, spot);
-    setNear(null);
-    if (!disabled && !sameTaste(value, taste)) decide(taste);
+    setHold(null);
+    if (!sameTaste(value, taste)) decide(taste);
   };
   return (
     <>
@@ -265,16 +203,16 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, near,
       ))}
       {people.map((candidate) => {
         const mine = candidate === person;
-        const moving = mine && near !== null;
+        const moving = mine && hold !== null;
         const idle = candidate.taste === null && !moving;
         const mates = candidate.taste === null || moving ? [candidate] : drinkers(candidate.taste);
         const { shown, down, width } = rowsOf(mates);
         const index = shown.indexOf(candidate);
         return (
-          <Cup key={candidate.name} plane={plane} spot={candidate.taste ? spotOf(candidate.taste) : { x: centers[1] + behind, y: centers[1] + behind }}
+          <Cup key={candidate.name} plane={plane} spot={mine && hold ? hold.spot : placeOf(candidate)}
             look={idle ? 'idle' : mine ? 'mine' : 'guest'} shown={mine || candidate.taste !== null} behind={idle && behind > 0} moving={moving} still={still}
             label={people.length > 1 && index >= 0 && !(idle && behind > 0) ? { name: candidate.name, down: down(index), width, bold: mine, lit: !idle && mates.includes(person) } : null}
-            grip={mine ? { disabled, onTap: (spot) => tap(nearestTaste(centers, spot)), onMove: move, onDrop: drop } : null} />
+            grip={mine && !disabled ? { onTap: (spot) => tap(nearestTaste(centers, spot)), onMove: move, onDrop: drop } : null} />
         );
       })}
       {cells.map(({ key, taste }) => {
@@ -309,10 +247,10 @@ function Cups({ people, selected, onChange, disabled = false, bead, plane, near,
   );
 }
 
-type GripInput = { disabled: boolean; onTap: (spot: Spot) => void; onMove: (spot: Spot) => void; onDrop: (spot: Spot) => void };
+type GripInput = { onTap: (spot: Spot) => void; onMove: (spot: Spot) => void; onDrop: (spot: Spot) => void };
 
 // 1 人の丸と、その中の名前。look は、未記録（idle）、選んでいる人（mine）、ほかの人（guest）の見た目。behind は、真ん中のほかの人の丸の後ろに置くか。
-// label の down は真ん中の行からの上下のずれ、width は幅の上限、lit は選んでいる人のいる濃い丸の上か。grip は選んでいる人の丸だけが持ち、つかんで動かせる。
+// label の down は真ん中の行からの上下のずれ、width は幅の上限、lit は選んでいる人のいる濃い丸の上か。grip は選んでいる人の丸だけが持ち、つかんで動かせる。書き換えられない間は持たない。
 function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, moving, label, grip, still }: {
   plane: PlaneSpace; spot: Spot; look: 'idle' | 'mine' | 'guest'; shown: boolean; behind: boolean; moving: boolean;
   label: { name: string; down: number; width: number; bold: boolean; lit: boolean } | null; grip: GripInput | null; still: boolean;
@@ -324,6 +262,7 @@ function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, movin
   // 離した回数。元の場所に離したときも、丸をその場所へ戻す。
   const [drops, setDrops] = useState(0);
   const [held, setHeld] = useState(false);
+  const letGo = useCallback(() => { setHeld(false); setDrops((count) => count + 1); }, []);
   useLayoutEffect(() => { ball.place({ x, y }, { shown, still, spring: motion.spring }); }, [ball, x, y, shown, drops, still, motion]);
   const presence = useMoving(shown ? opacity.resting : opacity.hidden, { motion: motion.tone, still });
   const tone = useMoving(look === 'mine' ? 1 : 0, { motion: motion.tone, still });
@@ -345,21 +284,23 @@ function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, movin
           </Animated.View>
         </At>
       )}
-      {grip && <Grip {...grip} ball={ball} spot={{ x, y }} size={disc + 2 * tasteMap.reach} range={{ low, high }} onHold={setHeld} onDrop={(at) => { setDrops((count) => count + 1); grip.onDrop(at); }} />}
+      {grip && <Grip {...grip} ball={ball} spot={{ x, y }} size={disc + 2 * tasteMap.reach} range={{ low, high }} onHold={setHeld} onLetGo={letGo} />}
     </>
   );
 }
 
 // 丸をつかむ範囲。四方に遊びを持つ縦横のスクロールで、触れた指はどの向きに動かしてもこのスクロールが取り、本文の送り・戻るスワイプ・タブのページ送りは始まらない。
 // スクロールの位置は丸の中心の計算（Ball）に入っているので、丸は指に付いて動く。動かさずに離したら、押した位置を onTap に渡す。
-function Grip({ ball, spot, size, range: { low, high }, disabled, onHold, onTap, onMove, onDrop }: GripInput & {
-  ball: Ball; spot: Spot; size: number; range: { low: number; high: number }; onHold: (held: boolean) => void;
+// onHold は触れているか、onLetGo は指が離れたこと。つかんでいる途中でこの範囲がなくなったときも、手放して onLetGo を呼ぶ（スクロールの終わりは届かない）。
+function Grip({ ball, spot, size, range: { low, high }, onHold, onLetGo, onTap, onMove, onDrop }: GripInput & {
+  ball: Ball; spot: Spot; size: number; range: { low: number; high: number }; onHold: (held: boolean) => void; onLetGo: () => void;
 }) {
   const { play } = useTheme().tasteMap;
   const frame = useRef<HostInstance>(null);
-  const [offset] = useState(() => ball.offset);
+  const [offset] = useState(() => ball.start);
   const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { x: ball.pull.x, y: ball.pull.y } } }], { useNativeDriver: true, listener: ball.follow }));
-  useLayoutEffect(() => { ball.update({ low, high, onMove, onDrop }); });
+  useLayoutEffect(() => { ball.update({ low, high, onMove, onDrop: (at) => { onLetGo(); onDrop(at); } }); });
+  useLayoutEffect(() => () => { ball.cancel(); onLetGo(); }, [ball, onLetGo]);
   const tap = (pageX: number, pageY: number) => {
     const rect = frame.current?.getBoundingClientRect();
     if (!rect) throw new Error('丸をつかむ範囲が置かれていません。');
@@ -384,7 +325,7 @@ function Grip({ ball, spot, size, range: { low, high }, disabled, onHold, onTap,
         onScrollBeginDrag={ball.begin}
         onScrollEndDrag={ball.end}
       >
-        <Pressable accessible={false} disabled={disabled} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)}
+        <Pressable accessible={false} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)}
           onPress={({ nativeEvent: { pageX, pageY } }) => tap(pageX, pageY)} style={StyleSheet.absoluteFill} />
       </Animated.ScrollView>
     </View>

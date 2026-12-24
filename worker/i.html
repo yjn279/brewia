@@ -425,6 +425,9 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   send.addEventListener('click', async () => {
     const sending = content();
     busy = true;
+    // 丸をつかんだまま、別の指で送ったら、丸を手放して元の場所へ戻す。
+    held = null;
+    animate();
     showError('');
     render();
     let failure = '送れませんでした';
