@@ -8,8 +8,9 @@ import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import { beanFormChanged, beanFormValues, canSaveBean, validateBeanForm, type BeanFormValues } from './form';
 
-const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: label, leading: <CountryFlag country={id} /> }));
-const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
+// 生産国と焙煎度の選択肢。豆の一覧の絞り込みでも使う。
+export const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: label, leading: <CountryFlag country={id} /> }));
+export const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 
 // 豆の登録（bean なし）と編集の書きかけと、処理中かどうか。描くのは BeanForm で、戻り方と、書きかけがあるときの確認は、使う側が決める。

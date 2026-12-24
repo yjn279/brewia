@@ -17,7 +17,7 @@ type ScreenProps = {
   focus?: ScreenFocus;
 };
 
-// 本文を送る位置。key が変わるたびに決め直す。latest がなければ本文の上端。
+// 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
 // latest は下端まで見せたいもの（投目の並び、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
 // それを超えるときは、pin があれば並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、なければ本文の上端から見せる。
 // pin は、1 行ずつの要素が並ぶ latest のうち、必ず見せる行（終わりに rest 行を残した行）と、入れば一緒に見せる、その先の行の数（ahead）。
@@ -106,8 +106,9 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     scrollTo(y);
   }, []);
   useLayoutEffect(() => {
-    if (!focus || focus.key === focusing.current.key) return;
-    focusing.current = { key: focus.key, focus };
+    const key = focus?.key ?? null;
+    if (key === focusing.current.key) return;
+    focusing.current = { key, focus: focus ?? null };
     align();
   });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。

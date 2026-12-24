@@ -1,15 +1,17 @@
 import { useCallback, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Blank, Button, Header, IconButton, ListRow, RoastSwatch, RowFacts, Screen, TasteMark } from '@/components';
+import { beanRow, Blank, Button, FilterFields, Header, IconButton, ListRow, RoastSwatch, RowFacts, Screen, SelectField, TasteMark, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
 import { createBrew, listBeans, listBrews, listPresets } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
+import type { Bean, Brew } from '@/domain/types';
+import { ALL_RECORDS, filterRecords, keepRecordFilter, NO_BEAN, recordChoices } from '@/logic/filter';
 import { markAdded } from './added';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
 
-type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; entries: RecordEntry[] };
+type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[]; brews: Brew[]; entries: RecordEntry[] };
 
 export default function RecordsScreen() {
   const [attempt, setAttempt] = useState(0);
@@ -18,6 +20,11 @@ export default function RecordsScreen() {
 
 function RecordsList({ onReload }: { onReload: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const { beans, brews, entries } = state.status === 'ready' ? state : { beans: [], brews: [], entries: [] };
+  const { filter, change, reset, shown, button } = useListFilter({
+    items: entries, none: ALL_RECORDS, keep: (next) => keepRecordFilter(next, beans), apply: (next) => filterRecords(entries, next),
+  });
+  const choices = recordChoices(brews, beans, filter ?? ALL_RECORDS);
   const [adding, setAdding] = useState(false);
   const busyRef = useRef(false);
 
@@ -30,6 +37,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
       const [beans, brews, presets] = await Promise.all([listBeans(), listBrews(), listPresets()]);
       const brew = await createBrew(laterBrew(beans, brews, presets, Date.now()));
       markAdded(brew.id);
+      reset();
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });
     } catch (cause) {
       failed('記録を追加できませんでした', 'もう一度「追加」を押してください。', cause);
@@ -46,7 +54,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
       try {
         const [brews, beans] = await Promise.all([listBrews(), listBeans()]);
         const entries = recordEntries(brews, beans);
-        if (active) setState({ status: 'ready', entries });
+        if (active) setState({ status: 'ready', beans, brews, entries });
       } catch (cause) {
         console.error('記録の一覧を読み込めませんでした。', cause);
         if (active) setState({ status: 'error' });
@@ -62,25 +70,40 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     ready: <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { void add(); }} />,
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={footer} header={
+    <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={
       <Header title="記録">
         <IconButton icon="self" label="自分と一緒に飲む人" onPress={() => router.push({ pathname: '/people/[id]', params: { id: SELF_ID } })} />
+        {button}
       </Header>
     }>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
-        : state.entries.map(({ brew, bean, date, spoken }) => (
-          <ListRow
-            key={brew.id}
-            title={bean?.name ?? '-'}
-            description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
-            leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
-            trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
-            accessibilityLabel={spoken}
-            accessibilityHint="記録を開きます"
-            onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
-          />
-        ))}
+        : (
+          <>
+            <FilterFields>
+              {filter && (
+                <SelectField label="豆" empty="すべて" filters value={filter.bean}
+                  options={[
+                    ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: null }] : []),
+                    ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
+                  ]}
+                  onChange={(bean) => change({ bean })} />
+              )}
+            </FilterFields>
+            {shown.length === 0 ? <Blank icon="filter" /> : shown.map(({ brew, bean, date, spoken }) => (
+              <ListRow
+                key={brew.id}
+                title={bean?.name ?? '-'}
+                description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
+                leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
+                trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
+                accessibilityLabel={spoken}
+                accessibilityHint="記録を開きます"
+                onPress={() => router.push({ pathname: '/records/[id]', params: { id: brew.id } })}
+              />
+            ))}
+          </>
+        )}
     </Screen>
   );
 }
