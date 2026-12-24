@@ -108,7 +108,7 @@ const maxFontScale: Record<TypographyName, number> = {
   button: 2,
   number: 2,
   caption: 2,
-  overline: 0,
+  overline: 2,
   flag: 1,
 };
 
