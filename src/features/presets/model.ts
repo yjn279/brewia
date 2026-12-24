@@ -1,0 +1,20 @@
+import { availableName } from '@/domain/people';
+import type { BrewConditions, InputIssue, Pour, Preset, PresetInput } from '@/domain/types';
+import { pourIssue, type PourIssue } from '@/logic/pours';
+
+/** 一杯の淹れ方から登録するプリセットの、初めの値。名前は豆の名前（豆なしは「プリセット」）で、同じ名前があれば後ろに番号を付ける。 */
+export function presetFrom({ beanWeight, waterWeight, grind, waterTemp, pours }: BrewConditions & { pours: Pour[] }, beanName: string | null, presets: readonly Preset[]): PresetInput {
+  const name = availableName(beanName ?? 'プリセット', (candidate) => presets.some((preset) => preset.name === candidate));
+  return { name, beanWeight, waterWeight, grind, waterTemp, pours };
+}
+
+/** valid は保存できるか。nameIssue は、ほかのプリセットと同じ名前の誤り（空の名前は誤りでなく未入力）、issue は投目の並びの誤り。 */
+export type PresetCheck = { valid: boolean; nameIssue: InputIssue | null; issue: PourIssue | null };
+
+/** 登録か書き直しの入力を検査する。others はほかのプリセット。 */
+export function checkPreset({ name: written, waterWeight, pours }: PresetInput, others: readonly Preset[]): PresetCheck {
+  const name = written.trim();
+  const nameIssue = others.some((preset) => preset.name === name) ? { text: '同じ名前', spoken: `「${name}」はすでにあります。` } : null;
+  const issue = pourIssue(pours, waterWeight);
+  return { valid: name !== '' && nameIssue === null && issue === null, nameIssue, issue };
+}

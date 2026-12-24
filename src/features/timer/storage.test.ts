@@ -191,7 +191,7 @@ describe('計測の保存と復旧', () => {
     const brew = await finishTimer(repository, advanceSession(advanceSession(running, 17_000), 47_000), 65_000);
     expect(brew.pours).toEqual([{ start: 0, end: 15, water: 60 }, { start: 45, end: 65, water: 250 }]);
     const resumed = await resumeTimer(repository, { status: 'finished', bean: ready.bean, brew, people: [], session: running });
-    expect(resumed.session.preset).toEqual(running.preset);
+    expect(resumed).toMatchObject({ status: 'running', session: { preset: running.preset } });
   });
   it('豆なしで計測し、保存できる', async () => {
     const bare = { ...session, beanId: null, beanWeight: null, waterWeight: null };

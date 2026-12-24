@@ -6,7 +6,7 @@ import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { describeHistory } from '@/components/taste';
 import { forgetTips, resetTips } from '@/components/tips';
-import { clearAll, deletePerson, listBeans, listBrews, listPeople, loadTimerSession, renamePerson } from '@/db';
+import { clearAll, deletePerson, listBeans, listBrews, listPeople, listPresets, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -24,9 +24,9 @@ export function PersonScreen({ id }: { id: number }) {
   // 表示されるたびに読み直す。読み直しのあいだは、前の内容を出したままにする。
   const load = useCallback(async () => {
     try {
-      const [people, beans, brews, session] = await Promise.all([listPeople(), listBeans(), listBrews(), loadTimerSession()]);
+      const [people, beans, brews, presets, session] = await Promise.all([listPeople(), listBeans(), listBrews(), listPresets(), loadTimerSession()]);
       const data = [
-        beans.length > 0 && `豆 ${beans.length} 件`, brews.length > 0 && `記録 ${brews.length} 件`, session !== null && '計測中の状態',
+        beans.length > 0 && `豆 ${beans.length} 件`, brews.length > 0 && `記録 ${brews.length} 件`, presets.length > 0 && `プリセット ${presets.length} 件`, session !== null && '計測中の状態',
         people.length > 1 && `一緒に飲む人 ${people.length - 1} 人`, personOf(people, SELF_ID).name !== '' && '自分の名前',
       ].filter((item) => item !== false);
       personOf(people, id);

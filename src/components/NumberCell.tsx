@@ -30,8 +30,8 @@ type NumberCellProps = {
   error?: string;
   hint?: string;
   variant?: 'figure' | 'number' | 'clock';
-  // live はいま注いでいる投目の数字。
-  live?: boolean;
+  // look は投目の表での見せ方。live はいま注いでいる投目で強調色、next は次に注ぐ予定で太く、plan はそのほかの予定で控えめな色。
+  look?: 'live' | 'next' | 'plan';
   // delta は、面の右上に出す提案の動き。
   delta?: Delta;
 };
@@ -54,7 +54,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 // 1 つの数字の面。押すと選ばれて濃い面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 選んでいる間は、右端の印で未入力に戻せる。
 export function NumberCell({
-  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', live = false, delta,
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', look, delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
@@ -81,8 +81,8 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const spec = dialSpecs[kind];
-  const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : live ? 'accent' : 'text';
-  const mutedTone: TextTone = !selected ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
+  const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
+  const mutedTone: TextTone = !selected ? (look === 'live' ? 'accent' : 'textMuted') : error ? 'onPrimary' : 'selectedMuted';
   const clock = variant === 'clock';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
@@ -107,7 +107,7 @@ export function NumberCell({
       >
         {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
-          <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock} style={live && { fontWeight: theme.typography.label.fontWeight }}>
+          <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
             {value === null ? '-' : dialText(spec, value)}
           </AppText>
           {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone}>{unit}</AppText>}

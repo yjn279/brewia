@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Blank, Button, Header, Screen } from '@/components';
 import { failed } from '@/components/dialog';
-import { deleteBrew, listBeans, listBrews, listPeople } from '@/db';
-import type { Bean, Brew, Person } from '@/domain/types';
+import { deleteBrew, listBeans, listBrews, listPeople, listPresets } from '@/db';
+import type { Bean, Brew, Person, Preset } from '@/domain/types';
 import { forgetAdded, isAdded } from '@/features/records/added';
 import { RecordDetail } from '@/features/records/RecordDetail';
 import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records/model';
 
-type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[] };
+type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[]; presets: Preset[] };
 
 // 記録の画面。一覧の「追加」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す。読み込みの途中や、読み込めなかった画面から戻っても同じ。
 export default function RecordScreen() {
@@ -37,7 +37,7 @@ function RecordLoader({ id, added, onSettled, onRetry }: { id: string | string[]
     async function load() {
       try {
         const brewId = parseRecordId(id);
-        const [brews, beans, people] = await Promise.all([listBrews(), listBeans(), listPeople()]);
+        const [brews, beans, people, presets] = await Promise.all([listBrews(), listBeans(), listPeople(), listPresets()]);
         const brew = brews.find((candidate) => candidate.id === brewId);
         if (!brew) {
           if (active) setState({ status: 'missing' });
@@ -46,7 +46,7 @@ function RecordLoader({ id, added, onSettled, onRetry }: { id: string | string[]
         const bean = brew.beanId === null ? null : beans.find((candidate) => candidate.id === brew.beanId);
         if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
         const entry = recordEntry(brew, bean);
-        if (active) setState({ status: 'ready', entry, beans, brews, people });
+        if (active) setState({ status: 'ready', entry, beans, brews, people, presets });
       } catch (cause) {
         console.error('抽出の記録を読み込めませんでした。', cause);
         if (active) setState({ status: 'error' });
@@ -56,7 +56,7 @@ function RecordLoader({ id, added, onSettled, onRetry }: { id: string | string[]
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} brews={state.brews} people={state.people} added={added} onSettled={onSettled} />;
+  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} brews={state.brews} people={state.people} presets={state.presets} added={added} onSettled={onSettled} />;
   const message = { loading: undefined, missing: 'この記録は見つかりません。', error: '記録を読み込めませんでした。' }[state.status];
   return (
     <Screen header={<Header title="記録" onBack={() => router.back()} />} footer={state.status === 'error' && <Button label="もう一度読み込む" onPress={onRetry} />}>

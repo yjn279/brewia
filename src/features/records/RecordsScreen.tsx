@@ -1,17 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, Header, IconButton, ListRow, RoastSwatch, Screen, TasteMark } from '@/components';
+import { Blank, Button, Header, IconButton, ListRow, RoastSwatch, RowFacts, Screen, TasteMark } from '@/components';
+import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
-import { useTheme } from '@/theme';
-import { createBrew, listBeans, listBrews } from '@/db';
+import { createBrew, listBeans, listBrews, listPresets } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import { markAdded } from './added';
 import { durationText, laterBrew, recordEntries, type RecordEntry } from './model';
-
-// 一覧の重さの文字。未入力は「-」。
-const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; entries: RecordEntry[] };
 
@@ -21,10 +17,6 @@ export default function RecordsScreen() {
 }
 
 function RecordsList({ onReload }: { onReload: () => void }) {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  // 2 行目の数字は列でそろえる。大きな文字では列をそろえず、入る所で折り返す。
-  const stacked = fontScale >= theme.layout.stackFontScale;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [adding, setAdding] = useState(false);
   const busyRef = useRef(false);
@@ -35,8 +27,8 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     busyRef.current = true;
     setAdding(true);
     try {
-      const [beans, brews] = await Promise.all([listBeans(), listBrews()]);
-      const brew = await createBrew(laterBrew(beans, brews, Date.now()));
+      const [beans, brews, presets] = await Promise.all([listBeans(), listBrews(), listPresets()]);
+      const brew = await createBrew(laterBrew(beans, brews, presets, Date.now()));
       markAdded(brew.id);
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });
     } catch (cause) {
@@ -81,13 +73,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
           <ListRow
             key={brew.id}
             title={bean?.name ?? '-'}
-            description={
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: stacked ? theme.space.lg : theme.space.none }}>
-                {[date, weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)].map((fact, index) => (
-                  <AppText key={index} variant="caption" tone="textMuted" style={!stacked && { minWidth: index === 0 ? theme.size.date : theme.size.fact }}>{fact}</AppText>
-                ))}
-              </View>
-            }
+            description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
             leading={bean?.roast ? <RoastSwatch roast={bean.roast} large /> : null}
             trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
             accessibilityLabel={spoken}

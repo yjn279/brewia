@@ -1,0 +1,32 @@
+import type { Preset } from '@/domain/types';
+import { checkPreset, presetFrom } from './model';
+
+const recipe = { beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }] };
+const preset = (id: number, name: string): Preset => ({ ...recipe, id, name, selected: false });
+
+describe('登録するプリセットの初めの値', () => {
+  it('一杯の条件と投目だけを取り、名前は豆の名前、豆なしなら「プリセット」にする', () => {
+    const brew = { ...recipe, beanId: 1, durationSec: 185, notes: 'メモ', tastes: [] };
+    expect(presetFrom(brew, 'イルガチェフェ G1', [])).toEqual({ ...recipe, name: 'イルガチェフェ G1' });
+    expect(presetFrom(brew, null, []).name).toBe('プリセット');
+  });
+  it('同じ名前があれば、後ろに 2 からの番号を付ける', () => {
+    expect(presetFrom(recipe, 'イルガチェフェ G1', [preset(1, 'イルガチェフェ G1')]).name).toBe('イルガチェフェ G1 2');
+    expect(presetFrom(recipe, null, [preset(1, 'プリセット'), preset(2, 'プリセット 2')]).name).toBe('プリセット 3');
+  });
+});
+
+describe('プリセットの検査', () => {
+  const others = [preset(1, 'いつもの')];
+  it('名前があり、ほかと重ならず、投目の並びが正しければ保存できる', () => {
+    expect(checkPreset({ ...recipe, name: 'アイス' }, others)).toEqual({ valid: true, nameIssue: null, issue: null });
+    expect(checkPreset({ ...recipe, name: 'アイス', pours: [] }, [])).toMatchObject({ valid: true });
+  });
+  it('空の名前は、誤りとせずに保存だけを止める', () => {
+    expect(checkPreset({ ...recipe, name: '　' }, others)).toEqual({ valid: false, nameIssue: null, issue: null });
+  });
+  it('同じ名前（前後の空白を除いて比べる）と、投目の並びの誤りは、理由を示して保存を止める', () => {
+    expect(checkPreset({ ...recipe, name: ' いつもの ' }, others)).toEqual({ valid: false, nameIssue: { text: '同じ名前', spoken: '「いつもの」はすでにあります。' }, issue: null });
+    expect(checkPreset({ ...recipe, name: 'アイス', waterWeight: 200 }, others)).toMatchObject({ valid: false, issue: { index: 1, field: 'water' } });
+  });
+});

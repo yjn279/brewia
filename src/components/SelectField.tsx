@@ -71,7 +71,7 @@ export function ChoiceCell({ label, spoken, name, trailing, disabled = false, lo
 
 // 選択肢。行の見え方は ListRow と同じ。
 type SelectOption<Value extends string> = {
-  value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; accessibilityLabel?: string;
+  value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
 };
 
 // 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、選ばないは先頭の「-」で、emptyLabel がその読み上げのラベル。footer は下の帯（主ボタン）。

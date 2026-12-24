@@ -20,7 +20,8 @@ type ScreenProps = {
 // 本文を送る位置。key が変わるたびに決め直す。latest がなければ本文の上端。
 // latest は下端まで見せたいもの（投目の並び、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
 // それを超えるときは、pin なら並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、pin でなければ本文の上端から見せる。latest の子は 1 行ずつの要素。
-type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: boolean };
+// rest は、並びの終わりから数えて、見えていなくてよい行の数。省略すると終わりまで見せる。
+type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; rest?: number; slack?: number; pin?: boolean };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
 type ReportFocus = (focused: boolean, view: HostInstance) => void;
@@ -92,7 +93,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     const rows = current.latest?.current;
     if (!base || !rows) { setReach(0); return scrollTo(0); }
     const { viewport } = sizes.current;
-    const { bottom } = rows.getBoundingClientRect();
+    const { bottom } = (current.rest ? rows.children[rows.children.length - 1 - current.rest] : rows).getBoundingClientRect();
     const hidden = bottom - base.top - viewport;
     const fits = hidden <= (current.slack ?? 0);
     if (fits || !current.pin) { setReach(0); return scrollTo(fits ? Math.max(0, hidden) : 0); }
