@@ -16,6 +16,13 @@ export function personOf(people: readonly Person[], id: number): Person {
 export const tasteOf = (brew: Pick<Brew, 'tastes'>, personId: number): Taste | null =>
   brew.tastes.find((candidate) => candidate.personId === personId)?.taste ?? null;
 
+/** base か、それが使えなければ後ろに 2 からの番号を付けた名前（「ゆい 2」）のうち、最初に使えるもの。プリセットの名前にも使う。 */
+export function availableName(base: string, taken: (name: string) => boolean): string {
+  let name = base;
+  for (let number = 2; taken(name); number += 1) name = `${base} ${number}`;
+  return name;
+}
+
 /** others の中に、画面に出る名前が label と同じ人がいるか。 */
 export const isNameTaken = (others: readonly Pick<Person, 'name'>[], label: string) => others.some((person) => personLabel(person) === label);
 

@@ -1,5 +1,5 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewConditions, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, Preset, Taste } from '@/domain/types';
 
 /** すべて未入力の抽出条件。 */
 export const EMPTY_CONDITIONS: Readonly<BrewConditions> = {
@@ -38,13 +38,31 @@ export function previousTaste(brews: readonly Brew[], beanId: number | null): Ta
   return previous && tasteOf(previous, SELF_ID);
 }
 
+/** 選んでいるプリセット。なければ null。 */
+export function selectedPreset(presets: readonly Preset[]): Preset | null {
+  return presets.find((preset) => preset.selected) ?? null;
+}
+
+/** 条件をプリセットの値にする。プリセットで未入力の数字は、もとの条件の値を残す。 */
+export function withPreset(conditions: BrewConditions, preset: BrewConditions): BrewConditions {
+  return {
+    beanWeight: preset.beanWeight ?? conditions.beanWeight,
+    waterWeight: preset.waterWeight ?? conditions.waterWeight,
+    grind: preset.grind ?? conditions.grind,
+    waterTemp: preset.waterTemp ?? conditions.waterTemp,
+  };
+}
+
 /**
  * 抽出条件の初期値。
- * 1. 選んだ豆（豆なしを含む）の前回の抽出 2. その豆が初めてなら直近の抽出（豆を問わない） 3. すべて未入力
+ * 1. 選んだ豆（豆なしを含む）の前回の抽出 2. その豆が初めてなら、選んでいるプリセット 3. 直近の抽出（豆を問わない） 4. すべて未入力
+ * プリセットで未入力の数字は、3 か 4 の値にする。
  */
-export function defaultConditions(brews: readonly Brew[], beanId: number | null): BrewConditions {
-  const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
-  return conditionsOf(source ?? EMPTY_CONDITIONS);
+export function defaultConditions(brews: readonly Brew[], beanId: number | null, preset: Preset | null = null): BrewConditions {
+  const own = latestBrew(brewsOfBean(brews, beanId));
+  if (own) return conditionsOf(own);
+  const conditions = conditionsOf(latestBrew(brews) ?? EMPTY_CONDITIONS);
+  return preset === null ? conditions : withPreset(conditions, preset);
 }
 
 /**

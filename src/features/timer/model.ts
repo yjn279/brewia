@@ -1,17 +1,20 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Taste, TimerSession } from '@/domain/types';
-import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew } from '@/logic/defaults';
-import { advancePours, closePours, nextPourStep } from '@/logic/pours';
+import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
+import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, selectedPreset, withPreset } from '@/logic/defaults';
+import { planPours } from '@/logic/plan';
+import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
 import { suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import type { TipId } from '@/components/tips';
 
-export type TimerSnapshot = { beans: Bean[]; brews: Brew[]; people: Person[]; session: TimerSession | null };
-// bean は選んだ豆（豆なしは null）、conditions はいまの条件。
-export type ReadyState = {
-  status: 'ready'; beans: Bean[]; brews: Brew[]; bean: Bean | null; conditions: BrewConditions;
-  defaultsKey: string; appliedSuggestionKey: string | null;
+// 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
+type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
+export type TimerSnapshot = TimerData & { people: Person[]; session: TimerSession | null };
+// bean は選んだ豆（豆なしは null）、conditions はいまの条件。appliedSuggestionKey は反映した提案、droppedSuggestionKey はプリセットを選んで済んだことにした提案。
+export type ReadyState = TimerData & {
+  status: 'ready'; bean: Bean | null; conditions: BrewConditions;
+  defaultsKey: string; appliedSuggestionKey: string | null; droppedSuggestionKey: string | null;
 };
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
@@ -38,30 +41,46 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
 }
 
-export function prepareTimer(beans: Bean[], brews: Brew[], bean: Bean | null, previous?: ReadyState): ReadyState {
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆のもとになる抽出が変わっていなければ、書き換えた条件を引き継ぐ。プリセットを直しても消しても、条件は変わらない。
+export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
-  const defaults = defaultConditions(brews, beanId);
   const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
-  const defaultsKey = JSON.stringify([source?.id, defaults]);
-  const preserve = previous !== undefined && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey;
+  const defaultsKey = JSON.stringify([source?.id, defaultConditions(brews, beanId)]);
+  const kept = previous && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey ? previous : null;
   return {
-    status: 'ready', beans, brews, bean, defaultsKey,
-    conditions: preserve ? previous.conditions : defaults,
-    appliedSuggestionKey: preserve ? previous.appliedSuggestionKey : null,
+    status: 'ready', beans, brews, presets, bean, defaultsKey,
+    conditions: kept?.conditions ?? defaultConditions(brews, beanId, selectedPreset(presets)),
+    appliedSuggestionKey: kept?.appliedSuggestionKey ?? null,
+    droppedSuggestionKey: kept?.droppedSuggestionKey ?? null,
   };
 }
 
 // 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。同じ豆なら何も変えない。
 export function chooseBean(state: TimerState, bean: Bean | null, beans: Bean[]): TimerState {
-  return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer(beans, state.brews, bean);
+  return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer({ ...state, beans }, bean);
+}
+
+// 選ぶプリセットを替える（id が null なら外す）。選ぶと、条件をプリセットの値にし、出ていた提案を済んだことにする。同じプリセットを選び直しても、条件をプリセットの値に戻す。
+// 外すと、条件は選んだ豆の前回の抽出に戻る。もともと選んでいなければ、何も変えない。
+export function choosePreset(state: TimerState, id: number | null): TimerState {
+  if (state.status !== 'ready' || (id === null && selectedPreset(state.presets) === null)) return state;
+  const presets = state.presets.map((preset) => ({ ...preset, selected: preset.id === id }));
+  const preset = selectedPreset(presets);
+  if (preset === null) return prepareTimer({ ...state, presets }, state.bean);
+  return { ...state, presets, conditions: withPreset(state.conditions, preset), droppedSuggestionKey: latestSuggestion(state)?.key ?? null };
+}
+
+// 選んでいるプリセットの投目の予定を、いまの湯量に合わせたもの。選んでいないか、投目のないプリセットなら空。
+export function plannedPours(state: ReadyState): Pour[] {
+  const preset = selectedPreset(state.presets);
+  return preset === null ? [] : planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight);
 }
 
 // 計測をやめたあとの用意。豆と条件は、開始する前のまま（計測中の状態の値）にする。
-export function abandonedTimer(beans: Bean[], brews: Brew[], { bean, session }: RunningState): ReadyState {
+export function abandonedTimer(data: TimerData, { bean, session }: RunningState): ReadyState {
   const { beanWeight, waterWeight, grind, waterTemp } = session;
-  return { ...prepareTimer(beans, brews, bean), conditions: { beanWeight, waterWeight, grind, waterTemp } };
+  return { ...prepareTimer(data, bean), conditions: { beanWeight, waterWeight, grind, waterTemp } };
 }
-
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
   const { beans, brews, people, session } = snapshot;
@@ -84,10 +103,16 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   const kept = previous.status === 'ready' ? findBean(beans, beanIdOf(previous.bean)) : undefined;
   const bean = kept !== undefined ? kept : findBean(beans, defaultBeanId(beans, brews));
   if (bean === undefined) throw new Error('選ぶ豆が見つかりません。');
-  return prepareTimer(beans, brews, bean, previous.status === 'ready' ? previous : undefined);
+  return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
 }
 
+// 画面に出す提案。プリセットを選んで済んだことにした提案は出さない。
 export function timerSuggestion(state: ReadyState) {
+  const suggestion = latestSuggestion(state);
+  return suggestion?.key === state.droppedSuggestionKey ? null : suggestion;
+}
+
+function latestSuggestion(state: ReadyState) {
   const suggestion = suggestNext(state.brews, beanIdOf(state.bean));
   const source = previousBrew(state);
   return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
@@ -146,9 +171,21 @@ export function timerTip(state: TimerState): TipId | null {
   return state.status === 'running' && state.endedAt === null ? pourTip(state.session.pours) : null;
 }
 
+// 開始。1 投目の注ぎ始めを兼ねる。投目の予定は計測の中に写し、計測の途中では変えない。
+export function startSession(state: ReadyState, now: number): TimerSession {
+  const preset = selectedPreset(state.presets);
+  return {
+    ...state.conditions, beanId: beanIdOf(state.bean), startedAt: now, pours: [FIRST_POUR],
+    preset: preset && { name: preset.name, pours: plannedPours(state) },
+  };
+}
+
+// 計測中の投目の予定。プリセットを選ばずに始めたか、投目のないプリセットなら空。
+export const sessionPlan = (session: TimerSession): Pour[] => session.preset?.pours ?? [];
+
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
 export function advanceSession(session: TimerSession, now: number): TimerSession {
-  return { ...session, pours: advancePours(session.pours, session.startedAt, now) };
+  return { ...session, pours: advancePours(session.pours, session.startedAt, now, sessionPlan(session)) };
 }
 
 // 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。
@@ -156,7 +193,7 @@ export function completedBrew(session: TimerSession, endedAt: number): NewBrew {
   return {
     beanId: session.beanId, startedAt: session.startedAt,
     beanWeight: session.beanWeight, waterWeight: session.waterWeight, grind: session.grind, waterTemp: session.waterTemp,
-    pours: closePours(session.pours, session.startedAt, endedAt),
+    pours: closePours(session.pours, session.startedAt, endedAt, sessionPlan(session)),
     durationSec: durationSeconds(session.startedAt, endedAt), notes: '',
   };
 }

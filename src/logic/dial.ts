@@ -34,8 +34,8 @@ export function pourEndStart(start: number, nextStart: number | null): number {
   return nextStart === null ? end : Math.max(start, Math.min(end, nextStart));
 }
 
-/** 途中の投目の累計湯量の、始まりの値の刻み（g）。 */
-const POUR_WATER_START_STEP = 5;
+/** 途中の投目の累計湯量を計算で決めるときの刻み（g）。 */
+export const POUR_WATER_STEP = 5;
 
 /**
  * 未入力の累計湯量の、始まりの値。waters は投目ごとの累計湯量（未入力は null）、index はその投目（0 始まり）、waterWeight は湯量（未入力なら湯量の始まりの値を使う）。
@@ -50,7 +50,7 @@ export function pourWaterStart(waters: readonly (number | null)[], index: number
   const end = after === -1 ? waters.length - 1 : after;
   if (end === index) return to;
   const share = from + ((to - from) * (index - before)) / (end - before);
-  const rounded = Math.round(share / POUR_WATER_START_STEP) * POUR_WATER_START_STEP;
+  const rounded = Math.round(share / POUR_WATER_STEP) * POUR_WATER_STEP;
   return Math.max(dialSpecs.pourWater.min, from, Math.min(rounded, to));
 }
 

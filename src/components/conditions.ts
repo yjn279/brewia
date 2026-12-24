@@ -10,6 +10,11 @@ export const conditionFields: readonly { field: ConditionField; name: string; un
   { field: 'waterTemp', name: '湯温', unit: '℃' },
 ];
 
+// 重さ（g）を、一覧の行と読み上げで示す文字。未入力は「-」と「未設定」。
+export const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);
+export const spokenWeights = ({ beanWeight, waterWeight }: Pick<BrewConditions, 'beanWeight' | 'waterWeight'>) =>
+  [['豆', beanWeight], ['湯', waterWeight]].map(([name, grams]) => `${name} ${grams === null ? '未設定' : `${grams} g`}`).join('、');
+
 // 提案が示す、項目の数字の動き。amount は矢印に添える数字で、示さないときは null。
 // pending は反映できる変更で、いまの値から見た向きと、反映したあとの値を持つ。
 // manual は条件に入らず手元で合わせる変更で、変える量を持つ。blocked はもう動かせないこと。
