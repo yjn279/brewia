@@ -50,6 +50,13 @@ describe('もう出さない吹き出し', () => {
     expect(leftOf(tips)).toEqual(['taste', 'photo', 'filter']);
     expect([...mockItems.keys()]).toEqual(['doneTips']);
   });
+  it('前の形で済ませていた吹き出しは、豆も記録もまだない人にも出さない', async () => {
+    mockItems.set('tips', '["taste","apply"]');
+    const tips = launch();
+    await tips.loadTips([]);
+    expect(leftOf(tips)).toEqual(['dial', 'taste', 'photo', 'filter']);
+    expect(stored('doneTips')).toEqual(['number', 'pourEnd', 'pourStart']);
+  });
   it('できた操作か閉じた吹き出しは、開き直しても二度と出ない', async () => {
     const first = launch();
     await first.loadTips([]);

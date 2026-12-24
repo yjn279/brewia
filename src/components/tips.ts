@@ -15,8 +15,9 @@ export const BASICS: readonly TipId[] = ['number', 'dial', 'start', 'pourEnd', '
 
 // もう出さない吹き出しの名前を、端末の中に JSON の配列で置く。
 const KEY = 'doneTips';
-// 前の形の置き場所。逆に、まだ出す吹き出しの名前の配列を持つ。
+// 前の形の置き場所。逆に、OLD_TIPS のうちまだ出す吹き出しの名前の配列を持つ。
 const OLD_KEY = 'tips';
+const OLD_TIPS: readonly TipId[] = ['number', 'pourEnd', 'pourStart', 'taste', 'apply'];
 
 // もう出さない吹き出し。端末から読むまでは null で、1 つも出ない。
 let done: readonly TipId[] | null = null;
@@ -37,15 +38,15 @@ function save(next: readonly TipId[]) {
   TipStorage.setItemAsync(KEY, JSON.stringify(next)).catch((cause: unknown) => console.error('吹き出しの印を残せませんでした。', cause));
 }
 
-// 端末から読む。まだ決めていなければ、known（もう知っているはずの操作）だけを、出さないことにする。
+// 端末から読む。まだ決めていなければ、known（もう知っているはずの操作）だけを、出さないことにする。前の形があれば、そこで済んでいたものも出さず、残っていたものは引き続き出す。
 export async function loadTips(known: readonly TipId[]): Promise<void> {
   if (done !== null) return;
   try {
     const saved = await TipStorage.getItemAsync(KEY);
     if (saved !== null) { show(JSON.parse(saved)); return; }
     const old = await TipStorage.getItemAsync(OLD_KEY);
-    const left: readonly TipId[] = old === null ? [] : JSON.parse(old);
-    save(known.filter((id) => !left.includes(id)));
+    const left: readonly TipId[] | null = old === null ? null : JSON.parse(old);
+    save(left === null ? known : [...new Set([...known, ...OLD_TIPS])].filter((id) => !left.includes(id)));
     if (old !== null) await TipStorage.removeItemAsync(OLD_KEY);
   } catch (cause) {
     console.error('吹き出しの印を読み込めませんでした。', cause);

@@ -1,5 +1,5 @@
 import { useEffect, useState, type Ref } from 'react';
-import { Animated, Pressable, View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, AppState, Pressable, View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -19,7 +19,7 @@ const texts: Record<TipId, readonly string[]> = {
   taste: ['飲んだ味に近い所へ丸を動かします'],
   apply: ['矢印の数字に変えます'],
   people: ['一緒に飲んだ人にも、', '味わいを書いてもらえます'],
-  invite: ['名前を入れて「＋」をタップすると、', '味わいを書いてもらうリンクが出ます'],
+  invite: ['名前を入れて「＋」をタップすると、', 'その人に見せる QR コードが出ます'],
   bean: ['豆を登録しておくと、', '豆ごとに次の淹れ方を提案します'],
   addBean: ['淹れる豆をここから登録します'],
   photo: ['袋の写真を撮ると、', '豆の情報が自動で入ります'],
@@ -81,11 +81,24 @@ function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'u
     animation.start();
     return () => animation.stop();
   }, [shown, still, motion]);
-  // 使わなくてもよい機能の吹き出しは、読めるだけの間出ていれば、消えたときに二度と出さないことにする。
+  // 使わなくてもよい機能の吹き出しは、読めるだけの間出ていれば、消えたときに二度と出さないことにする。アプリが裏にある間は数えない。
   useEffect(() => {
     if (BASICS.includes(id)) return;
-    const since = Date.now();
-    return () => { if (Date.now() - since >= tip.read) finishTip(id); };
+    let seen = 0;
+    let since: number | null = AppState.currentState === 'background' ? null : Date.now();
+    const pause = () => {
+      if (since !== null) seen += Date.now() - since;
+      since = null;
+    };
+    const subscription = AppState.addEventListener('change', (next) => {
+      pause();
+      if (next === 'active') since = Date.now();
+    });
+    return () => {
+      subscription.remove();
+      pause();
+      if (seen >= tip.read) finishTip(id);
+    };
   }, [id, tip]);
   const lines = last === undefined ? texts[id] : [`前回は${last}ので、`, ...texts[id]];
   const { width, height, radius: round } = tip.arrow;
