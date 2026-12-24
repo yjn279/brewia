@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { TasteCount } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { Appear, Fade, useReduceMotion } from './Fade';
+import { Ball, type Spot, type Spring } from './ball';
+import { Fade, useReduceMotion } from './Fade';
 import { haptic } from './haptic';
-import { Icon } from './Icon';
-import { describeHistory, describeTaste, historySize, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteCount, tasteSize, TASTE_INDICES, type TasteValue } from './taste';
+import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteCount, tasteFromCell, tastePlane, TASTE_INDICES, type TasteValue } from './taste';
 
 type Taster = { name: string; taste: TasteValue | null };
 
@@ -16,9 +16,9 @@ type TasteMapProps = {
   people: readonly Taster[];
   selected: number;
   onChange: (taste: TasteValue | null) => void;
-  // disabled は書き換えられない間（保存中など）。見た目を変えずに、押しても受けない。
+  // disabled は書き換えられない間（保存中など）。見た目を変えずに、押しても動かしても受けない。
   disabled?: boolean;
-  // bead は、先頭の人（自分）の味わいの粒の、位置と大きさを測るための枠。未記録なら置かない。
+  // bead は、先頭の人（自分）の味わいの丸の、位置と大きさを測るための枠。未記録なら置かない。
   bead?: Ref<HostInstance>;
 };
 
@@ -26,13 +26,11 @@ const CENTER: TasteValue = { strength: 0, bias: 0 };
 const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ key: `${row}-${column}`, row, column, taste: tasteFromCell(row, column) })));
 const AnimatedText = Animated.createAnimatedComponent(AppText);
 
-// motion は、ばねか、一定の時間（ミリ秒）。still は「視差効果を減らす」の設定で、動かさずに切り替える。
-// from は出始めの値。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。
-type Moving = { motion: { stiffness: number; damping: number; mass: number } | number; still: boolean; from?: number; useNativeDriver?: boolean };
+type Position = Animated.Value | Animated.AnimatedInterpolation<number> | number;
 
-// target へ動く値。ばねで動いている途中に行き先が変わると、その速さのまま新しい先へ向かう。
-// still では、行き先に置いた値を描き直しと同時に渡し、すべての粒を同じコマで切り替える（1 つずつ書き換えると、途中の並びが一瞬見える）。
-function useMoving(target: number, { motion, still, from = target, useNativeDriver = true }: Moving): Animated.Value {
+// target へ動く値。motion は、ばねか、一定の時間（ミリ秒）。from は出始めの値。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。
+// still は「視差効果を減らす」の設定で、動かさずに、行き先に置いた値を描き直しと同時に渡す。
+function useMoving(target: number, { motion, still, from = target, useNativeDriver = true }: { motion: Spring | number; still: boolean; from?: number; useNativeDriver?: boolean }): Animated.Value {
   const [value] = useState(() => new Animated.Value(from));
   const settled = useMemo(() => new Animated.Value(target), [target]);
   const heading = useRef(from);
@@ -46,23 +44,11 @@ function useMoving(target: number, { motion, still, from = target, useNativeDriv
   return still ? settled : value;
 }
 
-// 図の粒の、止まったときの直径。端が画素の途中に来ると円の端が平らに見えるので、画素の偶数倍にそろえる。
-const diameterOf = (length: number) => 2 * PixelRatio.roundToNearestPixel(length / 2);
-
-// 3 つの行（か列）の中心。
-function useCenters([first, second, third]: readonly number[], ratio: number, still: boolean) {
-  const moving = { motion: useTheme().motion.tasteSpring, still };
-  const at = (center: number) => PixelRatio.roundToNearestPixel(center * ratio);
-  return [useMoving(at(first), moving), useMoving(at(second), moving), useMoving(at(third), moving)];
-}
-
-// 中心を (x, y) に置いた枠。粒に付いて動くが、中身の大きさは変わらない。中身が縮まないよう、枠は図と同じ大きさに取る。width は、中身を並べる幅を決めるとき。
-function At({ x, y, width, children }: { x: Animated.Value | number; y: Animated.Value | number; width?: number; children: ReactNode }) {
-  const { side } = useTheme().tasteMap.beads;
-  const frame = { width: width ?? side, height: side };
+// 中心を (x, y) に置いた、一辺 size の枠。中身は枠の真ん中に置く。front は重なりの順で、大きいほど手前。
+function At({ x, y, size, front = 0, children }: { x: Position; y: Position; size: number; front?: number; children: ReactNode }) {
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden style={{
-      ...frame, position: 'absolute', left: -frame.width / 2, top: -frame.height / 2, alignItems: 'center', justifyContent: 'center',
+      width: size, height: size, position: 'absolute', left: -size / 2, top: -size / 2, alignItems: 'center', justifyContent: 'center', zIndex: front,
       transform: [{ translateX: x }, { translateY: y }],
     }}>
       {children}
@@ -70,248 +56,340 @@ function At({ x, y, width, children }: { x: Animated.Value | number; y: Animated
   );
 }
 
-// 1 つの粒。いちばん大きいとき（largest）の大きさで描き、縮めて size にする。from があれば、その大きさから size になる。
-// ratio は、図の実際の大きさの倍率。
-function Bead({ x, y, size, from = size, largest, ratio, color, chosen, touched = false, still }: {
-  x: Animated.Value | number; y: Animated.Value | number; size: number; from?: number; largest: number; ratio: number; color: string;
-  chosen: boolean; touched?: boolean; still: boolean;
-}) {
-  const { motion, tasteMap } = useTheme();
-  const whole = (length: number) => diameterOf(length * ratio);
-  const diameter = whole(largest);
-  const scale = useMoving((whole(size) / diameter) * (touched && !chosen ? tasteMap.touch : 1), { motion: chosen ? motion.tastePop : motion.tasteSpring, still, from: whole(from) / diameter });
+// 中心を (x, y) に置いた、動かない丸。color がなければ見えず、位置と大きさを測るためだけに置く。
+function Disc({ ref, x, y, size, color }: { ref?: Ref<HostInstance>; x: number; y: number; size: number; color?: string }) {
+  return <View ref={ref} pointerEvents="none" style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
+}
+
+// 中心を (x, y) に置いた、大きさの変わる丸。largest の大きさで描き、縮めて size にする。from があれば、その大きさから size になる。
+function Bead({ x, y, size, from = size, largest, color, still }: { x: number; y: number; size: number; from?: number; largest: number; color: string; still: boolean }) {
+  const scale = useMoving(size / largest, { motion: useTheme().motion.spring, still, from: from / largest });
   return (
-    <Animated.View style={{
-      position: 'absolute', left: -diameter / 2, top: -diameter / 2, width: diameter, height: diameter, borderRadius: diameter / 2,
-      backgroundColor: color, zIndex: chosen ? 1 : 0, transform: [{ translateX: x }, { translateY: y }, { scale }],
+    <Animated.View pointerEvents="none" style={{
+      position: 'absolute', left: x - largest / 2, top: y - largest / 2, width: largest, height: largest, borderRadius: largest / 2, backgroundColor: color, transform: [{ scale }],
     }} />
   );
 }
 
-// 軸の言葉。選んだ行か列の言葉だけが濃くなる。
-function AxisWord({ word, hot, still }: { word: string; hot: boolean; still: boolean }) {
-  const { colors, motion, tasteMap } = useTheme();
-  const tone = useMoving(hot ? 1 : 0, { motion: motion.tasteWord, still, useNativeDriver: false });
-  const color = tone.interpolate({ inputRange: [0, 1], outputRange: [colors.textMuted, colors.text] });
-  return <AnimatedText variant="overline" maxScale={tasteMap.axis.scale} style={{ color }}>{word}</AnimatedText>;
+// 真ん中で交わる 2 本の線。一辺 side の正方形の真ん中に置く。half は線の半分の長さ、line は太さ。head があれば、両端にその長さの矢印の先を付ける。
+function Axes({ side, half, line, head = 0, color }: { side: number; half: number; line: number; head?: number; color: string }) {
+  const stroke = { position: 'absolute', height: line, borderRadius: line / 2, backgroundColor: color } as const;
+  const thickness = 2 * head + line;
+  // 先の片側の線。矢印の端から、45 度に head だけ戻る。
+  const edge = head * Math.SQRT2 + line;
+  const inset = (head + line - edge) / 2;
+  return ['0deg', '90deg'].map((rotate) => (
+    <View key={rotate} pointerEvents="none" style={{ position: 'absolute', left: side / 2 - half, top: (side - thickness) / 2, width: 2 * half, height: thickness, transform: [{ rotate }] }}>
+      <View style={[stroke, { left: 0, right: 0, top: head }]} />
+      {head > 0 && ([['left', 'top', '-45deg'], ['left', 'bottom', '45deg'], ['right', 'top', '45deg'], ['right', 'bottom', '-45deg']] as const).map(([end, across, angle]) => (
+        <View key={end + across} style={[stroke, { width: edge, [end]: inset, [across]: head / 2, transform: [{ rotate: angle }] }]} />
+      ))}
+    </View>
+  ));
 }
 
-// 4 つの軸の言葉。x と y は 3 つの列と行の中心、chosen は選んだ粒の行と列。
-function AxisWords({ x, y, axisX, axisY, chosen, still }: {
-  x: readonly (Animated.Value | number)[]; y: readonly (Animated.Value | number)[]; axisX: number; axisY: number;
-  chosen: { row: number | null; column: number | null }; still: boolean;
-}) {
-  return (
-    <>
-      <At x={axisX} y={y[0]}><AxisWord word="濃い" hot={chosen.row === 0} still={still} /></At>
-      <At x={axisX} y={y[2]}><AxisWord word="薄い" hot={chosen.row === 2} still={still} /></At>
-      <At x={x[0]} y={axisY}><AxisWord word="酸味" hot={chosen.column === 0} still={still} /></At>
-      <At x={x[2]} y={axisY}><AxisWord word="苦味" hot={chosen.column === 2} still={still} /></At>
-    </>
-  );
+// 図の中の小さな文字。on になると、色が from から to へ変わる。bold は太さ、maxScale は拡大の上限。
+function Word({ word, from, to, on, bold, maxScale, still }: { word: string; from: string; to: string; on: boolean; bold: boolean; maxScale: number; still: boolean }) {
+  const tone = useMoving(on ? 1 : 0, { motion: useTheme().motion.tone, still, useNativeDriver: false });
+  const color = tone.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  return <AnimatedText variant={bold ? 'overline' : 'caption'} maxScale={maxScale} numberOfLines={1} style={{ color }}>{word}</AnimatedText>;
 }
 
-// 真ん中（どちらもちょうどいい）の点。
-export function Goal({ size }: { size: number }) {
-  const { colors, radius } = useTheme();
-  return <View style={{ width: size, height: size, borderRadius: radius.full, backgroundColor: colors.tasteGoal }} />;
-}
+type PlaneSpace = Pick<ReturnType<typeof tastePlane>, 'disc' | 'centers' | 'edges'> & { side: number };
 
-// 飲んだ人の名前の札。味わいを選んでいる人の札だけを濃くする。
-function NameTag({ name, selected }: { name: string; selected: boolean }) {
-  const { colors, radius, tasteMap: { tag } } = useTheme();
-  return (
-    <Appear style={{
-      maxWidth: '100%', paddingHorizontal: tag.paddingHorizontal, paddingVertical: tag.paddingVertical, borderRadius: radius.full,
-      backgroundColor: selected ? colors.primary : colors.surface,
-    }}>
-      <AppText variant="overline" tone={selected ? 'onPrimary' : 'text'} maxScale={tag.scale} numberOfLines={1}>{name}</AppText>
-    </Appear>
-  );
-}
-
-// 粒を並べる正方形と、その左と下の軸の言葉の場所。size があれば正方形をその大きさにして左右の中央に置き、画面に入らなければ縮める。なければ幅いっぱいにする。
-// 中身には、正方形の実際の一辺 side と、縦の軸の言葉の中心 axisX、横の軸の言葉の中心 axisY を渡す。
-function Plot({ size, children }: { size?: number; children: (side: number, axisX: number, axisY: number) => ReactNode }) {
-  const theme = useTheme();
-  const { axis } = theme.tasteMap;
+// 味わいの平面。2 本の両端矢印と、その先の脇の軸の言葉を描く。chosen は選んでいる味わいで、その側の言葉を濃くする。plate は、押せる面を敷くか。
+// size があれば一辺をその長さにして左右の中央に置き、画面に入らなければ縮める。なければ幅いっぱいにする。
+// 中身には、左上を基準にした、一辺 side、丸の直径 disc、3 つの行（か列）の中心 centers、押せる範囲の境目 edges を渡す。
+function Plane({ size, plate = false, chosen = null, children }: { size?: number; plate?: boolean; chosen?: TasteValue | null; children: (plane: PlaneSpace) => ReactNode }) {
+  const { colors, radius, tasteMap, typography } = useTheme();
+  const still = useReduceMotion();
   const { fontScale } = useWindowDimensions();
-  const scale = Math.min(fontScale, axis.scale);
-  const word = { width: axis.width * scale, height: theme.typography.overline.lineHeight * scale };
-  const left = word.width + axis.gap;
-  // 粒を並べる正方形の一辺。はじめは配置が済んだ直後に枠から読み、文字の大きさが変わったときは知らせで受け取る。
+  const scale = Math.min(fontScale, tasteMap.word.scale);
+  const word = { width: tasteMap.word.width * scale, height: typography.overline.lineHeight * scale };
+  // はじめは配置が済んだ直後に枠から読み、大きさが変わったときは知らせで受け取る。
   const [side, setSide] = useState<number | null>(null);
   const measure = useCallback((frame: HostInstance | null) => { if (frame) setSide(frame.getBoundingClientRect().width); }, []);
+  const plane = side === null ? null : { side, ...tastePlane({ ...tasteMap, word }, side) };
   return (
-    <View style={{ width: size === undefined ? undefined : left + size, maxWidth: '100%', alignSelf: size === undefined ? undefined : 'center', paddingLeft: left, paddingBottom: word.height + axis.gap }}>
-      <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1 }}>
-        {side !== null && children(side, -axis.gap - word.width / 2, side + axis.gap + word.height / 2)}
-      </View>
+    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{
+      width: size, maxWidth: '100%', aspectRatio: 1, alignSelf: size === undefined ? undefined : 'center',
+      borderRadius: radius.outer, backgroundColor: plate ? colors.surface : undefined,
+    }}>
+      {plane && (
+        <>
+          <Axes side={plane.side} half={plane.half} {...tasteMap.arrow} color={colors.tickMajor} />
+          {([['濃い', 'strong', chosen?.strength === 1], ['薄い', 'weak', chosen?.strength === -1], ['酸味', 'sour', chosen?.bias === -1], ['苦味', 'bitter', chosen?.bias === 1]] as const).map(([name, end, hot]) => (
+            <At key={name} {...plane.words[end]} size={2 * word.width}>
+              <Word word={name} from={colors.textMuted} to={colors.text} on={hot} bold maxScale={tasteMap.word.scale} still={still} />
+            </At>
+          ))}
+          {children({
+            side: plane.side, edges: plane.edges,
+            centers: plane.centers.map((center) => PixelRatio.roundToNearestPixel(center)),
+            // 円の端が画素の途中に来ると平らに見えるので、直径を画素の偶数倍にそろえる。
+            disc: 2 * PixelRatio.roundToNearestPixel(plane.disc / 2),
+          })}
+        </>
+      )}
     </View>
   );
 }
 
-// 味わいの 3×3 の図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味）。9 つの粒のどれかを押すと selected の人の味わいが決まり、
-// その粒がふくらんで、ほかの粒は離れるほど小さくなる。飲んだ人が 2 人以上いれば、全員の名前の札をそれぞれの粒に置く。
+// 丸をつかんで動かしているあいだの状態。name は丸の人、spot は動かし始めた場所、near はいま離すと収まる場所。
+type Hold = { name: string; spot: Spot; near: TasteValue };
+
+// 味わいの図。縦が濃さ（上が濃い）、横が味の偏り（左が酸味）の面で、selected の人の丸を 9 か所のどこかに置いて味わいを決める。
+// 未記録の丸は、うすい色で真ん中にある。つかんで動かすか、置く場所を押すと決まり、置いた場所をもう一度押すと未記録に戻る。
 // 選んだ味わいは呼び出し元に渡すだけで、保存は呼び出し元が行う。
 export function TasteMap(props: TasteMapProps) {
-  return <Plot>{(side, axisX, axisY) => <Beads {...props} side={side} axisX={axisX} axisY={axisY} />}</Plot>;
+  const { name, taste } = props.people[props.selected];
+  const [hold, setHold] = useState<Hold | null>(null);
+  // 動かしている途中で、選んでいる人が替わるか、書き換えられなくなったら、手放す。
+  const lost = hold !== null && (props.disabled || hold.name !== name);
+  if (lost) setHold(null);
+  const held = lost ? null : hold;
+  return <Plane plate chosen={held?.near ?? taste}>{(plane) => <Cups {...props} plane={plane} hold={held} setHold={setHold} />}</Plane>;
 }
 
-// 図の中身。side は正方形の一辺、axisX は縦の軸の言葉の中心、axisY は横の軸の言葉の中心。
-// 粒の上に、粒に付いて動く点・言葉・札を重ね、その上に押せる範囲を敷く。押せる範囲は動かさず、味わいが変わったときに置き直す。
-function Beads({ people, selected, onChange, disabled = false, bead, side, axisX, axisY }: TasteMapProps & { side: number; axisX: number; axisY: number }) {
-  const theme = useTheme();
-  const { beads, goal, tag } = theme.tasteMap;
+// 面の上の丸と、選べる場所の点と、押せる範囲。
+function Cups({ people, selected, onChange, disabled = false, bead, plane, hold, setHold }: TasteMapProps & { plane: PlaneSpace; hold: Hold | null; setHold: (hold: Hold | null) => void }) {
+  const { colors, tasteMap, typography } = useTheme();
+  const { centers, edges, disc } = plane;
+  const { fontScale } = useWindowDimensions();
   const still = useReduceMotion();
   const [touched, setTouched] = useState<TasteValue | null>(null);
   const person = people[selected];
   const value = person.taste;
-  const chosen = value === null ? { row: null, column: null } : tasteCell(value);
-  const ratio = side / beads.side;
-  const rows = tasteAxis(beads, chosen.row);
-  const columns = tasteAxis(beads, chosen.column);
+  const near = hold?.near ?? null;
   const own = people[0].taste && tasteCell(people[0].taste);
-  const x = useCenters(columns.centers, ratio, still);
-  const y = useCenters(rows.centers, ratio, still);
-  const drinkers = (taste: TasteValue) => people.filter((candidate) => sameTaste(candidate.taste, taste));
-  const tagged = (taste: TasteValue) => (people.length > 1 ? drinkers(taste) : []);
-  const beadSize = (taste: TasteValue) => Math.max(tasteSize(beads, value, taste), tagged(taste).length > 0 ? tag.bead : 0);
-  const choose = (taste: TasteValue) => {
-    if (sameTaste(value, taste)) return;
-    haptic(sameTaste(taste, CENTER) ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+  // その場所の人。丸を動かしているあいだ、その人はどの場所にもいない。
+  const drinkers = (taste: TasteValue) => people.filter((candidate) => sameTaste(candidate.taste, taste) && (near === null || candidate !== person));
+  const spotOf = (taste: TasteValue) => { const { row, column } = tasteCell(taste); return { x: centers[column], y: centers[row] }; };
+  // 未記録の丸の場所。真ん中にほかの人の丸があれば、後ろにずらして見せる。
+  const behind = drinkers(CENTER).some((candidate) => candidate !== person) ? tasteMap.behind * disc : 0;
+  const placeOf = ({ taste }: Taster) => (taste ? spotOf(taste) : { x: centers[1] + behind, y: centers[1] + behind });
+  const { most, least, margin, scale } = tasteMap.names;
+  const text = Math.min(fontScale, scale);
+  const line = typography.caption.lineHeight * text;
+  const rows = nameRows(disc, line, { most, least: least * typography.caption.fontSize * text + 2 * margin });
+  const rowsOf = (mates: readonly Taster[]) => {
+    const { shown, rest } = namesInDisc(mates, person, rows);
+    const count = shown.length + (rest > 0 ? 1 : 0);
+    return { shown, rest, down: (index: number) => (index - (count - 1) / 2) * line, width: nameWidth(disc, line, count) - 2 * margin };
+  };
+  const decide = (taste: TasteValue | null) => {
+    if (disabled) return;
+    haptic(taste === null ? Haptics.selectionAsync() : sameTaste(taste, CENTER) ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
     onChange(taste);
+  };
+  const tap = (taste: TasteValue) => decide(sameTaste(value, taste) ? null : taste);
+  const move = (spot: Spot) => {
+    const next = nearestTaste(centers, spot);
+    if (sameTaste(near, next)) return;
+    if (hold) haptic(Haptics.selectionAsync());
+    // 動かしている途中で味わいが届いても、丸が指の下で跳ばないように、動かし始めた場所を持ち続ける。
+    setHold({ name: person.name, spot: hold?.spot ?? placeOf(person), near: next });
+  };
+  const drop = (spot: Spot) => {
+    const taste = nearestTaste(centers, spot);
+    setHold(null);
+    if (!sameTaste(value, taste)) decide(taste);
   };
   return (
     <>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }]}>
-        {cells.map(({ key, row, column, taste }) => (
-          <Bead key={key} x={x[column]} y={y[row]} color={theme.tasteColors[row][column]}
-            size={beadSize(taste)} largest={beads.sizes[0][0]} ratio={ratio} chosen={sameTaste(value, taste)} touched={sameTaste(touched, taste)} still={still} />
-        ))}
-        {own && (
-          <Disc ref={bead} x={PixelRatio.roundToNearestPixel(columns.centers[own.column] * ratio)} y={PixelRatio.roundToNearestPixel(rows.centers[own.row] * ratio)}
-            size={diameterOf(beadSize(tasteFromCell(own.row, own.column)) * ratio)} />
-        )}
-      </View>
-      <At x={x[1]} y={y[1]}>
-        <Fade>
-          {tagged(CENTER).length === 0 && <Goal size={goal} />}
-        </Fade>
-      </At>
-      <AxisWords x={x} y={y} axisX={axisX} axisY={axisY} chosen={chosen} still={still} />
       {cells.map(({ key, row, column, taste }) => (
-        <At key={key} x={x[column]} y={y[row]} width={(sameTaste(value, taste) ? tag.chosenWidth : tag.width) * ratio}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: tag.gap }}>
-            {tagged(taste).map((drinker) => <NameTag key={drinker.name} name={drinker.name} selected={drinker === person} />)}
-          </View>
-        </At>
+        <Bead key={key} x={centers[column]} y={centers[row]} size={sameTaste(near, taste) ? tasteMap.near : near !== null ? tasteMap.point : sameTaste(touched, taste) ? tasteMap.near : 0}
+          largest={tasteMap.near} color={colors.tickMajor} still={still} />
       ))}
+      {people.map((candidate) => {
+        const mine = candidate === person;
+        const moving = mine && hold !== null;
+        const idle = candidate.taste === null && !moving;
+        const mates = candidate.taste === null || moving ? [candidate] : drinkers(candidate.taste);
+        const { shown, down, width } = rowsOf(mates);
+        const index = shown.indexOf(candidate);
+        return (
+          <Cup key={candidate.name} plane={plane} spot={mine && hold ? hold.spot : placeOf(candidate)}
+            look={idle ? 'idle' : mine ? 'mine' : 'guest'} shown={mine || candidate.taste !== null} behind={idle && behind > 0} moving={moving} still={still}
+            label={people.length > 1 && index >= 0 && !(idle && behind > 0) ? { name: candidate.name, down: down(index), width, bold: mine, lit: !idle && mates.includes(person) } : null}
+            grip={mine && !disabled ? { onTap: (spot) => tap(nearestTaste(centers, spot)), onMove: move, onDrop: drop } : null} />
+        );
+      })}
+      {cells.map(({ key, taste }) => {
+        const mates = drinkers(taste);
+        const { shown, rest, down } = rowsOf(mates);
+        const { x, y } = spotOf(taste);
+        return rest > 0 && (
+          <At key={key} x={x} y={y + down(shown.length)} size={disc} front={3}>
+            <Word word={`+${rest}`} from={colors.text} to={colors.onAccent} on={mates.includes(person)} bold={false} maxScale={scale} still={still} />
+          </At>
+        );
+      })}
+      {own && <Disc ref={bead} x={centers[own.column]} y={centers[own.row]} size={disc} />}
       {cells.map(({ key, row, column, taste }) => (
         <Pressable
           key={key}
           accessibilityRole="button"
           accessibilityLanguage="ja-JP"
           accessibilityLabel={describeTaste(taste)}
-          accessibilityValue={{ text: drinkers(taste).map((drinker) => drinker.name).join('、') }}
+          accessibilityValue={{ text: people.filter((candidate) => sameTaste(candidate.taste, taste)).map(({ name }) => name).join('、') }}
+          accessibilityHint={sameTaste(value, taste) ? 'もう一度押すと取り消します' : undefined}
           accessibilityState={{ selected: sameTaste(value, taste) }}
           disabled={disabled}
           onPressIn={() => setTouched(taste)}
-          // 続けて別の粒に触れると、前の粒から離れた知らせが後に届く。
+          // 続けて別の場所に触れると、前の場所から離れた知らせが後に届く。
           onPressOut={() => setTouched((current) => (sameTaste(current, taste) ? null : current))}
-          onPress={() => choose(taste)}
-          style={{
-            position: 'absolute', left: columns.edges[column] * ratio, top: rows.edges[row] * ratio,
-            width: (columns.edges[column + 1] - columns.edges[column]) * ratio, height: (rows.edges[row + 1] - rows.edges[row]) * ratio,
-          }}
+          onPress={() => tap(taste)}
+          style={{ position: 'absolute', left: edges[column], top: edges[row], width: edges[column + 1] - edges[column], height: edges[row + 1] - edges[row], zIndex: 4 }}
         />
       ))}
-      <Fade style={{ position: 'absolute', left: axisX - theme.size.touch / 2, top: axisY - theme.size.touch / 2 }}>
-        {value !== null && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLanguage="ja-JP"
-            accessibilityLabel="味わいを消す"
-            disabled={disabled}
-            onPress={() => { haptic(Haptics.selectionAsync()); onChange(null); }}
-            style={({ pressed }) => ({
-              width: theme.size.touch, height: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-              opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
-            })}
-          >
-            <Icon name="clear" tone="tickMajor" size="clear" />
-          </Pressable>
-        )}
-      </Fade>
     </>
   );
 }
 
-// これまでの味わい。9 つの粒は動かずに並び、選んだ回数が多いほど大きい。開いたときに点からふくらむ。読むだけで、全体を 1 つの要素として読み上げる。
-export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
-  const { tasteColors, tasteHistory } = useTheme();
-  const { side: size, centers, least, most, goal, goalFrom } = tasteHistory;
-  const still = useReduceMotion();
+type GripInput = { onTap: (spot: Spot) => void; onMove: (spot: Spot) => void; onDrop: (spot: Spot) => void };
+
+// 1 人の丸と、その中の名前。look は、未記録（idle）、選んでいる人（mine）、ほかの人（guest）の見た目。behind は、真ん中のほかの人の丸の後ろに置くか。
+// label の down は真ん中の行からの上下のずれ、width は幅の上限、lit は選んでいる人のいる濃い丸の上か。grip は選んでいる人の丸だけが持ち、つかんで動かせる。書き換えられない間は持たない。
+function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, moving, label, grip, still }: {
+  plane: PlaneSpace; spot: Spot; look: 'idle' | 'mine' | 'guest'; shown: boolean; behind: boolean; moving: boolean;
+  label: { name: string; down: number; width: number; bold: boolean; lit: boolean } | null; grip: GripInput | null; still: boolean;
+}) {
+  const { colors, motion, opacity, tasteMap } = useTheme();
+  const [ball] = useState(() => new Ball({ x, y }, { x: tasteMap.play, y: tasteMap.play }));
+  const [low, high] = [disc / 2, side - disc / 2];
+  const center = useMemo(() => ball.center(low, high), [ball, low, high]);
+  // 離した回数。元の場所に離したときも、丸をその場所へ戻す。
+  const [drops, setDrops] = useState(0);
+  const [held, setHeld] = useState(false);
+  const letGo = useCallback(() => { setHeld(false); setDrops((count) => count + 1); }, []);
+  useLayoutEffect(() => { ball.place({ x, y }, { shown, still, spring: motion.spring }); }, [ball, x, y, shown, drops, still, motion]);
+  const presence = useMoving(shown ? opacity.resting : opacity.hidden, { motion: motion.tone, still });
+  const tone = useMoving(look === 'mine' ? 1 : 0, { motion: motion.tone, still });
+  const scale = useMoving(grip && (held || moving) ? 1 + tasteMap.hold / disc : 1, { motion: motion.spring, still });
+  const down = useMoving(label?.down ?? 0, { motion: motion.spring, still });
+  const round = { width: disc, height: disc, borderRadius: disc / 2 };
   return (
-    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}>
-      <Plot size={size}>
-        {(side, axisX, axisY) => {
-          const at = centers.map((center) => PixelRatio.roundToNearestPixel((center * side) / size));
-          return (
-            <>
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0 }]}>
-                {cells.map(({ key, row, column, taste }) => (
-                  <Bead key={key} x={at[column]} y={at[row]} color={tasteColors[row][column]} size={historySize(tasteHistory, counts, taste)} from={least} largest={most}
-                    ratio={side / size} chosen still={still} />
-                ))}
-              </View>
-              {historySize(tasteHistory, counts, CENTER) >= goalFrom && <At x={at[1]} y={at[1]}><Goal size={goal} /></At>}
-              <AxisWords x={at} y={at} axisX={axisX} axisY={axisY} chosen={{ row: null, column: null }} still={still} />
-            </>
-          );
-        }}
-      </Plot>
+    <>
+      <At {...center} size={disc} front={behind ? 0 : look === 'guest' ? 1 : 2}>
+        {/* 未記録の丸は選んでいる人の分だけを出すので、人を替えたときに、途中を見せずに入れ替える。 */}
+        <Animated.View style={{ ...round, backgroundColor: look === 'idle' ? colors.faint : colors.accentFaint, opacity: look === 'idle' ? (shown ? opacity.resting : opacity.hidden) : presence, transform: [{ scale }] }}>
+          <Animated.View style={{ ...round, backgroundColor: colors.accent, opacity: tone }} />
+        </Animated.View>
+      </At>
+      {label && shown && (
+        <At {...center} size={disc} front={3}>
+          <Animated.View style={{ maxWidth: label.width, transform: [{ translateY: down }] }}>
+            <Word word={label.name} from={colors.text} to={colors.onAccent} on={label.lit} bold={label.bold} maxScale={tasteMap.names.scale} still={still} />
+          </Animated.View>
+        </At>
+      )}
+      {grip && <Grip {...grip} ball={ball} spot={{ x, y }} size={disc + 2 * tasteMap.reach} range={{ low, high }} onHold={setHeld} onLetGo={letGo} />}
+    </>
+  );
+}
+
+// 丸をつかむ範囲。四方に遊びを持つ縦横のスクロールで、触れた指はどの向きに動かしてもこのスクロールが取り、本文の送り・戻るスワイプ・タブのページ送りは始まらない。
+// スクロールの位置は丸の中心の計算（Ball）に入っているので、丸は指に付いて動く。動かさずに離したら、押した位置を onTap に渡す。
+// onHold は触れているか、onLetGo は指が離れたこと。つかんでいる途中でこの範囲がなくなったときも、手放して onLetGo を呼ぶ（スクロールの終わりは届かない）。
+function Grip({ ball, spot, size, range: { low, high }, onHold, onLetGo, onTap, onMove, onDrop }: GripInput & {
+  ball: Ball; spot: Spot; size: number; range: { low: number; high: number }; onHold: (held: boolean) => void; onLetGo: () => void;
+}) {
+  const { play } = useTheme().tasteMap;
+  const frame = useRef<HostInstance>(null);
+  const [offset] = useState(() => ball.start);
+  const [follow] = useState(() => Animated.event([{ nativeEvent: { contentOffset: { x: ball.pull.x, y: ball.pull.y } } }], { useNativeDriver: true, listener: ball.follow }));
+  useLayoutEffect(() => { ball.update({ low, high, onMove, onDrop: (at) => { onLetGo(); onDrop(at); } }); });
+  useLayoutEffect(() => () => { ball.cancel(); onLetGo(); }, [ball, onLetGo]);
+  const tap = (pageX: number, pageY: number) => {
+    const rect = frame.current?.getBoundingClientRect();
+    if (!rect) throw new Error('丸をつかむ範囲が置かれていません。');
+    onTap({ x: spot.x + pageX - rect.left - size / 2, y: spot.y + pageY - rect.top - size / 2 });
+  };
+  return (
+    <View ref={frame} accessibilityElementsHidden style={{ position: 'absolute', left: spot.x - size / 2, top: spot.y - size / 2, width: size, height: size, zIndex: 5 }}>
+      <Animated.ScrollView
+        horizontal
+        style={StyleSheet.absoluteFill}
+        contentContainerStyle={{ width: 2 * play + size, height: 2 * play + size }}
+        contentOffset={offset}
+        bounces={false}
+        // 指を離したら、惰性で動かさずに、その場で止める。そのあとの動きは、丸のばねが受け持つ。
+        // 横は、1 画素ごとの止まる位置のうち、離した所の隣で止める。縦には同じ決まりがないので、惰性で進む長さの倍率（React Native の型にない）を 0 にする。
+        snapToInterval={1 / PixelRatio.get()}
+        disableIntervalMomentum
+        {...{ experimental_endDraggingSensitivityMultiplier: 0 }}
+        scrollsToTop={false}
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={1}
+        onScroll={follow}
+        onScrollBeginDrag={ball.begin}
+        onScrollEndDrag={ball.end}
+      >
+        <Pressable accessible={false} onPressIn={() => onHold(true)} onPressOut={() => onHold(false)}
+          onPress={({ nativeEvent: { pageX, pageY } }) => tap(pageX, pageY)} style={StyleSheet.absoluteFill} />
+      </Animated.ScrollView>
     </View>
   );
 }
 
-// 中心を (x, y) に置いた、動かない丸。小さな印の粒に使う。color がなければ見えず、位置と大きさを測るためだけに置く。
-function Disc({ ref, x, y, size, color }: { ref?: Ref<HostInstance>; x: number; y: number; size: number; color?: string }) {
-  return <View ref={ref} style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: useTheme().radius.full, backgroundColor: color }} />;
+// これまでの味わい。味わいの図と同じ平面に、選んだ回数が多いほど大きい丸を置き、選んだことのない場所は灰色の点にする。
+// 開いたときに点からふくらむ。読むだけなので面を敷かず、全体を 1 つの要素として読み上げる。
+export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
+  const { colors, tasteHistory } = useTheme();
+  const still = useReduceMotion();
+  return (
+    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}>
+      <Plane size={tasteHistory.side}>
+        {({ centers }) => cells.map(({ key, row, column, taste }) => (
+          <Bead key={key} x={centers[column]} y={centers[row]} size={historySize(tasteHistory, counts, taste)} from={tasteHistory.least} largest={tasteHistory.most}
+            color={tasteCount(counts, taste) > 0 ? colors.accent : colors.faint} still={still} />
+        ))}
+      </Plane>
+    </View>
+  );
 }
 
-// 一覧に添える、これまでの味わいの小さな印。読み上げは置かれた場所の値が担う。
-export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) {
-  const { colors, tasteColors, tasteHistoryMark: mark } = useTheme();
+// 小さな印の、角の丸い地と十字の線。未記録（empty）では線を薄くする。tinted は、提案を反映するボタンの中で、ボタンに合わせた色にする。
+function MarkPlate({ empty, tinted = false }: { empty: boolean; tinted?: boolean }) {
+  const { colors, tasteMark: { side, radius, half, line } } = useTheme();
   return (
-    <View accessibilityElementsHidden style={{ width: mark.side, height: mark.side }}>
-      {cells.map(({ key, row, column, taste }) => (
-        <Disc key={key} x={mark.centers[column]} y={mark.centers[row]} size={historySize(mark, counts, taste)} color={tasteCount(counts, taste) > 0 ? tasteColors[row][column] : colors.faint} />
+    <View style={{ width: side, height: side, borderRadius: radius, backgroundColor: tinted ? colors.accentFaint : colors.surfacePressed }}>
+      <Axes side={side} half={half} line={line} color={empty ? colors.tick : colors.tickMajor} />
+    </View>
+  );
+}
+
+// 一覧に添える、これまでの味わいの小さな印。選んだことのある場所だけに、回数が多いほど大きい丸を置く。読み上げは置かれた場所の値が担う。
+export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) {
+  const { colors, tasteMark: { side, centers, history } } = useTheme();
+  return (
+    <View accessibilityElementsHidden style={{ width: side, height: side }}>
+      <MarkPlate empty={counts.length === 0} />
+      {cells.filter(({ taste }) => tasteCount(counts, taste) > 0).map(({ key, row, column, taste }) => (
+        <Disc key={key} x={centers[column]} y={centers[row]} size={historySize(history, counts, taste)} color={colors.accent} />
       ))}
     </View>
   );
 }
 
-// 一覧などに添える小さな印。図と同じ並びを縮め、味わいの粒だけに色を付ける。読み上げは置かれた場所のラベルが担う。
-// tinted は提案を反映するボタンの中の印で、薄い粒をそのボタンに合わせた色にする。
-// landing は、味わいの粒がほかの画面から飛んでくる印。ref は着地する粒で、waiting のあいだは場所だけを空け、着くとその粒はすぐに、残りは薄く現れる。
+// 一覧などに添える、味わいの図を縮めた小さな印。未記録では、丸を置かない。読み上げは置かれた場所のラベルが担う。
+// tinted は提案を反映するボタンの中の印。
+// landing は、味わいの丸がほかの画面から飛んでくる印。ref は着地する丸で、waiting のあいだは場所だけを空け、着くとその丸はすぐに、地と線は薄く現れる。
 export function TasteMark({ value, tinted = false, landing }: {
   value: TasteValue | null; tinted?: boolean; landing?: { ref: Ref<HostInstance>; waiting: boolean };
 }) {
-  const { colors, opacity, tasteColors, tasteMark: { beads, goal } } = useTheme();
-  const chosen = value && tasteCell(value);
-  const x = tasteAxis(beads, chosen?.column ?? null).centers;
-  const y = tasteAxis(beads, chosen?.row ?? null).centers;
-  const rest = cells.filter(({ taste }) => !sameTaste(value, taste)).map(({ key, row, column, taste }) => (
-    <Disc key={key} x={x[column]} y={y[row]} size={tasteSize(beads, value, taste)} color={tinted ? colors.accentFaint : colors.faint} />
-  ));
+  const { colors, opacity, tasteMark: { side, centers, disc } } = useTheme();
+  const cell = value && tasteCell(value);
+  const plate = <MarkPlate empty={cell === null} tinted={tinted} />;
   return (
-    <View accessibilityElementsHidden style={{ width: beads.side, height: beads.side }}>
-      {landing ? <Fade>{!landing.waiting && <>{rest}</>}</Fade> : rest}
-      {chosen && (
-        <View style={{ opacity: landing?.waiting ? opacity.hidden : opacity.resting }}>
-          <Disc ref={landing?.ref} x={x[chosen.column]} y={y[chosen.row]} size={beads.sizes[0][0]} color={tasteColors[chosen.row][chosen.column]} />
-          {sameTaste(value, CENTER) && <Disc x={x[1]} y={y[1]} size={goal} color={colors.tasteGoal} />}
+    <View accessibilityElementsHidden style={{ width: side, height: side }}>
+      {landing ? <Fade style={StyleSheet.absoluteFill}>{!landing.waiting && plate}</Fade> : plate}
+      {cell && (
+        <View style={[StyleSheet.absoluteFill, { opacity: landing?.waiting ? opacity.hidden : opacity.resting }]}>
+          <Disc ref={landing?.ref} x={centers[cell.column]} y={centers[cell.row]} size={disc} color={colors.accent} />
         </View>
       )}
     </View>

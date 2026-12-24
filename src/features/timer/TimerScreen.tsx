@@ -19,7 +19,7 @@ const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定では、条件と投目が、下書きを書き換える面に戻る。豆は選び直せない。
-// 味わいの粒が飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
+// 味わいの丸が飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
 function TimerBody({ state, pours }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null> }) {
   const theme = useTheme();
   const { timer, flight: { flying }, tasting, mark } = useTimerParts();

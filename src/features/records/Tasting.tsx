@@ -202,7 +202,7 @@ function WaitingDots({ selected }: { selected: boolean }) {
   );
 }
 
-// bean は招待に添える豆。bead は、図の自分の粒の位置を測るための枠。
+// bean は招待に添える豆。bead は、図の自分の丸の位置を測るための枠。
 export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   return (
     <View style={{ gap: useTheme().space.md }}>
@@ -212,7 +212,7 @@ export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: B
   );
 }
 
-// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ 3×3 の図。
+// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ図。
 function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invites, busy } = tasting;

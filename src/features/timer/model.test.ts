@@ -135,7 +135,7 @@ describe('タイマー画面の状態', () => {
     const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false };
     expect(chooseBean(running, added, [added, ...beans])).toBe(running);
   });
-  it('粒を飛ばすのは、用意がその一杯を前回とし、自分の味わいがあるときだけ', () => {
+  it('丸を飛ばすのは、用意がその一杯を前回とし、自分の味わいがあるときだけ', () => {
     const tasted = brew(5, 2, { tastes: own(1, 0) });
     const page: FinishedState = { status: 'finished', bean: beans[1], brew: brew(5, 2), people, session };
     expect(flightTaste(prepareTimer(beans, [tasted], beans[1]), page)).toEqual({ strength: 1, bias: 0 });

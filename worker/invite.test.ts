@@ -444,7 +444,6 @@ describe('入力ページ /i', () => {
     expect(page).toContain("$('title').textContent = bean || whose;");
     expect(page).toContain("$('whose').textContent = whose;");
     expect(page).toContain("$('to').textContent = to;");
-    expect(page).toContain('tag.firstChild.textContent = to;');
   });
 
   it('外部の資源を読まない', () => {
@@ -474,28 +473,21 @@ describe('入力ページ /i', () => {
   it('明暗の色が、アプリの色と一致する', () => {
     const names = {
       bg: 'background', fill: 'surface', ink: 'text', muted: 'textMuted', primary: 'primary', 'on-primary': 'onPrimary',
-      off: 'disabledSurface', 'on-off': 'disabledText', dot: 'tickMajor', faint: 'faint', danger: 'danger', goal: 'tasteGoal',
+      off: 'disabledSurface', 'on-off': 'disabledText', dot: 'tickMajor', faint: 'faint', danger: 'danger', accent: 'accent',
     } as const;
     const blocks = { light: /^:root\{color-scheme:light dark;([^}]+)\}$/m, dark: /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m };
     for (const scheme of ['light', 'dark'] as const) {
-      const { colors, tasteColors } = themes[scheme];
+      const { colors } = themes[scheme];
       const actual = Object.fromEntries([...page.match(blocks[scheme])![1].matchAll(/--([a-z0-9-]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
-      const expected = Object.fromEntries([
-        ...Object.entries(names).map(([name, key]) => [name, colors[key]]),
-        ...tasteColors.flatMap((row, r) => row.map((color, c) => [`t${r}${c}`, color])),
-      ]);
-      expect(actual).toEqual(expected);
+      expect(actual).toEqual(Object.fromEntries(Object.entries(names).map(([name, key]) => [name, colors[key]])));
       expect(page).toContain(`<meta name="theme-color" content="${colors.background}" media="(prefers-color-scheme: ${scheme})">`);
     }
   });
 
-  it('味わいの粒の並び・大きさ・ばねが、アプリの図と一致する', () => {
-    const { tasteMap, motion } = themes.light;
+  it('味わいの図の寸法とばねが、アプリの図と一致する', () => {
+    const { tasteMap: { inset, aside, clear, apart, arrow, point, near, hold, reach }, motion } = themes.light;
     const constant = (name: string) => JSON.parse(page.match(new RegExp(`^  const ${name} = (.+);$`, 'm'))![1]);
-    expect(constant('BEADS')).toEqual(tasteMap.beads);
-    expect(constant('SPRING')).toEqual(motion.tasteSpring);
-    expect(constant('POP')).toEqual(motion.tastePop);
-    expect(constant('TOUCH')).toBe(tasteMap.touch);
-    expect(constant('TAG_WIDTH')).toBe(tasteMap.tag.chosenWidth);
+    expect(constant('PLANE')).toEqual({ inset, aside, clear, apart, ...arrow, point, near, hold, reach });
+    expect(constant('SPRING')).toEqual(motion.spring);
   });
 });

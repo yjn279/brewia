@@ -2,10 +2,10 @@ import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
 // 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
-// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は提案・いま注いでいる最中だけに使う。味わいは tasteColors の 9 色で表す。
+// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
 const lightColors = {
   background: '#FFFCF8',
-  // surfacePressed は押しているあいだの面。
+  // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
   surface: '#F4EDE3',
   surfacePressed: '#E9DFD1',
   text: '#2B1A11',
@@ -17,19 +17,18 @@ const lightColors = {
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
-  // accentSurface は提案を反映するボタンの面、accentFaint はその中の味わいの小さな印の、選んでいない粒。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、反映するボタンの中の味わいの印の地。
   accentSurface: '#FAE8DB',
   accentFaint: '#E5BFA4',
   disabledSurface: '#EFE6DB',
   disabledText: '#746357',
   // tab は選んでいないタブ。
   tab: '#968577',
-  // tick はダイヤルの目盛り、tickMajor は数字を添える太い目盛りと、味わいを消す印。
+  // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#CCBDAE',
   tickMajor: '#8D7B6D',
-  // faint は味わいの小さな印の、選んでいない粒。tasteGoal は、味わいの真ん中（どちらもちょうどいい）の点。
+  // faint は、味わいの図の未記録の丸と、これまでの味わいの図で選んだことのない場所の点。
   faint: '#DCCFC1',
-  tasteGoal: '#FFF8F0',
   danger: '#A3352B',
 } as const;
 
@@ -54,22 +53,8 @@ const darkColors: ThemeColors = {
   tick: '#58493E',
   tickMajor: '#9A897B',
   faint: '#4B3D33',
-  tasteGoal: '#FFF8F0',
   danger: '#F0A08F',
 };
-
-// 味わいの 9 色。行は上から濃い・ちょうどいい・薄い、列は左から酸味・ちょうどいい・苦味。
-// CIELAB の L* が、縦にも横にも等間隔に変わる（docs/app.md の「味わいの色」）。
-const lightTasteColors = [
-  ['#B04221', '#893F19', '#66391F'],
-  ['#EC6E3B', '#C26A37', '#9D613A'],
-  ['#FFB27C', '#E4A271', '#C8926C'],
-] as const;
-const darkTasteColors = [
-  ['#BF4F2D', '#994B23', '#764325'],
-  ['#F47B4A', '#CD7442', '#AA6A40'],
-  ['#FFBE8E', '#EAAC7B', '#D09B74'],
-] as const;
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
 // 明暗の表示で同じ色を使う。
@@ -158,24 +143,20 @@ const shared = {
   // hold は、目盛りを送るスクロールの上下の遊び。ダイヤルに触れた指がこのスクロールに取られ、本文の縦のスクロールが始まらない。左右の遊びは gap。
   // spare は、速く払って描き直しが遅れても目盛りが途切れないように、画面の左右に余らせて描く長さ。
   dial: { height: 76, gap: 10, side: 52, axis: 28, label: 46, labelScale: 1.4, minor: 11, half: 17, major: 24, line: 1.5, mark: { width: 3.5, height: 36 }, hold: 1, spare: 400 },
-  // 味わいの図の大きさ（pt）。beads は粒の並び（意味は src/components/taste.ts の TasteBeads）で、正方形の一辺が side のときの値。touch は触れている粒の倍率、goal は真ん中の点の直径。
-  // axis は軸の言葉で、width は言葉の幅、gap は粒までのすき間、scale は拡大の上限。
-  // tag は名前の札で、gap は札のすき間、width・chosenWidth はほかの粒と選んだ粒の上で札を並べる幅、bead は札を置く粒の直径の下限、scale は拡大の上限。
+  // 味わいの図の大きさ（pt）。寸法の決め方は src/components/taste.ts の tastePlane。
+  // word は軸の言葉で、width は幅、scale は拡大の上限。inset は面の端から矢印の先まで、aside は矢印の線から軸の言葉まで、clear は軸の言葉から丸まで、apart は隣り合う丸どうしのすき間。
+  // arrow は矢印の線の太さ line と、先の長さ head。point は、丸をつかんでいるあいだに選べる場所を示す点の直径、near は丸を離すと収まる場所と、触れている場所の点の直径。
+  // hold は触れている丸に足す直径。reach は、丸をつかめる範囲が丸の外へ広がる長さ。play は、つかんだ丸を動かすスクロールの四方の遊びで、何度動かしても端に着かない長さ。
+  // behind は、真ん中にほかの人の丸があるときに、未記録の丸を右と下へずらす長さ（丸の直径に対する比）。names は丸の中の名前で、most は行数の上限、least はどの行にも入れる文字数、margin は丸の縁までの左右のすき間、scale は拡大の上限。
   tasteMap: {
-    beads: { side: 328, even: 104, evenCenters: [52, 164, 276], sizes: [[150, 84, 52], [84, 66, 44], [52, 44, 36]], centers: [[75, 201, 282], [42, 164, 286], [46, 127, 253]] },
-    touch: 1.08, goal: 12,
-    axis: { width: 26, gap: 8, scale: 1.6 },
-    tag: { paddingHorizontal: 9, paddingVertical: 2, gap: 3, width: 84, chosenWidth: 118, bead: 66, scale: 1.23 },
+    word: { width: 26, scale: 1.6 },
+    inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
+    names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // 味わいの小さな印の大きさ（pt）。名前の意味は tasteMap と同じ。
-  tasteMark: {
-    beads: { side: 28, even: 5, evenCenters: [4, 14, 24], sizes: [[14, 6, 4], [6, 5, 3.5], [4, 3.5, 3]], centers: [[7, 18, 25], [3, 14, 25], [3, 10, 21]] },
-    goal: 4,
-  },
-  // これまでの味わいの図と、一覧に添えるその小さな印の大きさ（pt）。side は粒を並べる正方形の一辺、centers は 3 つの行（か列）の中心。
-  // 粒の直径は、一度も選んでいなければ least、いちばん多く選んだ味わいで most。goal は真ん中の点の直径で、真ん中の粒が goalFrom 以上のときだけ出す。
-  tasteHistory: { side: 256, centers: [43, 128, 213], least: 10, most: 82, goal: 12, goalFrom: 36 },
-  tasteHistoryMark: { side: 28, centers: [4, 14, 24], least: 3, most: 9 },
+  // これまでの味わいの図の大きさ（pt）。side は一辺。丸の直径は、一度も選んでいない場所で least、いちばん多く選んだ味わいで most。
+  tasteHistory: { side: 300, least: 10, most: 56 },
+  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さ、centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
+  tasteMark: { side: 28, radius: 7, half: 10, line: 1.5, centers: [6, 14, 22], disc: 9, history: { least: 2.5, most: 7.5 } },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
@@ -184,7 +165,7 @@ const shared = {
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
   // 案内の大きさ（pt）。dot・dotCurrent はページの点と、いまのページの点の直径、dotGap は点の間。
   // gap は 1 文と部品の間で、conditions は条件の数字がタイマーと同じ高さに来る値、clock は時計の余白の分を詰めた値、least は画面が低いときの下限。
-  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の札が現れる間（ミリ秒）。
+  // hint は触れることを示すふくらみで、scale は大きさ、after はページに着いてからの間、every は繰り返しの間（ミリ秒）。arrival は、一緒に飲んだ人の丸が現れる間（ミリ秒）。
   guide: { dot: 6, dotCurrent: 10, dotGap: 8, gap: { conditions: 150, clock: 24, part: 48, least: 24 }, hint: { scale: 1.04, after: 800, every: 3000 }, arrival: 400 },
   radius,
   roastColors,
@@ -193,32 +174,30 @@ const shared = {
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
   // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は記録の一覧の日付と数字の列の幅。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconClear は味わいを消す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
-    iconMark: 14, iconSmall: 18, iconClear: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    iconMark: 14, iconSmall: 18, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
   // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
-  // tasteSpring は味わいの図の粒の位置と大きさを、tastePop は選んだ粒の大きさを動かすばね（Animated.spring の stiffness・damping・mass）。どちらも 0.5 秒ほどで止まり、tastePop のほうがよく弾む。
-  // flight は、味わいを確定して選んだ粒が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
-  // tasteWord は、軸の言葉の色が変わる長さ（ミリ秒）。
-  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと tastePop で戻る。
-  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。appearFrom は、あとから加わったものが現れ始めるときの大きさの倍率。
+  // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
+  // flight は、味わいを確定して選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
+  // tone は、味わいの丸と、その中の名前と、軸の言葉の色が変わる長さ（ミリ秒）。
+  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
+  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
   // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
-    tasteSpring: { stiffness: 260, damping: 22, mass: 1 },
-    tastePop: { stiffness: 260, damping: 17, mass: 1 },
-    flight: { stiffness: 180, damping: 22, mass: 1, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.1 },
-    tasteWord: 150,
+    spring: { stiffness: 260, damping: 30, mass: 1 },
+    flight: { stiffness: 180, damping: 26, mass: 1, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.1 },
+    tone: 150,
     press: { scale: 0.97, duration: 100 },
     fade: 200,
-    appearFrom: 0.8,
     wait: 400,
     pulse: 800,
     pulseLow: 0.5,
@@ -228,10 +207,10 @@ const shared = {
   layout: { stackFontScale: 1.4, nameFitLength: 12 },
 } as const;
 
-type Theme = typeof shared & { colors: ThemeColors; tasteColors: readonly (readonly string[])[]; scheme: 'light' | 'dark' };
+type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
 export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor';
 
 export const themes: Record<'light' | 'dark', Theme> = {
-  light: { ...shared, colors: lightColors, tasteColors: lightTasteColors, scheme: 'light' },
-  dark: { ...shared, colors: darkColors, tasteColors: darkTasteColors, scheme: 'dark' },
+  light: { ...shared, colors: lightColors, scheme: 'light' },
+  dark: { ...shared, colors: darkColors, scheme: 'dark' },
 };

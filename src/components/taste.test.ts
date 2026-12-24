@@ -1,7 +1,5 @@
 import { themes } from '../theme/tokens';
-import { describeHistory, describeTaste, historySize, sameTaste, tasteAxis, tasteCell, tasteFromCell, tasteSize, validateTaste, TASTE_INDICES, type TasteBeads, type TasteValue } from './taste';
-
-const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => [row, column] as const));
+import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteFromCell, tastePlane, validateTaste, TASTE_INDICES, type TasteValue } from './taste';
 
 describe('味わいの格子座標', () => {
   it.each([
@@ -54,104 +52,103 @@ describe('味わいの言い表し方', () => {
   });
 });
 
-const { tasteMap, tasteMark, size, space } = themes.light;
+const { tasteHistory, tasteMap, tasteMark, size, space, typography } = themes.light;
 
-describe('粒の直径', () => {
-  it('未記録は 9 つとも同じ', () => {
-    for (const [row, column] of cells) expect(tasteSize(tasteMap.beads, null, tasteFromCell(row, column))).toBe(104);
+// side は面の一辺、scale は軸の言葉の拡大の倍率。
+const planeAt = (side: number, scale: number) => {
+  const word = { width: tasteMap.word.width * scale, height: typography.overline.lineHeight * scale };
+  return { word, ...tastePlane({ ...tasteMap, word }, side) };
+};
+
+describe('味わいの面の寸法', () => {
+  it('幅 402 の画面では、直径 90 ほどの丸を、93 ほどの間で並べる', () => {
+    const { half, disc, centers, edges, words } = planeAt(402 - 2 * space.edge, 1);
+    expect(half).toBe(165);
+    expect(disc).toBeCloseTo(90.4, 1);
+    expect(centers.map(Math.round)).toEqual([88, 181, 274]);
+    expect(edges.map(Math.round)).toEqual([0, 134, 228, 362]);
+    expect(words).toEqual({ strong: { x: 206, y: 25 }, weak: { x: 206, y: 337 }, sour: { x: 29, y: 202 }, bitter: { x: 333, y: 202 } });
   });
 
-  it.each([
-    [[0, 0], [0, 0], 150], [[0, 0], [0, 1], 84], [[0, 0], [1, 1], 66], [[0, 0], [0, 2], 52], [[0, 0], [1, 2], 44], [[0, 0], [2, 2], 36],
-    [[1, 1], [1, 1], 150], [[1, 1], [2, 1], 84], [[1, 1], [2, 0], 66], [[2, 1], [0, 0], 44], [[2, 1], [0, 1], 52],
-  ])('%j を選ぶと、%j の粒は %s', ([row, column], [otherRow, otherColumn], expected) => {
-    expect(tasteSize(tasteMap.beads, tasteFromCell(row, column), tasteFromCell(otherRow, otherColumn))).toBe(expected);
+  // いちばん狭い画面は幅 320。
+  describe.each([[320, 1], [320, tasteMap.word.scale], [375, 1], [375, tasteMap.word.scale], [440, 1]])('幅 %s の画面で、軸の言葉が %s 倍のとき', (screen, scale) => {
+    const side = screen - 2 * space.edge;
+    const { word, half, disc, centers, edges, words } = planeAt(side, scale);
+    const spots = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ x: centers[column], y: centers[row] })));
+
+    it('どこに置いた丸も、軸の言葉に触れず、矢印の先に掛からない', () => {
+      for (const at of Object.values(words)) for (const spot of spots) {
+        const gap = Math.hypot(Math.max(0, Math.abs(spot.x - at.x) - word.width / 2), Math.max(0, Math.abs(spot.y - at.y) - word.height / 2)) - disc / 2;
+        expect(gap).toBeGreaterThanOrEqual(tasteMap.clear - 0.001);
+      }
+      expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(side / 2 - half + tasteMap.arrow.head);
+    });
+
+    it('隣り合う丸が重ならない', () => {
+      for (const index of [0, 1]) expect(centers[index + 1] - centers[index] - disc).toBeCloseTo(tasteMap.apart);
+    });
+
+    it('押せる範囲は一辺 44 以上ある', () => {
+      for (const index of TASTE_INDICES) expect(edges[index + 1] - edges[index]).toBeGreaterThanOrEqual(size.touch);
+    });
   });
 
-  it('行の差と列の差を入れ替えても同じ', () => {
-    for (const { beads } of [tasteMap, tasteMark]) for (const [row, column] of cells) expect(beads.sizes[row][column]).toBe(beads.sizes[column][row]);
+  it('離した所からいちばん近い場所に収まる', () => {
+    const { centers } = planeAt(362, 1);
+    expect(nearestTaste(centers, { x: 130, y: 140 })).toEqual({ strength: 0, bias: -1 });
+    expect(nearestTaste(centers, { x: 45, y: 317 })).toEqual({ strength: -1, bias: -1 });
+    expect(nearestTaste(centers, { x: 181, y: 181 })).toEqual({ strength: 0, bias: 0 });
   });
 });
 
-describe('粒の中心と押せる範囲の境目', () => {
-  it.each([
-    [null, [52, 164, 276], [0, 108, 220, 328]],
-    [0, [75, 201, 282], [0, 154.5, 249.5, 328]],
-    [1, [42, 164, 286], [0, 86.5, 241.5, 328]],
-    [2, [46, 127, 253], [0, 78.5, 173.5, 328]],
-  ])('選んだ番号 %s', (chosen, centers, edges) => {
-    expect(tasteAxis(tasteMap.beads, chosen)).toEqual({ centers, edges });
-  });
+describe('丸の中の名前', () => {
+  const { most, scale } = tasteMap.names;
 
-  it('ふくらんだ粒は、自分の押せる範囲からはみ出さない', () => {
-    for (const chosen of TASTE_INDICES) {
-      const { centers, edges } = tasteAxis(tasteMap.beads, chosen);
-      const radius = tasteMap.beads.sizes[0][0] / 2;
-      expect(centers[chosen] - radius).toBeGreaterThanOrEqual(edges[chosen]);
-      expect(centers[chosen] + radius).toBeLessThanOrEqual(edges[chosen + 1]);
-    }
+  it('入る人数までは全員を並べる', () => {
+    expect(namesInDisc(['自分'], '自分', most)).toEqual({ shown: ['自分'], rest: 0 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい'], 'はるか', most)).toEqual({ shown: ['自分', 'はるか', 'ゆい'], rest: 0 });
   });
-
-  it('いちばん狭い画面（幅 320）と最大の文字でも、押せる範囲は一辺 44 以上ある', () => {
-    const { beads, axis } = tasteMap;
-    const ratio = (320 - 2 * space.edge - axis.width * axis.scale - axis.gap) / beads.side;
-    for (const chosen of [null, ...TASTE_INDICES]) {
-      const { edges } = tasteAxis(beads, chosen);
-      for (const index of TASTE_INDICES) expect((edges[index + 1] - edges[index]) * ratio).toBeGreaterThanOrEqual(size.touch);
-    }
+  it('入らないときは、選んでいる人を残して、残りの人数をまとめる', () => {
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん'], 'れん', most)).toEqual({ shown: ['自分', 'れん'], rest: 2 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん', 'みお'], '自分', most)).toEqual({ shown: ['自分', 'はるか'], rest: 3 });
+    expect(namesInDisc(['自分', 'はるか', 'ゆい', 'れん'], 'みお', most)).toEqual({ shown: ['自分', 'はるか'], rest: 2 });
+    expect(namesInDisc(['自分', 'はるか'], 'はるか', 1)).toEqual({ shown: ['はるか'], rest: 1 });
+  });
+  it.each([[402, 1, 3], [375, 1, 3], [402, tasteMap.word.scale, 2], [375, tasteMap.word.scale, 2]])('幅 %s の画面で、文字が %s 倍のとき、3 文字の名前を %s 行まで並べる', (screen, fontScale, rows) => {
+    const text = Math.min(fontScale, scale);
+    const least = 3 * typography.caption.fontSize * text;
+    const { disc } = planeAt(screen - 2 * space.edge, fontScale);
+    expect(nameRows(disc, typography.caption.lineHeight * text, { most, least: least + 2 * tasteMap.names.margin })).toBe(rows);
+    expect(nameWidth(disc, typography.caption.lineHeight * text, rows) - 2 * tasteMap.names.margin).toBeGreaterThanOrEqual(least);
   });
 });
 
-// 粒どうしのすき間のいちばん小さい値と、正方形からのはみ出しのいちばん大きい値。tagged は名前の札を置く粒。
-function fit(beads: TasteBeads, value: TasteValue | null, tagged: readonly TasteValue[] = []) {
-  const chosen = value === null ? { row: null, column: null } : tasteCell(value);
-  const x = tasteAxis(beads, chosen.column).centers;
-  const y = tasteAxis(beads, chosen.row).centers;
-  const discs = cells.map(([row, column]) => {
-    const taste = tasteFromCell(row, column);
-    const smallest = tagged.some((other) => sameTaste(other, taste)) ? tasteMap.tag.bead : 0;
-    return { x: x[column], y: y[row], radius: Math.max(tasteSize(beads, value, taste), smallest) / 2 };
-  });
-  const gaps = discs.flatMap((disc, index) => discs.slice(index + 1).map((other) => Math.hypot(disc.x - other.x, disc.y - other.y) - disc.radius - other.radius));
-  const outs = discs.flatMap((disc) => [disc.radius - disc.x, disc.radius - disc.y, disc.x + disc.radius - beads.side, disc.y + disc.radius - beads.side]);
-  return { gap: Math.min(...gaps), out: Math.max(...outs) };
-}
-
-describe('粒の重なり', () => {
-  const values = [null, ...cells.map(([row, column]) => tasteFromCell(row, column))];
-
-  it.each(values)('%j のとき、どの粒に札を置いても、粒は 5 以上離れ、正方形に収まる', (value) => {
-    const every = cells.map(([row, column]) => tasteFromCell(row, column));
-    for (const first of every) for (const second of every) for (const third of every) {
-      const { gap, out } = fit(tasteMap.beads, value, [first, second, third]);
-      expect(gap).toBeGreaterThanOrEqual(5);
-      expect(out).toBeLessThanOrEqual(0);
-    }
+describe('味わいの小さな印', () => {
+  it.each([['選んだ丸', tasteMark.disc], ['これまでの味わいの丸', tasteMark.history.most]])('%s が、角の丸い地からはみ出さない', (_, disc) => {
+    const { side, radius, centers } = tasteMark;
+    expect(centers[1]).toBe(side / 2);
+    expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(0);
+    expect(centers[2] + disc / 2).toBeLessThanOrEqual(side);
+    expect(Math.hypot(radius - centers[0], radius - centers[0]) + disc / 2).toBeLessThanOrEqual(radius);
   });
 
-  it.each(values)('小さな印でも、%j のとき、粒は重ならず、正方形に収まる', (value) => {
-    const { gap, out } = fit(tasteMark.beads, value);
-    expect(gap).toBeGreaterThan(0);
-    expect(out).toBeLessThanOrEqual(0);
+  it('これまでの味わいの丸は、隣どうしで重ならない', () => {
+    expect(tasteMark.centers[1] - tasteMark.centers[0]).toBeGreaterThan(tasteMark.history.most);
   });
 });
 
 describe('これまでの味わい', () => {
-  const { tasteHistory, tasteHistoryMark } = themes.light;
   const at = (strength: number, bias: number, count: number) => ({ taste: { strength, bias }, count });
   const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
 
-  it('粒の面積は、選んだ回数に比例して点より大きくなり、いちばん多い味わいで most になる', () => {
-    expect(historySize(tasteHistory, counts, { strength: 1, bias: -1 })).toBe(82);
-    expect(historySize(tasteHistory, counts, { strength: 0, bias: 0 })).toBeCloseTo(10 + 72 * Math.sqrt(3 / 5));
+  it('丸の面積は、選んだ回数に比例して点より大きくなり、いちばん多い味わいで most になる', () => {
+    expect(historySize(tasteHistory, counts, { strength: 1, bias: -1 })).toBe(56);
+    expect(historySize(tasteHistory, counts, { strength: 0, bias: 0 })).toBeCloseTo(10 + 46 * Math.sqrt(3 / 5));
     expect(historySize(tasteHistory, counts, { strength: 1, bias: 1 })).toBe(10);
     expect(historySize(tasteHistory, [], { strength: 0, bias: 0 })).toBe(10);
   });
-  it.each([tasteHistory, tasteHistoryMark])('いちばん大きい粒が並んでも、重ならず、正方形に収まる', ({ side, centers, most }) => {
-    expect(centers[1] - centers[0]).toBeGreaterThan(most);
-    expect(centers[2] - centers[1]).toBeGreaterThan(most);
-    expect(centers[0] - most / 2).toBeGreaterThanOrEqual(-0.5);
-    expect(centers[2] + most / 2).toBeLessThanOrEqual(side + 0.5);
+  it('いちばん大きい丸が並んでも、重ならず、味わいの図の丸より大きくならない', () => {
+    expect(tasteHistory.most).toBeLessThanOrEqual(planeAt(tasteHistory.side, 1).disc);
   });
   it('多い順に、回数を添えて読み上げる', () => {
     expect(describeHistory(counts)).toBe('濃い、酸味が 5 回、どちらもちょうどいいが 3 回、薄いが 1 回');

@@ -18,7 +18,7 @@ type TimerParts = {
   tasting: Tasting | null;
   // 「確定」。書き換えがあれば下書き全体を保存して知らせ、保存できたか、書き換えがなければ then を行う。
   confirm: (then: () => void) => void;
-  // bead は味わいの図の自分の粒、mark は使う豆の面の前回の味わいの印の中の自分の粒。
+  // bead は味わいの図の自分の丸、mark は使う豆の面の前回の味わいの印の中の丸。
   bead: RefObject<HostInstance | null>;
   mark: RefObject<HostInstance | null>;
 };

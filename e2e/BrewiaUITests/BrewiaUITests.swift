@@ -215,7 +215,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("抽出に戻る"))
         assertShown([button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
         tap(button("どちらもちょうどいい"))
-        assertShown([button("味わいを消す")], above: button("確定"))
+        assertShown([button("薄い")], above: button("確定"))
         tap("確定")
         settled(element("使う豆"))
         XCTAssertEqual(element("使う豆").frame.minY, before[0].minY, accuracy: 1, "次の一杯の用意が本文の上端から見える")
@@ -262,16 +262,16 @@ final class BrewiaUITests: AppTestCase {
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
         reveal(button("薄い"))
-        let center = settled(button("どちらもちょうどいい"))
-        let end = button("酸味").frame
-        drag(from: CGPoint(x: center.midX, y: center.midY), to: CGPoint(x: end.midX, y: end.midY), seconds: 1)
-        XCTAssertEqual(selectedTastes, [], "引いただけでは選ばれない")
-        XCTAssertTrue(button("確定").isHittable && button("抽出に戻る").exists && !button("記録を追加").exists, "味わいの画面のまま")
-        // 選んだ味わいを消し、何も書いていない状態で確定する。
+        var from = "どちらもちょうどいい"
+        for taste in ["苦味", "酸味"] {
+            dragBall(from: from, to: taste, seconds: 1)
+            waitUntil("丸を引いて「\(taste)」を選ぶ") { selectedTastes == [taste] }
+            XCTAssertTrue(button("確定").isHittable && button("抽出に戻る").exists && !button("記録を追加").exists, "味わいの画面のまま")
+            from = taste
+        }
+        // 選んだ味わいを取り消し、何も書いていない状態で確定する。
         tap(button("酸味"))
-        waitUntil("「酸味」が選ばれている") { selectedTastes == ["酸味"] }
-        tap("味わいを消す")
-        waitUntil("味わいが消えている") { selectedTastes == [] }
+        waitUntil("味わいが取り消されている") { selectedTastes == [] }
         tap("確定")
         settled(button("開始"))
         waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
@@ -636,7 +636,8 @@ final class BrewiaUITests: AppTestCase {
         type("戻っても残る", into: "メモ")
         tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
-        swipeBack(from: button("濃い"))
+        // 丸は「濃い」にあるので、図の上でも、丸のない高さから引けば戻る。
+        swipeBack(from: button("薄い"))
         settled(button("湯温"))
         XCTAssertFalse(button("破棄して戻る").exists, "破棄の確認を出さない")
         XCTAssertEqual(value(button("湯温")), "89 度")
@@ -976,33 +977,57 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 味わいの図
 
-    /// 9 つの味わいをどこからでも選び直せ、選んだ味わいをもう一度押しても変わらず、「味わいを消す」で未記録に戻る。
+    /// 味わいの場所 from に置いた丸をつかみ、to の場所まで seconds 秒で引く。
+    func dragBall(from: String, to: String, seconds: Double) {
+        let start = settled(button(from)), end = button(to).frame
+        drag(from: CGPoint(x: start.midX, y: start.midY), to: CGPoint(x: end.midX, y: end.midY), seconds: seconds)
+    }
+
+    /// 9 つの味わいをどこからでも選び直せ、選んだ味わいをもう一度押すと未記録に戻る。未記録の丸を押すと「どちらもちょうどいい」に決まる。
     func testTasteSelection() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
         XCTAssertEqual(selectedTastes, [])
-        XCTAssertFalse(button("味わいを消す").exists)
         for taste in tastes.joined() {
             tap(button(taste))
             waitUntil("「\(taste)」だけが選ばれている") { selectedTastes == [taste] }
         }
-        tap(button("薄い、苦味"))
-        XCTAssertEqual(selectedTastes, ["薄い、苦味"])
-        tap("味わいを消す")
-        waitUntil("味わいが消えている") { selectedTastes == [] && !button("味わいを消す").exists }
+        for taste in ["薄い、苦味", "どちらもちょうどいい"] {
+            if selectedTastes.isEmpty { tap(button(taste)) }
+            waitUntil("「\(taste)」が選ばれている") { selectedTastes == [taste] }
+            tap(button(taste))
+            waitUntil("「\(taste)」が取り消されている") { selectedTastes == [] }
+        }
     }
 
-    /// 図の上から縦に引くと本文が送られ、味わいは変わらない。
+    /// 丸をつかんで、ゆっくりでも速くでも、どの向きにも動かせる。本文は送られず、前の画面へも戻らない。元の場所に戻して離しても、取り消しにならない。
+    func testDragTaste() throws {
+        try launch(Sample.full)
+        openRecord("ニエリ")
+        let place = settled(button("どちらもちょうどいい"))
+        var from = "どちらもちょうどいい"
+        for (taste, seconds) in [("濃い、酸味", 0.8), ("薄い、酸味", 0.12), ("薄い、苦味", 0.8), ("濃い、苦味", 0.12), ("酸味", 0.4), ("苦味", 0.12), ("濃い", 0.4), ("薄い", 0.12), ("どちらもちょうどいい", 0.4)] {
+            dragBall(from: from, to: taste, seconds: seconds)
+            waitUntil("丸を引いて「\(taste)」を選ぶ") { selectedTastes == [taste] }
+            assertSameFrame(settled(button("どちらもちょうどいい")), place, "本文が送られない")
+            from = taste
+        }
+        drag(from: CGPoint(x: place.midX, y: place.midY), to: CGPoint(x: place.midX + 25, y: place.midY - 25), seconds: 0.4)
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(selectedTastes, ["どちらもちょうどいい"], "元の場所に戻しても取り消さない")
+    }
+
+    /// 丸の外から縦に引くと本文が送られ、味わいは変わらない。
     func testScrollFromTaste() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
-        for selected in [[], ["濃い"]] {
+        for selected in [[], ["濃い、酸味"]] {
             for taste in selected { tap(button(taste)) }
             waitUntil("\(selected) が選ばれている") { selectedTastes == selected }
             for direction in [-1.0, 1.0] {
-                let start = settled(button("どちらもちょうどいい"))
+                let start = settled(button("苦味"))
                 drag(from: CGPoint(x: start.midX, y: start.midY), to: CGPoint(x: start.midX, y: start.midY + direction * 150), seconds: 0.6)
-                XCTAssertGreaterThan((settled(button("どちらもちょうどいい")).midY - start.midY) * direction, 50, "本文が送られる")
+                XCTAssertGreaterThan((settled(button("苦味")).midY - start.midY) * direction, 50, "本文が送られる")
                 XCTAssertEqual(selectedTastes, selected)
             }
         }

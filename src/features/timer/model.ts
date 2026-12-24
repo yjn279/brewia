@@ -31,7 +31,7 @@ export function previousBrew(state: ReadyState): Brew | undefined {
   return latestBrew(brewsOfBean(state.brews, beanIdOf(state.bean)));
 }
 
-// 味わいの「確定」のあと、次の一杯の用意へ飛ばす粒の味わい。飛ばすのは、自分の味わいがあり、いまの用意がその一杯を前回とするときだけ。
+// 味わいの「確定」のあと、次の一杯の用意へ飛ばす丸の味わい。飛ばすのは、自分の味わいがあり、いまの用意がその一杯を前回とするときだけ。
 export function flightTaste(state: TimerState, { brew }: FinishedState): Taste | null {
   const previous = state.status === 'ready' ? previousBrew(state) : undefined;
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
