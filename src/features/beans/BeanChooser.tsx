@@ -11,7 +11,7 @@ import { BeanForm, useBeanForm } from './BeanForm';
 type ChooseBean = { bean: Bean | null; beans: Bean[]; brews: readonly Brew[]; onChoose: (bean: Bean | null, beans: Bean[]) => void };
 
 // 使う豆の面。豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
-// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ粒が飛んでくるとき。locked は選び直せない間。
+// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
 export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
   previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean;
 }) {

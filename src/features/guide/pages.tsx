@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { CellRow, ConditionCells, Fade, Icon, NumberCell, PourTable, QrCode, TasteMap, TasteMark } from '@/components';
 import { conditionFields, type ConditionField } from '@/components/conditions';
@@ -78,26 +78,10 @@ export function TastePage({ current, hint, onTouch, self, taste, onChange }: Pag
   const theme = useTheme();
   return (
     <Page say="飲んだら、1 回押す" gap={theme.guide.gap.part} current={current}>
-      <View onTouchStart={onTouch}>
-        <TasteMap people={[{ name: personLabel(self), taste }]} selected={0} onChange={onChange} />
-        {hint && taste === null && <BeadHint />}
-      </View>
+      <Hint on={hint && taste === null}>
+        <View onTouchStart={onTouch}><TasteMap people={[{ name: personLabel(self), taste }]} selected={0} onChange={onChange} /></View>
+      </Hint>
     </Page>
-  );
-}
-
-// 真ん中の左の粒のふくらみ。未記録の図の粒と同じ位置・大きさ・色の丸を重ねる。
-function BeadHint() {
-  const { space, radius, tasteColors, tasteMap: { axis, beads } } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const left = axis.width * Math.min(fontScale, axis.scale) + axis.gap;
-  const ratio = (width - 2 * space.edge - left) / beads.side;
-  const at = (center: number) => PixelRatio.roundToNearestPixel(center * ratio);
-  const diameter = beads.even * ratio;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: left + at(beads.evenCenters[0]) - diameter / 2, top: at(beads.evenCenters[1]) - diameter / 2 }}>
-      <Hint on><View style={{ width: diameter, height: diameter, borderRadius: radius.full, backgroundColor: tasteColors[1][0] }} /></Hint>
-    </View>
   );
 }
 

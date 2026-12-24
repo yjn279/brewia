@@ -24,7 +24,7 @@ type Timer = ReturnType<typeof useTimer>;
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定（tasting がある）では、条件と投目が、tasting の下書きを書き換える面に戻る。豆は選び直せない。
-// landing は、味の評価のページから粒が飛んでくる印。飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
+// landing は、味の評価のページから丸が飛んでくる印。飛んでいるあいだは、印の残りと提案を出さず、着いてから現す。
 function TimerBody({ state, timer, pours, landing, tasting }: {
   state: ReadyState | RunningState | FinishedState; timer: Timer; pours: RefObject<HostInstance | null>;
   landing?: ComponentProps<typeof BeanChooser>['landing']; tasting?: Tasting;
@@ -65,7 +65,7 @@ type Confirm = { busy: boolean; blocked: boolean };
 // 下の帯の「確定」は、書き換えがあれば下書き全体を保存して知らせ、なければ保存せずに、抽出の確定なら味の評価のページへ、味の評価のページなら次の一杯の用意へ移す。
 // 誤りのある欄がある間と、処理中は押せない。保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。
 // 抽出の確定で保存した抽出は、以後の比べの基準にする。2 つのページを行き来すると、新しいページの中身が薄く現れる。
-// onTasted は、味の評価のページの「確定」を終えたときに呼ぶ。bead はそのページの図の自分の粒。
+// onTasted は、味の評価のページの「確定」を終えたときに呼ぶ。bead はそのページの図の自分の丸。
 function FinishedBrew({ state, timer, page, setPage, onTasted, pours, bead, confirmRef, setConfirm }: {
   state: FinishedState; timer: Timer; page: 'brew' | 'taste'; setPage: (page: 'brew' | 'taste') => void; onTasted: () => void;
   pours: RefObject<HostInstance | null>; bead: RefObject<HostInstance | null>;

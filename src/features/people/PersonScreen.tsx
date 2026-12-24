@@ -118,7 +118,7 @@ function PersonDetail({ id, people, data, onChanged }: { id: number; people: Per
         )}
         {self && (
           <View style={{ gap: theme.space.sm }}>
-            <ListRow title="使い方" leading={<View style={{ width: theme.tasteHistoryMark.side, alignItems: 'center' }}><Icon name="help" /></View>} onPress={() => router.push('/guide')} />
+            <ListRow title="使い方" leading={<View style={{ width: theme.tasteMark.side, alignItems: 'center' }}><Icon name="help" /></View>} onPress={() => router.push('/guide')} />
             {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
           </View>
         )}
