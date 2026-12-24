@@ -842,6 +842,102 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "最初の豆" }
     }
 
+    // MARK: 写真からの読み取り
+
+    /// 写真の中から、label の条件に合う写真を選んで読み取る。
+    /// 写真を選ぶ画面は別のプロセスが出していて、写真が押せるかを XCTest が判定できないので、位置が止まるのを待って、その真ん中を押す。
+    func readPhoto(where label: NSPredicate, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("写真から読み取る"), file: file, line: line)
+        tap(button("写真から選ぶ"), file: file, line: line)
+        /// 要素の位置が止まるまで待ち、その真ん中を押す。
+        func tapCenter(_ what: String, _ element: XCUIElement) {
+            var frame = CGRect.null
+            waitUntil(what, file: file, line: line) {
+                guard element.exists else { return false }
+                let last = frame
+                frame = element.frame
+                if frame == last { return true }
+                Thread.sleep(forTimeInterval: 0.3)
+                return false
+            }
+            tap(x: frame.midX, y: frame.midY)
+        }
+        // 写真の上に iOS が出す説明は、大きな文字では写真を画面の外へ押し出すので、あれば閉じる。
+        let notice = app.otherElements["PXGSingleViewContainerView_AX"].buttons["閉じる"].firstMatch
+        if notice.waitForExistence(timeout: 3) { tapCenter("説明が出る", notice) }
+        tapCenter("写真が並ぶ", app.images.matching(label).firstMatch)
+    }
+
+    /// year 年に撮ったことにしてある見本の写真（e2e/photos。袋は 2001 年、豆は 2002 年）を読み取る。
+    func readPhoto(_ year: Int, file: StaticString = #filePath, line: UInt = #line) {
+        readPhoto(where: NSPredicate(format: "label CONTAINS %@", "\(year)年"), file: file, line: line)
+    }
+
+    /// 袋の写真から欄が埋まり、自分で書いた内容は残る。直して確定できる。
+    func testReadBagPhoto() throws {
+        try launch(Sample.empty)
+        openTab("豆")
+        tap("豆を追加")
+        type("行きつけの店", into: "ロースター")
+        closeKeyboard(besides: "ロースター")
+        readPhoto(2001)
+        waitUntil("袋の文字が欄に入る") { value(field("名前")) == "エチオピア イルガチェフェ コチャレ" }
+        XCTAssertEqual(value(field("ロースター")), "行きつけの店", "自分で書いた内容は変わらない")
+        for (label, expected) in [("地域", "イルガチェフェ"), ("農園", "コチャレ農協"), ("品種", "在来種"), ("メモ", "ジャスミン、レモン、紅茶")] {
+            XCTAssertEqual(value(field(label)), expected, label)
+        }
+        for (label, expected) in [("生産国", "エチオピア"), ("焙煎度", "ライト"), ("精製方法", "ウォッシュド")] {
+            XCTAssertEqual(value(button(label)), expected, label)
+        }
+        type("2", into: "名前")
+        closeKeyboard(besides: "名前")
+        tap("確定")
+        settled(element(containing: "エチオピア イルガチェフェ コチャレ2。行きつけの店。エチオピア。ライト"))
+    }
+
+    /// 豆の写真から焙煎度を見積もり、そのことを知らせる。袋の写真を読むと袋の内容に入れ替わり、手で選んだ焙煎度は変わらない。
+    func testReadBeansPhoto() throws {
+        try launch(Sample.empty)
+        openNewBean()
+        readPhoto(2002)
+        settled(element("焙煎度を「シティ」にしました"))
+        tap(app.alerts.buttons["閉じる"])
+        waitUntil("豆の色から焙煎度が決まる") { value(button("焙煎度")) == "シティ" }
+        XCTAssertEqual(value(field("名前")), "")
+        readPhoto(2001)
+        waitUntil("袋に書かれた焙煎度に入れ替わる") { value(button("焙煎度")) == "ライト" }
+        tap(button("焙煎度"))
+        tap("ハイ")
+        readPhoto(2002)
+        settled(element("読み取った内容を入れる欄がありません"))
+        tap(app.alerts.buttons["閉じる"])
+        settled(button("写真から読み取る"))
+        XCTAssertEqual(value(button("焙煎度")), "ハイ")
+        tap("確定")
+        waitUntil("写真から登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")).hasPrefix("エチオピア イルガチェフェ コチャレ") }
+    }
+
+    /// カメラを許可していないときと、豆の写っていない写真では、知らせるだけで、書いたものは残る。
+    func testPhotoNotReadable() throws {
+        app.resetAuthorizationStatus(for: .camera)
+        try launch(Sample.empty)
+        openTab("豆")
+        tap("豆を追加")
+        type("手で書く豆", into: "名前")
+        tap(button("写真から読み取る"))
+        tap(button("カメラで撮る"))
+        tap(XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["許可しない"])
+        settled(element("カメラを使えません"))
+        tap(app.alerts.buttons["閉じる"])
+        // シミュレータに初めから入っている風景の写真。
+        readPhoto(where: NSPredicate(format: "label CONTAINS '年' AND NOT label CONTAINS '2001年' AND NOT label CONTAINS '2002年'"))
+        settled(element("豆の情報を見つけられませんでした"))
+        tap(app.alerts.buttons["閉じる"])
+        XCTAssertEqual(value(field("名前")), "手で書く豆")
+        tap("確定")
+        settled(button("手で書く豆"))
+    }
+
     // MARK: 記録
 
     func testAddRecordAfterwards() throws {
@@ -1969,7 +2065,12 @@ final class BrewiaUITests: AppTestCase {
             capture("choose-bean", showing: button("豆を追加"))
             tap("豆を追加")
             capture("choose-bean-new", showing: button("確定"))
+            // 写真から欄を埋めたところを撮る。
+            readPhoto(2001)
+            waitUntil("袋の文字が欄に入る") { value(field("名前")) != "" }
+            capture("choose-bean-photo", showing: button("確定"))
             tap("閉じる")
+            tap("破棄して戻る")
             settled(button("開始"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))

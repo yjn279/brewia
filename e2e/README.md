@@ -33,4 +33,5 @@ E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testT
 ## テストの直し方
 
 - テストは `BrewiaUITests/BrewiaUITests.swift` にあり、要素を読み上げのラベルで探します。画面の言葉や流れを変えたら、同じ変更でテストも直します。
+- 写真から読み取るテストの見本は `photos/` にあります。自分で描いた架空の袋（`bag.jpg`）と豆（`beans.jpg`）で、写真を選ぶ画面で見分けるために、撮影日を 2001 年と 2002 年にしてあります。`run.sh` がシミュレータの写真に入れます。
 - 見本のデータは `BrewiaUITests/Sample.swift` にあります。版 1 の形で書いてあり、いまの版へはアプリが起動時に移すので、データベースの版を上げても書き換えません。

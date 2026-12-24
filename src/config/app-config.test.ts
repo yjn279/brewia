@@ -50,6 +50,11 @@ describe('ストア公開の設定', () => {
     expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
   });
 
+  it('カメラと写真を使うわけを日本語で伝え、マイクは使わない', () => {
+    const [, permissions] = expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-image-picker') as [string, Record<string, unknown>];
+    expect(permissions).toEqual({ cameraPermission: expect.stringMatching(/[ぁ-ん]/), photosPermission: expect.stringMatching(/[ぁ-ん]/), microphonePermission: false });
+  });
+
   it('アイコンが、明るい表示・暗い表示・色合いを合わせた表示の 3 つある', () => {
     expect(expo.ios.icon).toEqual({ light: './assets/icon.png', dark: './assets/icon-dark.png', tinted: './assets/icon-tinted.png' });
   });

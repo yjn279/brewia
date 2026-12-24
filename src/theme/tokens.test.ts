@@ -59,9 +59,6 @@ function lightness(hex: string): number {
   return 116 * f - 16;
 }
 
-// 焙煎度ごとの基準の L*。62 から 20 まで 6 ずつ等間隔に下げる（docs/app.md の「焙煎度の色」）。
-const roastLightness = { light: 62, cinnamon: 56, medium: 50, high: 44, city: 38, full_city: 32, french: 26, italian: 20 };
-
 describe('焙煎度の色', () => {
   const { roastColors } = themes.light;
 
@@ -70,12 +67,9 @@ describe('焙煎度の色', () => {
     expect(themes.dark.roastColors).toBe(roastColors);
   });
 
-  it.each(ROASTS.map((roast) => roast.id))('%s の L* が基準と ±0.5 以内で一致する', (id) => {
-    expect(Math.abs(lightness(roastColors[id]) - roastLightness[id])).toBeLessThanOrEqual(0.5);
-  });
-
-  it('ライトからイタリアンへ単調に暗くなる', () => {
-    const values = ROASTS.map((roast) => lightness(roastColors[roast.id]));
-    for (let index = 1; index < values.length; index += 1) expect(values[index]).toBeLessThan(values[index - 1]);
+  // 基準の L* は 62 から 20 まで 6 ずつ等間隔に下がる（docs/app.md の「焙煎度の色」）。
+  it.each(ROASTS.map((roast, index) => [roast.id, roast.lightness, 62 - 6 * index] as const))('%s の L* が基準と ±0.5 以内で一致する', (id, base, expected) => {
+    expect(base).toBe(expected);
+    expect(Math.abs(lightness(roastColors[id]) - base)).toBeLessThanOrEqual(0.5);
   });
 });

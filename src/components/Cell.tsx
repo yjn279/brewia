@@ -1,7 +1,9 @@
 import { Children, createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useTheme } from '../theme';
+import { AppText, useTextScale } from './AppText';
 import { Fade } from './Fade';
+import { Icon } from './Icon';
 
 // 面を並べた組。2pt のすき間で割り、組の外側の角だけを大きく丸める。面が 1 つだけでも組に入れる。
 export function CellGroup({ children }: { children: ReactNode }) {
@@ -17,6 +19,21 @@ export function CellRow({ children }: { children: ReactNode }) {
   return (
     <View style={{ flexDirection: stacked ? 'column' : 'row', gap: theme.space.hair }}>
       {Children.map(children, (cell) => cell && <View style={stacked ? undefined : { flex: 1 }}>{cell}</View>)}
+    </View>
+  );
+}
+
+// 値が写真から入ったままの欄の、読み上げのヒント。
+export const FROM_PHOTO = '写真から読み取った内容です';
+
+// 欄の面の上に出す名前。missing は埋める必要のある空の欄で、本文の色で太く出す。selected は濃い面の上のとき。fromPhoto は値が写真から入ったままの欄で、右にカメラの印を添える。
+export function FieldName({ label, missing = false, selected = false, fromPhoto = false }: { label: string; missing?: boolean; selected?: boolean; fromPhoto?: boolean }) {
+  const theme = useTheme();
+  const scale = useTextScale('caption');
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
+      <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : selected ? 'selectedMuted' : 'textMuted'}>{label}</AppText>
+      {fromPhoto && <Icon name="photo" size="mark" scale={scale} />}
     </View>
   );
 }
