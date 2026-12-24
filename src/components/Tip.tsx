@@ -7,7 +7,7 @@ import { Fold, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
 import { BASICS, finishTip, useTip, type TipId } from './tips';
 
-// 文。2 つに分けたものは、2 行にする。
+// 文。2 つに分けたものは、2 行にする。文字を標準より大きくしているときは、分けずに続ける。
 const texts: Record<TipId, readonly string[]> = {
   number: ['タップして豆やお湯の量を決めます'],
   dial: ['左右に回すと数字が変わります'],
@@ -125,7 +125,7 @@ function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'u
             flexDirection: 'row', alignItems: 'center', gap: tip.between, alignSelf: align, ...(margin && { [margin]: out }),
             paddingVertical: tip.inset, paddingHorizontal: space.lg, borderRadius: radius.outer, backgroundColor: colors.tip,
           }}>
-          <AppText variant="button" tone="onTip">{lines.join('\n')}</AppText>
+          <AppText variant="button" tone="onTip">{lines.join(textScale > 1 ? '' : '\n')}</AppText>
           <Icon name="close" tone="onTip" size="mark" scale={textScale} />
         </Pressable>
       </View>

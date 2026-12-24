@@ -180,7 +180,7 @@ const shared = {
   qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
   // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸み、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
   // corner は、矢印の真ん中から本体の端までの、いちばん短い長さ。read は、文を読めるだけの長さ（ミリ秒）。
-  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2 }, inset: 10, between: 10, from: 0.8, corner: 23, read: 3000 },
+  tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2 }, inset: 10, between: 10, from: 0.8, corner: 26, read: 3000 },
   radius,
   roastColors,
   typography,
