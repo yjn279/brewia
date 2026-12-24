@@ -11,18 +11,16 @@ import { TasteMark } from './TasteMap';
 // 国旗と焙煎度の色の見本は目印だけで、読み上げからは隠す。言葉は国名・焙煎度名が担う。
 const hidden = { accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
-// 生産国の国旗。選択欄で国名の前に添える。国旗を持たない国（ブレンド）では何も出さない。
+// 生産国の国旗。選択欄で国名の前に添える。
 export function CountryFlag({ country }: { country: CountryId }) {
-  const { flag } = countryOf(country);
-  return flag === null ? null : <AppText {...hidden}>{flag}</AppText>;
+  return <AppText {...hidden}>{countryOf(country).flag}</AppText>;
 }
 
-// 一覧の行の左に置く、生産国の国旗。国旗がなければ（ブレンド、国が分からない豆、豆なし）、うすい豆のアイコンを置く。
+// 一覧の行の左に置く、生産国の国旗。生産国を書いていない豆と豆なし（null）では、うすい豆のアイコンを置く。
 export function CountryMark({ country }: { country: CountryId | null }) {
-  const flag = country && countryOf(country).flag;
   return (
     <View {...hidden} style={{ minWidth: useTheme().typography.flag.fontSize, alignSelf: 'flex-start', alignItems: 'center' }}>
-      {flag ? <AppText variant="flag">{flag}</AppText> : <Icon name="beans" tone="tab" />}
+      {country ? <AppText variant="flag">{countryOf(country).flag}</AppText> : <Icon name="beans" tone="tab" />}
     </View>
   );
 }

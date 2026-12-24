@@ -498,7 +498,7 @@ describe('入力ページ /i', () => {
 
   it('生産国と焙煎度の言葉と色が、アプリの選択肢と一致する', () => {
     const table = (name: string) => JSON.parse(page.match(new RegExp(`^  const ${name} = (\\{[^;]+\\});$`, 'm'))![1]);
-    expect(table('COUNTRIES')).toEqual(Object.fromEntries(COUNTRIES.map(({ id, label, flag }) => [id, flag === null ? label : `${flag} ${label}`])));
+    expect(table('COUNTRIES')).toEqual(Object.fromEntries(COUNTRIES.map(({ id, label, flag }) => [id, `${flag} ${label}`])));
     expect(table('ROASTS')).toEqual(Object.fromEntries(ROASTS.map(({ id, label }) => [id, [themes.light.roastColors[id], `${label}ロースト`]])));
   });
 

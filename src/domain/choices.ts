@@ -1,5 +1,5 @@
 // 保存値は安定した識別子（id）、画面の表示は日本語（label）。
-// 生産国は国旗の絵文字（flag）を持つ。ブレンドは 1 つの国ではないので国旗を持たない（null）。
+// 生産国は国旗の絵文字（flag）を持つ。ブレンドは虹の旗。
 // 焙煎度は、豆の色の明るさの基準（CIELAB の L*、lightness）を持つ。画面に出す色は、見た目の決まりとして src/theme/tokens.ts の roastColors に置く。
 export const COUNTRIES = [
   { id: 'brazil', label: 'ブラジル', flag: '🇧🇷' },
@@ -20,7 +20,7 @@ export const COUNTRIES = [
   { id: 'tanzania', label: 'タンザニア', flag: '🇹🇿' },
   { id: 'vietnam', label: 'ベトナム', flag: '🇻🇳' },
   { id: 'yemen', label: 'イエメン', flag: '🇾🇪' },
-  { id: 'blended', label: 'ブレンド', flag: null },
+  { id: 'blended', label: 'ブレンド', flag: '🏳️‍🌈' },
 ] as const;
 
 export const ROASTS = [
