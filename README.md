@@ -50,7 +50,16 @@ scripts/release.sh 0.2.0
 
 ## 公開用の素材
 
-- アイコン（1024×1024、透過なし、sRGB）は、明るい表示の `assets/icon.png`、暗い表示の `assets/icon-dark.png`、色合いを合わせた表示の `assets/icon-tinted.png` です。スプラッシュ（1024×1024、地は透過）は、明るい表示の `assets/splash.png` と暗い表示の `assets/splash-dark.png` で、背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。リンクの画像 `site/og.png`（1200×630）は、同じ形を文字の右に置いています。
-- どれも同じ形で、色は `docs/app.md` の「見た目の決まり」のとおりです。1024 の正方形に、直径 `202` の丸を中心の間 `259` で 3×3 に並べ、左上だけを、`173`×`260` の楕円を左へ `35` 度傾けた豆にします。豆には、長さ `208`・太さ `24` の S 字の溝を抜きます。
+- アイコン（1024×1024、透過なし、sRGB）は、明るい表示の `assets/icon.png`、暗い表示の `assets/icon-dark.png`、色合いを合わせた表示の `assets/icon-tinted.png` です。スプラッシュ（1024×1024、地は透過）は、明るい表示の `assets/splash.png` と暗い表示の `assets/splash-dark.png` で、背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。リンクの画像 `site/og.png`（1200×630）は、文字の右に、明るい表示のアイコンと同じ絵を置いています。
+- どれも同じ形で、元の絵は `assets/icon.svg` です。1024 の正方形の真ん中で太さ `36` の線を十字に交わらせ、その上に、幅 `528`・長さ `715` の豆を左へ `35` 度傾けて置き、中ほどの太さが `74` の S 字の溝を抜きます。線は、アイコンでは枠の端まで伸ばし、スプラッシュでは端の `60` 手前で丸く止めます。色は次のとおりで、灰色と白黒のほかは `src/theme/tokens.ts` の値です。
+
+  | 画像 | 地 | 線 | 豆の左 | 豆の右 |
+  | --- | --- | --- | --- | --- |
+  | アイコン（明るい表示） | `#AD4C18` | `#EC9A5E` | `#FFF8F0` | `#E5BFA4` |
+  | アイコン（暗い表示） | `#15100C` | `#EC9A5E` | `#FFF8F0` | `#E5BFA4` |
+  | アイコン（色合いを合わせた表示） | `#000000` | `#7A7A7A` | `#FFFFFF` | `#B8B8B8` |
+  | スプラッシュ（明るい表示） | 透過 | `#8D7B6D` | `#EC9A5E` | `#AD4C18` |
+  | スプラッシュ（暗い表示） | 透過 | `#9A897B` | `#EC9A5E` | `#AD4C18` |
+
 - プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口（`worker/`）を受け持ちます。受け渡し口は Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、写真は端末の中だけで読み取って残さず、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
 - App Store の掲載文は `store.config.json`（EAS Metadata）です。`eas metadata:lint` で検証し、`eas metadata:push` で反映します。どちらも、`eas.json` の提出設定が読む App Store Connect の API キーの環境変数 `ASC_KEY_PATH`（キーのファイルの場所）・`ASC_KEY_ID`・`ASC_ISSUER_ID` が要ります。`eas.json` の `ascAppId` は、App Store Connect に登録したアプリの ID です。スクリーンショットは `store/apple/screenshot/ja/` に画面サイズごと（`APP_IPHONE_67` は 1320×2868、`APP_IPHONE_61` は 1206×2622）に 5 枚ずつ置き、`store.config.json` の `screenshots` に登録しています。
