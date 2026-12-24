@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Blank, Button, Header, Screen } from '@/components';
-import { listBeans, listBrews, listPeople } from '@/db';
+import { failed } from '@/components/dialog';
+import { deleteBrew, listBeans, listBrews, listPeople } from '@/db';
 import type { Bean, Brew, Person } from '@/domain/types';
 import { forgetAdded, isAdded } from '@/features/records/added';
 import { RecordDetail } from '@/features/records/RecordDetail';
@@ -9,15 +10,27 @@ import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records
 
 type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[] };
 
+// 記録の画面。一覧の「追加」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す。読み込みの途中や、読み込めなかった画面から戻っても同じ。
 export default function RecordScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
+  const navigation = useNavigation();
+  const [attempt, setAttempt] = useState(0);
   const [added] = useState(() => isAdded(Number(id)));
   useEffect(forgetAdded, []);
-  const [attempt, setAttempt] = useState(0);
-  return <RecordLoader key={`${JSON.stringify(id)}:${attempt}`} id={id} added={added} onRetry={() => setAttempt((value) => value + 1)} />;
+  // 戻るときに消すものがないこと。
+  const settled = useRef(!added);
+  // 一覧は、画面が取り除かれたあとに読み直すので、消したあとの内容になる。後始末は知らせより先に行われるので、聞くのをやめるのを遅らせる。
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('removed', () => {
+      if (settled.current) return;
+      deleteBrew(Number(id)).catch((cause: unknown) => failed('追加をやめられませんでした', '記録の一覧から開いて、削除してください。', cause));
+    });
+    return () => queueMicrotask(unsubscribe);
+  }, [navigation, id]);
+  return <RecordLoader key={`${JSON.stringify(id)}:${attempt}`} id={id} added={added} onSettled={() => { settled.current = true; }} onRetry={() => setAttempt((value) => value + 1)} />;
 }
 
-function RecordLoader({ id, added, onRetry }: { id: string | string[] | undefined; added: boolean; onRetry: () => void }) {
+function RecordLoader({ id, added, onSettled, onRetry }: { id: string | string[] | undefined; added: boolean; onSettled: () => void; onRetry: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   useEffect(() => {
     let active = true;
@@ -43,7 +56,7 @@ function RecordLoader({ id, added, onRetry }: { id: string | string[] | undefine
     return () => { active = false; };
   }, [id]);
 
-  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} brews={state.brews} people={state.people} added={added} />;
+  if (state.status === 'ready') return <RecordDetail entry={state.entry} beans={state.beans} brews={state.brews} people={state.people} added={added} onSettled={onSettled} />;
   const message = { loading: undefined, missing: 'この記録は見つかりません。', error: '記録を読み込めませんでした。' }[state.status];
   return (
     <Screen header={<Header title="記録" onBack={() => router.back()} />} footer={state.status === 'error' && <Button label="もう一度読み込む" onPress={onRetry} />}>

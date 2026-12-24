@@ -411,6 +411,8 @@ final class BrewiaUITests: AppTestCase {
         settled(button("終了して保存"))
         try Sample.locked {
             tap("終了して保存")
+            Thread.sleep(forTimeInterval: 1)
+            shot("finish-waiting")
             waitUntil("失敗を知らせる", timeout: 30) { button("閉じる").exists }
             tap("閉じる")
             assertSameFrame(settled(button("保存を再試行")), start, "「保存を再試行」が「開始」と同じ位置と大きさ")
@@ -849,14 +851,18 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         let count = records.count
-        for swiped in [false, true] {
-            tap("記録を追加")
-            settled(button("この抽出の記録を削除"))
-            XCTAssertTrue(settled(button("確定")).width > 0 && button("確定").isEnabled, "「確定」が初めから出る")
-            if swiped { swipeBack(from: element("使う豆")) } else { tap("戻る") }
-            settled(button("記録を追加"))
-            waitUntil("記録が増えない") { records.count == count }
-        }
+        // 開いてすぐ、読み込みを待たずに戻る。
+        tap("記録を追加")
+        waitUntil("記録の画面が開く") { button("戻る").exists }
+        button("戻る").tap()
+        settled(button("記録を追加"))
+        waitUntil("記録が増えない") { records.count == count }
+        tap("記録を追加")
+        settled(button("この抽出の記録を削除"))
+        XCTAssertTrue(button("確定").isEnabled, "「確定」が初めから出る")
+        swipeBack(from: element("使う豆"))
+        settled(button("記録を追加"))
+        waitUntil("記録が増えない") { records.count == count }
         tap("記録を追加")
         tap(button("濃い"))
         tap("戻る")

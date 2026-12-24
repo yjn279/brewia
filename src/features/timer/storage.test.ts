@@ -124,8 +124,16 @@ describe('計測の保存と復旧', () => {
     expect(resumed).toEqual({ status: 'running', bean, session: pouring, endedAt: null, saveFailed: false });
     expect(restoreTimer(await readTimer(repository))).toEqual(resumed);
     expect(await repository.listBrews()).toHaveLength(0);
+    if (resumed.status !== 'running') throw new Error('計測中の表示ではありません');
     expect(await finishTimer(repository, resumed.session, 90000)).toMatchObject({ durationSec: 89, notes: '', pours: [{ start: 0, end: 10 }, { start: 30, end: 90 }] });
     expect(await repository.listBrews()).toHaveLength(1);
+  });
+  it('終了した抽出が消されていれば、計測に戻ろうとしても、失敗せずに用意に戻る', async () => {
+    await repository.saveTimerSession(session);
+    const brew = await finishTimer(repository, session, 60000);
+    await repository.deleteBrew(brew.id);
+    expect(await resumeTimer(repository, { status: 'finished', bean: null, brew, people: [], session })).toMatchObject({ status: 'ready' });
+    expect(await repository.loadTimerSession()).toBeNull();
   });
   it('終了の保存に失敗したあとに計測へ戻ると、抽出だけが保存されていても消え、二重に残らない', async () => {
     await repository.saveTimerSession(session);
