@@ -5,6 +5,7 @@ import { pourIssue, type PourField, type PourIssue } from '@/logic/pours';
 import { conditionFields } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
+import { isWaiting, liveInvites } from './invite';
 
 // bean は豆なしなら null。date と time は画面の短い日付と時刻、spokenDate は読み上げの日時、summary は豆量・湯量・総抽出時間の読み上げ、taste は自分の味わいの言い表し。
 // spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
@@ -67,13 +68,14 @@ export function recordEntries(brews: readonly Brew[], beans: readonly Bean[], no
 // 記録の画面で書いている内容。保存する内容と同じ形で、tastes は飲んだ人の並び（自分が先頭）。まだ味わいを選んでいない人（null）も含む。
 export type RecordDraft = BrewEdit;
 
-// 書き始めの下書き。いま保存されている内容に、未記録の自分も加える。
-export function recordDraft(brew: Brew): RecordDraft {
-  const { beanId, durationSec, beanWeight, waterWeight, grind, waterTemp, pours, notes, tastes } = brew;
-  const others = tastes.filter(({ personId }) => personId !== SELF_ID).map(({ personId, taste }) => ({ personId, taste }));
+// 書き始めの下書き。いま保存されている内容に、未記録の自分と、期限内の招待の回答を待っている人も加える。
+export function recordDraft(brew: Brew, now: number = Date.now()): RecordDraft {
+  const { beanId, durationSec, beanWeight, waterWeight, grind, waterTemp, pours, notes } = brew;
+  const waiting = liveInvites(brew, now).filter(isWaiting);
+  const drinkers = new Set([SELF_ID, ...brew.tastes.map(({ personId }) => personId), ...waiting.map(({ personId }) => personId)]);
   return {
     beanId, durationSec, beanWeight, waterWeight, grind, waterTemp, pours, notes,
-    tastes: [{ personId: SELF_ID, taste: tasteOf(brew, SELF_ID) }, ...others],
+    tastes: [...drinkers].map((personId) => ({ personId, taste: tasteOf(brew, personId) })),
   };
 }
 
@@ -96,10 +98,10 @@ const plainFields = ['beanId', 'durationSec', ...conditionFields.map(({ field })
 // 保存前の抽出 before に向けて書いた下書きを、保存後の抽出 after に載せ替える。招待の回答を取り込んだときと、
 // ほかの画面で確定した内容を読み直したときに使う。下書きで書き換えていない項目は保存後の値にし、書き換えた項目は残す。
 // 投目は数字ごとに扱う。投目の数は書き換えで変わらないので、数が合わなければ例外。
-// 味わいは人ごとに扱う。並びは保存後の並びにそろえ、下書きで足した人は後ろに残す。
-export function withSaved(draft: RecordDraft, before: Brew, after: Brew): RecordDraft {
-  const original = recordDraft(before);
-  const saved = recordDraft(after);
+// 味わいは人ごとに扱う。人の並びは下書きのままにし、保存後の抽出に加わった人は後ろに足す。
+export function withSaved(draft: RecordDraft, before: Brew, after: Brew, now: number = Date.now()): RecordDraft {
+  const original = recordDraft(before, now);
+  const saved = recordDraft(after, now);
   if (draft.pours.length !== original.pours.length || saved.pours.length !== original.pours.length) {
     throw new Error('下書きと保存済みの抽出で、投目の数が合いません。');
   }
@@ -108,16 +110,17 @@ export function withSaved(draft: RecordDraft, before: Brew, after: Brew): Record
     return { start: kept('start'), end: kept('end'), water: kept('water') };
   });
   const rewritten = Object.fromEntries(plainFields.filter((field) => draft[field] !== original[field]).map((field) => [field, draft[field]]));
-  const present = (tastes: RecordDraft['tastes'], id: number) => tastes.some(({ personId }) => personId === id);
-  const retasted = draft.tastes.filter(({ personId, taste }) => !sameTaste(taste, tasteOf(before, personId)));
+  const entryOf = (tastes: RecordDraft['tastes'], id: number) => tastes.find(({ personId }) => personId === id);
+  const tastes = draft.tastes.flatMap((item) => {
+    if (!sameTaste(item.taste, tasteOf(before, item.personId))) return item;
+    // 書き換えていない人は、保存後の味わいにする。保存で取り除かれていれば外し、下書きで足しただけの人は残す。
+    return entryOf(saved.tastes, item.personId) ?? (entryOf(original.tastes, item.personId) ? [] : item);
+  });
   return {
     ...saved,
     ...rewritten,
     pours,
-    tastes: [
-      ...saved.tastes.map((item) => retasted.find(({ personId }) => personId === item.personId) ?? item),
-      ...draft.tastes.filter((item) => !present(saved.tastes, item.personId) && (!present(original.tastes, item.personId) || retasted.includes(item))),
-    ],
+    tastes: [...tastes, ...saved.tastes.filter(({ personId }) => !entryOf(draft.tastes, personId))],
   };
 }
 

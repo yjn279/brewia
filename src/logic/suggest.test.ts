@@ -16,7 +16,7 @@ function brew(startedAt: number, taste: Taste | null, over: Partial<Brew> = {}):
     pours: [],
     notes: '',
     tastes: taste === null ? [] : [{ personId: SELF_ID, taste, notes: '' }],
-    invite: null,
+    invites: [],
     beanWeight: 15,
     waterWeight: 250,
     grind: 10,

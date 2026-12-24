@@ -15,4 +15,4 @@ export { TasteHistory, TasteHistoryMark, TasteMap, TasteMark } from './TasteMap'
 export { QrCode } from './QrCode';
 export { beanRow, CountryFlag, RoastSwatch } from './ChoiceMark';
 export { confirmDiscard, useConfirmDiscard } from './useConfirmDiscard';
-export { Appear, Fade } from './Fade';
+export { Fade } from './Fade';

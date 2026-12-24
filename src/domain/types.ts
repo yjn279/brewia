@@ -56,14 +56,14 @@ export type Person = { id: number; name: string; counts: TasteCount[] }
 export type PersonTaste = { personId: number; taste: Taste; notes: string }
 
 /**
- * 一緒に飲んだ人が味わいを書けるページへの、抽出 1 つにつき 1 つの招待。
+ * 一緒に飲んだ人が味わいを書けるページへの招待。抽出と人の組ごとに 1 つで、personId はその招待を渡す人。
  * id は 64 桁の 16 進、url は相手に渡すページの URL、key は回答の受け取りに使う鍵、expiresAt は期限（エポックミリ秒）。
- * receivedAt は、取り込んだ回答のうちいちばん新しいものの書かれた時刻（まだなければ 0）。これより後に書かれた回答だけを取り込む。
+ * receivedAt は、取り込んだ回答の書かれた時刻（まだなければ 0）。これより後に書かれた回答だけを取り込む。
  */
-export type Invite = { id: string; url: string; key: string; expiresAt: number; receivedAt: number }
+export type Invite = { personId: number; id: string; url: string; key: string; expiresAt: number; receivedAt: number }
 
-/** 招待に届いた回答。id は書いた端末ごとの 64 桁の 16 進で、書き直しても変わらない。answeredAt は書かれた時刻（エポックミリ秒）。 */
-export type InviteAnswer = { id: string; name: string; taste: Taste; notes: string; answeredAt: number }
+/** 招待に届いた回答。書き直すと置き換わる。answeredAt は書かれた時刻（エポックミリ秒）。 */
+export type InviteAnswer = { taste: Taste; notes: string; answeredAt: number }
 
 /** 招待のページで書けるメモの長さの上限（コードポイントの数）。 */
 export const ANSWER_NOTES_MAX_LENGTH = 500;
@@ -79,11 +79,11 @@ export type NewBrew = BrewConditions & {
   notes: string
 }
 
-/** 抽出の記録。tastes は味わいを記録した人だけを、足した順に持つ。invite は招待を作っていなければ null。 */
+/** 抽出の記録。tastes は味わいを記録した人だけを、invites は招待を作った人だけを、足した順に持つ。 */
 export type Brew = NewBrew & {
   id: number
   tastes: PersonTaste[]
-  invite: Invite | null
+  invites: Invite[]
 }
 
 /**

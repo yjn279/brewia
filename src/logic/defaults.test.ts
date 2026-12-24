@@ -11,7 +11,7 @@ function brew(id: number, beanId: number | null, startedAt: number, over: Partia
     pours: [],
     notes: '',
     tastes: [],
-    invite: null,
+    invites: [],
     beanWeight: 18,
     waterWeight: 300,
     grind: 5,

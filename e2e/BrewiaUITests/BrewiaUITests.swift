@@ -34,6 +34,14 @@ final class BrewiaUITests: AppTestCase {
         waitForKeyboard(false, file: file, line: line)
     }
 
+    /// 人を決める面で、その人の名前を押す。後ろの画面の飲んだ人の並びにも同じ名前があるので、押せる方を選ぶ。
+    func choosePerson(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        settled(field("新しい名前"), file: file, line: line)
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", name))
+        waitUntil("「\(name)」が押せる", file: file, line: line) { named.allElementsBoundByIndex.contains { $0.isHittable } }
+        tap(named.allElementsBoundByIndex.first { $0.isHittable }!, file: file, line: line)
+    }
+
     /// 要素の高さで、画面の中ほどから右へ、1 秒で引く（これより速い合成の指は、まれに戻る操作として扱われない）。
     func swipeBack(from element: XCUIElement) {
         reveal(element)
@@ -193,6 +201,8 @@ final class BrewiaUITests: AppTestCase {
         tap("飲んだ人を追加")
         type("ゆう", into: "新しい名前")
         tap(button("追加"))
+        settled(button("招待する"))
+        tap("閉じる")
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
         reveal(button("薄い"))
@@ -994,26 +1004,30 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 人と招待
 
-    /// 新しい名前で足した人も、これまでの人も、飲んだ人に加わって選ばれ、確定すると残る。この一杯にいる人と同じ名前は足せない。
+    /// 新しい名前で足した人も、これまでの人も、招待を作らずに閉じると、飲んだ人に加わって選ばれ、確定すると残る。自分と同じ名前は足せない。
     func testAddPeople() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
         tap(button("どちらもちょうどいい"))
         let confirm = settled(button("確定"))
         tap("飲んだ人を追加")
-        assertSameFrame(settled(button("招待する")), confirm, "「招待する」が「確定」と同じ位置と大きさ")
-        XCTAssertFalse(button("自分").isHittable, "この一杯にいる人は並ばない")
+        settled(button("はるか"))
+        XCTAssertFalse(button("自分").isHittable, "自分は並ばない")
         type("自分", into: "新しい名前")
         waitUntil("「追加」が出る") { button("追加").exists }
         XCTAssertFalse(button("追加").isEnabled, "同じ名前は足せない")
         type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "ゆう", into: "新しい名前")
         XCTAssertLessThanOrEqual(settled(button("追加")).maxY, app.keyboards.firstMatch.frame.minY)
         tap(button("追加"))
+        assertSameFrame(settled(button("招待する")), confirm, "「招待する」が「確定」と同じ位置と大きさ")
+        tap("閉じる")
         settled(button("ゆう"))
         XCTAssertTrue(button("ゆう").isSelected)
         tap(button("濃い"))
         tap("飲んだ人を追加")
-        tap(button("はるか"))
+        choosePerson("はるか")
+        settled(button("招待する"))
+        tap("閉じる")
         settled(button("飲んだ人を追加"))
         waitUntil("「はるか」が選ばれている") { button("はるか").isSelected && selectedTastes == [] }
         tap(button("苦味"))
@@ -1071,7 +1085,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("そうた").exists)
     }
 
-    /// 招待を出しているあいだは、人を足すボタンがそれを示し、面を開くとすぐ QR コードとリンクを送るボタンが出る。
+    /// 待っている人だけが並びで分かり、だれの招待も、その人の名前から QR コードとリンクを送るボタンをもう一度出せる。まだ招待のない人では、押すまで作らない。
     func testInvite() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -1079,11 +1093,23 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update(Sample.invited)
         app.launch()
         openRecord("イルガチェフェ")
-        XCTAssertEqual(value(button("飲んだ人を追加")), "招待中")
+        XCTAssertEqual(["はるか", "そうた"].map { value(button($0)) }, ["濃い", "未記録、招待中"])
         tap("飲んだ人を追加")
+        choosePerson("はるか")
         settled(button("リンクを送る"))
-        XCTAssertTrue(element("招待の QR コード").exists)
-        XCTAssertTrue(button("そうた").exists)
+        XCTAssertTrue(element("はるかへの招待の QR コード").exists)
+        tap("飲んだ人を選び直す")
+        choosePerson("みなみ")
+        settled(button("招待する"))
+        XCTAssertFalse(element(containing: "への招待の QR コード").exists)
+        tap("閉じる")
+        settled(button("みなみ"))
+        waitUntil("「みなみ」が選ばれている") { button("みなみ").isSelected && selectedTastes == [] }
+        XCTAssertEqual(["はるか", "そうた", "みなみ"].map { value(button($0)) }, ["濃い", "未記録、招待中", "未記録"])
+        tap("飲んだ人を追加")
+        choosePerson("そうた")
+        settled(button("リンクを送る"))
+        XCTAssertTrue(element("そうたへの招待の QR コード").exists)
         tap("リンクを送る")
         waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
     }
@@ -1277,18 +1303,24 @@ final class BrewiaUITests: AppTestCase {
             // 味わいを書き換えて、「確定」が出たところを撮る。
             tap(button("どちらもちょうどいい"))
             capture("record-changed", showing: button("確定"))
+            // 人を決める面と、名前を打っているところ、決めた人の、まだ招待のない面を撮る。
             tap("飲んだ人を追加")
+            capture("invite-people", showing: button("そうた"))
+            type("みさき", into: "新しい名前")
+            capture("invite-typing", showing: button("追加"))
+            tap(button("追加"))
             capture("invite-none", showing: button("招待する"))
-            // 招待を出しているときの、飲んだ人の並びと、招待の面を撮る。
+            // 招待を出しているときの、飲んだ人の並びと、待っている人の招待の面を撮る。
             app.terminate()
             try Sample.update(Sample.invited)
             app.launch()
             openRecord("イルガチェフェ")
             capture("record-invited", showing: button("飲んだ人を追加"))
+            tap(button("そうた"))
+            capture("record-waiting", showing: button("飲んだ人を追加"))
             tap("飲んだ人を追加")
+            choosePerson("そうた")
             capture("invite", showing: button("リンクを送る"))
-            type("みさき", into: "新しい名前")
-            capture("invite-typing", showing: button("追加"))
             app.terminate()
             app.launch()
             openTab("豆")

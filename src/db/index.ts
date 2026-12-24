@@ -25,7 +25,7 @@ export const createBrew = (...a: Parameters<Repository['createBrew']>) => run((r
 export const updateBrew = (...a: Parameters<Repository['updateBrew']>) => run((r) => r.updateBrew(...a));
 export const deleteBrew = (id: number) => run((r) => r.deleteBrew(id));
 export const saveInvite = (...a: Parameters<Repository['saveInvite']>) => run((r) => r.saveInvite(...a));
-export const receiveAnswers = (...a: Parameters<Repository['receiveAnswers']>) => run((r) => r.receiveAnswers(...a));
+export const receiveAnswer = (...a: Parameters<Repository['receiveAnswer']>) => run((r) => r.receiveAnswer(...a));
 
 export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']>) => run((r) => r.saveTimerSession(...a));
 export const loadTimerSession = () => run((r) => r.loadTimerSession());

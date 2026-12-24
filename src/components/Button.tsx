@@ -21,7 +21,7 @@ type ButtonProps = {
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
-  // mark はアイコンの右、文字の左に添える印。読み上げからは隠したもの。
+  // mark は文字の右に添える印。読み上げからは隠したもの。
   mark?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
@@ -76,7 +76,6 @@ export function Button({
       }, style]}
     >
       {icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />}
-      {mark}
       {!iconOnly && (
         <View style={{ flexShrink: 1 }}>
           {busy && size === 'large' && (
@@ -85,6 +84,7 @@ export function Button({
           <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
         </View>
       )}
+      {mark}
     </AnimatedPressable>
   );
 }

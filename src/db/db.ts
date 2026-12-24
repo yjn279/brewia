@@ -31,10 +31,3 @@ export function createQueue(): <T>(work: () => Promise<T>) => Promise<T> {
     return result;
   };
 }
-
-/** base か、それが使えなければ後ろに 2 からの番号を付けた名前（「ゆい 2」）のうち、最初に使えるもの。 */
-export async function availableName(base: string, taken: (name: string) => boolean | Promise<boolean>): Promise<string> {
-  let name = base;
-  for (let number = 2; await taken(name); number += 1) name = `${base} ${number}`;
-  return name;
-}

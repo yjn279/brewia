@@ -2,7 +2,7 @@ import { createTestDb } from './testing';
 import { createQueue, type Db } from './db';
 import { createRepository, type Repository } from './repository';
 import { SELF_ID, tasteOf } from '../domain/people';
-import type { BeanInput, Brew, BrewEdit, InviteAnswer, NewBrew, Taste } from '../domain/types';
+import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, Taste } from '../domain/types';
 
 const bean: BeanInput = {
   name: 'ゲイシャ',
@@ -114,7 +114,7 @@ describe('brews', () => {
   it('作成すると味わいも招待もなく、投目が復元される', async () => {
     const b = await repo.createBean(bean);
     const brew = await repo.createBrew(brewOf(b.id, 1));
-    expect(brew).toMatchObject({ tastes: [], invite: null });
+    expect(brew).toMatchObject({ tastes: [], invites: [] });
     expect(brew.grind).toBeNull();
     expect(brew.pours).toEqual([{ start: 0, end: 20, water: 50 }, { start: 30, end: 40, water: null }]);
     expect(brew.durationSec).toBe(150);
@@ -355,121 +355,114 @@ describe('人', () => {
 });
 
 describe('招待と回答', () => {
-  const invite = { id: 'a'.repeat(64), url: 'https://example.com/i#token', key: 'key', expiresAt: 10_000, receivedAt: 0 };
-  const answer = (id: string, name: string, answeredAt: number, taste = { strength: 1, bias: -1 }, notes = ''): InviteAnswer => ({ id: id.repeat(64), name, taste, notes, answeredAt });
+  const answer = (answeredAt: number, taste = { strength: 1, bias: -1 }, notes = ''): InviteAnswer => ({ taste, notes, answeredAt });
+  const inviteOf = (personId: number, letter: string): Invite => ({ personId, id: letter.repeat(64), url: `https://example.com/i#${letter}`, key: `key-${letter}`, expiresAt: 10_000, receivedAt: 0 });
   /** 抽出の味わいを、[名前, 濃さ, 偏り, メモ] にする。 */
   async function shown(id: number) {
     const people = await repo.listPeople();
     return (await repo.getBrew(id))!.tastes.map(({ personId, taste, notes }) => [people.find((person) => person.id === personId)!.name, taste.strength, taste.bias, notes]);
   }
-  async function invited(tastes: BrewEdit['tastes'] = []): Promise<Brew> {
-    await repo.renamePerson(SELF_ID, 'ゆう');
-    const brew = await repo.createBrew({ ...brewOf(null, 1), notes: 'メモ' });
-    await repo.updateBrew(brew.id, { ...editOf(brew), tastes });
-    return repo.saveInvite(brew.id, invite);
-  }
 
-  it('招待を保存でき、置き換えられる。ほかの内容は変わらない', async () => {
-    const brew = await invited([own({ strength: 0, bias: 0 })]);
-    expect(brew).toMatchObject({ invite, notes: 'メモ', tastes: [own({ strength: 0, bias: 0 })] });
-    const next = { ...invite, id: 'b'.repeat(64) };
-    expect(await repo.saveInvite(brew.id, next)).toEqual({ ...brew, invite: next });
-    expect((await repo.updateBrew(brew.id, { ...editOf(brew), notes: '' })).invite).toEqual(next);
-    await expect(repo.saveInvite(999, invite)).rejects.toThrow('not found');
+  let brew: Brew;
+  let yui: Invite;
+  let haruka: Invite;
+  /** 自分の味わいがあり、ゆいとはるかに 1 つずつ招待を出している抽出。 */
+  beforeEach(async () => {
+    [yui, haruka] = [inviteOf((await repo.createPerson('ゆい')).id, 'a'), inviteOf((await repo.createPerson('はるか')).id, 'b')];
+    const { id } = await repo.createBrew({ ...brewOf(null, 1), notes: 'メモ' });
+    await repo.updateBrew(id, { ...editOf((await repo.getBrew(id))!), tastes: [own({ strength: 0, bias: 0 })] });
+    await repo.saveInvite(id, yui);
+    brew = await repo.saveInvite(id, haruka);
   });
 
-  it.each([
-    ['id が 64 桁の 16 進でない', { id: 'abc' }], ['URL が空', { url: '' }], ['鍵が空', { key: '' }], ['期限が正の整数でない', { expiresAt: 0 }],
-  ])('招待の形の誤り（%s）は例外', async (_, broken) => {
-    const brew = await invited();
-    await expect(repo.saveInvite(brew.id, { ...invite, ...broken })).rejects.toThrow('Invite');
+  it('招待を抽出と人の組ごとに持ち、ほかの内容は変えない', async () => {
+    expect(brew).toMatchObject({ invites: [yui, haruka], notes: 'メモ', tastes: [own({ strength: 0, bias: 0 })] });
+    const other = await repo.createBrew(brewOf(null, 2));
+    const again = inviteOf(yui.personId, 'c');
+    expect((await repo.saveInvite(other.id, again)).invites).toEqual([again]);
+    expect((await repo.listBrews()).map(({ invites }) => invites)).toEqual([[again], [yui, haruka]]);
+    expect((await repo.updateBrew(brew.id, { ...editOf(brew), notes: '' })).invites).toEqual([yui, haruka]);
+  });
+
+  it('同じ組の招待は作り直すと置き換わり、前の招待の回答は受け取らない。味わいとほかの人の招待は残る', async () => {
+    await repo.receiveAnswer(yui.id, answer(100));
+    const renewed = inviteOf(yui.personId, 'c');
+    expect((await repo.saveInvite(brew.id, renewed)).invites).toEqual([renewed, haruka]);
+    await expect(repo.receiveAnswer(yui.id, answer(200, { strength: 0, bias: 1 }))).rejects.toThrow('Invite');
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 1, -1, '']]);
+  });
+
+  it.each<[string, Partial<Invite>, string]>([
+    ['id が 64 桁の 16 進でない', { id: 'abc' }, 'Invite'], ['URL が空', { url: '' }, 'Invite'], ['鍵が空', { key: '' }, 'Invite'], ['期限が正の整数でない', { expiresAt: 0 }, 'Invite'],
+    ['自分への招待', { personId: SELF_ID }, 'CHECK'], ['いない人への招待', { personId: 99 }, 'FOREIGN KEY'], ['ほかの人の招待と同じ id', { id: 'b'.repeat(64) }, 'UNIQUE'],
+  ])('招待の誤り（%s）は例外で、何も変えない', async (_, broken, message) => {
+    await expect(repo.saveInvite(brew.id, { ...yui, id: 'c'.repeat(64), ...broken })).rejects.toThrow(message);
+    await expect(repo.saveInvite(999, { ...yui, id: 'c'.repeat(64) })).rejects.toThrow('FOREIGN KEY');
     expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
-  it('初めての人は足し、同じ名前の人がいればその人の味わいにして、ほかの内容は変えない', async () => {
-    const friend = await repo.createPerson('ゆい');
-    const brew = await invited([own({ strength: 0, bias: 0 })]);
-    const saved = await repo.receiveAnswers(brew.id, invite.id, [answer('1', ' はるか ', 100, { strength: 0, bias: 1 }, '香りがいい'), answer('2', 'ゆい', 200)]);
-    expect(await shown(brew.id)).toEqual([['ゆう', 0, 0, ''], ['はるか', 0, 1, '香りがいい'], ['ゆい', 1, -1, '']]);
-    expect(saved.tastes[2].personId).toBe(friend.id);
-    expect(saved).toEqual({ ...brew, tastes: saved.tastes, invite: { ...invite, receivedAt: 200 } });
+  it('届いた味わいとメモは、その招待を渡した人のものになり、ほかの人とほかの内容は変わらない', async () => {
+    await repo.receiveAnswer(haruka.id, answer(200, { strength: 0, bias: 1 }, '香りがいい'));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['はるか', 0, 1, '香りがいい']]);
+    await repo.receiveAnswer(yui.id, answer(100));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['はるか', 0, 1, '香りがいい'], ['ゆい', 1, -1, '']]);
+    const saved = (await repo.getBrew(brew.id))!;
+    expect(saved).toEqual({ ...brew, tastes: saved.tastes, invites: [{ ...yui, receivedAt: 100 }, { ...haruka, receivedAt: 200 }] });
     expect(await repo.listPeople()).toHaveLength(3);
   });
 
+  it('アプリで名前を変えても、招待を渡した人に入る', async () => {
+    await repo.renamePerson(yui.personId, '結衣');
+    await repo.renamePerson(SELF_ID, 'ゆい');
+    await repo.receiveAnswer(yui.id, answer(100));
+    expect(await shown(brew.id)).toEqual([['ゆい', 0, 0, ''], ['結衣', 1, -1, '']]);
+  });
+
   it('自分がその人の代わりに選んでいた味わいは、届いた内容に置き換える', async () => {
-    const friend = await repo.createPerson('ゆい');
-    const brew = await invited([{ personId: friend.id, taste: { strength: -1, bias: 0 } }]);
-    await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100, { strength: 0, bias: 1 }, 'メモ')]);
-    expect(await shown(brew.id)).toEqual([['ゆい', 0, 1, 'メモ']]);
+    await repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: yui.personId, taste: { strength: -1, bias: 0 } }] });
+    await repo.receiveAnswer(yui.id, answer(100, { strength: 0, bias: 1 }, 'メモ'));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 1, 'メモ']]);
   });
 
-  it('同じ端末からの書き直しは、名前を直していても、アプリで名前を変えていても、同じ人の味わいを新しい内容にする', async () => {
-    const brew = await invited();
-    const first = await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100, undefined, '初め')]);
-    await repo.renamePerson(first.tastes[0].personId, '結衣');
-    await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆいか', 200, { strength: 0, bias: 0 })]);
-    expect(await shown(brew.id)).toEqual([['結衣', 0, 0, '']]);
-    expect(await repo.listPeople()).toHaveLength(2);
-  });
-
-  it('別の端末から同じ名前が届いたら、番号を付けた別の人にして、どちらも残す', async () => {
-    const brew = await invited();
-    await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100)]);
-    await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100), answer('2', 'ゆい', 200, { strength: 0, bias: 0 }), answer('3', 'ゆい', 300, { strength: -1, bias: 0 })]);
-    expect(await shown(brew.id)).toEqual([['ゆい', 1, -1, ''], ['ゆい 2', 0, 0, ''], ['ゆい 3', -1, 0, '']]);
-  });
-
-  it('自分と同じ名前の回答は、自分が未記録でも、番号を付けた別の人にする。名前を決めていない自分の名前は「自分」', async () => {
-    const brew = await invited();
-    await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆう', 100)]);
-    expect(await shown(brew.id)).toEqual([['ゆう 2', 1, -1, '']]);
-    const other = await invited([own({ strength: 0, bias: 0 })]);
-    await repo.renamePerson(SELF_ID, '');
-    await repo.receiveAnswers(other.id, invite.id, [answer('1', '自分', 100), answer('2', 'ゆう', 200)]);
-    expect(await shown(other.id)).toEqual([['', 0, 0, ''], ['自分 2', 1, -1, ''], ['ゆう', 1, -1, '']]);
+  it('書き直しは上書きになり、ほかの人の内容は変わらない', async () => {
+    await repo.receiveAnswer(yui.id, answer(100, undefined, '初め'));
+    await repo.receiveAnswer(haruka.id, answer(150, { strength: -1, bias: -1 }, 'はるかのメモ'));
+    await repo.receiveAnswer(yui.id, answer(200, { strength: 0, bias: 0 }));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 0, ''], ['はるか', -1, -1, 'はるかのメモ']]);
   });
 
   it('取り込んだ回答は二度入れず、手で直した味わいも、取り除いた人も、書き直されるまでそのままにする', async () => {
-    const brew = await invited();
-    const answers = [answer('1', 'ゆい', 100), answer('2', 'はるか', 200)];
-    const saved = await repo.receiveAnswers(brew.id, invite.id, answers);
-    const [yui, haruka] = saved.tastes;
-    const edited = await repo.updateBrew(brew.id, { ...editOf(saved), tastes: [{ personId: yui.personId, taste: { strength: -1, bias: -1 } }, { personId: haruka.personId, taste: null }] });
-    expect(await repo.receiveAnswers(brew.id, invite.id, answers)).toEqual(edited);
-    await repo.receiveAnswers(brew.id, invite.id, [answers[0], answer('2', 'はるか', 300, { strength: 0, bias: 0 })]);
-    expect(await shown(brew.id)).toEqual([['ゆい', -1, -1, ''], ['はるか', 0, 0, '']]);
+    await repo.receiveAnswer(yui.id, answer(100, undefined, '香りがいい'));
+    await repo.receiveAnswer(haruka.id, answer(200));
+    const edited = await repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: yui.personId, taste: { strength: -1, bias: -1 } }, { personId: haruka.personId, taste: null }] });
+    await repo.receiveAnswer(yui.id, answer(100, undefined, '香りがいい'));
+    await repo.receiveAnswer(haruka.id, answer(200));
+    expect(await repo.getBrew(brew.id)).toEqual(edited);
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', -1, -1, '香りがいい']]);
+    await repo.receiveAnswer(haruka.id, answer(300, { strength: 0, bias: 0 }));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', -1, -1, '香りがいい'], ['はるか', 0, 0, '']]);
   });
 
-  it('手で直しても届いたメモは残る', async () => {
-    const brew = await invited();
-    const saved = await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100, undefined, '香りがいい')]);
-    await repo.updateBrew(brew.id, { ...editOf(saved), tastes: [{ personId: saved.tastes[0].personId, taste: { strength: 0, bias: 0 } }] });
-    expect(await shown(brew.id)).toEqual([['ゆい', 0, 0, '香りがいい']]);
+  it('抽出か人を消すと、その招待も一緒に消え、ほかは残る', async () => {
+    await repo.deletePerson(yui.personId);
+    expect((await repo.getBrew(brew.id))?.invites).toEqual([haruka]);
+    await expect(repo.receiveAnswer(yui.id, answer(100))).rejects.toThrow('Invite');
+    await repo.deleteBrew(brew.id);
+    await expect(repo.receiveAnswer(haruka.id, answer(100))).rejects.toThrow('Invite');
+    expect(await repo.listPeople()).toHaveLength(2);
   });
 
   it.each([
-    ['味わいが範囲の外', answer('2', 'はるか', 200, { strength: 2, bias: 0 }), 'Taste'],
-    ['メモが 501 文字', answer('2', 'はるか', 200, undefined, '😀'.repeat(501)), 'notes'],
-    ['名前が空', answer('2', ' ', 200), 'CHECK'],
-  ])('1 つでも誤りがあれば（%s）例外で、何も変えない', async (_, broken, message) => {
-    const brew = await invited();
-    const people = await repo.listPeople();
-    await expect(repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100), broken])).rejects.toThrow(message);
+    ['味わいが範囲の外', answer(200, { strength: 2, bias: 0 }), 'Taste'],
+    ['メモが 501 文字', answer(200, undefined, '😀'.repeat(501)), 'notes'],
+  ])('回答に誤りがあれば（%s）例外で、何も変えない', async (_, broken, message) => {
+    await expect(repo.receiveAnswer(yui.id, broken)).rejects.toThrow(message);
     expect(await repo.getBrew(brew.id)).toEqual(brew);
-    expect(await repo.listPeople()).toEqual(people);
   });
 
-  it('メモは 500 文字（コードポイント）まで入り、回答がなければ何も変えない', async () => {
-    const brew = await invited();
-    expect(await repo.receiveAnswers(brew.id, invite.id, [])).toEqual(brew);
-    const saved = await repo.receiveAnswers(brew.id, invite.id, [answer('1', 'ゆい', 100, undefined, '😀'.repeat(500))]);
-    expect(saved.tastes[0].notes).toBe('😀'.repeat(500));
-  });
-
-  it('招待が替わっていれば例外で、何も変えない', async () => {
-    const brew = await invited();
-    await expect(repo.receiveAnswers(brew.id, 'b'.repeat(64), [answer('1', 'ゆい', 100)])).rejects.toThrow('Invite');
-    expect(await repo.getBrew(brew.id)).toEqual(brew);
+  it('メモは 500 文字（コードポイント）まで入る', async () => {
+    await repo.receiveAnswer(yui.id, answer(100, undefined, '😀'.repeat(500)));
+    expect((await repo.getBrew(brew.id))?.tastes[1].notes).toBe('😀'.repeat(500));
   });
 });
 
@@ -529,7 +522,7 @@ describe('すべての消去', () => {
     expect(await target.listBrews()).toEqual([]);
     expect(await target.listPeople()).toEqual([{ id: SELF_ID, name: '', counts: [] }]);
     expect(await target.loadTimerSession()).toBeNull();
-    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 4 }]);
+    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 5 }]);
     const next = await target.createBean(bean);
     expect(next.id).toBe(2);
   });
