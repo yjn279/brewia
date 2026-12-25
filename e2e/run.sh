@@ -36,11 +36,11 @@ if [[ -z $udid ]]; then
   xcrun simctl shutdown "$udid"
 fi
 
-# アプリの中身になるファイル（コミットしていない変更を含む）の写しと、その内容のハッシュ。
+# アプリの中身になるファイル（コミットしていない変更を含む）の写しと、その内容のハッシュ。ビルドの設定を持つこのファイルも含める。
 cp "$(git rev-parse --git-path index)" "$cache/index"
 tree=$(
   export GIT_INDEX_FILE=$cache/index
-  git add -A && git rm -rq --cached --ignore-unmatch -- e2e docs '*.md' && git write-tree
+  git add -A && git rm -rq --cached --ignore-unmatch -- e2e docs '*.md' ':!e2e/run.sh' && git write-tree
 )
 
 if [[ $(cat "$cache/built" 2> /dev/null) != "$tree" ]]; then
@@ -49,14 +49,15 @@ if [[ $(cat "$cache/built" 2> /dev/null) != "$tree" ]]; then
   mkdir -p "$cache/src"
   find "$cache/src" -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
   git archive "$tree" | tar -x -C "$cache/src"
-  # 公開中の招待のサーバーに触れないよう、テストの中の代わりのサーバー（InviteServer.swift）へつなぐ。
-  echo 'EXPO_PUBLIC_SITE_URL=http://localhost:18787/' > "$cache/src/.env"
+  # 公開中のサーバーと Google に触れないよう、テストの中の代わりのサーバー（FakeServer.swift）へつなぐ。
+  printf '%s\n' 'EXPO_PUBLIC_SITE_URL=http://localhost:18787/' 'EXPO_PUBLIC_GOOGLE_LOGIN_URL=http://localhost:18787/google' > "$cache/src/.env"
+  # iPhone の鍵の保管場所は、署名のないアプリには使えないので、手元だけで通る署名（-）を付ける。
   (
     cd "$cache/src" &&
       pnpm install --frozen-lockfile &&
       pnpm exec expo prebuild --platform ios --clean &&
       xcodebuild build -workspace ios/Brewia.xcworkspace -scheme Brewia -configuration Release \
-        -destination "id=$udid" -derivedDataPath "$cache/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO
+        -destination "id=$udid" -derivedDataPath "$cache/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=-
   ) > "$cache/build.log" 2>&1 || fail "ビルドに失敗しました。ログ: $cache/build.log"
   echo "$tree" > "$cache/built"
   echo "ビルドしました（${SECONDS} 秒）。"

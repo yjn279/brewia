@@ -3,7 +3,7 @@ import XCTest
 /// 画面の操作の土台。要素は読み上げのラベルで探し、座標は要素か画面の枠から求める。
 class AppTestCase: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.yjn279.brewia")
-    let server = InviteServer()
+    let server = FakeServer()
 
     override func setUpWithError() throws {
         continueAfterFailure = false
