@@ -67,7 +67,7 @@ function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: boolean
       {/* 主ボタンのすぐ上に寄せる。flexGrow で寄せると、文字が大きくて入らないときに、本文が画面の高さに縮められて送れない。 */}
       <View style={{ marginTop: 'auto', gap: space.md }}>
         <AppText>ログインすると、iPhone を替えても、2 台で使っても、同じ記録が出ます。</AppText>
-        <AppText variant="caption" tone="textMuted">そのために、豆、記録、プリセットと、自分と一緒に飲む人の名前を、Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
+        <AppText variant="caption" tone="textMuted">そのために、この iPhone にある豆、記録、プリセットと、自分と一緒に飲む人の名前を、ログインしたアカウントの記録として Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
         <PolicyRow />
       </View>
     </Screen>
