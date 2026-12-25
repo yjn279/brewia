@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, TextInput, View, type HostInstance } from 'react-native';
+import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, parseDirect, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
@@ -10,6 +10,9 @@ import { Fade } from './Fade';
 import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
+
+// キーボードを閉じたあと、ダイヤルに戻すまでの待ち。
+const RETURN_DELAY_MS = 100;
 
 type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
@@ -61,6 +64,7 @@ export function NumberCell({
   const theme = useTheme();
   const id = useId();
   const cell = useRef<HostInstance>(null);
+  const input = useRef<TextInputInstance>(null);
   const dial = useScreenDial();
   const reportFocus = useScreenFocus();
   const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
@@ -95,7 +99,8 @@ export function NumberCell({
     const next = typed === null ? null : parseDirect(spec, typed);
     setTyped(null);
     if (next !== null && next !== value) onChange?.(next);
-    dial.select(id);
+    // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
+    setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
   const tone: TextTone = active ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
@@ -129,7 +134,8 @@ export function NumberCell({
           {typed !== null && typing ? (
             <TextInput
               autoFocus
-              selectTextOnFocus
+              ref={input}
+              onFocus={() => input.current?.setSelection(0, typed.length)}
               value={typed}
               onChangeText={(text) => setTyped(sanitizeDirect(spec, text))}
               onBlur={finishTyping}

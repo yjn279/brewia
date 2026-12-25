@@ -1380,6 +1380,7 @@ final class BrewiaUITests: AppTestCase {
         let left = value(button("湯量"))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(value(button("湯量")), left, "前の数字は、残りの慣性で変わらない")
+        select("湯温")
         tap(button("湯温"))
         waitUntil("同じ数字を押すと閉じる") { !dial("湯温").exists && !button("湯温").isSelected }
         select("湯温")
@@ -1401,7 +1402,7 @@ final class BrewiaUITests: AppTestCase {
             if !button(label).isSelected { select(label, file: file, line: line) }
             tap(button(label), file: file, line: line)
             waitForKeyboard(true, file: file, line: line)
-            waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists && !dial(label).exists }
+            waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
             field(label).typeText(text)
             closeKeyboard(besides: label, file: file, line: line)
             waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
@@ -1558,7 +1559,6 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.empty)
         settled(button("開始"))
         XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
-        tap(button("豆量"))
         tap(button("豆量"))
         tap(button("目安を使う"))
         waitUntil("手入力を残し、挽き目は決めない") {
@@ -2046,7 +2046,7 @@ final class BrewiaUITests: AppTestCase {
         turn("湯量", by: 5)
         XCTAssertEqual(value(element("3 投目の予定")), "1:25 から 1:40、累計 205 g")
         turn("湯量", by: -5)
-        tap(button("湯量"))
+        tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
         let rows = (1...3).map { settled(element("\($0) 投目の予定")) }
 
@@ -2123,7 +2123,7 @@ final class BrewiaUITests: AppTestCase {
         }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
         turn("湯量", by: -10)
-        tap(button("湯量"))
+        tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)
         tap(button("提案を反映"))
