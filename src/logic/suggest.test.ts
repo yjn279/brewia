@@ -99,6 +99,20 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: 10, waterTemp: 92 });
   });
 
+  it('粗くして 1 ℃ 上げても苦いままなら、次は湯温を変えずにもう 1 クリック粗くする', () => {
+    const first = brew(1, t(0, 1));
+    expect(suggestNext([first], 1)?.conditions).toMatchObject({ grind: 11, waterTemp: 93 });
+    const second = brew(2, t(0, 1), { grind: 11, waterTemp: 93 });
+    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 12, waterTemp: 93 });
+  });
+
+  it('湯温を上げて薄く酸っぱくなった記録や、下げて濃く苦くなった記録が 1 組あっても、逆の効果とはみなさない', () => {
+    const thin = suggestNext([brew(2, t(-1, -1), { grind: 11, waterTemp: 93 }), brew(1, t(1, 1))], 1);
+    expect(thin?.conditions.waterTemp).toBeGreaterThanOrEqual(93);
+    const thick = suggestNext([brew(2, t(1, 1), { grind: 9, waterTemp: 91 }), brew(1, t(-1, -1))], 1);
+    expect(thick?.conditions.waterTemp).toBeLessThanOrEqual(91);
+  });
+
   it('同じ時刻の抽出があっても、条件と味わいを前回の抽出（latestBrew）の 1 件から取る', () => {
     const latest = brew(5, t(0, 1), { grind: 20 });
     const twin = brew(5, t(-1, -1), { grind: 30, waterTemp: 80 });

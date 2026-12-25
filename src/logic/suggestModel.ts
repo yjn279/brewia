@@ -32,6 +32,7 @@ const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i]
 /**
  * 隣り合う実績の差で両軸の線形モデルを逐次ベイズ更新。観測分散を 1、係数の事前分散を 1/4 とする。
  * 同時に動いた項目は一つの観測として扱い、係数間の共分散も更新する。欠損の出入りや投数の違う対は使わない。
+ * 評価のばらつきから、熱くすると薄く酸っぱくなるような逆の効果を見込まないよう、学んだ係数は初めの向きを越えたら 0 とみなす。初めが 0 の係数は両方の向きを学ぶ。
  */
 export function learn(history: Sample[]) {
   const mean = { strength: [...prior.strength], bias: [...prior.bias] };
@@ -50,6 +51,10 @@ export function learn(history: Sample[]) {
       mean[axis] = mean[axis].map((v, j) => v + gain[j] * error);
     }
     covariance = covariance.map((row, j) => row.map((v, k) => v - gain[j] * projected[k]));
+  }
+
+  for (const axis of ['strength', 'bias'] as const) {
+    mean[axis] = mean[axis].map((v, j) => v * prior[axis][j] < 0 ? 0 : v);
   }
 
   const latest = history[history.length - 1];
