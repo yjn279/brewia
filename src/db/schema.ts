@@ -3,7 +3,7 @@ import type { Pour, Taste } from '../domain/types';
 import { inTransaction, type Db } from './db';
 
 /** この版のアプリが扱うデータベースの版（PRAGMA user_version）。 */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const BREWS = `
   CREATE TABLE brews (
@@ -97,8 +97,84 @@ const TABLES_SQL = `
   );
 `;
 
+/** 同期する記録の種類と、その列。ほかの記録を指すものは、指される種類より後に並べる。プリセットを選んでいるかどうかは、端末ごとの値なので含めない。 */
+export const SYNCED = {
+  people: ['name', 'created_at'],
+  beans: ['name', 'roaster', 'country', 'region', 'farm', 'variety', 'process', 'roast', 'price_jpy', 'notes', 'created_at', 'updated_at'],
+  presets: ['name', 'bean_weight', 'water_weight', 'grind', 'water_temp', 'pours', 'created_at'],
+  brews: ['bean_id', 'started_at', 'duration_sec', 'bean_weight', 'water_weight', 'grind', 'water_temp', 'pours', 'notes'],
+  tastes: ['strength', 'bias', 'notes'],
+};
+
+/** 自分の、同期で使う番号。どの端末でも同じ。 */
+export const SELF_UID = 'self';
+
+/** 番号の列 id を持つ種類。味わいだけは、抽出と人の組で決まる。 */
+const NUMBERED = ['people', 'beans', 'presets', 'brews'] as const;
+
+const NOW = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`;
+// 直した時刻は、時計が戻っても、直すたびに必ず大きくなる。
+const EDITED = `edited_at = MAX(edited_at + 1, ${NOW}), sent = 0`;
+
+/** 同期する列のどれかが変わったか。豆を消して豆なしになった抽出は、変わったとみなさない。 */
+const changed = (kind: keyof typeof SYNCED) => {
+  const old = SYNCED[kind].map((column) => (column === 'bean_id' ? '(SELECT id FROM beans WHERE id = OLD.bean_id)' : `OLD.${column}`));
+  return `(${old.join(', ')}) IS NOT (${SYNCED[kind].map((column) => `NEW.${column}`).join(', ')})`;
+};
+
+const numberedTriggers = (kind: (typeof NUMBERED)[number]) => `
+  CREATE TRIGGER ${kind}_added AFTER INSERT ON ${kind} BEGIN
+    INSERT INTO sync_records (kind, row_id) VALUES ('${kind}', NEW.id);
+  END;
+  CREATE TRIGGER ${kind}_edited AFTER UPDATE ON ${kind} WHEN ${changed(kind)} BEGIN
+    UPDATE sync_records SET ${EDITED} WHERE kind = '${kind}' AND row_id = NEW.id;
+  END;
+  CREATE TRIGGER ${kind}_deleted AFTER DELETE ON ${kind} BEGIN
+    UPDATE sync_records SET ${EDITED}, deleted = 1 WHERE kind = '${kind}' AND row_id = OLD.id;
+  END;
+`;
+
+/** 味わいの行 row の uid。 */
+const tasteUid = (row: string) => `(
+      (SELECT uid FROM sync_records WHERE kind = 'brews' AND row_id = ${row}.brew_id) || '.' ||
+      (SELECT uid FROM sync_records WHERE kind = 'people' AND row_id = ${row}.person_id)
+    )`;
+
+// 同期の控え。記録 1 件ごとに、どの端末でも同じ番号 uid と、いまの中身を送り終えたかの印を持つ。消した記録の行も残す。
+// 作ったときにある記録のすべてに番号を付け、そのあとはトリガーが付ける。cursor は、サーバーから受け取り終えた続き番号で、ログインしていなければ null。
+const SYNC = `
+  CREATE TABLE sync_records (
+    uid TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+    kind TEXT NOT NULL,
+    row_id INTEGER,
+    edited_at INTEGER NOT NULL DEFAULT (${NOW}),
+    sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+    on_server INTEGER NOT NULL DEFAULT 0 CHECK (on_server IN (0, 1)),
+    deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+  );
+  CREATE UNIQUE INDEX sync_records_row ON sync_records(kind, row_id);
+  CREATE TABLE sync_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    cursor INTEGER
+  );
+  INSERT INTO sync_state (id) VALUES (1);
+  ${NUMBERED.map((kind) => `INSERT INTO sync_records (kind, row_id) SELECT '${kind}', id FROM ${kind};`).join('\n  ')}
+  UPDATE sync_records SET uid = '${SELF_UID}' WHERE kind = 'people' AND row_id = ${SELF_ID};
+  INSERT INTO sync_records (uid, kind) SELECT ${tasteUid('tastes')}, 'tastes' FROM tastes;
+  ${NUMBERED.map(numberedTriggers).join('')}
+  CREATE TRIGGER tastes_added AFTER INSERT ON tastes BEGIN
+    INSERT INTO sync_records (uid, kind) VALUES (${tasteUid('NEW')}, 'tastes') ON CONFLICT (uid) DO UPDATE SET ${EDITED}, deleted = 0;
+  END;
+  CREATE TRIGGER tastes_edited AFTER UPDATE ON tastes WHEN ${changed('tastes')} BEGIN
+    UPDATE sync_records SET ${EDITED} WHERE uid = ${tasteUid('NEW')};
+  END;
+  CREATE TRIGGER tastes_deleted AFTER DELETE ON tastes BEGIN
+    UPDATE sync_records SET ${EDITED}, deleted = 1 WHERE uid = ${tasteUid('OLD')};
+  END;
+`;
+
 /** 前の版の表。 */
-const oldTables = (version: number) => ['beans', 'brews', 'timer_session', ...(version >= 4 ? ['people', 'tastes'] : []), ...(version === 5 ? ['invites'] : [])];
+const oldTables = (version: number) => ['beans', 'brews', 'timer_session', ...(version >= 4 ? ['people', 'tastes'] : []), ...(version >= 5 ? ['invites'] : []), ...(version >= 6 ? ['presets'] : [])];
 
 /** 版 0 のラップ 1 件 { number, seconds, water }。形が違えば例外。 */
 type V0Lap = { number: number; seconds: number; water: number | null }
@@ -163,15 +239,17 @@ async function migrateGuests(db: Db, selfName: string): Promise<void> {
 const KEPT_COLUMNS = 'id, bean_id, started_at, duration_sec, bean_weight, water_weight, grind, water_temp, pours, notes';
 
 /**
- * 版 0〜5 → 版 6。版 4 までは、先に brews と味わいの表を作り直す。プリセットの表を作り、計測中の状態を、プリセットを選んでいないものにする。
+ * 版 0〜6 → 版 7。版 4 までは、先に brews と味わいの表を作り直す。版 5 までは、プリセットの表を作り、計測中の状態を、プリセットを選んでいないものにする。
  */
 async function migrate(db: Db, version: number, selfName: string): Promise<void> {
   if (version === 0) await convertLaps(db);
   if (version < 5) await rebuildBrews(db, version, selfName);
-  await db.exec(`
-    ${PRESETS}
-    UPDATE timer_session SET data = json_set(data, '$.preset', NULL);
-  `);
+  if (version < 6) {
+    await db.exec(`
+      ${PRESETS}
+      UPDATE timer_session SET data = json_set(data, '$.preset', NULL);
+    `);
+  }
   const broken = await db.all('PRAGMA foreign_key_check');
   if (broken.length > 0) throw new Error(`Foreign key check failed after migration: ${JSON.stringify(broken)}`);
 }
@@ -225,7 +303,7 @@ const OLD_SELF_NAME = 'selfName';
 const UNUSED_MARK = 'guideDone';
 
 /**
- * 起動のたびに呼ぶ。版を見て、新規なら版 6 の表を作り、版 0〜5 なら 1 つのトランザクションで版 6 に上げる。版 6 なら何もしない。
+ * 起動のたびに呼ぶ。版を見て、新規なら版 7 の表を作り、版 0〜6 なら 1 つのトランザクションで版 7 に上げる。版 7 なら何もしない。
  * 版が新しすぎる・表がそろっていない・移行に失敗したときは例外（移行の失敗では、元のデータと、データベースの外の自分の名前が残る）。
  * 外の自分の名前と使わない印は、移し終えてから消す。
  * 外部キー制約は接続ごとの設定なので、最後に必ず有効にする。
@@ -258,6 +336,7 @@ export async function initSchema(db: Db, settings: OldSettings): Promise<void> {
         await db.exec(TABLES_SQL);
         await insertSelf(db, selfName);
       } else await migrate(db, version, selfName);
+      await db.exec(SYNC);
       await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
   } finally {
