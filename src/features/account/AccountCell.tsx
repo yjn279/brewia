@@ -64,7 +64,7 @@ function AccountSheet({ open, onClose, account }: { open: boolean; onClose: () =
 function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: Provider | 'leave' | null; onSignIn: (provider: Provider) => void }) {
   const { space } = useTheme();
   const buttons = (['apple', 'google'] as const).map((provider) => (
-    <Button key={provider} label={`${PROVIDER_NAMES[provider]} で続行`} tone={provider} busy={busy !== null} waiting={busy === provider} onPress={() => onSignIn(provider)} />
+    <Button key={provider} label={`${PROVIDER_NAMES[provider]} で続ける`} tone={provider} busy={busy !== null} waiting={busy === provider} onPress={() => onSignIn(provider)} />
   ));
   return (
     <Screen header={<Header title="ログイン">{close}</Header>} footer={<View style={{ gap: space.md }}>{buttons}</View>}>

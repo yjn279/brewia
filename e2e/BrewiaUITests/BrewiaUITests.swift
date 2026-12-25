@@ -1743,9 +1743,9 @@ final class BrewiaUITests: AppTestCase {
     /// メニューの「ログイン」の欄。値は、使っているアカウントと、同期のようす。
     var account: XCUIElement { button("ログイン") }
 
-    /// ログインの面で「Google で続行」を押し、標準のログイン用ブラウザを開くかを聞かれたら、続ける（やめるなら cancel）。
+    /// ログインの面で「Google で続ける」を押し、標準のログイン用ブラウザを開くかを聞かれたら、続ける（やめるなら cancel）。
     func openGoogle(cancel: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
-        tap("Google で続行", file: file, line: line)
+        tap("Google で続ける", file: file, line: line)
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "ログインの画面を開くかを聞かれる", file: file, line: line)
         alert.buttons.element(boundBy: cancel ? 0 : 1).tap()
@@ -1927,10 +1927,10 @@ final class BrewiaUITests: AppTestCase {
         openMenu()
         tap(account)
         openGoogle(cancel: true)
-        settled(button("Google で続行"))
+        settled(button("Google で続ける"))
         openGoogle()
         answerGoogle("許可しない")
-        settled(button("Google で続行"))
+        settled(button("Google で続ける"))
         XCTAssertFalse(app.alerts.firstMatch.exists)
         openGoogle()
         XCTAssertTrue(app.webViews.links["許可する"].waitForExistence(timeout: 20))
@@ -1939,7 +1939,7 @@ final class BrewiaUITests: AppTestCase {
         let notice = app.alerts["ログインできませんでした"]
         XCTAssertTrue(notice.waitForExistence(timeout: 15))
         notice.buttons["閉じる"].tap()
-        settled(button("Google で続行"))
+        settled(button("Google で続ける"))
         tap("閉じる")
         XCTAssertEqual(value(account), "ログインしていません")
         XCTAssertEqual(server.synced, 0)
@@ -2789,13 +2789,13 @@ final class BrewiaUITests: AppTestCase {
             openMenu()
             capture("menu-out", showing: account)
             tap(account)
-            capture("login", showing: button("Google で続行"))
-            let (apple, google) = (settled(button("Apple で続行")), settled(button("Google で続行")))
+            capture("login", showing: button("Google で続ける"))
+            let (apple, google) = (settled(button("Apple で続ける")), settled(button("Google で続ける")))
             XCTAssertEqual(apple.size, google.size, "2 つのボタンは同じ大きさ")
             XCTAssertEqual(apple.minX, google.minX)
             XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")
             scroll(app.frame.height * 0.4)
-            capture("login-end", showing: button("Google で続行"))
+            capture("login-end", showing: button("Google で続ける"))
             openGoogle()
             answerGoogle("許可する")
             waitForSync()
