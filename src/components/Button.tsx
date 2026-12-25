@@ -68,7 +68,7 @@ export function Button({
       onPressIn={() => press(true)}
       onPressOut={() => press(false)}
       style={[{
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
         minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
