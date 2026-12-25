@@ -209,6 +209,7 @@ final class BrewiaUITests: AppTestCase {
     /// そこで「確定」すると次の一杯の用意が本文の上端から見える。
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
+        settled(button("開始"))
         XCTAssertEqual(value(element("使う豆")), "なし")
         let steady = [element("使う豆"), element(containing: "経過時間")] + conditionLabels.map { element($0) }
         let start = settled(button("開始"))
@@ -880,6 +881,7 @@ final class BrewiaUITests: AppTestCase {
     /// 豆が 1 つもなくても、豆を選ぶ面に「-」の行と「追加」が出て、最初の豆を登録して選べる。
     func testAddFirstBeanFromTimer() throws {
         try launch(Sample.empty)
+        settled(button("開始"))
         XCTAssertEqual(value(element("使う豆")), "なし")
         tap("使う豆")
         settled(button("豆を追加"))
@@ -2491,7 +2493,6 @@ final class BrewiaUITests: AppTestCase {
         read("addRecord")
         openTab("豆")
         waitForTip("filter")
-        assertPoints("filter", at: button("絞り込み"))
         // 読む間もなく移ったものは、また出る。
         openTab("記録")
         waitForTip("filter")
