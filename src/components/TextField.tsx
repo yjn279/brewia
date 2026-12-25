@@ -6,6 +6,10 @@ import { AppText, useTextScale } from './AppText';
 import { CellSurface, FieldName, FROM_PHOTO } from './Cell';
 import { useScreenFocus } from './Screen';
 
+// 打てる文字数の上限。サーバーは、1 件の記録を 64 KB までしか受け取らない。
+const MAX_LENGTH = 200;
+const MEMO_MAX_LENGTH = 5000;
+
 type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'onBlur' | 'accessibilityLabel' | 'accessibilityHint'> & {
   // label は面の上に出す名前。読み上げの名前を変えるときは accessibilityLabel を渡す。
   label: string;
@@ -60,6 +64,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         value={value}
         onChangeText={memo ? onChangeText : (text) => onChangeText(text.replace(/[\r\n]+/g, ' '))}
         multiline
+        maxLength={memo ? MEMO_MAX_LENGTH : MAX_LENGTH}
         submitBehavior={memo ? 'newline' : 'blurAndSubmit'}
         scrollEnabled={false}
         accessibilityLanguage="ja-JP"

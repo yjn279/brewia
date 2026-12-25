@@ -53,21 +53,26 @@ function suggestionPours(preset: Preset | null, source?: Brew) {
   return planPours(preset.pours, preset.waterWeight, source.waterWeight);
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆のもとになる抽出が変わっていなければ、書き換えた条件を引き継ぐ。プリセットを直しても消しても、条件は変わらない。
+// 条件が、選んだ豆の初期値から書き換わっているか。
+const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => JSON.stringify(conditions) !== JSON.stringify(defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
+
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
+// 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらに予定のもとが同じあいだだけ残す。
 export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
   const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
   const defaultsKey = JSON.stringify([source?.id, defaultConditions(brews, beanId)]);
-  const kept = previous && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey ? previous : null;
+  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
+  const unchanged = same?.defaultsKey === defaultsKey;
+  const kept = same && (unchanged || isEdited(same)) ? same : null;
   const preset = selectedPreset(presets);
-  const dismissed = !!kept?.dismissed && JSON.stringify(previousTaste(kept.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
-  const keepPlan = dismissed && kept.suggestedPours &&
-    planKey(preset, source) === planKey(selectedPreset(kept.presets), previousBrew(kept));
+  const dismissed = unchanged && same.dismissed && JSON.stringify(previousTaste(same.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
+  const keepPlan = dismissed && planKey(preset, source) === planKey(selectedPreset(same.presets), previousBrew(same));
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
     suggestion: dismissed ? null : suggestNext(brews, beanId, suggestionPours(preset, source)), dismissed,
-    suggestedPours: keepPlan ? kept.suggestedPours : undefined,
+    suggestedPours: keepPlan ? same.suggestedPours : undefined,
   };
 }
 

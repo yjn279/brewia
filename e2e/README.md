@@ -10,7 +10,7 @@ e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
 - リポジトリの `README.md` の「開発手順」にある道具と、CocoaPods が要ります。
 - 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。
 - 中のアプリのデータは、テストのたびに消して見本に入れ替えます。
-- 招待は、テストの中で動く代わりのサーバー（`BrewiaUITests/InviteServer.swift`）につなぎ、公開中のサーバーには触れません。
+- 招待、ログイン、同期は、テストの中で動く代わりのサーバー（`BrewiaUITests/FakeServer.swift`）につなぎ、公開中のサーバーと、Apple、Google には触れません。Google のログインの画面も、このサーバーが出す偽のページです。Apple のログインは、iPhone の標準の画面が Apple と直接やり取りし、代わりを置けないので、テストではボタンの見た目と位置だけを確かめ、押しません。押したあとの動きは、単体テスト（`src/features/account/`）で確かめます。
 - 同時に起動すると、先の実行が終わるまで待ちます。
 
 ## 結果
@@ -18,18 +18,18 @@ e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
 結果は `~/Library/Caches/brewia-e2e/results/` に置き、次の実行で消します。
 
 - `summary.txt`: 通ったテストと落ちたテスト
-- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、一覧の絞り込みの `testFilterScreens` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
+- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、一覧の絞り込みの `testFilterScreens`、ログインの `testAccountScreens` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
 - `test.log`・`result.xcresult`: 落ちた理由の全文
 
 画像は、操作のテストでは分からない見た目の崩れ（重なり、はみ出し、読めない色）を見て確かめるためのものです。文字サイズ最大の画像は、次のように撮ります。操作のテストは標準の文字サイズで流します。
 
 ```sh
-E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testFilterScreens
+E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testFilterScreens testAccountScreens
 ```
 
 画面を撮るテストが「dark の表示、になりません」で落ちたら、シミュレータが外観の切り替えを受け付けていません。`xcrun simctl shutdown 'Brewia iPhone 17'` で止めてから流し直します。
 
-テストは全部で 30 分ほどです。アプリの中身が変わっていれば、その前にビルドが 4〜9 分かかります。前のビルドと同じなら飛ばします。どうしても作り直すときは `~/Library/Caches/brewia-e2e/` を消します。
+テストは全部で 35 分ほどです。アプリの中身が変わっていれば、その前にビルドが 4〜9 分かかります。前のビルドと同じなら飛ばします。どうしても作り直すときは `~/Library/Caches/brewia-e2e/` を消します。
 
 ## テストの直し方
 

@@ -1,16 +1,18 @@
 import { useCallback, useState } from 'react';
-import { Keyboard, Linking, View } from 'react-native';
+import { Keyboard, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
+import { AppText, Blank, Button, CellGroup, Header, IconButton, ListRow, PolicyRow, Screen, TasteHistory, TasteHistoryMark, TextField, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
+import { onImported, useHoldImport } from '@/components/imports';
 import { describeHistory } from '@/components/taste';
 import { forgetTips, resetTips } from '@/components/tips';
 import { clearAll, deletePerson, listBeans, listBrews, listPeople, listPresets, loadTimerSession, renamePerson } from '@/db';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
+import { signOut, useAccount } from '@/features/account/account';
+import { AccountCell } from '@/features/account/AccountCell';
 import { useTheme } from '@/theme';
-import storeJson from '../../../store.config.json';
 
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
@@ -18,11 +20,11 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 const titleOf = (id: number) => (id === SELF_ID ? 'メニュー' : '一緒に飲む人');
 
 // メニュー（自分の画面）か、一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。名前は、書き換えると出る「確定」で保存する。
-// メニューには、一緒に飲む人の一覧、使い方、プライバシーポリシー、すべてのデータの消去を続ける。ほかの人の画面の上端には、削除のごみ箱を置く。
+// メニューには、名前のすぐ下にログインの欄を置き、一緒に飲む人の一覧、使い方、プライバシーポリシー、すべてのデータの消去を続ける。ほかの人の画面の上端には、削除のごみ箱を置く。
 export function PersonScreen({ id }: { id: number }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
-  // 表示されるたびに読み直す。読み直しのあいだは、前の内容を出したままにする。
+  // 表示されるたびと、同期で届いた記録を取り込むたびに読み直す。読み直しのあいだは、前の内容を出したままにする。
   const load = useCallback(async () => {
     try {
       const [people, beans, brews, presets, session] = await Promise.all([listPeople(), listBeans(), listBrews(), listPresets(), loadTimerSession()]);
@@ -37,10 +39,12 @@ export function PersonScreen({ id }: { id: number }) {
       setState({ status: 'error' });
     }
   }, [id]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    return onImported(() => { void load(); });
+  }, [load]));
 
-  // 名前がこの画面の外で変わったら（すべてのデータの消去）、その名前から書き直す。
-  if (state.status === 'ready') return <PersonDetail key={personOf(state.people, id).name} id={id} people={state.people} data={state.data} onCleared={load} />;
+  if (state.status === 'ready') return <PersonDetail id={id} people={state.people} data={state.data} onCleared={load} />;
   const broken = state.status === 'error';
   return (
     <Screen header={<Header title={titleOf(id)} onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
@@ -54,9 +58,17 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
   const person = personOf(people, id);
   const others = people.filter((candidate) => candidate.id !== id);
   const self = id === SELF_ID;
+  const account = useAccount();
   const [name, setName] = useState(person.name);
+  // 名前がこの画面の外で変わったら（すべてのデータの消去、同期）、その名前から書き直す。
+  const [saved, setSaved] = useState(person.name);
+  if (saved !== person.name) {
+    setSaved(person.name);
+    setName(person.name);
+  }
   const [busy, setBusy] = useState(false);
   const changed = name.trim() !== person.name;
+  useHoldImport(!self || changed);
   // 空の自分の名前は「自分」と出るので、「自分」という人がいれば空にもできない。ほかの人の空の名前は、誤りではなく未入力。
   const missing = !self && name.trim() === '';
   const issue = missing ? null : sameNameIssue(others, personLabel({ name: name.trim() }));
@@ -91,17 +103,18 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
     resetTips();
     router.dismissTo('/');
   };
-  // App Store に出すものと同じページを、ブラウザで開く。
-  const openPolicy = () => {
-    Linking.openURL(storeJson.apple.info.ja.privacyPolicyUrl).catch((cause: unknown) => failed('プライバシーポリシーを開けませんでした', 'もう一度押してください。', cause));
-  };
   // 吹き出しの印を先に消す。印だけが消えても、次の読み込みで決め直すだけで、データは失わない。
   const clear = async () => {
     await forgetTips();
     await clearAll();
+    await signOut();
   };
+  const cleared = data.join('、');
   const confirmClear = () => confirm({
-    title: 'すべてのデータを消去しますか？', message: `${data.join('、')}を消去します。元に戻すことはできません。`, action: '消去する',
+    title: 'すべてのデータを消去しますか？',
+    message: account === null ? `${cleared}を消去します。元に戻すことはできません。`
+      : `この iPhone から${cleared}を消去し、ログアウトします。サーバーの記録は残り、ログインすると戻ります。${account.unsent > 0 ? `まだ送っていない ${account.unsent} 件は戻りません。` : ''}`,
+    action: '消去する',
     onConfirm: () => { void run(clear, () => { setName(''); return onCleared(); }, ['消去できませんでした', 'データはそのままです。もう一度消去してください。']); },
   });
 
@@ -115,6 +128,7 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
       <View style={{ gap: theme.space.xl }}>
         <CellGroup>
           <TextField label={self ? '自分の名前' : '名前'} value={name} onChangeText={setName} returnKeyType="done" required={!self} editable={!busy} error={issue ?? undefined} />
+          {self && <AccountCell disabled={busy} />}
         </CellGroup>
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
@@ -134,7 +148,7 @@ function PersonDetail({ id, people, data, onCleared }: { id: number; people: Per
         {self && (
           <View>
             <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
-            <ListRow title="プライバシーポリシー" accessibilityHint="ブラウザで開きます" onPress={openPolicy} />
+            <PolicyRow />
           </View>
         )}
         {self && data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}

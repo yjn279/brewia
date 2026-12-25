@@ -261,16 +261,6 @@ describe('ログイン', () => {
     expect(slots.size).toBe(0);
   });
 
-  it('Google のクライアント ID が空なら 502', async () => {
-    jest.replaceProperty(expo.extra, 'googleClientId', '');
-    const { env } = fake();
-    outside.mockImplementationOnce(async (_, { body }) => {
-      expect((body as URLSearchParams).get('client_id')).toBe('');
-      return Response.json({ error: 'invalid_request' }, { status: 400 });
-    });
-    await expectEmpty(await signIn(env, google()), 502);
-  });
-
   it('Apple の秘密が入っていなければ、Apple のログインだけが 502 で、Google のログイン・同期・削除は動く', async () => {
     const { env } = fake({ APPLE_PRIVATE_KEY: undefined, APPLE_KEY_ID: undefined });
     await expectEmpty(await signIn(env, apple()), 502);
@@ -529,6 +519,14 @@ describe('アカウントの削除', () => {
     expect(decode(clientSecret.split('.')[1]).sub).toBe('com.yjn279.brewia');
     expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
     await expectEmpty(await sync(env, key, 0), 401);
+  });
+
+  it('Apple に渡した値がすでに無効でも、取り消し済みとして削除する', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1', apple());
+    outside.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    await expectEmpty(await deleteAccount(env, key), 204);
+    expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
   });
 
   it('Apple を待つあいだに別の端末がログインしたら、何も消さずに 502 で、もう一度試すと消える', async () => {

@@ -67,6 +67,12 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer({ beans, brews: [brew(1, 1)], presets: [] }, beans[0]);
     expect(restoreTimer({ beans, brews: [brew(1, 1, { waterWeight: 300 })], presets: [], people, session: null }, state)).toMatchObject({ conditions: { waterWeight: 300 } });
   });
+  it('条件を書き換えていれば、もっと新しい抽出が加わっても（ほかの iPhone から届いたなど）書き換えを残す', () => {
+    const state = prepareTimer({ beans, brews: [brew(1, 1)], presets: [] }, beans[0]);
+    const added = { beans, brews: [brew(2, 1, { waterWeight: 300 }), brew(1, 1)], presets: [], people, session: null };
+    expect(restoreTimer(added, editCondition(state, 'grind', 30))).toMatchObject({ conditions: { ...state.conditions, grind: 30 } });
+    expect(restoreTimer(added, state)).toMatchObject({ conditions: { waterWeight: 300 } });
+  });
   it('選択した豆が削除されていたら、初期値の豆を選び直す。豆なしの選択はそのまま', () => {
     const state = prepareTimer({ beans, brews: [], presets: [] }, beans[1]);
     expect(restoreTimer({ beans: [beans[0]], brews: [], presets: [], people, session: null }, state)).toMatchObject({ bean: beans[0] });

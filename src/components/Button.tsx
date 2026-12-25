@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Animated, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { useReduceMotion } from './Fade';
@@ -8,14 +8,16 @@ import { Icon, Spinner } from './Icon';
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
-  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger';
+  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字、google は Google の印を付けた、Google の決まりの配色。
+  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger' | 'google';
   // small は人の名前など、主ボタンより小さいボタン。
   size?: 'large' | 'small';
   // disabled は、条件がそろわずに押せないとき。面をうすくする。
   disabled?: boolean;
   // busy は処理中。見た目を変えずに、押しても受けない。長引いたときだけ、主ボタンのアイコンの位置（なければ文字の左）に回る印を出す。
   busy?: boolean;
+  // waiting は、回る印を出すか。別のボタンで始めた処理なら false にする。
+  waiting?: boolean;
   icon?: IconName;
   // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
   iconOnly?: boolean;
@@ -34,21 +36,21 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
 // 押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
-  label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, icon, iconOnly = false, selected, mark,
+  label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, waiting = busy, icon, iconOnly = false, selected, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
   const quiet = tone === 'danger';
-  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger' } as const)[tone];
-  const variant = quiet ? 'overline' : 'button';
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger', google: 'onGoogle' } as const)[tone];
+  const variant = quiet ? 'overline' : tone === 'google' ? 'google' : 'button';
   const textScale = useTextScale(variant);
   const still = useReduceMotion();
   const sinks = !quiet && !still;
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
   const { motion } = theme;
-  const symbol = icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
-  const waiting = busy && size === 'large';
+  const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
+  const spins = waiting && size === 'large';
   const press = (down: boolean) => {
     setPressed(down);
     if (!sinks) return;
@@ -68,7 +70,7 @@ export function Button({
       onPressIn={() => press(true)}
       onPressOut={() => press(false)}
       style={[{
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
         minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
@@ -77,10 +79,10 @@ export function Button({
         transform: [{ scale }],
       }, style]}
     >
-      {symbol && waiting ? <Spinner tone={textTone}>{symbol}</Spinner> : symbol}
+      {symbol && spins ? <Spinner tone={textTone}>{symbol}</Spinner> : symbol}
       {!iconOnly && (
         <View style={{ flexShrink: 1 }}>
-          {waiting && !symbol && (
+          {spins && !symbol && (
             <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
           )}
           <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
@@ -89,4 +91,10 @@ export function Button({
       {mark}
     </AnimatedPressable>
   );
+}
+
+// Google の印。色と形は変えない。
+function GoogleMark({ scale }: { scale: number }) {
+  const side = useTheme().size.googleMark * scale;
+  return <Image source={require('../../assets/google.png')} accessibilityElementsHidden style={{ width: side, height: side }} />;
 }

@@ -7,6 +7,7 @@ import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
+import { useHoldImport } from '@/components/imports';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
 import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
@@ -55,6 +56,8 @@ export function useTimer() {
   // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
   // 終了後の状態（抽出の確定と味わい）も、書いている途中に指が横へ動いたときに隣のタブへ移らないよう、同じくページを変えない。
   useHoldPage(state.status === 'running' || state.status === 'finished');
+  // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
+  useHoldImport(state.status !== 'ready');
 
   const edit = (field: ConditionField, value: number | null) => {
     const next = editCondition(current.current, field, value);

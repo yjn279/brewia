@@ -1,9 +1,9 @@
 # Brewia
 
-Brewia は、コーヒーの抽出を投目ごとに計り、終われば開くその一杯の記録で味わいを図の上で選び、次の一杯の条件を提案する iOS アプリです。豆の登録も条件の入力もなしで計り始められ、一緒に飲んだ人の味わいも同じ記録に残せます。データは端末内の SQLite に保存し、アカウントは使いません。通信するのは、一緒に飲んだ人に Web ページで味わいを書いてもらう招待の機能だけで、書いた内容の受け渡しは Cloudflare Worker を通ります。
+Brewia は、コーヒーの抽出を投目ごとに計り、終われば開くその一杯の記録で味わいを図の上で選び、次の一杯の条件を提案する iOS アプリです。豆の登録も条件の入力もなしで計り始められ、一緒に飲んだ人の味わいも同じ記録に残せます。データは端末内の SQLite に保存し、アカウントなしで使えます。Apple か Google でログインすると、記録の写しをサーバーに置き、ほかの iPhone でも同じ記録が出ます。通信するのは、一緒に飲んだ人に Web ページで味わいを書いてもらう招待と、ログインした人の同期だけで、どちらも Cloudflare Worker が受け持ちます。
 
 - 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
-- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
+- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker`、ログインは `expo-apple-authentication`（標準の Apple のボタンと画面）、`expo-web-browser`（標準のログイン用ブラウザ）と `expo-crypto`、ログインの鍵の保管は `expo-secure-store` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
 
 ## 開発手順
 
@@ -61,9 +61,9 @@ scripts/release.sh 0.2.0
   | スプラッシュ（明るい表示） | 透過 | `#94501F` |
   | スプラッシュ（暗い表示） | 透過 | `#D9A577` |
 
-- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口と、ログインと同期の受け口（`worker/`）を受け持ちます。Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、写真は端末の中だけで読み取って残さず、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
+- プライバシーポリシー（`site/privacy/`）とサポート（`site/index.html`）は静的な HTML です。`wrangler.jsonc` の設定で、Cloudflare Workers が `site/` の配信と、味わいの受け渡し口と、ログインと同期の受け口（`worker/`）を受け持ちます。Durable Objects（SQLite）・Workers KV・Rate Limiting を使い、KV の名前空間はデプロイのときに用意されるため、ID はリポジトリに書きません。Workers の Free プランで使います。Durable Object のクラスを足す・消すデプロイ（`wrangler.jsonc` の `migrations`）をまたいで `wrangler rollback` では戻せないので、戻すときは、クラスと `migrations` を残したまま直した版をデプロイします。公開は `pnpm dlx wrangler deploy` です（初回は Cloudflare へのログインが要ります）。公開先は `https://brewia.yjn279.workers.dev/` です。プライバシーポリシーはアプリの動作（記録は端末内に保存し、ログインした人の記録だけをサーバーにも置き、写真は端末の中だけで読み取って残さず、招待を使ったときだけ、招待された人が書いた内容を受け渡す）に合わせて書いており、動作を変えたら一緒に直します。
 - Google のログインには、Google Cloud で作った iOS 用のクライアント ID が要ります。公開してよい値で、`app.json` の `expo.extra.googleClientId` に書きます。
-- Apple のログインには、Apple Developer で作った「Sign in with Apple」の秘密鍵が要ります。鍵のファイル（`.p8`）の中身と、鍵の番号（Key ID）を、Worker の秘密として入れます。リポジトリには書きません。入れるとすぐに公開中の Worker に反映され、デプロイし直しても残ります。
+- Apple のログインには、Apple Developer で、Brewia の App ID の「Sign in with Apple」を有効にし、その秘密鍵を作ることが要ります。鍵のファイル（`.p8`）の中身と、鍵の番号（Key ID）を、Worker の秘密として入れます。リポジトリには書きません。入れるとすぐに公開中の Worker に反映され、デプロイし直しても残ります。
 
   ```sh
   pnpm dlx wrangler secret put APPLE_PRIVATE_KEY < <鍵のファイル>.p8

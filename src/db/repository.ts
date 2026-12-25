@@ -20,6 +20,7 @@ import {
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
+import { SELF_UID, SIGN_OUT } from './schema';
 
 type BeanRow = {
   id: number
@@ -486,7 +487,10 @@ export function createRepository(db: Db) {
     },
 
     // すべて
-    /** 豆・抽出・自分のほかの人・プリセット・計測中の状態を消し、自分の名前を空にする。1 つのトランザクションで行い、版の番号と番号の採番は残す。 */
+    /**
+     * 豆・抽出・自分のほかの人・プリセット・計測中の状態を消し、自分の名前を空にする。1 つのトランザクションで行い、版の番号と番号の採番は残す。
+     * この端末のデータだけを消す。消した印をサーバーへ送らないように、同期の控えも消し、ログインしていない状態にする。
+     */
     async clearAll(): Promise<void> {
       await inTransaction(db, async () => {
         await db.run('DELETE FROM brews');
@@ -495,6 +499,8 @@ export function createRepository(db: Db) {
         await db.run(`UPDATE people SET name = '' WHERE id = ?`, [SELF_ID]);
         await db.run('DELETE FROM presets');
         await db.run('DELETE FROM timer_session');
+        await db.run('DELETE FROM sync_records WHERE uid <> ?', [SELF_UID]);
+        await db.run(SIGN_OUT);
       });
     },
   };

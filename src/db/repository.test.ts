@@ -1,6 +1,7 @@
 import { createTestDb } from './testing';
 import { createQueue, type Db } from './db';
 import { createRepository, type Repository } from './repository';
+import { SCHEMA_VERSION } from './schema';
 import { SELF_ID, tasteOf } from '../domain/people';
 import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, PresetInput, Taste } from '../domain/types';
 
@@ -196,7 +197,7 @@ describe('brews', () => {
 
   it('いない人の味わいは保存できない', async () => {
     const brew = await repo.createBrew(brewOf(null, 1));
-    await expect(repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: 99, taste: { strength: 0, bias: 0 } }] })).rejects.toThrow('FOREIGN KEY');
+    await expect(repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: 99, taste: { strength: 0, bias: 0 } }] })).rejects.toThrow('constraint failed');
     expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
@@ -649,7 +650,7 @@ describe('すべての消去', () => {
     expect(await target.listPeople()).toEqual([{ id: SELF_ID, name: '', counts: [] }]);
     expect(await target.listPresets()).toEqual([]);
     expect(await target.loadTimerSession()).toBeNull();
-    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 6 }]);
+    expect(await db.all<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: SCHEMA_VERSION }]);
     const next = await target.createBean(bean);
     expect(next.id).toBe(2);
   });

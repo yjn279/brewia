@@ -44,10 +44,28 @@ describe('ストア公開の設定', () => {
     { backgroundColor: string; dark: { backgroundColor: string } },
   ];
 
-  it('暗号化の申告は不要、追跡と収集はなし', () => {
+  it('暗号化の申告は不要、追跡はなし', () => {
     expect(expo.ios.config.usesNonExemptEncryption).toBe(false);
     expect(expo.ios.privacyManifests.NSPrivacyTracking).toBe(false);
-    expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual([]);
+  });
+
+  it('ログインした人の名前・利用者の番号・記録を、本人に結び付け、App の機能のためだけに預かると申告する', () => {
+    expect(expo.ios.privacyManifests.NSPrivacyCollectedDataTypes).toEqual(['Name', 'UserID', 'OtherUserContent'].map((type) => ({
+      NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`, NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false,
+      NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+    })));
+  });
+
+  it('「Apple でサインイン」を使う権限を付ける', () => {
+    expect(expo.ios.usesAppleSignIn).toBe(true);
+  });
+
+  it('Google のクライアント ID がある', () => {
+    expect(expo.extra.googleClientId).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  });
+
+  it('Face ID を使わない', () => {
+    expect(expo.plugins).toContainEqual(['expo-secure-store', { faceIDPermission: false }]);
   });
 
   it('カメラと写真を使うわけを日本語で伝え、マイクは使わない', () => {

@@ -157,6 +157,22 @@ const V5_SCHEMA = `
   ${V4_SCHEMA.slice(V4_SCHEMA.indexOf('CREATE TABLE timer_session'))}
 `;
 
+// 版 6（396e20d の src/db/schema.ts）で版 5 に足した表の定義。
+const V6_PRESETS = `
+  CREATE TABLE presets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE CHECK (length(name) > 0),
+    bean_weight REAL CHECK (bean_weight IS NULL OR bean_weight > 0),
+    water_weight REAL CHECK (water_weight IS NULL OR water_weight > 0),
+    grind REAL,
+    water_temp REAL,
+    pours TEXT NOT NULL,
+    selected INTEGER NOT NULL DEFAULT 0 CHECK (selected IN (0, 1)),
+    created_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX presets_selected ON presets(selected) WHERE selected = 1;
+`;
+
 const init = (db: Db, selfName: string | null = null) => initSchema(db, createTestSettings(selfName));
 const version = async (db: Db) => (await db.all<{ user_version: number }>('PRAGMA user_version'))[0].user_version;
 const foreignKeys = async (db: Db) => (await db.all<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0].foreign_keys;
@@ -166,10 +182,10 @@ const freshSchema = async () => {
   await init(db);
   return schemaOf(db);
 };
-/** すべての表の中身と、版、番号の採番、表の定義。 */
+/** すべての表の中身と、版、番号の採番、表の定義。同期の控えは、番号が毎回変わるので、sync に分ける。 */
 const dump = async (db: Db) => {
   const schema = await schemaOf(db);
-  const tables = schema.filter(({ type }) => type === 'table').map(({ name }) => name);
+  const tables = schema.filter(({ type, name }) => type === 'table' && !name.startsWith('sync_')).map(({ name }) => name);
   return {
     version: await version(db), schema,
     rows: Object.fromEntries(await Promise.all(tables.map(async (name) => [name, await db.all(`SELECT * FROM ${name} ORDER BY rowid`)]))) as Record<string, Record<string, unknown>[]>,
@@ -180,7 +196,8 @@ function failing(db: Db, fails: (sql: string) => boolean): Db {
   const check = (sql: string) => { if (fails(sql)) throw new Error('失敗させた文'); };
   return {
     exec: async (sql) => {
-      for (const statement of sql.split(';').map((part) => part.trim()).filter(Boolean)) {
+      // トリガーの中の文は分けない
+      for (const statement of sql.split(/;(?!\s*END\b)/).map((part) => part.trim()).filter(Boolean)) {
         // 巻き戻しは、文の失敗のあとに必ず呼ばれるので数えない
         if (statement !== 'ROLLBACK') check(statement);
         await db.exec(statement);
@@ -334,19 +351,33 @@ async function v5Database(): Promise<Db> {
   await db.exec('PRAGMA user_version = 5');
   return db;
 }
-const olds: [number, () => Promise<Db>][] = [[0, v0Database], [1, v1Database], [2, v2Database], [3, v3Database], [4, v4Database], [5, v5Database]];
+
+/** 版 6 のデータベース: 版 5 と同じ中身に、プリセット 2（番号 2 は消した後、3 を選んでいる）と、プリセットを選んで始めた計測中の状態を足す。 */
+async function v6Database(): Promise<Db> {
+  const db = await v5Database();
+  await db.exec(V6_PRESETS);
+  await db.run(`INSERT INTO presets (id, name, bean_weight, water_weight, grind, water_temp, pours, selected, created_at) VALUES
+    (1, 'いつもの', 15, 250, 18.5, NULL, '[{"start":0,"end":15,"water":60}]', 0, 300), (2, '消したもの', NULL, NULL, NULL, NULL, '[]', 0, 400), (3, '濃いめ', NULL, 200, NULL, 92, '[]', 1, 500)`);
+  await db.run('DELETE FROM presets WHERE id = 2');
+  await db.run(`UPDATE timer_session SET data = json_set(data, '$.preset', json('{"name":"濃いめ","pours":[]}'))`);
+  await db.exec('PRAGMA user_version = 6');
+  return db;
+}
+const olds: [number, () => Promise<Db>][] = [[0, v0Database], [1, v1Database], [2, v2Database], [3, v3Database], [4, v4Database], [5, v5Database], [6, v6Database]];
 const guestOlds = olds.filter(([from]) => from < 4);
 
 describe('版の管理', () => {
-  it('新規のデータベースは版 6 の表で作られ、名前のない自分が 1 人いて、プリセットはない', async () => {
+  it('新規のデータベースは版 7 の表で作られ、名前のない自分が 1 人いて、プリセットはない', async () => {
     const db = createRawTestDb();
     await init(db);
     expect(await version(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(6);
+    expect(SCHEMA_VERSION).toBe(7);
     const columns = (await db.all<{ name: string }>('PRAGMA table_info(brews)')).map(({ name }) => name);
     expect(columns).toEqual(['id', 'bean_id', 'started_at', 'duration_sec', 'bean_weight', 'water_weight', 'grind', 'water_temp', 'pours', 'notes']);
     expect(await peopleOf(db)).toEqual([{ id: 1, name: '', created_at: expect.any(Number) }]);
     expect(await db.all('SELECT * FROM presets')).toEqual([]);
+    expect(await db.all('SELECT uid, kind, row_id, sent, on_server, deleted FROM sync_records')).toEqual([{ uid: 'self', kind: 'people', row_id: 1, sent: 0, on_server: 0, deleted: 0 }]);
+    expect(await db.all('SELECT * FROM sync_state')).toEqual([{ id: 1, cursor: null, provider: null, synced_at: null }]);
     expect(await foreignKeys(db)).toBe(1);
   });
 
@@ -370,7 +401,7 @@ describe('版の管理', () => {
     await expect(db.run(`UPDATE presets SET selected = 1 WHERE name = 'A'`)).rejects.toThrow('UNIQUE');
   });
 
-  it('版 6 で初期化しても、何も変わらず、データベースの外にも触れない', async () => {
+  it('版 7 で初期化しても、何も変わらず、データベースの外にも触れない', async () => {
     const db = await v3Database();
     await init(db, 'ゆう');
     const before = await dump(db);
@@ -380,9 +411,9 @@ describe('版の管理', () => {
     expect(settings.items.size).toBe(1);
   });
 
-  it('版が 6 より大きいデータベースでは例外になり、中身に触れない', async () => {
+  it('版が 7 より大きいデータベースでは例外になり、中身に触れない', async () => {
     const db = await v2Database();
-    await db.exec('PRAGMA user_version = 7');
+    await db.exec('PRAGMA user_version = 8');
     const before = await dump(db);
     await expect(init(db)).rejects.toThrow('newer');
     expect(await dump(db)).toEqual(before);
@@ -398,7 +429,7 @@ describe('版の管理', () => {
   it.each(olds)('版 %s で表がそろっていなければ、作り直さずに例外になる', async (from, database) => {
     const partial = await database();
     await partial.exec('DROP TABLE timer_session');
-    const count = from === 5 ? 6 : from === 4 ? 5 : 3;
+    const count = from < 4 ? 3 : from + 1;
     await expect(init(partial)).rejects.toThrow(`${count - 1} of ${count} tables`);
     expect(await version(partial)).toBe(from);
     if (from === 0) return;
@@ -409,13 +440,13 @@ describe('版の管理', () => {
   });
 });
 
-describe.each(olds)('版 %s → 版 6 の移行', (from, database) => {
-  it('豆・抽出・計測中の状態・番号の採番を保ち、プリセットのない、表と索引が新規の版 6 と同じ形にする', async () => {
+describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
+  it('豆・抽出・プリセット・計測中の状態・番号の採番を保ち、表と索引とトリガーを新規の版 7 と同じ形にする', async () => {
     const db = await database();
     const [before, brews] = [await dump(db), await kept(db)];
     await init(db);
     const after = await dump(db);
-    expect(after.version).toBe(6);
+    expect(after.version).toBe(7);
     expect(after.rows.beans).toEqual(before.rows.beans);
     expect(await kept(db)).toEqual(brews);
     expect(after.rows.sqlite_sequence).toEqual(expect.arrayContaining(before.rows.sqlite_sequence));
@@ -425,10 +456,10 @@ describe.each(olds)('版 %s → 版 6 の移行', (from, database) => {
     if (from > 0) {
       expect(after.schema).toEqual(await freshSchema());
       const [session] = before.rows.timer_session;
-      expect(after.rows.timer_session.map((row) => ({ ...row, data: JSON.parse(row.data as string) }))).toEqual([{ ...session, data: { ...JSON.parse(session.data as string), preset: null } }]);
+      expect(after.rows.timer_session.map((row) => ({ ...row, data: JSON.parse(row.data as string) }))).toEqual([{ ...session, data: { preset: null, ...JSON.parse(session.data as string) } }]);
       expect(after.rows.brews.map((row) => row.pours)).toEqual(before.rows.brews.map((row) => row.pours));
     }
-    expect(after.rows.presets).toEqual([]);
+    expect(after.rows.presets).toEqual(before.rows.presets ?? []);
     expect(after.rows.invites).toEqual(before.rows.invites ?? []);
     expect(await db.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(await foreignKeys(db)).toBe(1);
@@ -440,7 +471,7 @@ describe.each(olds)('版 %s → 版 6 の移行', (from, database) => {
     await init(failing(complete, (sql) => { statements.push(sql); return false; }), 'ゆう');
     const first = statements.indexOf('BEGIN');
     const last = statements.indexOf('COMMIT');
-    expect(last - first).toBeGreaterThan(from === 5 ? 5 : 10);
+    expect(last - first).toBeGreaterThan(20);
     const db = await database();
     const before = await dump(db);
     const settings = createTestSettings('ゆう');
@@ -466,6 +497,31 @@ describe.each(olds)('版 %s → 版 6 の移行', (from, database) => {
     expect(await dump(db)).toEqual(once);
   });
 
+  it('すべての記録に重ならない番号が付き、どれもまだ送っていない', async () => {
+    const db = await database();
+    await init(db);
+    const records = await db.all<{ uid: string; kind: string; row_id: number | null }>('SELECT uid, kind, row_id FROM sync_records WHERE sent = 0 AND on_server = 0 AND deleted = 0');
+    const uids = new Map(records.map(({ uid, kind, row_id }) => [`${kind} ${row_id}`, uid]));
+    for (const kind of ['people', 'beans', 'presets', 'brews']) {
+      const rows = await db.all<{ id: number }>(`SELECT id FROM ${kind}`);
+      expect(records.filter((record) => record.kind === kind)).toHaveLength(rows.length);
+      for (const { id } of rows) expect(uids.get(`${kind} ${id}`)).toMatch(kind === 'people' && id === 1 ? /^self$/ : /^[0-9a-f]{32}$/);
+    }
+    const tastes = await db.all<{ brew_id: number; person_id: number }>('SELECT brew_id, person_id FROM tastes');
+    expect(records.filter(({ kind }) => kind === 'tastes').map(({ uid }) => uid).sort()).toEqual(tastes.map(({ brew_id, person_id }) => `${uids.get(`brews ${brew_id}`)}.${uids.get(`people ${person_id}`)}`).sort());
+  });
+
+  it('同じデータを別々に移しても、番号と直した時刻が同じになる', async () => {
+    const records = await Promise.all([0, 1].map(async () => {
+      const db = await database();
+      await init(db, 'ゆう');
+      // 版 3 までは、自分を移行のときに作る
+      return db.all(`SELECT * FROM sync_records WHERE uid <> 'self' ORDER BY uid`);
+    }));
+    expect(records[0].length).toBeGreaterThan(3);
+    expect(records[1]).toEqual(records[0]);
+  });
+
   it('移行後に作る抽出の番号は、消した抽出の番号とも重ならない', async () => {
     const db = await database();
     await init(db);
@@ -488,8 +544,8 @@ describe.each(olds)('版 %s → 版 6 の移行', (from, database) => {
 
   it.each([
     ['ない豆を指す抽出がある', 'PRAGMA foreign_keys = OFF; UPDATE brews SET bean_id = 99 WHERE id = 3; PRAGMA foreign_keys = ON;', 'Foreign key'],
-    ['計測中の状態が JSON でない', `UPDATE timer_session SET data = 'x'`, 'JSON'],
-    ...(from === 5 ? [] : [
+    ...(from >= 6 ? [] : [['計測中の状態が JSON でない', `UPDATE timer_session SET data = 'x'`, 'JSON']]),
+    ...(from >= 5 ? [] : [
       ['決まりに合わない味わいがある', `PRAGMA ignore_check_constraints = ON; UPDATE ${from === 4 ? 'tastes SET strength = 5 WHERE brew_id = 1' : 'brews SET taste_strength = 5, taste_bias = 0 WHERE id = 2'}; PRAGMA ignore_check_constraints = OFF;`, 'CHECK'],
     ]),
   ])('途中で失敗したら（%s）例外になり、元のデータと外の自分の名前が残る', async (_, broken, message) => {

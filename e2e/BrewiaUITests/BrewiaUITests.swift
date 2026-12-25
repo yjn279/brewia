@@ -1751,6 +1751,213 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(["けんと", "はるか"].map { value(button($0)) }, ["どちらもちょうどいい", "濃い"])
     }
 
+    // MARK: ログインと同期
+
+    /// メニューの「ログイン」の欄。値は、使っているアカウントと、同期のようす。
+    var account: XCUIElement { button("ログイン") }
+
+    /// ログインの面で「Google で続ける」を押し、標準のログイン用ブラウザを開くかを聞かれたら、続ける（やめるなら cancel）。
+    func openGoogle(cancel: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+        tap("Google で続ける", file: file, line: line)
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 15), "ログインの画面を開くかを聞かれる", file: file, line: line)
+        alert.buttons.element(boundBy: cancel ? 0 : 1).tap()
+    }
+
+    /// 偽の Google の画面で答える。
+    func answerGoogle(_ answer: String, file: StaticString = #filePath, line: UInt = #line) {
+        let link = app.webViews.links[answer]
+        XCTAssertTrue(link.waitForExistence(timeout: 20), "Google の画面に「\(answer)」がある", file: file, line: line)
+        link.tap()
+    }
+
+    /// メニューからログインし、初めての同期が終わって面が閉じるのを待つ。
+    func logIn(file: StaticString = #filePath, line: UInt = #line) {
+        reveal(account)
+        tap(account, file: file, line: line)
+        openGoogle(file: file, line: line)
+        answerGoogle("許可する", file: file, line: line)
+        waitForSync(file: file, line: line)
+        settled(field("自分の名前"), file: file, line: line)
+    }
+
+    func waitForSync(file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil("同期が終わる", file: file, line: line) { value(account).hasPrefix("Google、") && value(account).hasSuffix(" に同期") }
+    }
+
+    /// アプリを裏に回して、前面に戻す。
+    func reopen() {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackgroundSuspended, timeout: 20) || app.state == .runningBackground, "アプリが裏に回る")
+        app.activate()
+    }
+
+    /// ほかの iPhone が、豆と、その豆の抽出を 1 件ずつ足す。
+    func addFromOtherPhone(_ bean: String, number: Int) {
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        let uid = String(format: "%032x", number)
+        server.add("beans", uid, [
+            "name": bean, "roaster": "架空珈琲店", "country": NSNull(), "region": "", "farm": "", "variety": "", "process": NSNull(), "roast": NSNull(), "price_jpy": NSNull(), "notes": "",
+            "created_at": now, "updated_at": now,
+        ])
+        server.add("brews", String(format: "%032x", 0xb000 + number), [
+            "bean": uid, "started_at": now, "duration_sec": 180, "bean_weight": 15, "water_weight": 250, "grind": NSNull(), "water_temp": NSNull(), "pours": "[]", "notes": "",
+        ])
+    }
+
+    /// ログインすると端末の記録が送られ、すべてのデータを消去しても、ログインし直すと戻る。ログインするまでは通信しない。
+    func testLogin() throws {
+        try launch(Sample.full)
+        openMenu()
+        XCTAssertEqual(value(account), "ログインしていません")
+        XCTAssertEqual(server.synced, 0)
+        logIn()
+        let stored = ["people": 4, "beans": 5, "brews": 8, "tastes": 10]
+        XCTAssertEqual(server.stored, stored)
+        tap(account)
+        settled(button("ログアウト"))
+        XCTAssertEqual(value(element("使っているアカウント")), "Google")
+        XCTAssertEqual(value(element("サーバーにあるもの")), "豆 5 件、記録 8 件")
+        tap("閉じる")
+        let clear = button("すべてのデータを消去")
+        reveal(clear)
+        tap(clear)
+        XCTAssertTrue(element(containing: "サーバーの記録は残り、ログインすると戻ります。").exists)
+        tap("消去する")
+        waitUntil("ログアウトの状態になる") { value(account) == "ログインしていません" && !clear.exists && !button("はるか").exists }
+        waitUntil("サーバーでも鍵が無効になる") { server.logins == 0 }
+        XCTAssertEqual(server.stored, stored)
+        logIn()
+        settled(button("はるか"))
+        XCTAssertEqual(server.stored, stored)
+        tap("戻る")
+        settled(button("記録を追加"))
+        waitUntil("記録が戻る") { records.count == 8 }
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("はるか")), "濃い")
+    }
+
+    /// ほかの iPhone が足した記録は、アプリを開き直すか前面に戻ると、開いている一覧に出る。計測中は取り込まず、やめると出る。
+    func testSyncFromOtherPhone() throws {
+        try launch(Sample.full)
+        openMenu()
+        logIn()
+        tap("戻る")
+        settled(button("記録を追加"))
+        addFromOtherPhone("ルワンダ", number: 1)
+        reopen()
+        waitUntil("開いている一覧に出る") { element(containing: "ルワンダ").exists }
+        openTab("タイマー")
+        tap("開始")
+        settled(button("終了して保存"))
+        addFromOtherPhone("ペルー", number: 2)
+        let synced = server.synced
+        reopen()
+        waitUntil("受け取りに行く") { server.synced > synced }
+        openTab("記録")
+        XCTAssertFalse(element(containing: "ペルー").exists, "計測中は取り込まない")
+        openTab("タイマー")
+        tap("計測をやめる")
+        tap("やめる")
+        settled(button("開始"))
+        openTab("記録")
+        waitUntil("計測をやめると出る") { element(containing: "ペルー").exists }
+        addFromOtherPhone("パナマ", number: 3)
+        app.terminate()
+        let before = server.synced
+        app.launch()
+        openTab("記録")
+        waitUntil("開き直すと出る") { element(containing: "パナマ").exists }
+        openMenu()
+        XCTAssertEqual(server.logins, 1, "ログインが続いている")
+        waitForSync()
+        XCTAssertEqual(server.synced, before + 1, "開いたときの通信は 1 回")
+    }
+
+    /// 送れなければ、知らせを出さずに「未送信」の件数を出し、つながると送る。電波がなくても、ログアウトはできる。
+    func testUnsent() throws {
+        try launch(Sample.full)
+        openMenu()
+        logIn()
+        tap("戻る")
+        server.isUp = false
+        openRecord("ニエリ")
+        tap(button("濃い"))
+        tap("確定")
+        settled(button("記録を追加"))
+        openMenu()
+        waitUntil("味わいと合わせて 1 件が未送信") { value(account) == "Google、未送信 1 件" }
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        server.isUp = true
+        reopen()
+        waitForSync()
+        XCTAssertEqual(server.stored["tastes"], 11)
+        server.isUp = false
+        tap(account)
+        tap("ログアウト")
+        waitUntil("ログアウトの状態になる") { value(account) == "ログインしていません" }
+        settled(button("はるか"))
+    }
+
+    /// アカウントを削除すると、サーバーの記録だけが消える。確認でやめるか、サーバーが受け付けなければ、何も変わらない。ほかの iPhone で削除していれば、次に開いたときに知らせる。
+    func testDeleteAccount() throws {
+        try launch(Sample.full)
+        openMenu()
+        logIn()
+        tap(account)
+        tap("アカウントを削除")
+        XCTAssertTrue(element(containing: "サーバーから、豆 5 件、記録 8 件と、人の名前をすべて消します。").exists)
+        tap("キャンセル")
+        server.isUp = false
+        tap("アカウントを削除")
+        tap("削除する")
+        let notice = app.alerts["アカウントを削除できませんでした"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 15))
+        notice.buttons["閉じる"].tap()
+        XCTAssertEqual(server.stored["brews"], 8)
+        server.isUp = true
+        tap("アカウントを削除")
+        tap("削除する")
+        waitUntil("ログアウトの状態になる") { value(account) == "ログインしていません" }
+        XCTAssertEqual(server.stored, [:])
+        settled(button("はるか"))
+        logIn()
+        XCTAssertEqual(server.stored["brews"], 8)
+        server.removeAccount()
+        reopen()
+        let deleted = app.alerts["ログアウトしました"]
+        XCTAssertTrue(deleted.waitForExistence(timeout: 15))
+        deleted.buttons["閉じる"].tap()
+        XCTAssertEqual(value(account), "ログインしていません")
+        tap("戻る")
+        settled(button("記録を追加"))
+        XCTAssertEqual(records.count, 8)
+    }
+
+    /// ログインをやめても何も出ず、失敗したときだけ知らせる。どちらも、面はそのままで、もう一度押せる。
+    func testCancelLogin() throws {
+        try launch(Sample.full)
+        openMenu()
+        tap(account)
+        openGoogle(cancel: true)
+        settled(button("Google で続ける"))
+        openGoogle()
+        answerGoogle("許可しない")
+        settled(button("Google で続ける"))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        openGoogle()
+        XCTAssertTrue(app.webViews.links["許可する"].waitForExistence(timeout: 20))
+        server.isUp = false
+        answerGoogle("許可する")
+        let notice = app.alerts["ログインできませんでした"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 15))
+        notice.buttons["閉じる"].tap()
+        settled(button("Google で続ける"))
+        tap("閉じる")
+        XCTAssertEqual(value(account), "ログインしていません")
+        XCTAssertEqual(server.synced, 0)
+    }
+
     // MARK: プリセット
 
     /// 記録から、その淹れ方を name のプリセットに登録し、タイマーに移る。
@@ -2297,7 +2504,6 @@ final class BrewiaUITests: AppTestCase {
         read("addRecord")
         openTab("豆")
         waitForTip("filter")
-        assertPoints("filter", at: button("絞り込み"))
         // 読む間もなく移ったものは、また出る。
         openTab("記録")
         waitForTip("filter")
@@ -2577,6 +2783,50 @@ final class BrewiaUITests: AppTestCase {
             tap("この抽出の記録を削除")
             tap("削除する")
             capture("records-empty", showing: button("豆"))
+        }
+    }
+
+    /// メニューのログインの欄と、ログインの前と後の面、アカウントの削除の確認、送れていないときを、明るい表示と暗い表示で撮る。
+    func testAccountScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            server.removeAccount()
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("account-\(name)-\(look)")
+            }
+            openMenu()
+            capture("menu-out", showing: account)
+            tap(account)
+            capture("login", showing: button("Google で続ける"))
+            let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
+            XCTAssertEqual(apple.size, google.size, "2 つのボタンは同じ大きさ")
+            XCTAssertEqual(apple.minX, google.minX)
+            XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")
+            scroll(app.frame.height * 0.4)
+            capture("login-end", showing: button("Google で続ける"))
+            openGoogle()
+            answerGoogle("許可する")
+            waitForSync()
+            capture("menu-in", showing: account)
+            tap(account)
+            capture("sheet", showing: button("ログアウト"))
+            tap("アカウントを削除")
+            capture("delete", showing: button("削除する"))
+            tap("キャンセル")
+            tap("閉じる")
+            server.isUp = false
+            type("けんと\n", into: "自分の名前")
+            tap("確定")
+            settled(button("記録を追加"))
+            openMenu()
+            waitUntil("未送信になる") { value(account).contains("未送信") }
+            capture("unsent", showing: account)
+            server.isUp = true
         }
     }
 

@@ -2,7 +2,8 @@ import { createTestDb } from '../../db/testing';
 import { createRepository, type Repository } from '../../db/repository';
 import type { Bean, Brew, Invite } from '../../domain/types';
 import { qrCode } from '../../logic/qr';
-import { inviteUrl, issueInvite, liveInvites, receiveInvite, revokeInvite, SITE_URL, type Fetcher } from './invite';
+import { SITE_URL, type Fetcher } from '../../server';
+import { inviteUrl, issueInvite, liveInvites, receiveInvite, revokeInvite } from './invite';
 
 const json = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
