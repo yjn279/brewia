@@ -2123,7 +2123,7 @@ final class BrewiaUITests: AppTestCase {
         }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
         turn("湯量", by: -10)
-        tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
+        tap(x: app.frame.midX, y: app.frame.height * 0.2)
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)
         tap(button("提案を反映"))
