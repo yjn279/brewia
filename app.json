@@ -14,6 +14,7 @@
       "bundleIdentifier": "com.yjn279.brewia",
       "appleTeamId": "54NL57R2BY",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "icon": {
         "light": "./assets/icon.png",
         "dark": "./assets/icon-dark.png",

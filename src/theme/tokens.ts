@@ -37,6 +37,10 @@ const lightColors = {
   // google は Google でログインするボタンの面と文字。Google の決まりにある、明暗のどちらでも使える配色。
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
+  // apple は Apple でログインするボタンの面、印と文字、輪郭の線。Apple の決まりにある配色で、線は、白い面が地に紛れる明るい表示だけで見える。
+  apple: '#FFFFFF',
+  onApple: '#000000',
+  appleLine: '#000000',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
@@ -65,6 +69,9 @@ const darkColors: ThemeColors = {
   onTip: '#24160E',
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
+  apple: '#FFFFFF',
+  onApple: '#000000',
+  appleLine: '#FFFFFF',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -190,16 +197,17 @@ const shared = {
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
   // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
-  // googleMark は「Google で続行」の、Google の印。
+  // providerMark は、ログインのボタンの、相手の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
-    googleMark: 20, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    providerMark: 20, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
-  borderWidth: { regular: 1 },
+  // provider は、Apple でログインするボタンの輪郭の線。
+  borderWidth: { provider: 1 },
   // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
@@ -225,7 +233,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle' | 'onApple';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },

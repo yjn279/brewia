@@ -1,5 +1,5 @@
 import type { SyncStatus } from '@/db';
-import { storedText, syncNote } from './model';
+import { deletionText, storedText, syncNote } from './model';
 
 const status: SyncStatus = { provider: 'google', unsent: 0, syncedAt: null, beans: 0, brews: 0, presets: 0 };
 const at = (...parts: [number, number, number, number, number]) => new Date(...parts).getTime();
@@ -18,5 +18,10 @@ describe('ログインの欄と面の言葉', () => {
     expect(storedText({ ...status, beans: 12, brews: 128, presets: 3 })).toBe('豆 12 件、記録 128 件、プリセット 3 件');
     expect(storedText({ ...status, brews: 1 })).toBe('記録 1 件');
     expect(storedText(status)).toBe('');
+  });
+
+  it('アカウントの削除の確認は、サーバーから消えるものを挙げる。1 件もなければ、人の名前だけになる', () => {
+    expect(deletionText({ ...status, beans: 5, brews: 8 })).toMatch(/^サーバーから、豆 5 件、記録 8 件と、人の名前をすべて消します。/);
+    expect(deletionText(status)).toMatch(/^サーバーから、人の名前をすべて消します。/);
   });
 });

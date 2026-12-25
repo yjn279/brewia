@@ -1,9 +1,10 @@
 // ログインと同期の受け口（worker/）との通信。
-import type { Provider, SyncRequest, SyncResponse } from '@/db';
+import type { SyncRequest, SyncResponse } from '@/db';
 import { isRecord, jsonOf, send, type Fetcher } from '@/server';
 
-/** ログインの相手から受け取った、1 回だけ使える引換コードと、それが本人のものだと確かめる値。 */
-export type Grant = { provider: Provider; code: string; codeVerifier: string; redirectUri: string };
+/** ログインの相手から受け取った、1 回だけ使える引換コード。Google では、それが本人のものだと確かめる値を添える。 */
+export type AppleGrant = { provider: 'apple'; code: string };
+export type GoogleGrant = { provider: 'google'; code: string; codeVerifier: string; redirectUri: string };
 
 /** 同期を待つ長さの上限（ミリ秒）。初めての同期では、全件を 1 回で受け取るので長くする。 */
 const SYNC_TIME_LIMIT = 60_000;
@@ -19,7 +20,7 @@ const refusalOf = (response: Response) => REFUSALS[response.status as keyof type
 const withKey = (key: string) => ({ Authorization: `Bearer ${key}` });
 
 /** 引換コードを渡してログインし、以後の通信に使う鍵を受け取る。 */
-export async function startSession(grant: Grant, fetcher: Fetcher): Promise<string> {
+export async function startSession(grant: AppleGrant | GoogleGrant, fetcher: Fetcher): Promise<string> {
   const response = await send(fetcher, 'api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(grant) }, [200], 'Login');
   const body = await jsonOf(response, 'Login');
   if (!isRecord(body) || typeof body.key !== 'string' || !/^[0-9a-f]{64}\.[A-Za-z0-9_-]{43}$/.test(body.key)) throw new Error('Login returned an unexpected body');

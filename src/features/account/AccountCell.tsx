@@ -3,11 +3,11 @@ import { useWindowDimensions, View } from 'react-native';
 import { AppText, Button, ChoiceCell, Header, IconButton, PolicyRow, Screen, Sheet, SheetPages } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
-import type { SyncStatus } from '@/db';
+import type { Provider, SyncStatus } from '@/db';
 import { datesOf } from '@/logic/dates';
 import { useTheme } from '@/theme';
 import { deleteAccount, signIn, signOut, useAccount } from './account';
-import { PROVIDER_NAMES, storedText, syncNote } from './model';
+import { deletionText, PROVIDER_NAMES, storedText, syncNote } from './model';
 
 // メニューの「ログイン」の欄。使っているログインの相手（ログインしていなければ「-」）と、最後の同期か、送れていない件数を出し、押すとログインの面が下から出る。
 export function AccountCell({ disabled }: { disabled: boolean }) {
@@ -30,9 +30,10 @@ export function AccountCell({ disabled }: { disabled: boolean }) {
 
 // ログインの面。ログインしていなければ、何が起きるかとログインのボタン、ログイン中は、アカウントのようすとログアウト・削除を出す。どれも、終えると面を閉じる。
 function AccountSheet({ open, onClose, account }: { open: boolean; onClose: () => void; account: SyncStatus | null }) {
-  const [busy, setBusy] = useState<'signIn' | 'leave' | null>(null);
+  // 進めている操作。ログインなら、その相手。
+  const [busy, setBusy] = useState<Provider | 'leave' | null>(null);
   // work が false を返したら、利用者がやめたか、結果を知らせてあるので、ここでは知らせない。
-  async function run(kind: 'signIn' | 'leave', work: () => Promise<boolean | void>, done: string, failure: [title: string, message: string]) {
+  async function run(kind: Provider | 'leave', work: () => Promise<boolean | void>, done: string, failure: [title: string, message: string]) {
     setBusy(kind);
     try {
       if (await work() === false) return;
@@ -48,22 +49,25 @@ function AccountSheet({ open, onClose, account }: { open: boolean; onClose: () =
   return (
     <Sheet open={open} onClose={onClose} imports>
       {/* 初めての同期が終わるまでは、待っている印の出たログインのボタンを残す。 */}
-      <SheetPages next={account && busy !== 'signIn' && (
+      <SheetPages next={account && (busy === null || busy === 'leave') && (
         <AccountPage account={account} close={close} busy={busy !== null}
           onSignOut={() => { void run('leave', signOut, 'ログアウトしました', ['ログアウトできませんでした', 'もう一度押してください。']); }}
           onDelete={() => { void run('leave', deleteAccount, 'アカウントを削除しました', ['アカウントを削除できませんでした', 'ログインしたままです。通信の状態を確かめて、もう一度押してください。']); }} />
       )}>
-        <SignInPage close={close} busy={busy !== null}
-          onSignIn={() => { void run('signIn', signIn, 'ログインしました', ['ログインできませんでした', 'この iPhone の記録はそのままです。通信の状態を確かめて、もう一度押してください。']); }} />
+        <SignInPage close={close} busy={busy}
+          onSignIn={(provider) => { void run(provider, () => signIn(provider), 'ログインしました', ['ログインできませんでした', 'この iPhone の記録はそのままです。通信の状態を確かめて、もう一度押してください。']); }} />
       </SheetPages>
     </Sheet>
   );
 }
 
-function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: boolean; onSignIn: () => void }) {
+function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: Provider | 'leave' | null; onSignIn: (provider: Provider) => void }) {
   const { space } = useTheme();
+  const buttons = (['apple', 'google'] as const).map((provider) => (
+    <Button key={provider} label={`${PROVIDER_NAMES[provider]} で続行`} tone={provider} busy={busy !== null} waiting={busy === provider} onPress={() => onSignIn(provider)} />
+  ));
   return (
-    <Screen header={<Header title="ログイン">{close}</Header>} footer={<Button label="Google で続行" tone="google" busy={busy} onPress={onSignIn} />}>
+    <Screen header={<Header title="ログイン">{close}</Header>} footer={<View style={{ gap: space.md }}>{buttons}</View>}>
       {/* 主ボタンのすぐ上に寄せる。flexGrow で寄せると、文字が大きくて入らないときに、本文が画面の高さに縮められて送れない。 */}
       <View style={{ marginTop: 'auto', gap: space.md }}>
         <AppText>ログインすると、iPhone を替えても、2 台で使っても、同じ記録が出ます。</AppText>
@@ -79,9 +83,7 @@ function AccountPage({ account, close, busy, onSignOut, onDelete }: { account: S
   const stored = storedText(account);
   const synced = account.syncedAt === null ? null : datesOf(account.syncedAt);
   const confirmDelete = () => confirm({
-    title: 'アカウントを削除しますか？',
-    message: `サーバーから、${stored && `${stored}と、`}人の名前をすべて消します。元に戻すことはできません。この iPhone の記録は残ります。`,
-    action: '削除する', onConfirm: onDelete,
+    title: 'アカウントを削除しますか？', message: deletionText(account), action: '削除する', onConfirm: onDelete,
   });
   return (
     <Screen header={<Header title="ログイン">{close}</Header>} footer={<Button label="ログアウト" tone="surface" busy={busy} onPress={onSignOut} />}>

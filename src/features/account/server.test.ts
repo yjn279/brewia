@@ -1,9 +1,9 @@
 import type { SyncRequest } from '@/db';
 import { SITE_URL } from '@/server';
-import { endSession, exchange, Refused, removeAccount, startSession, type Grant } from './server';
+import { endSession, exchange, Refused, removeAccount, startSession, type GoogleGrant } from './server';
 
 const key = `${'a'.repeat(64)}.${'B'.repeat(43)}`;
-const grant: Grant = { provider: 'google', code: 'one-time-code', codeVerifier: 'the-verifier', redirectUri: 'com.yjn279.brewia:/oauthredirect' };
+const grant: GoogleGrant = { provider: 'google', code: 'one-time-code', codeVerifier: 'the-verifier', redirectUri: 'com.yjn279.brewia:/oauthredirect' };
 const request: SyncRequest = { format: 1, cursor: 3, changes: [{ uid: 'b'.repeat(32), kind: 'beans', editedAt: 1, data: { name: 'ひみつの豆' } }] };
 const news = { accepted: false, cursor: 5, news: [] };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -17,10 +17,10 @@ const calls = {
 };
 
 describe('受け口との通信', () => {
-  it('引換コードを渡し、鍵を受け取る', async () => {
+  it.each([grant, { provider: 'apple', code: 'one-time-code' } as const])('$provider の引換コードを渡し、鍵を受け取る', async (given) => {
     const fetcher = jest.fn(async () => json({ key }));
-    expect(await startSession(grant, fetcher)).toBe(key);
-    expect(fetcher).toHaveBeenCalledWith(`${SITE_URL}api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(grant), signal });
+    expect(await startSession(given, fetcher)).toBe(key);
+    expect(fetcher).toHaveBeenCalledWith(`${SITE_URL}api/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(given), signal });
   });
 
   it('鍵を付けて、送る記録を渡し、返事を受け取る', async () => {

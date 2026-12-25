@@ -5,11 +5,11 @@ function show(title: string, message: string | undefined, buttons: AlertButton[]
   Alert.alert(title, message, buttons, { userInterfaceStyle: Appearance.getColorScheme() === 'dark' ? 'dark' : 'light' });
 }
 
-// 取り消しにくい操作を行う前の確認。action は行う側のボタンの語で、押すと onConfirm を呼ぶ。
-export function confirm({ title, message, cancel = 'キャンセル', action, onConfirm }: {
-  title: string; message?: string; cancel?: string; action: string; onConfirm: () => void;
+// 取り消しにくい操作を行う前の確認。action は行う側のボタンの語で、押すと onConfirm を呼ぶ。行わないほうを押すと onCancel を呼ぶ。
+export function confirm({ title, message, cancel = 'キャンセル', onCancel, action, onConfirm }: {
+  title: string; message?: string; cancel?: string; onCancel?: () => void; action: string; onConfirm: () => void;
 }) {
-  show(title, message, [{ text: cancel, style: 'cancel' }, { text: action, style: 'destructive', onPress: onConfirm }]);
+  show(title, message, [{ text: cancel, style: 'cancel', onPress: onCancel }, { text: action, style: 'destructive', onPress: onConfirm }]);
 }
 
 // 操作の結果の知らせ。action は、閉じるほかにできること。
