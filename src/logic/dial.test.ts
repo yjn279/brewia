@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { dialCycle, dialPosition, dialSpan, dialSpecs, dialStarts, dialText, dialTick, dialValue, nearestMajor, pourEndStart, pourWaterStart, spokenDial, turnDial, type DialKind, type DialSpec } from './dial';
+import { parseDirect, sanitizeDirect, dialCycle, dialPosition, dialSpan, dialSpecs, dialStarts, dialText, dialTick, dialValue, nearestMajor, pourEndStart, pourWaterStart, spokenDial, turnDial, type DialKind, type DialSpec } from './dial';
 import { pourIssue } from './pours';
 
 const kinds = Object.keys(dialSpecs) as DialKind[];
@@ -94,7 +94,7 @@ describe('位置と値', () => {
   });
 
   it('小数の刻みでも誤差を出さない', () => {
-    const spec: DialSpec = { min: 0, max: 10, step: 0.1, major: 1, unit: 'グラム' };
+    const spec: DialSpec = { min: 0, max: 10, step: 0.1, major: 1, unit: 'グラム', direct: null };
     expect(dialValue(spec, 3)).toBe(0.3);
     expect(turnDial(spec, 0.2, 1)).toBe(0.3);
     expect(turnDial(spec, 0.3, -1)).toBe(0.2);
@@ -111,7 +111,7 @@ describe('1 目盛りの増減', () => {
   it.each([
     ['beanWeight', 15, 15.5, 14.5], ['waterWeight', 250, 251, 249], ['pourTime', 30, 35, 25],
     // 刻みに乗らない値は、その向きの隣の目盛りへ。
-    ['beanWeight', 15.3, 15.5, 15], ['pourTime', 7, 10, 5],
+    ['beanWeight', 15.3, 15.5, 15], ['pourTime', 7, 10, 5], ['beanWeight', 12.3, 12.5, 12], ['waterWeight', 192, 193, 191],
     // 端では、外へは変わらない。
     ['waterWeight', 1000, 1000, 999], ['waterWeight', 1, 2, 1], ['duration', 0, 1, 0],
     // 範囲の外の値は、外へは変わらず、内へは端になる。
@@ -147,5 +147,28 @@ describe('数字と読み上げ', () => {
   ] as const)('%s の %s は、数字が「%s」、読み上げが「%s」', (kind, value, text, spoken) => {
     expect(dialText(dialSpecs[kind], value)).toBe(text);
     expect(spokenDial(dialSpecs[kind], value)).toBe(spoken);
+  });
+});
+
+describe('直接打つ数字', () => {
+  it('豆量と湯量だけ打てる', () => {
+    expect(kinds.filter((kind) => dialSpecs[kind].direct !== null)).toEqual(['beanWeight', 'waterWeight']);
+    expect(() => sanitizeDirect(dialSpecs.grind, '1')).toThrow(RangeError);
+  });
+
+  it('精度より細かい桁と数字以外は打てない', () => {
+    expect(sanitizeDirect(dialSpecs.beanWeight, '12.34')).toBe('12.3');
+    expect(sanitizeDirect(dialSpecs.beanWeight, '1.2.3')).toBe('1.2');
+    expect(sanitizeDirect(dialSpecs.beanWeight, 'a1b2')).toBe('12');
+    expect(sanitizeDirect(dialSpecs.waterWeight, '19.2')).toBe('19');
+  });
+
+  it.each([
+    ['beanWeight', '12.3', 12.3], ['beanWeight', '0.1', 0.1], ['beanWeight', '100', 100], ['beanWeight', '.5', 0.5],
+    ['beanWeight', '0', null], ['beanWeight', '0.0', null], ['beanWeight', '100.1', null], ['beanWeight', '', null], ['beanWeight', '.', null],
+    ['waterWeight', '192', 192], ['waterWeight', '1', 1], ['waterWeight', '1000', 1000],
+    ['waterWeight', '0', null], ['waterWeight', '1001', null], ['waterWeight', '', null],
+  ] as const)('%s の「%s」は %s', (kind, text, expected) => {
+    expect(parseDirect(dialSpecs[kind], text)).toBe(expected);
   });
 });
