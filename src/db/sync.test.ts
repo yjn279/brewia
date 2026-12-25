@@ -49,9 +49,10 @@ async function createDevice(skew = 0) {
     db,
     inOrder,
     repo: createRepository(db),
-    login: () => step((s) => s.start()),
+    login: () => step((s) => s.start('google')),
     logout: () => step((s) => s.stop()),
-    countUnsent: () => step((s) => s.countUnsent()),
+    status: () => step((s) => s.status()),
+    countUnsent: () => step(async (s) => (await s.status())?.unsent ?? null),
     sync: (send: (request: SyncRequest) => SyncResponse | Promise<SyncResponse>) => runSync(step, async (request) => send(request)),
   };
 }
@@ -461,6 +462,28 @@ describe('取り込みと送信', () => {
     await settleAll(server, [a, b]);
     expect(await a.repo.getBrew(brew.id)).toMatchObject({ notes: '19', tastes: [{ personId: 2 }, { personId: SELF_ID, taste: { strength: 0 } }] });
     expect(await a.repo.listBrews()).toHaveLength(21);
+  });
+
+  it('同期のようすは、相手、まだ送っていない件数、最後に終えた時刻と、サーバーにある件数。1 つの抽出は、味わいと合わせて 1 件に数える', async () => {
+    const server = createServer();
+    const device = await createDevice();
+    expect(await device.status()).toBeNull();
+    const bean = await device.repo.createBean(beanOf('ケニア'));
+    const brew = await device.repo.createBrew(brewOf(bean.id));
+    await device.repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: strong }] });
+    await device.login();
+    // 自分、豆、抽出
+    expect(await device.status()).toEqual({ provider: 'google', unsent: 3, syncedAt: null, beans: 0, brews: 0, presets: 0 });
+    await device.sync(server.handle);
+    const synced = { provider: 'google', unsent: 0, syncedAt: expect.any(Number), beans: 1, brews: 1, presets: 0 };
+    expect(await device.status()).toEqual(synced);
+    // 消したことを送るまでは、サーバーに残っている
+    await device.repo.deleteBrew(brew.id);
+    expect(await device.status()).toEqual({ ...synced, unsent: 1 });
+    await device.sync(server.handle);
+    expect(await device.status()).toEqual({ ...synced, brews: 0 });
+    await device.logout();
+    expect(await device.status()).toBeNull();
   });
 
   it('多い記録は、200 件と 1 MB を超えないように分けて送り、指す先が先に届く', async () => {

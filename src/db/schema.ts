@@ -109,6 +109,9 @@ export const SYNCED = {
 /** 自分の、同期で使う番号。どの端末でも同じ。 */
 export const SELF_UID = 'self';
 
+/** ログインしていない状態にする SQL。 */
+export const SIGN_OUT = 'UPDATE sync_state SET cursor = NULL, provider = NULL, synced_at = NULL';
+
 /** 番号の列 id を持つ種類。味わいだけは、抽出と人の組で決まる。 */
 const NUMBERED = ['people', 'beans', 'presets', 'brews'] as const;
 
@@ -141,7 +144,8 @@ const tasteUid = (row: string) => `(
     )`;
 
 // 同期の控え。記録 1 件ごとに、どの端末でも同じ番号 uid と、いまの中身を送り終えたかの印を持つ。消した記録の行も残す。
-// 作ったときにある記録のすべてに番号を付け、そのあとはトリガーが付ける。cursor は、サーバーから受け取り終えた続き番号で、ログインしていなければ null。
+// 作ったときにある記録のすべてに番号を付け、そのあとはトリガーが付ける。
+// sync_state の cursor はサーバーから受け取り終えた続き番号、provider はログインの相手、synced_at は最後に同期を終えた時刻。ログインしていなければ、どれも null。
 const SYNC = `
   CREATE TABLE sync_records (
     uid TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),
@@ -155,7 +159,9 @@ const SYNC = `
   CREATE UNIQUE INDEX sync_records_row ON sync_records(kind, row_id);
   CREATE TABLE sync_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    cursor INTEGER
+    cursor INTEGER,
+    provider TEXT,
+    synced_at INTEGER
   );
   INSERT INTO sync_state (id) VALUES (1);
   ${NUMBERED.map((kind) => `INSERT INTO sync_records (kind, row_id) SELECT '${kind}', id FROM ${kind};`).join('\n  ')}

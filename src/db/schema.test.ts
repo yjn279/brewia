@@ -377,7 +377,7 @@ describe('版の管理', () => {
     expect(await peopleOf(db)).toEqual([{ id: 1, name: '', created_at: expect.any(Number) }]);
     expect(await db.all('SELECT * FROM presets')).toEqual([]);
     expect(await db.all('SELECT uid, kind, row_id, sent, on_server, deleted FROM sync_records')).toEqual([{ uid: 'self', kind: 'people', row_id: 1, sent: 0, on_server: 0, deleted: 0 }]);
-    expect(await db.all('SELECT * FROM sync_state')).toEqual([{ id: 1, cursor: null }]);
+    expect(await db.all('SELECT * FROM sync_state')).toEqual([{ id: 1, cursor: null, provider: null, synced_at: null }]);
     expect(await foreignKeys(db)).toBe(1);
   });
 

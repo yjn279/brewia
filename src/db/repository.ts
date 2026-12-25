@@ -20,7 +20,7 @@ import {
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
-import { SELF_UID } from './schema';
+import { SELF_UID, SIGN_OUT } from './schema';
 
 type BeanRow = {
   id: number
@@ -500,7 +500,7 @@ export function createRepository(db: Db) {
         await db.run('DELETE FROM presets');
         await db.run('DELETE FROM timer_session');
         await db.run('DELETE FROM sync_records WHERE uid <> ?', [SELF_UID]);
-        await db.run('UPDATE sync_state SET cursor = NULL');
+        await db.run(SIGN_OUT);
       });
     },
   };
