@@ -1,10 +1,10 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
-import { dialSpecs } from '@/logic/dial';
+import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
 import { adjustPours, planPours, pourCurve } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
-import { describeTransfer, suggestNext, type Suggestion } from '@/logic/suggest';
+import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import { BASICS, type TipId } from '@/components/tips';
@@ -177,15 +177,15 @@ export function timerSuggestion(state: ReadyState) {
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
   // 予定を合わせられないときに、同時調整の一部だけを反映しない。
   if (suggestion.plan && !plan.length) return null;
-  const planText = plan.length ? suggestion.changes.filter((c) => !c.moves.length)
-    .map((c) => c.transferTo ? describeTransfer(plan, c.transferTo) : c.change).join('。') : '';
+  const pourTexts = (time: typeof dialText) => plan.length ? suggestion.changes.flatMap(({ pour }) => pour ? [describePour(pour, plan, time)] : []) : [];
+  const planText = pourTexts(dialText).join('\n');
   const shown = conditionFields.flatMap(({ field, name, unit }) => {
     const delta = deltas[field];
     return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
   });
   const first = suggestion.changes[0];
   if (suggestion.kind === 'keep' || !first.applied) shown.push(first.change);
-  if (planText) shown.push(planText);
+  shown.push(...pourTexts(spokenDial));
   const spoken = shown.length ? `${shown.join('、')}、${first.basis}` : '';
   const applicable = Object.keys(pending).length > 0 || !!planText;
   return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };

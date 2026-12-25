@@ -1,7 +1,7 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew, BrewConditions, Pour, Taste } from '@/domain/types';
 import { brewsOfBean } from './defaults';
-import { dialSpecs, POUR_WATER_STEP } from './dial';
+import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
 import { learn, type Recipe, type Sample } from './suggestModel';
@@ -26,9 +26,12 @@ export type SuggestedChange = {
   applied: boolean
   /** 画面が条件の数字の近くに描く、動く項目 */
   moves: SuggestedMove[]
-  /** 配分を調整する相手の投目。総湯量を手で変えたら 1 投目の表示も合わせ直す。 */
-  transferTo?: number
+  /** 注ぎ方の変更。条件の変更なら付けない。 */
+  pour?: PourChange
 }
+
+/** 注ぎ方の変更。end は最後の注ぎ終わりを変える秒で、more なら遅らせる。to は 1 投目で増減した分を逆に増減する投目で、more なら 1 投目を増やす。 */
+export type PourChange = { more: boolean; end: number } | { more: boolean; to: number }
 
 /** 条件のうち、提案が動かす項目 */
 export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
@@ -141,7 +144,11 @@ function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | 
   return best;
 }
 
-export const describeTransfer = (plan: Pour[], to: number) => `1 投目を ${plan[0].water} g にして、${to} 投目で調整します`;
+/** 注ぎ方の変更の文。plan は変更したあとの予定。time は時刻の書き方で、画面では dialText（3:40）、読み上げでは spokenDial（3 分 40 秒）。 */
+export function describePour(pour: PourChange, plan: readonly Pour[], time: typeof dialText): string {
+  if ('end' in pour) return `注ぎ終わりを ${time(dialSpecs.pourTime, pour.end)} に${pour.more ? '遅らせます' : '早めます'}`;
+  return `1 投目を ${plan[0].water} g に${pour.more ? '増やし' : '減らし'}、${pour.to} 投目を${pour.more ? '減らします' : '増やします'}`;
+}
 
 /** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。 */
 export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
@@ -179,10 +186,11 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
     const delta = Number((after - before).toPrecision(12));
     changes.push({ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] });
   }
-  if (stretch && curve) changes.push({ change: `注湯全体を ${curve.seconds} 秒にします`, basis, applied: true, moves: [] });
-  if (transfer && plan && source) {
-    const transferTo = transferEnd(source);
-    changes.push({ change: describeTransfer(plan, transferTo), transferTo, basis, applied: true, moves: [] });
+  if (plan && curve && source) {
+    const pours: PourChange[] = [];
+    if (stretch) pours.push({ more: stretch > 0, end: curve.seconds });
+    if (transfer) pours.push({ more: transfer > 0, to: transferEnd(source) });
+    changes.push(...pours.map((pour) => ({ change: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] })));
   }
   return { kind: 'adjust', conditions, changes, plan };
 }

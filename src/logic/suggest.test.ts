@@ -192,14 +192,14 @@ describe('本人の二軸に合わせた次の一杯', () => {
     const pours = [50, 95, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
     const suggested = suggestNext([brew(1, t(0, 1), { grind: null, pours })], 1);
     expect(suggested?.plan?.map((p) => p.water)).toEqual([55, 100, 155, 205, 250]);
-    expect(suggested?.changes[0].change).toBe('1 投目を 55 g にして、5 投目で調整します');
+    expect(suggested?.changes[0].change).toBe('1 投目を 55 g に増やし、5 投目を減らします');
   });
 
   it('実績をもとに時間や配分を調整する。未入力の実績なら、指定の予定があるときだけ調整する', () => {
     const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
     const s = suggestNext([brew(1, t(1, 0), { pours })], 1);
     expect(s?.plan?.at(-1)).toEqual({ start: 160, end: 180, water: 250 });
-    expect(s?.changes[0].change).toBe('注湯全体を 180 秒にします');
+    expect(s?.changes[0].change).toBe('注ぎ終わりを 3 分 0 秒 に早めます');
     const missing = brew(1, t(0, 1), { grind: null, pours: [{ start: 0, end: 200, water: null }] });
     expect(suggestNext([missing], 1)?.plan).toBeUndefined();
     expect(suggestNext([missing], 1, pours)?.plan?.map((p) => p.water)).toEqual([55, 100, 150, 200, 250]);
