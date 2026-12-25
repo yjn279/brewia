@@ -4,7 +4,8 @@ import type { BeanInput, Brew, PresetInput, Taste } from '../domain/types';
 import { createQueue, type SqlParam } from './db';
 import { createRepository } from './repository';
 import { createSync, runSync, type Change, type SyncRequest, type SyncResponse } from './sync';
-import { createTestDb } from './testing';
+import { initSchema } from './schema';
+import { createTestDb, createTestSettings } from './testing';
 
 // 全端末で共通の時計。呼ぶたびに 1 ミリ秒進み、どの 2 つの操作も同じ時刻にならない。
 let clock = 1_800_000_000_000;
@@ -70,6 +71,13 @@ async function restore(from: Device, skew = 0): Promise<Device> {
     }
   }
   return device;
+}
+
+/** 控えを持たない版 6 に戻してから、いまの版へ上げる。版 6 のバックアップから戻した端末に、新しいアプリを入れたときと同じ。 */
+async function upgrade({ db }: Device) {
+  for (const { name } of await db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'trigger'`)) await db.exec(`DROP TRIGGER ${name}`);
+  await db.exec('DROP TABLE sync_records; DROP TABLE sync_state; PRAGMA user_version = 6');
+  await initSchema(db, createTestSettings());
 }
 
 /** 同期する中身のすべて。端末の中の番号は、uid に置き換える。 */
@@ -217,11 +225,20 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid)) expect([uid, contents.get(`${uid}.self`) ?? null]).toEqual([uid, taste && { ...taste, notes: '' }]);
   }));
 
-  it('時計のずれた端末で、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
+  it('時計のずれた端末で、版 6 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
     // 2 つのアカウントを行き来し、最後は 1 つ目にそろえる
     const servers = [createServer(), createServer()];
     const skew = () => Math.floor((random() - 0.5) * 7_200_000);
     const devices = [await createDevice(skew()), await createDevice(skew()), await createDevice(skew())];
+    // 半分は、同じ版 6 のデータから分かれ、別々に使ったあとで版を上げた 3 台で始める
+    if (random() < 0.5) {
+      for (let turn = 0; turn < 15; turn += 1) await operate(devices[0], random);
+      for (const index of [1, 2]) devices[index] = await restore(devices[0], skew());
+      for (const device of devices) {
+        for (let turn = 0; turn < 5; turn += 1) await operate(device, random);
+        await upgrade(device);
+      }
+    }
     const using = [servers[0], servers[0], servers[0]];
     const leave = (device: Device) => (random() < 0.5 ? device.logout() : device.repo.clearAll());
     for (let turn = 0; turn < 60; turn += 1) {
@@ -293,6 +310,33 @@ describe('ログインしたとき', () => {
     expect(await names(devices[1])).toEqual(['', 'ゆい']);
     expect(await repo.listBeans()).toHaveLength(2);
     expect((await repo.listBrews()).map(({ tastes }) => tastes.length)).toEqual([1, 1]);
+  });
+
+  it.each([[0, 1], [1, 0]])('同じ版 6 のデータを持つ 2 台が、別々に版を上げてから使っても、二重にならずに、直した方が残る（%s 台目から同期）', async (...order) => {
+    const server = createServer();
+    const a = await createDevice();
+    const { repo } = a;
+    const [bean, friend, preset] = [await repo.createBean(beanOf('イルガチェフェ')), await repo.createPerson('ゆい'), await repo.createPreset(presetOf('いつもの'))];
+    const brews = [await repo.createBrew(brewOf(bean.id, '1')), await repo.createBrew(brewOf(bean.id, '2')), await repo.createBrew(brewOf(null, '3'))];
+    for (const brew of brews) await repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: friend.id, taste: strong }] });
+    const b = await restore(a);
+    await upgrade(a);
+    await repo.updateBean(bean.id, { ...bean, notes: '直した豆' });
+    await repo.updateBrew(brews[0].id, { ...brews[0], notes: '直したメモ', tastes: [{ personId: friend.id, taste: null }, { personId: SELF_ID, taste: strong }] });
+    await repo.updatePreset(preset.id, { ...preset, name: 'アイス' });
+    await repo.deleteBrew(brews[1].id);
+    await repo.createBrew(brewOf(bean.id, 'a'));
+    // あとから版を上げた端末の、直していない中身が勝たない
+    await upgrade(b);
+    await b.repo.createBrew(brewOf(bean.id, 'b'));
+    for (const index of order) await [a, b][index].login();
+    await settleAll(server, order.map((index) => [a, b][index]));
+    for (const device of [a, b]) {
+      expect(await names(device)).toEqual(['', 'ゆい']);
+      expect((await device.repo.listBeans()).map(({ notes }) => notes)).toEqual(['直した豆']);
+      expect((await device.repo.listPresets()).map(({ name }) => name)).toEqual(['アイス']);
+      expect((await device.repo.listBrews()).map(({ notes, tastes }) => [notes, tastes.map(({ personId }) => personId)]).sort()).toEqual([['3', [2]], ['a', []], ['b', []], ['直したメモ', [SELF_ID]]]);
+    }
   });
 
   it('入れ直した端末の空の名前は、作った時刻が新しくても、名前のある方を上書きしない', async () => {
