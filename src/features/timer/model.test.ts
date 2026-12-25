@@ -221,7 +221,7 @@ describe('プリセット', () => {
     const running = startSession(applied, 0);
     expect(running.preset?.pours).toEqual(pours);
     expect(sessionPlan(running)).toEqual(plannedPours(applied));
-    expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: null }]);
+    expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: 65 }]);
     const reread = (presets: Preset[]) => prepareTimer({ ...applied, presets }, applied.bean, applied);
     expect(plannedPours(reread([{ ...selected, name: '新しい名前' }]))).toEqual(plannedPours(applied));
     expect(plannedPours(reread([{ ...selected, pours: pours.slice(0, 2) }]))).toEqual(pours.slice(0, 2));
@@ -396,12 +396,24 @@ describe('提案の見せ方と反映', () => {
     expect(plannedPours(rated)).toEqual([]);
     expect(rated.suggestion?.changes[0].basis).toBe('前回は苦かった');
   });
-  it('1 投の短縮を反映したら、注いでいる間は終了予定を参照でき、実績には押した時刻だけが入る', () => {
+  it('1 投の短縮を反映したら、注いでいる間は終了予定を参照でき、実績には押した時刻と予定の累計湯量が入る', () => {
     const state = ready(own(1, 0), { beanWeight: 12, waterWeight: 192, waterTemp: 90, grind: null, pours: [{ start: 0, end: 100, water: 192 }] });
     const running = startSession(applySuggestion(state), 0);
     expect(sessionPlan(running)).toEqual([{ start: 0, end: 90, water: 192 }]);
     expect(running.pours).toEqual([FIRST_POUR]);
-    expect(advanceSession(running, 95_000).pours).toEqual([{ start: 0, end: 95, water: null }]);
+    expect(advanceSession(running, 95_000).pours).toEqual([{ start: 0, end: 95, water: 192 }]);
+  });
+  it('反映した予定で淹れて評価すると、その一杯と前の一杯の比較から次を提案する', () => {
+    const applied = applySuggestion(ready(own(0, 1), { pours }));
+    const plan = plannedPours(applied);
+    const start = startSession(applied, 1_000_000);
+    const times = plan.flatMap(({ start: from, end }) => [from, end ?? from]).slice(1, -1);
+    const pressed = times.reduce((all, at) => advanceSession(all, start.startedAt + at * 1000), start);
+    const second = { ...brew(2, 1), ...completedBrew(pressed, start.startedAt + 220_000), tastes: own(0, 1) };
+    expect(second).toMatchObject({ grind: 11, waterTemp: 92, pours: plan });
+    const next = (brews: Brew[]) => timerSuggestion(read(brews))?.spoken;
+    expect(next([second, ...applied.brews])).toBe('1 投目を 55 g に増やし、2 投目を減らします、前回は苦かった');
+    expect(next([second])).toBe('挽き目を 12 クリック に上げる、注ぎ終わりを 4 分 0 秒 に遅らせます、前回は苦かった');
   });
   it('豆量と配分を一度に反映し、手で変えた湯量に予告も予定も合わせる。4:6 の比率を守る', () => {
     const state = ready(own(-1, 1), { pours });

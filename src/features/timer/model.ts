@@ -238,9 +238,8 @@ export function startSession(state: ReadyState, now: number): TimerSession {
   };
 }
 
-// 計測中の目安は反映した予定を優先する。提案の累計は計測した値として記録しない。
+// 計測中の投目の予定。反映した予定を、プリセットの予定より優先する。注ぎ終えた投目には、この予定の累計湯量が入る。
 export const sessionPlan = (session: TimerSession): Pour[] => session.suggestedPours ?? session.preset?.pours ?? [];
-const presetWaters = (session: TimerSession) => session.suggestedPours ? [] : sessionPlan(session);
 
 // 計測中に見せる投目の行（1 投目が 1）。target はいま目安にする行で、注いでいる投目か、注いでいなければ次の予定。next は、入れば一緒に見せる、その次の予定。total は並ぶ行の数。
 // 予定がないか、予定より多く注いでいれば、target も next もいちばん新しい投目。
@@ -253,7 +252,7 @@ export function watchedPours(session: TimerSession): { target: number; next: num
 
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
 export function advanceSession(session: TimerSession, now: number): TimerSession {
-  return { ...session, pours: advancePours(session.pours, session.startedAt, now, presetWaters(session)) };
+  return { ...session, pours: advancePours(session.pours, session.startedAt, now, sessionPlan(session)) };
 }
 
 // 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。
@@ -261,7 +260,7 @@ export function completedBrew(session: TimerSession, endedAt: number): NewBrew {
   return {
     beanId: session.beanId, startedAt: session.startedAt,
     beanWeight: session.beanWeight, waterWeight: session.waterWeight, grind: session.grind, waterTemp: session.waterTemp,
-    pours: closePours(session.pours, session.startedAt, endedAt, presetWaters(session)),
+    pours: closePours(session.pours, session.startedAt, endedAt, sessionPlan(session)),
     durationSec: durationSeconds(session.startedAt, endedAt), notes: '',
   };
 }

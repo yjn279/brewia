@@ -2055,7 +2055,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 5 投のプリセットで淹れて苦ければ、挽き目と注ぎ終わりを一緒に提案する。湯量を手で変えると予定も合わせ、未入力なら何も反映しない。
-    /// 反映した予定は、注いでいる間も、アプリを開き直したあとも続き、累計湯量は実績として残さない。
+    /// 反映した予定は、注いでいる間も、アプリを開き直したあとも続き、注ぎ終えた投目には予定の累計湯量が入る。
     func testPourSuggestion() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -2102,10 +2102,10 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(last), "3:20 から 3:40、累計 240 g")
         tap("1 投目の注ぎ終わり")
         XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "50 秒、累計 96 グラムまで")
-        XCTAssertFalse(value(element("1 投目")).contains("累計"), "提案の累計は、注いだ量として残さない")
+        XCTAssertTrue(value(element("1 投目")).hasSuffix("、累計 48 g"), "注ぎ終えたら予定を実績に置き換える")
         tap("終了して保存")
         settled(button("確定"))
-        XCTAssertEqual(value(button("1 投目の累計湯量")), "未設定")
+        XCTAssertEqual(value(button("1 投目の累計湯量")), "48 グラム")
     }
 
     /// 計測中は、いちばん新しい投目と、その次の予定の行が、いつも下の帯の上に見える。
