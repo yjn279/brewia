@@ -64,13 +64,13 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
         <Fold style={!ready && !planned && overlaid}>
           {starter ? (
             <View style={{ gap: theme.space.sm }}>
-              <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
+              <AppText accessible={false} variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
               <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
             </View>
           ) : suggestion && (applicable || !planned) && (
             <View style={{ paddingBottom: planned ? theme.space.md : theme.space.none }}>
               {!flying && !!suggestion.planText && (
-                <AppText accessible={false} variant="label" tone="accent" style={{ marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
+                <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
               )}
               <NextCup applicable={applicable && !flying} onApply={timer.apply} />
               <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
