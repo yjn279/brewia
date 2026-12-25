@@ -46,8 +46,8 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit) }}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.hair }}>
-      <Icon name={delta.look === 'blocked' ? 'blocked' : delta.direction} tone={tone} size="mark" scale={scale} />
-      {delta.amount !== null && <AppText variant="button" tone={tone}>{delta.amount}</AppText>}
+      <Icon name={delta.direction} tone={tone} size="mark" scale={scale} />
+      <AppText variant="button" tone={tone}>{delta.amount}</AppText>
     </View>
   );
 }

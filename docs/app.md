@@ -96,7 +96,6 @@
 | 未入力・「すべて」に戻す | `clear` | `xmark.circle.fill` |
 | 増える / 減る | `up` / `down` | `arrow.up` / `arrow.down` |
 | ダイヤルの 1 目盛りの減 / 増、名前を足す | `decrease` / `increase` | `minus` / `plus` |
-| もう動かせない | `blocked` | `nosign` |
 | 戻る | `back` | `chevron.left` |
 | 選び直せる | `choose` | `chevron.up.chevron.down` |
 | 写真から読み取る、写真から入ったままの欄 | `photo` | `camera` |
