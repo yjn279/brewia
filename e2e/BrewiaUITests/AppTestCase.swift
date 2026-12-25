@@ -24,6 +24,7 @@ class AppTestCase: XCTestCase {
         app.terminate()
         try Sample.install(sample, tips: tips)
         app.launch()
+        waitUntil("起動の画像が消える") { app.buttons.firstMatch.exists }
     }
 
     // MARK: 要素

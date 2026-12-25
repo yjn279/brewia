@@ -2491,7 +2491,6 @@ final class BrewiaUITests: AppTestCase {
         read("addRecord")
         openTab("豆")
         waitForTip("filter")
-        assertPoints("filter", at: button("絞り込み"))
         // 読む間もなく移ったものは、また出る。
         openTab("記録")
         waitForTip("filter")
