@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Blank, Button, Header, Screen } from '@/components';
 import { failed } from '@/components/dialog';
+import { useHoldImport } from '@/components/imports';
 import { discardBrew, listBeans, listBrews, listPeople, listPresets } from '@/db';
 import type { Bean, Brew, Person, Preset } from '@/domain/types';
 import { forgetAdded, isAdded } from '@/features/records/added';
@@ -17,6 +18,7 @@ export default function RecordScreen() {
   const [attempt, setAttempt] = useState(0);
   const [added] = useState(() => isAdded(Number(id)));
   useEffect(forgetAdded, []);
+  useHoldImport(true);
   // 戻るときに消すものがないこと。
   const settled = useRef(!added);
   // 一覧は、画面が取り除かれたあとに読み直すので、消したあとの内容になる。後始末は知らせより先に行われるので、聞くのをやめるのを遅らせる。

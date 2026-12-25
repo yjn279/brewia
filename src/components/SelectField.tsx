@@ -16,6 +16,8 @@ type ChoiceCellProps = {
   spoken: string;
   // name は値の上に出す名前。
   name: string;
+  // hint は、押すと何が起きるかの読み上げ。
+  hint?: string;
   // fromPhoto は、値が写真から入ったままの欄。
   fromPhoto?: boolean;
   // trailing は山形の左に添える印。読み上げの要素を持てる。
@@ -32,7 +34,7 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, fromPhoto = false, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body');
   const [open, setOpen] = useState(false);
@@ -45,7 +47,7 @@ export function ChoiceCell({ label, spoken, name, fromPhoto = false, trailing, d
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
         accessibilityValue={{ text: spoken }}
-        accessibilityHint={locked ? undefined : [fromPhoto && FROM_PHOTO, '選択肢を開きます'].filter(Boolean).join('。')}
+        accessibilityHint={locked ? undefined : [fromPhoto && FROM_PHOTO, hint].filter(Boolean).join('。')}
         accessibilityState={locked ? undefined : { disabled, expanded: open }}
         disabled={locked ? undefined : disabled}
         onPress={locked ? undefined : () => { Keyboard.dismiss(); setOpen(true); }}

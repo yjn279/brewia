@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBaseTabProps, createStandardRouterNavigator, TabRouter, useFocusEffect, useNavigation, type NavigatorContentProps, type TabNavigationState, type TabRouterOptions } from 'expo-router';
 import { useTheme, type IconName } from '../theme';
 import { Icon } from './Icon';
+import { onImported } from './imports';
 import { BelowScreenContext } from './Screen';
 
 type TabOptions = { title: string; icon: IconName };
@@ -20,13 +21,24 @@ export function useHoldPage(held: boolean) {
   }, [held, setHeld]);
 }
 
-// ページが表示されるたびと、表示中にアプリが前面に戻るたびに load を呼ぶ。
+// ページが表示されるたびと、表示中にアプリが前面に戻るたびと、同期で届いた記録を取り込むたびに load を呼ぶ。
 // 表示していないページも、描かれたときと、押し込んだ画面（記録の画面、豆の登録・編集）からタブに戻ったときに読み、スワイプで隣に見えるページに古い中身を出さない。
 // load が返す関数は、次の読み直しの前と、ページが隠れたときに呼ばれる。
 export function usePageLoad(load: () => (() => void) | void) {
   const navigation = useNavigation();
   const [hidden] = useState(() => !navigation.isFocused());
   useEffect(() => (hidden ? load() : undefined), [hidden, load]);
+  useEffect(() => {
+    let cancel: (() => void) | void;
+    const unsubscribe = onImported(() => {
+      cancel?.();
+      cancel = load();
+    });
+    return () => {
+      unsubscribe();
+      cancel?.();
+    };
+  }, [load]);
   useEffect(() => {
     const tabs = navigation.getParent();
     if (!tabs) throw new Error('usePageLoad はタブのページの中で使ってください。');

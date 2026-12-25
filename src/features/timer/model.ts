@@ -41,12 +41,16 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆のもとになる抽出が変わっていなければ、書き換えた条件を引き継ぐ。プリセットを直しても消しても、条件は変わらない。
+// 条件が、選んだ豆の初期値から書き換わっているか。
+const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => JSON.stringify(conditions) !== JSON.stringify(defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
+
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
 export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
   const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
   const defaultsKey = JSON.stringify([source?.id, defaultConditions(brews, beanId)]);
-  const kept = previous && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey ? previous : null;
+  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
+  const kept = same && (same.defaultsKey === defaultsKey || isEdited(same)) ? same : null;
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, selectedPreset(presets)),
