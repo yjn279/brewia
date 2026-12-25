@@ -2195,10 +2195,11 @@ final class BrewiaUITests: AppTestCase {
 
     /// 記録を 1 つの豆に絞り込める。記録を開いて戻っても、タブを移っても残り、⊗ か、上端のアイコンか、「追加」で元に戻る。
     func testFilterRecords() throws {
-        // 一覧が画面に収まらないよう、古い記録を足す。
-        try launch(Sample.full + "INSERT INTO brews (bean_id, started_at, duration_sec, pours) SELECT 2, started_at - 1000000000, duration_sec, '[]' FROM brews;")
+        // 初めに描く 20 件に収まらないよう、古い記録を足す。
+        try launch(Sample.full + "INSERT INTO brews (bean_id, started_at, duration_sec, pours) SELECT 2, started_at - 1000000000 * n, duration_sec, '[]' FROM brews, (SELECT 1 AS n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4);")
         openTab("記録")
         settled(button("記録を追加"))
+        waitUntil("すべての記録が並ぶ") { records.count == 40 }
         let first = settled(records.firstMatch)
         XCTAssertEqual(value(button("絞り込み")), "閉じています")
         scroll(app.frame.height * 0.4)
@@ -2206,7 +2207,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(settled(button("豆")).minY, first.minY, accuracy: 1, "開くと、一覧の先頭に欄が出る")
         XCTAssertEqual(value(button("豆")), "すべて")
         XCTAssertEqual(settled(records.firstMatch).minY, button("並び順").frame.maxY + 12, accuracy: 1, "一覧は欄のすぐ下から始まる")
-        XCTAssertEqual(records.count, 16, "選ぶまで絞り込まない")
+        XCTAssertEqual(records.count, 40, "選ぶまで絞り込まない")
 
         filter("豆", by: "イルガチェフェ G1。")
         waitUntil("選んだ豆の記録だけになる") { records.count == 2 && value(button("豆")) == "イルガチェフェ G1" }
@@ -2220,12 +2221,12 @@ final class BrewiaUITests: AppTestCase {
         settled(button("豆"))
         XCTAssertEqual(records.count, 2, "記録を開いて戻っても、タブを移っても、絞り込みは残る")
         tap("豆の絞り込みを解除")
-        waitUntil("すべてに戻る") { records.count == 16 && value(button("豆")) == "すべて" }
+        waitUntil("すべてに戻る") { records.count == 40 && value(button("豆")) == "すべて" }
 
         filter("豆", by: "豆なし")
         waitUntil("豆なしの記録だけになる") { records.count == 1 && value(button("豆")) == "豆なし" }
         tap(button("絞り込み"))
-        waitUntil("欄が閉じて、元に戻る") { !button("豆").exists && records.count == 16 && value(button("絞り込み")) == "閉じています" }
+        waitUntil("欄が閉じて、元に戻る") { !button("豆").exists && records.count == 40 && value(button("絞り込み")) == "閉じています" }
         assertSameFrame(settled(records.firstMatch), first, "一覧の位置も元に戻る")
 
         openFilter()
@@ -2234,7 +2235,7 @@ final class BrewiaUITests: AppTestCase {
         tap("記録を追加")
         tap("戻る")
         settled(button("記録を追加"))
-        waitUntil("「追加」で元に戻る") { !button("豆").exists && records.count == 16 }
+        waitUntil("「追加」で元に戻る") { !button("豆").exists && records.count == 40 }
     }
 
     /// 記録を、古い順と、自分の味わいがちょうどいい順に並べられる。豆での絞り込みと一緒に使え、上端のアイコンを 1 回押すと新しい順に戻る。

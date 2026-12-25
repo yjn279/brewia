@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { Fragment, memo, useCallback, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
 import { beanRow, Blank, Button, CountryMark, FilterFields, Header, HeaderTip, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
@@ -22,8 +22,45 @@ export default function RecordsScreen() {
   return <RecordsList key={attempt} onReload={() => setAttempt((value) => value + 1)} />;
 }
 
-function RecordsList({ onReload }: { onReload: () => void }) {
+// 1 度に描く行の数。画面の下端より先まで埋まる。増やすほど、描き足すたびに画面の動きが長く止まる。
+const ROWS = 20;
+// タブを押してからページが横に送られ終わるまでの時間より、少し長い時間（ミリ秒）。
+const PAGE_SETTLED = 350;
+
+// 一覧の行。記録が多くても、起動してすぐタイマーを使えるように、隣のページにいるあいだは先頭の行だけを描く。
+// 残りは、このページに移り、横の動きが止まってから、少しずつ描き足す。
+function RecordRows({ entries }: { entries: readonly RecordEntry[] }) {
   const theme = useTheme();
+  const [count, setCount] = useState(ROWS);
+  const rest = count < entries.length;
+  useFocusEffect(useCallback(() => {
+    if (!rest) return;
+    const timer = setTimeout(() => setCount(count + ROWS), count === ROWS ? PAGE_SETTLED : 0);
+    return () => clearTimeout(timer);
+  }, [count, rest]));
+  return entries.slice(0, count).map((entry, index) => (
+    <Fragment key={entry.brew.id}>
+      <RecordRow entry={entry} />
+      {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.md }} />}
+    </Fragment>
+  ));
+}
+
+const RecordRow = memo(function RecordRow({ entry: { brew, bean, date, spoken } }: { entry: RecordEntry }) {
+  return (
+    <ListRow
+      title={bean?.name ?? '-'}
+      description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
+      leading={<CountryMark country={bean?.country ?? null} />}
+      trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
+      accessibilityLabel={spoken}
+      accessibilityHint="記録を開きます"
+      onPress={() => { finishTip('record'); router.push({ pathname: '/records/[id]', params: { id: brew.id } }); }}
+    />
+  );
+});
+
+function RecordsList({ onReload }: { onReload: () => void }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const { beans, brews, entries } = state.status === 'ready' ? state : { beans: [], brews: [], entries: [] };
   const { filter, change, reset, shown, button, many } = useListFilter({
@@ -101,20 +138,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
                 </>
               )}
             </FilterFields>
-            {shown.length === 0 ? <Blank icon="filter" /> : shown.map(({ brew, bean, date, spoken }, index) => (
-              <Fragment key={brew.id}>
-                <ListRow
-                  title={bean?.name ?? '-'}
-                  description={<RowFacts date={date} facts={[weightText(brew.beanWeight), weightText(brew.waterWeight), durationText(brew.durationSec)]} />}
-                  leading={<CountryMark country={bean?.country ?? null} />}
-                  trailing={<TasteMark value={tasteOf(brew, SELF_ID)} />}
-                  accessibilityLabel={spoken}
-                  accessibilityHint="記録を開きます"
-                  onPress={() => { finishTip('record'); router.push({ pathname: '/records/[id]', params: { id: brew.id } }); }}
-                />
-                {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.md }} />}
-              </Fragment>
-            ))}
+            {shown.length === 0 ? <Blank icon="filter" /> : <RecordRows entries={shown} />}
           </>
         )}
     </Screen>
