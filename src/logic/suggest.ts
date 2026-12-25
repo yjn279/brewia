@@ -1,6 +1,6 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew, BrewConditions, Pour, Taste } from '@/domain/types';
-import { brewsOfBean, latestBrew } from './defaults';
+import { brewsOfBean } from './defaults';
 import { dialSpecs, POUR_WATER_STEP } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
@@ -145,8 +145,9 @@ export const describeTransfer = (plan: Pour[], to: number) => `1 投目を ${pla
 
 /** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。 */
 export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
-  const own = brewsOfBean(brews, beanId);
-  const latest = latestBrew(own);
+  // 同じ時刻の抽出が並んでいても、前回の抽出（latestBrew と同じく、一覧で先のもの）が最後に来る。
+  const own = brewsOfBean(brews, beanId).reverse().sort((a, b) => a.startedAt - b.startedAt);
+  const latest = own.at(-1);
   const taste = latest && tasteOf(latest, SELF_ID);
   if (!latest || !taste) return null;
   const { beanWeight, waterWeight, grind, waterTemp } = latest;
@@ -155,7 +156,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
   if (!taste.strength && !taste.bias) {
     return { kind: 'keep', conditions: base, changes: [{ change: 'この条件を続けます', basis, applied: true, moves: [] }] };
   }
-  const history = own.sort((a, b) => a.startedAt - b.startedAt).flatMap((b) => {
+  const history = own.flatMap((b) => {
     const rating = tasteOf(b, SELF_ID);
     return rating ? [{ ...b, taste: rating, curve: pourCurve(b.pours, b.waterWeight) }] : [];
   });

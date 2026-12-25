@@ -1,5 +1,6 @@
 import { SELF_ID } from '@/domain/people';
 import type { Brew, Taste } from '@/domain/types';
+import { latestBrew } from './defaults';
 import { pastTaste, suggestNext } from './suggest';
 
 /** 一緒に飲んだ人の味わいも加えた抽出。 */
@@ -96,6 +97,18 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([water], 1)?.conditions).toEqual({ beanWeight: 30, waterWeight: 195, grind: null, waterTemp: null });
     const beans = brew(1, t(1, -1), { beanWeight: 12.4, waterWeight: 192 });
     expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: 10, waterTemp: 92 });
+  });
+
+  it('同じ時刻の抽出があっても、条件と味わいを前回の抽出（latestBrew）の 1 件から取る', () => {
+    const latest = brew(5, t(0, 1), { grind: 20 });
+    const twin = brew(5, t(-1, -1), { grind: 30, waterTemp: 80 });
+    for (const brews of [[latest, twin], [twin, latest]]) {
+      const source = latestBrew(brews)!;
+      const suggested = suggestNext(brews, 1);
+      expect(suggested?.changes[0].basis).toBe(source === latest ? '前回は苦かった' : '前回は薄くて酸っぱかった');
+      expect(Math.abs(suggested!.conditions.grind! - source.grind!)).toBeLessThanOrEqual(1);
+      expect(suggested?.conditions.grind).toBe(source === latest ? 21 : 29);
+    }
   });
 
   it('隣のクリックで酸味から苦味に行き過ぎたら、すぐ戻さず湯温を下げる', () => {
