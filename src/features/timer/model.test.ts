@@ -2,7 +2,7 @@ import { SELF_ID } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Person, Preset, TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, spokenSuggestion, startSession, suggestionDeltas, timerSuggestion, timerTips, knownTips, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
+import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, firstCup, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, sessionPlan, startSession, timerSuggestion, timerTips, knownTips, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -19,6 +19,18 @@ describe('タイマー画面の状態', () => {
     expect(restoreTimer({ beans: [], brews: [], presets: [], people, session: null }, { status: 'loading' })).toMatchObject({
       status: 'ready', bean: null, conditions: { beanWeight: null, waterWeight: null, grind: null, waterTemp: null },
     });
+  });
+  it('最初の目安は、未入力の数字だけを示す。選ぶ前は保存せず、挽き目も指定しない', () => {
+    const ready = prepareTimer({ beans, brews: [], presets: [] }, null);
+    expect(firstCup(ready)).toEqual({ values: { beanWeight: 12, waterWeight: 192, waterTemp: 90 }, label: '豆量 12 g、湯量 192 g、湯温 90 ℃' });
+    expect(startSession(ready, 0)).toMatchObject({ beanWeight: null, waterWeight: null, grind: null, waterTemp: null });
+    const manual = editConditions(ready, { beanWeight: 15, grind: 25 });
+    expect(firstCup(manual)?.values).toEqual({ waterWeight: 240, waterTemp: 90 });
+    expect(firstCup(editConditions(ready, { waterWeight: 240, waterTemp: 93 }))?.values).toEqual({ beanWeight: 15 });
+    expect(firstCup(editConditions(ready, { waterWeight: 1 }))?.values).toEqual({ waterTemp: 90 });
+    expect(firstCup(editConditions(ready, { beanWeight: 100 }))?.values).toEqual({ waterTemp: 90 });
+    expect(firstCup(editConditions(manual, firstCup(manual)!.values))).toBeNull();
+    expect(firstCup(prepareTimer({ beans, brews: [brew(1, 1)], presets: [] }, null))).toBeNull();
   });
   it('起動時は直近の抽出の豆（豆なしを含む）、抽出がなければ最も新しく登録した豆を選ぶ', () => {
     expect(restoreTimer({ beans, brews: [], presets: [], people, session: null })).toMatchObject({ status: 'ready', bean: beans[1], conditions: { beanWeight: null, waterWeight: null } });
@@ -66,7 +78,7 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer({ beans, brews, presets: [] }, null);
     expect(state.conditions.waterWeight).toBe(230);
     expect(previousBrew(state)?.id).toBe(1);
-    expect(timerSuggestion(state)?.conditions.waterWeight).toBe(245);
+    expect(timerSuggestion(state)?.conditions.waterWeight).toBe(235);
   });
   it('計測状態を復元し、経過時間は実時刻の差になる', () => {
     const restored = restoreTimer({ beans, brews: [], presets: [], people, session });
@@ -96,17 +108,17 @@ describe('タイマー画面の状態', () => {
     const history = [brew(1, 1)];
     const state = prepareTimer({ beans, brews: history, presets: [] }, beans[0]);
     expect(timerSuggestion(state)).toBeNull();
-    const tasted = { ...state, brews: [brew(1, 1, { tastes: own(1, -1) })] };
-    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃かった', change: '湯量を 15 g 増やします', applied: true }, { basis: '前回は酸っぱかった', change: '挽き目を 1 クリック細かくしてください', applied: false }] });
+    const tasted = prepareTimer({ ...state, brews: [brew(1, 1, { tastes: own(1, -1) })] }, beans[0], state);
+    expect(timerSuggestion(tasted)).toMatchObject({ kind: 'adjust', changes: [{ basis: '前回は濃くて酸っぱかった', change: '豆量を 0.5 g 減らします', applied: true }] });
     const applied = applySuggestion(tasted);
-    expect(applied.conditions.waterWeight).toBe(265);
+    expect(applied.conditions.beanWeight).toBe(14.5);
     expect(applySuggestion(applied)).toBe(applied);
-    expect(applySuggestion(editConditions(applied, { waterWeight: 270 })).conditions.waterWeight).toBe(270);
+    expect(applySuggestion(editConditions(applied, { beanWeight: 16 })).conditions.beanWeight).toBe(16);
     const refreshed = prepareTimer({ beans, brews: tasted.brews, presets: [] }, beans[0], applied);
     expect(applySuggestion(refreshed)).toBe(refreshed);
     const notesEdited = { ...refreshed, brews: refreshed.brews.map((item) => ({ ...item, notes: 'メモを修正' })) };
     expect(applySuggestion(notesEdited)).toBe(notesEdited);
-    expect(history[0].waterWeight).toBe(250);
+    expect(history[0].beanWeight).toBe(15);
   });
   it('いまの状態に当てはまる吹き出しを出す', () => {
     const snapshot = { beans, brews: [brew(1, 1, { tastes: own(0, 0) })], presets: [] };
@@ -192,6 +204,27 @@ describe('プリセット', () => {
   };
   const picked = (state: ReadyState) => state.presets.filter(({ selected }) => selected).map(({ id }) => id);
 
+  it('選び続けている予定を基準にする。反映してもプリセットは変わらず、同じものを選ぶと元に戻る', () => {
+    const selected = preset(1, { selected: true });
+    const state = ready({ presets: [selected], brews: [brew(1, 1, { tastes: own(0, 1) })] });
+    expect(firstCup(ready({ brews: [], presets: [selected] }))).toBeNull();
+    expect(timerSuggestion(state)?.planText).toBe('1 投目を 65 g にして、3 投目で調整します');
+    const applied = applySuggestion(state);
+    expect(plannedPours(applied).map((p) => p.water)).toEqual([65, 155, 250]);
+    expect(selected.pours).toEqual(pours);
+    const running = startSession(applied, 0);
+    expect(running.preset?.pours).toEqual(pours);
+    expect(sessionPlan(running)).toEqual(plannedPours(applied));
+    expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: null }]);
+    expect(plannedPours(choose(applied, 1))).toEqual(pours);
+    expect(plannedPours(choose(applied, null))).toEqual([]);
+  });
+  it('選択中の 4:6 を前回の 192 g に合わせても、前 2 投の中で調整する', () => {
+    const five = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
+    const state = ready({ presets: [preset(1, { selected: true, pours: five })], brews: [brew(1, 1, { waterWeight: 192, tastes: own(0, 1) })] });
+    expect(plannedPours(state).map((p) => p.water)).toEqual([38, 77, 115, 154, 192]);
+    expect(plannedPours(applySuggestion(state)).map((p) => p.water)).toEqual([43, 77, 115, 154, 192]);
+  });
   it('選ぶと、条件がプリセットの値になり、出ていた提案は済んだことになる。未入力の数字はいまの値を残す', () => {
     const state = ready();
     expect(timerSuggestion(state)).not.toBeNull();
@@ -285,33 +318,63 @@ describe('提案の見せ方と反映', () => {
     if (state.status !== 'ready') throw new Error('準備の状態になりません');
     return state;
   };
-  // いま画面に出る動きと読み上げ。
+  const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
   const shown = (state: ReadyState) => {
     const suggestion = timerSuggestion(state);
-    if (!suggestion) throw new Error('提案がありません');
-    const deltas = suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey);
-    return { deltas, spoken: spokenSuggestion(suggestion, deltas) };
+    return { deltas: suggestion?.deltas ?? {}, spoken: suggestion?.spoken ?? '' };
   };
 
-  it('反映できる項目は、反映したあとの値を添える', () => {
+  it('豆量も、反映したあとの値と両軸の根拠を示す', () => {
     expect(shown(ready(own(1, -1)))).toEqual({
-      deltas: {
-        waterWeight: { direction: 'up', amount: 265, look: 'pending' },
-        grind: { direction: 'down', amount: 9, look: 'pending' },
-        waterTemp: { direction: 'up', amount: 93, look: 'pending' },
-      },
-      spoken: '湯量を 265 g に上げる、前回は濃かった。挽き目を 9 クリック に下げる、湯温を 93 ℃ に上げる、前回は酸っぱかった',
+      deltas: { beanWeight: { direction: 'down', amount: 14.5, look: 'pending' } },
+      spoken: '豆量を 14.5 g に下げる、前回は濃くて酸っぱかった',
     });
   });
   it('動きと読み上げは、いまの値から反映したあとの値へ向き、同じ値と未入力の項目には出さない', () => {
     const state = ready(own(0, -1));
     const waterTemp = (value: number | null) => shown(editConditions(state, { waterTemp: value }));
-    expect(waterTemp(95)).toMatchObject({ deltas: { waterTemp: { direction: 'down', amount: 93, look: 'pending' } }, spoken: '挽き目を 9 クリック に下げる、湯温を 93 ℃ に下げる、前回は酸っぱかった' });
-    expect(waterTemp(90)).toMatchObject({ deltas: { waterTemp: { direction: 'up', amount: 93, look: 'pending' } } });
-    for (const value of [93, null]) {
+    expect(waterTemp(95)).toMatchObject({ deltas: { waterTemp: { direction: 'down', amount: 91, look: 'pending' } }, spoken: '挽き目を 9 クリック に下げる、湯温を 91 ℃ に下げる、前回は酸っぱかった' });
+    expect(waterTemp(90)).toMatchObject({ deltas: { waterTemp: { direction: 'up', amount: 91, look: 'pending' } } });
+    for (const value of [91, null]) {
       expect(waterTemp(value)).toEqual({ deltas: { grind: { direction: 'down', amount: 9, look: 'pending' } }, spoken: '挽き目を 9 クリック に下げる、前回は酸っぱかった' });
     }
-    expect(shown(editConditions(state, { grind: 9, waterTemp: 93 }))).toEqual({ deltas: {}, spoken: '' });
+    expect(shown(editConditions(state, { grind: 9, waterTemp: 91 }))).toEqual({ deltas: {}, spoken: '' });
+  });
+  it('注湯だけの変更も予告して一度で反映する。豆を替えれば予定は引き継がない', () => {
+    const state = ready(own(1, 0), { pours });
+    expect(plannedPours(state)).toEqual([]);
+    expect(timerTips(state)).toContain('apply');
+    expect(shown(state)).toEqual({ deltas: {}, spoken: '注湯全体を 180 秒にします、前回は濃かった' });
+    const applied = applySuggestion(state);
+    expect(plannedPours(applied).at(-1)).toEqual({ start: 160, end: 180, water: 250 });
+    expect(applySuggestion(applied)).toBe(applied);
+    expect(timerTips(applied)).not.toContain('apply');
+    expect(chooseBean(applied, beans[1], beans)).toMatchObject({ suggestedPours: undefined });
+    expect(pours.at(-1)?.end).toBe(200);
+  });
+  it('豆量と配分を一度に反映し、手で変えた湯量に予告も予定も合わせる。4:6 の比率を守る', () => {
+    const state = ready(own(-1, 1), { pours });
+    const small = editConditions(state, { waterWeight: 15 });
+    expect(applySuggestion(small)).toBe(small);
+    const edited = editConditions(state, { waterWeight: 192, waterTemp: 86 });
+    expect(shown(edited)).toEqual({
+      deltas: { beanWeight: { direction: 'up', amount: 15.5, look: 'pending' } },
+      spoken: '豆量を 15.5 g に上げる、1 投目を 42 g にして、2 投目で調整します、前回は薄くて苦かった',
+    });
+    const applied = applySuggestion(edited);
+    expect(applied.conditions).toMatchObject({ beanWeight: 15.5, waterWeight: 192, waterTemp: 86 });
+    expect(plannedPours(applied).map((p) => p.water)).toEqual([42, 77, 115, 154, 192]);
+    expect(plannedPours(editConditions(applied, { waterWeight: 250 })).map((p) => p.water)).toEqual([55, 100, 150, 200, 250]);
+    expect(plannedPours(editConditions(applied, { waterWeight: null }))).toEqual([]);
+  });
+  it('総湯量だけの変更に、時間や配分を変える予告を付けない', () => {
+    const state = ready(own(1, 0), { beanWeight: 40, waterWeight: 100, grind: null, waterTemp: null, pours: [{ start: 0, end: 10, water: 100 }] });
+    expect(timerSuggestion(state)).toMatchObject({ planText: '', spoken: '湯量を 105 g に上げる、前回は濃かった' });
+    expect(plannedPours(applySuggestion(state))).toEqual([{ start: 0, end: 10, water: 105 }]);
+    for (const waterWeight of [105, null]) {
+      const edited = editConditions(state, { waterWeight });
+      expect(applySuggestion(edited)).toBe(edited);
+    }
   });
   it('反映で変わるのは、変わったあとの値を出している項目だけで、手で書き換えた項目と未入力に戻した項目は変えない', () => {
     const edited = editConditions(ready(own(0, -1)), { beanWeight: 18, waterWeight: 280, waterTemp: null });
@@ -321,19 +384,15 @@ describe('提案の見せ方と反映', () => {
     expect(shown(editConditions(applied, { grind: 12 }))).toEqual({ deltas: {}, spoken: '' });
   });
   it('すべての項目が提案と同じ値なら、反映しても何も変わらない', () => {
-    const same = editConditions(ready(own(0, -1)), { grind: 9, waterTemp: 93 });
+    const same = editConditions(ready(own(0, -1)), { grind: 9, waterTemp: 91 });
     expect(applySuggestion(same)).toBe(same);
   });
-  it('挽き目が未入力なら手元で合わせる量、動かせなければ不可の印、豆量は向きだけで、いまの値と反映によらない', () => {
-    const manual = ready(own(1, -1), { grind: null });
+  it('未入力なら手元で合わせる量だけ示す。反映の対象にはしない', () => {
+    const manual = ready(own(0, -1), { grind: null, waterTemp: null });
     const grind = { direction: 'down', amount: 1, look: 'manual' };
-    expect(shown(manual)).toMatchObject({ deltas: { grind }, spoken: '湯量を 265 g に上げる、前回は濃かった。挽き目を 1 クリック細かくしてください、前回は酸っぱかった' });
+    expect(shown(manual)).toEqual({ deltas: { grind }, spoken: '挽き目を 1 クリック細かくしてください、前回は酸っぱかった' });
     expect(shown(editConditions(manual, { grind: 5 })).deltas).toMatchObject({ grind });
-    expect(shown(applySuggestion(manual))).toEqual({ deltas: { grind }, spoken: '挽き目を 1 クリック細かくしてください、前回は酸っぱかった' });
-    const blocked = editConditions(ready(own(0, -1), { grind: 0 }), { grind: 3 });
-    expect(shown(blocked).deltas).toEqual({ grind: { direction: 'down', amount: null, look: 'blocked' } });
-    expect(applySuggestion(blocked)).toBe(blocked);
-    expect(shown(ready(own(-1, 0), { beanWeight: 15, waterWeight: 25 })).deltas).toEqual({ beanWeight: { direction: 'up', amount: null, look: 'manual' } });
+    expect(applySuggestion(manual)).toBe(manual);
   });
   it('続けるときは動きがなく、読み上げで続けることを伝える', () => {
     expect(shown(ready(own(0, 0)))).toEqual({ deltas: {}, spoken: 'この条件を続けます、前回はちょうどよかった' });

@@ -26,6 +26,8 @@ export type SuggestedChange = {
   applied: boolean
   /** 画面が条件の数字の近くに描く、動く項目 */
   moves: SuggestedMove[]
+  /** 配分を調整する相手の投目。総湯量を手で変えたら 1 投目の表示も合わせ直す。 */
+  transferTo?: number
 }
 
 /** 条件のうち、提案が動かす項目 */
@@ -142,6 +144,8 @@ function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | 
   return best;
 }
 
+export const describeTransfer = (plan: Pour[], to: number) => `1 投目を ${plan[0].water} g にして、${to} 投目で調整します`;
+
 /** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。 */
 export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
   const own = brewsOfBean(brews, beanId);
@@ -177,6 +181,9 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
     changes.push({ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] });
   }
   if (stretch && curve) changes.push({ change: `注湯全体を ${curve.seconds} 秒にします`, basis, applied: true, moves: [] });
-  if (transfer && plan && curve) changes.push({ change: `1 投目を ${plan[0].water} g にして、${transferEnd(curve)} 投目で調整します`, basis, applied: true, moves: [] });
+  if (transfer && plan && curve) {
+    const transferTo = transferEnd(curve);
+    changes.push({ change: describeTransfer(plan, transferTo), transferTo, basis, applied: true, moves: [] });
+  }
   return { kind: 'adjust', conditions, changes, plan };
 }

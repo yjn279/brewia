@@ -10,6 +10,14 @@ import { nextPourStep, POUR_STEP_SEC, pourIssue } from './pours';
  */
 export function planPours(pours: readonly Pour[], from: number | null, to: number | null): Pour[] {
   if (to === null) return [...pours];
+  // 4:6 の境界が 5 g 単位の丸めで消えないように、提案と同じ精度で合わせる。
+  if (from !== to && pours.length === 5) {
+    const curve = pourCurve(pours, from);
+    if (curve && transferEnd(curve) === 2) {
+      const scaled = adjustPours(curve, curve.seconds, to, 0);
+      if (scaled) return scaled;
+    }
+  }
   return pours.map((pour) => (pour.water === null ? pour : { ...pour, water: Math.min(scaleWater(pour.water, from, to), to) }));
 }
 

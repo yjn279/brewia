@@ -1462,7 +1462,7 @@ final class BrewiaUITests: AppTestCase {
     func testTimerSuggestion() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
-        for (label, after) in [("挽き目", "17 クリック に下げる"), ("湯温", "93 ℃ に上げる")] {
+        for (label, after) in [("挽き目", "17 クリック に下げる"), ("湯温", "91 ℃ に下げる")] {
             let mark = element("\(label)の提案")
             XCTAssertEqual(value(mark), after, label)
             let cell = settled(button(label))
@@ -1473,11 +1473,11 @@ final class BrewiaUITests: AppTestCase {
         let last = element("前回の味わい"), bean = button("使う豆").frame
         XCTAssertEqual(value(last), "酸味")
         XCTAssertTrue(bean.contains(last.frame) && last.frame.minX > bean.midX, "使う豆の面の右端に、前回の味わいの印が出る")
-        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 93 ℃ に上げる、前回は酸っぱかった")
-        turn("湯温", by: 3)
-        waitUntil("湯温 95 では下げる向き") { value(element("湯温の提案")) == "93 ℃ に下げる" }
-        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 93 ℃ に下げる、前回は酸っぱかった")
-        turn("湯温", by: -2)
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 91 ℃ に下げる、前回は酸っぱかった")
+        turn("湯温", by: -3)
+        waitUntil("湯温 89 では上げる向き") { value(element("湯温の提案")) == "91 ℃ に上げる" }
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 91 ℃ に上げる、前回は酸っぱかった")
+        turn("湯温", by: 2)
         waitUntil("湯温の提案だけが消え、挽き目の提案と反映のボタンは残る") {
             !element("湯温の提案").exists && element("挽き目の提案").exists && button("提案を反映").exists
         }
@@ -1489,10 +1489,10 @@ final class BrewiaUITests: AppTestCase {
         turn("挽き目", by: 1)
         // 未入力の湯温は、選んだときに始まりの値（90 ℃）になる。
         select("湯温")
-        waitUntil("提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && value(element("湯温の提案")) == "93 ℃ に上げる" && button("提案を反映").exists }
+        waitUntil("提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && value(element("湯温の提案")) == "91 ℃ に上げる" && button("提案を反映").exists }
         tap(button("提案を反映"))
         waitUntil("挽き目と湯温が提案の値で、ダイヤルと反映のボタンと値の予告が消える") {
-            value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "93 度" && !dial("湯温").exists
+            value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "91 度" && !dial("湯温").exists
                 && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
         }
         XCTAssertEqual(value(last), "酸味", "前回の味わいの印は、豆の面に残る")
@@ -1512,6 +1512,19 @@ final class BrewiaUITests: AppTestCase {
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
         XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
+    }
+
+    func testFirstCup() throws {
+        try launch(Sample.empty)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
+        tap(button("豆量"))
+        tap(button("豆量"))
+        tap(button("目安を使う"))
+        waitUntil("手入力を残し、挽き目は決めない") {
+            conditionLabels.map { value(button($0)) } == ["15 グラム", "240 グラム", "未設定", "90 度"]
+        }
+        XCTAssertFalse(button("目安を使う").exists)
     }
 
     /// 未入力の数字を順に押すと、ダイヤルを出したまま、それぞれ始まりの値が入る。未入力に戻すと「-」になり、ダイヤルが閉じる。
@@ -2115,7 +2128,7 @@ final class BrewiaUITests: AppTestCase {
     let tips = [
         "number": "タップして豆やお湯の量を決めます", "dial": "左右に回すと数字が変わります", "start": "お湯を注ぎ始めるときにタップします", "pourEnd": "お湯を注ぎ終えたらタップします",
         "pourStart": "次のお湯を注ぎ始めたらタップします", "finish": "コーヒーが落ちきったらタップします", "review": "違うところがあればタップして直し、「確定」で味わいの記録に進みます",
-        "taste": "飲んだ味に近い所へ丸を動かします", "apply": "前回は酸っぱかったので、矢印の数字に変えます", "record": "記録はタップしてあとから直せます",
+        "taste": "飲んだ味に近い所へ丸を動かします", "apply": "前回は酸っぱかったので、提案した淹れ方に変えます", "record": "記録はタップしてあとから直せます",
         "people": "一緒に飲んだ人にも、味わいを書いてもらえます", "invite": "名前を入れて「＋」をタップすると、その人に見せる QR コードが出ます", "bean": "豆を登録しておくと、豆ごとに次の淹れ方を提案します",
         "addBean": "淹れる豆をここから登録します", "photo": "袋の写真を撮ると、豆の情報が自動で入ります", "addRecord": "タイマーを使わなかった一杯も、ここから記録できます",
         "savePreset": "この淹れ方をプリセットに登録すると、次から選ぶだけで使えます", "preset": "登録した淹れ方は、ここから選べます", "filter": "豆や生産国で絞り込んだり、並び順を変えたりできます",

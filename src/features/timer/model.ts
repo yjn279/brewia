@@ -1,9 +1,10 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
-import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, selectedPreset, withPreset } from '@/logic/defaults';
-import { planPours } from '@/logic/plan';
+import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
+import { dialSpecs } from '@/logic/dial';
+import { adjustPours, planPours, pourCurve } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
-import { suggestNext, type Suggestion } from '@/logic/suggest';
+import { describeTransfer, suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import { BASICS, type TipId } from '@/components/tips';
@@ -11,10 +12,10 @@ import { BASICS, type TipId } from '@/components/tips';
 // 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
 type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
 export type TimerSnapshot = TimerData & { people: Person[]; session: TimerSession | null };
-// bean は選んだ豆（豆なしは null）、conditions はいまの条件。appliedSuggestionKey は反映した提案、droppedSuggestionKey はプリセットを選んで済んだことにした提案。
+// 提案は用意の時に計算し、数字を手で変えても選び直さない。反映かプリセットの選択で済みになる。
 export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
-  defaultsKey: string; appliedSuggestionKey: string | null; droppedSuggestionKey: string | null;
+  defaultsKey: string; suggestion: Suggestion | null; dismissed: boolean; suggestedPours?: Pour[];
 };
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
@@ -47,11 +48,14 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
   const defaultsKey = JSON.stringify([source?.id, defaultConditions(brews, beanId)]);
   const kept = previous && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey ? previous : null;
+  const preset = selectedPreset(presets);
+  const dismissed = !!kept?.dismissed && JSON.stringify(previousTaste(kept.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
+  const pours = preset && source ? planPours(preset.pours, preset.waterWeight, source.waterWeight) : undefined;
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
-    conditions: kept?.conditions ?? defaultConditions(brews, beanId, selectedPreset(presets)),
-    appliedSuggestionKey: kept?.appliedSuggestionKey ?? null,
-    droppedSuggestionKey: kept?.droppedSuggestionKey ?? null,
+    conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
+    suggestion: dismissed ? null : suggestNext(brews, beanId, pours), dismissed,
+    suggestedPours: dismissed ? kept?.suggestedPours : undefined,
   };
 }
 
@@ -68,19 +72,28 @@ export function choosePreset(state: TimerState, id: number | null): TimerState {
   const presets = state.presets.map((preset) => ({ ...preset, selected: preset.id === id }));
   const preset = selectedPreset(presets);
   if (preset === null) return prepareTimer({ ...state, presets }, state.bean);
-  return { ...state, presets, conditions: withPreset(state.conditions, preset), droppedSuggestionKey: latestSuggestion(state)?.key ?? null };
+  return { ...state, presets, conditions: withPreset(state.conditions, preset), suggestion: null, dismissed: true, suggestedPours: undefined };
 }
 
-// 選んでいるプリセットの投目の予定を、いまの湯量に合わせたもの。選んでいないか、投目のないプリセットなら空。
+// 反映した予定は毎回もとの配分から計算する。総量が未入力か、丸めると投目が消えるときは使わない。
+function scaledPlan(pours: Pour[], grams: number | null): Pour[] {
+  const curve = pourCurve(pours, pours.at(-1)?.water ?? null);
+  if (!curve || !grams) return [];
+  return grams === curve.grams ? pours : adjustPours(curve, curve.seconds, grams, 0) ?? [];
+}
+
 export function plannedPours(state: ReadyState): Pour[] {
+  const { waterWeight } = state.conditions;
+  if (state.suggestedPours) return scaledPlan(state.suggestedPours, waterWeight);
   const preset = selectedPreset(state.presets);
-  return preset === null ? [] : planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight);
+  return preset ? planPours(preset.pours, preset.waterWeight, waterWeight) : [];
 }
 
 // 計測をやめたあとの用意。豆と条件は、開始する前のまま（計測中の状態の値）にする。
 export function abandonedTimer(data: TimerData, { bean, session }: RunningState): ReadyState {
   const { beanWeight, waterWeight, grind, waterTemp } = session;
-  return { ...prepareTimer(data, bean), conditions: { beanWeight, waterWeight, grind, waterTemp } };
+  const ready = { ...prepareTimer(data, bean), conditions: { beanWeight, waterWeight, grind, waterTemp } };
+  return session.suggestedPours ? { ...ready, suggestedPours: session.suggestedPours, suggestion: null, dismissed: true } : ready;
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
@@ -107,46 +120,56 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
 }
 
-// 画面に出す提案。プリセットを選んで済んだことにした提案は出さない。
+// 初めての目安。手入力した数字を残し、ミルによって違う挽き目は決めない。
+export function firstCup(state: ReadyState) {
+  if (state.brews.length || selectedPreset(state.presets)) return null;
+  const { beanWeight, waterWeight, waterTemp } = state.conditions;
+  const values: Partial<BrewConditions> = {};
+  const beans = waterWeight === null ? 12 : Math.round(waterWeight / 16 / dialSpecs.beanWeight.step) * dialSpecs.beanWeight.step;
+  const water = Math.round((beanWeight ?? beans) * 16);
+  if (beanWeight === null && beans >= dialSpecs.beanWeight.min && beans <= dialSpecs.beanWeight.max) values.beanWeight = beans;
+  if (waterWeight === null && water > (beanWeight ?? beans) && water <= dialSpecs.waterWeight.max) values.waterWeight = water;
+  if (waterTemp === null) values.waterTemp = 90;
+  const label = conditionFields.flatMap(({ field, name, unit }) => {
+    const value = values[field];
+    return value === undefined ? [] : [`${name} ${value} ${unit}`];
+  }).join('、');
+  return label ? { values, label } : null;
+}
+
+// 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。
 export function timerSuggestion(state: ReadyState) {
-  const suggestion = latestSuggestion(state);
-  return suggestion?.key === state.droppedSuggestionKey ? null : suggestion;
-}
-
-function latestSuggestion(state: ReadyState) {
-  const suggestion = suggestNext(state.brews, beanIdOf(state.bean));
-  const source = previousBrew(state);
-  return suggestion === null ? null : { ...suggestion, key: JSON.stringify([beanIdOf(state.bean), source?.id, suggestion]) };
-}
-
-// 提案の動く項目を、条件の面に描く動きにする。
-// 反映できる項目は、反映する前（applied が false）で、いまの値が提案の値と違うときだけ、いまの値から提案の値への向きと、提案の値を出す。未入力の項目は、比べるもとがないので出さない。
-// 動かせない項目と手元で合わせる項目は、いまの値にも反映にもよらず出す。
-export function suggestionDeltas(suggestion: Suggestion, conditions: BrewConditions, applied: boolean): Partial<Record<ConditionField, Delta>> {
+  const suggestion = state.suggestion;
+  if (!suggestion) return null;
   const deltas: Partial<Record<ConditionField, Delta>> = {};
+  const pending: Partial<BrewConditions> = {};
   for (const move of suggestion.changes.flatMap((change) => change.moves)) {
+    const { field } = move;
     if (move.blocked || !move.applied) {
-      deltas[move.field] = { direction: move.direction, amount: move.amount, look: move.blocked ? 'blocked' : 'manual' };
+      deltas[field] = { direction: move.direction, amount: move.amount, look: move.blocked ? 'blocked' : 'manual' };
       continue;
     }
-    const current = conditions[move.field];
-    const target = suggestion.conditions[move.field];
-    if (applied || current === null || target === null || current === target) continue;
-    deltas[move.field] = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
+    const current = state.conditions[field];
+    const target = suggestion.conditions[field];
+    if (current === null || target === null || current === target) continue;
+    pending[field] = target;
+    deltas[field] = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
   }
-  return deltas;
-}
-
-// 提案の読み上げ。いま出している動きと同じ向きと値を、根拠と一緒に並べる。伝えることがなければ空。
-export function spokenSuggestion(suggestion: Suggestion, deltas: Partial<Record<ConditionField, Delta>>): string {
-  return suggestion.changes.flatMap(({ change, basis, applied, moves }) => {
-    if (!applied || suggestion.kind === 'keep') return [`${change}、${basis}`];
-    const shown = conditionFields.flatMap(({ field, name, unit }) => {
-      const delta = moves.some((move) => move.field === field) ? deltas[field] : undefined;
-      return delta === undefined ? [] : [`${name}を ${spokenDelta(delta, unit)}`];
-    });
-    return shown.length === 0 ? [] : [`${shown.join('、')}、${basis}`];
-  }).join('。');
+  const conditions = { ...state.conditions, ...pending };
+  if ((pending.beanWeight || pending.waterWeight) && conditions.beanWeight !== null && conditions.waterWeight !== null && conditions.beanWeight >= conditions.waterWeight) return null;
+  const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
+  const planText = plan.length ? suggestion.changes.filter((c) => !c.moves.length)
+    .map((c) => c.transferTo ? describeTransfer(plan, c.transferTo) : c.change).join('。') : '';
+  const shown = conditionFields.flatMap(({ field, name, unit }) => {
+    const delta = deltas[field];
+    return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
+  });
+  const first = suggestion.changes[0];
+  if (suggestion.kind === 'keep' || !first.applied) shown.push(first.change);
+  if (planText) shown.push(planText);
+  const spoken = shown.length ? `${shown.join('、')}、${first.basis}` : '';
+  const applicable = Object.keys(pending).length > 0 || !!planText;
+  return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: plan.length && (planText || pending.waterWeight) ? suggestion.plan : undefined };
 }
 
 // 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。
@@ -154,13 +177,11 @@ export function editCondition(state: TimerState, field: ConditionField, value: n
   return state.status === 'ready' ? { ...state, conditions: { ...state.conditions, [field]: value } } : state;
 }
 
-// 提案を反映する。変わるのは、変わったあとの値を出している項目だけで、ほかの項目は手で書き換えた値のまま残す。反映は提案ごとに 1 回。
+// 予告している数字と予定だけを一度に反映する。
 export function applySuggestion(state: ReadyState): ReadyState {
   const suggestion = timerSuggestion(state);
-  if (!suggestion) return state;
-  const pending = Object.entries(suggestionDeltas(suggestion, state.conditions, suggestion.key === state.appliedSuggestionKey)).filter(([, delta]) => delta.look === 'pending');
-  if (pending.length === 0) return state;
-  return { ...state, conditions: { ...state.conditions, ...Object.fromEntries(pending.map(([field, { amount }]) => [field, amount])) }, appliedSuggestionKey: suggestion.key };
+  if (!suggestion?.applicable) return state;
+  return { ...state, conditions: suggestion.conditions, suggestedPours: suggestion.plan, suggestion: null, dismissed: true };
 }
 
 // 投目のボタンを次に押すことを示す吹き出し。
@@ -170,7 +191,7 @@ export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).p
 // 用意では、反映できる提案があればその反映、なければ数字を決めること。開始は、いつも当てはまる。豆とプリセットは、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
 export function timerTips(state: TimerState): readonly TipId[] {
   if (state.status === 'ready') {
-    const tips: TipId[] = [applySuggestion(state) === state ? 'number' : 'apply', 'start'];
+    const tips: TipId[] = [timerSuggestion(state)?.applicable ? 'apply' : 'number', 'start'];
     if (state.brews.length === 0) return tips;
     if (state.beans.length === 0) tips.push('bean');
     if (state.presets.length > 0 && !selectedPreset(state.presets)) tips.push('preset');
@@ -193,12 +214,14 @@ export function startSession(state: ReadyState, now: number): TimerSession {
   const preset = selectedPreset(state.presets);
   return {
     ...state.conditions, beanId: beanIdOf(state.bean), startedAt: now, pours: [FIRST_POUR],
-    preset: preset && { name: preset.name, pours: plannedPours(state) },
+    preset: preset && { name: preset.name, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
+    suggestedPours: state.suggestedPours && plannedPours(state),
   };
 }
 
-// 計測中の投目の予定。プリセットを選ばずに始めたか、投目のないプリセットなら空。
-export const sessionPlan = (session: TimerSession): Pour[] => session.preset?.pours ?? [];
+// 計測中の目安は反映した予定を優先する。提案の累計は計測した値として記録しない。
+export const sessionPlan = (session: TimerSession): Pour[] => session.suggestedPours ?? session.preset?.pours ?? [];
+const presetWaters = (session: TimerSession) => session.suggestedPours ? [] : sessionPlan(session);
 
 // 計測中に見せる投目の行（1 投目が 1）。target はいま目安にする行で、注いでいる投目か、注いでいなければ次の予定。next は、入れば一緒に見せる、その次の予定。total は並ぶ行の数。
 // 予定がないか、予定より多く注いでいれば、target も next もいちばん新しい投目。
@@ -211,7 +234,7 @@ export function watchedPours(session: TimerSession): { target: number; next: num
 
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。
 export function advanceSession(session: TimerSession, now: number): TimerSession {
-  return { ...session, pours: advancePours(session.pours, session.startedAt, now, sessionPlan(session)) };
+  return { ...session, pours: advancePours(session.pours, session.startedAt, now, presetWaters(session)) };
 }
 
 // 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。
@@ -219,7 +242,7 @@ export function completedBrew(session: TimerSession, endedAt: number): NewBrew {
   return {
     beanId: session.beanId, startedAt: session.startedAt,
     beanWeight: session.beanWeight, waterWeight: session.waterWeight, grind: session.grind, waterTemp: session.waterTemp,
-    pours: closePours(session.pours, session.startedAt, endedAt, sessionPlan(session)),
+    pours: closePours(session.pours, session.startedAt, endedAt, presetWaters(session)),
     durationSec: durationSeconds(session.startedAt, endedAt), notes: '',
   };
 }

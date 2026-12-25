@@ -112,6 +112,8 @@ export type TimerSession = BrewConditions & {
   pours: Pour[]
   /** 開始したときに選んでいたプリセットの名前と、そのときの湯量に合わせた投目の予定。選んでいなければ null */
   preset: { name: string; pours: Pour[] } | null
+  /** この一杯にだけ反映した投目の予定。計測した pours と、選んでいるプリセットとは分ける。 */
+  suggestedPours?: Pour[]
 }
 
 /**
