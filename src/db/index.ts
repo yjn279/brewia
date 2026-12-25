@@ -2,6 +2,7 @@
 import { getDb } from './connection';
 import { createQueue } from './db';
 import { createRepository, type Repository } from './repository';
+import { createSync, runSync, type Send, type Sync } from './sync';
 
 let repository: Promise<Repository> | null = null;
 const inOrder = createQueue();
@@ -41,3 +42,13 @@ export const loadTimerSession = () => run((r) => r.loadTimerSession());
 export const clearTimerSession = () => run((r) => r.clearTimerSession());
 
 export const clearAll = () => run((r) => r.clearAll());
+
+// 同期。ログインと同期は、前の同期が終わってから始める。前のログインで待っていた返事を、次のログインのものとして取り込まないためである。
+const inTurn = createQueue();
+const step = <T>(work: (sync: Sync) => Promise<T>): Promise<T> => inOrder(async () => work(createSync(await getDb())));
+
+export const startSync = () => inTurn(() => step((s) => s.start()));
+export const stopSync = () => step((s) => s.stop());
+export const countUnsent = () => step((s) => s.countUnsent());
+export const sync = (send: Send) => inTurn(() => runSync(step, send));
+export type { Send } from './sync';

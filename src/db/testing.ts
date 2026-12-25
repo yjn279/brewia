@@ -2,9 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Db, SqlParam } from './db';
 import { initSchema } from './schema';
 
-/** テスト専用: メモリ上の node:sqlite を、表を作らないまま Db として使う。アプリ本体からは読み込まない。 */
-export function createRawTestDb(): Db {
-  const native = new DatabaseSync(':memory:');
+/** テスト専用: node:sqlite（渡さなければメモリ上の新しいもの）を、表を作らないまま Db として使う。アプリ本体からは読み込まない。 */
+export function createRawTestDb(native = new DatabaseSync(':memory:')): Db {
   return {
     exec: async (sql) => {
       native.exec(sql);
@@ -28,9 +27,9 @@ export function createTestSettings(selfName: string | null = null) {
   };
 }
 
-/** テスト専用: いまの版の表を作ったメモリ上のデータベース。 */
-export async function createTestDb(): Promise<Db> {
-  const db = createRawTestDb();
+/** テスト専用: いまの版の表を作ったデータベース。 */
+export async function createTestDb(native?: DatabaseSync): Promise<Db> {
+  const db = createRawTestDb(native);
   await initSchema(db, createTestSettings());
   return db;
 }
