@@ -511,6 +511,17 @@ describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
     expect(records.filter(({ kind }) => kind === 'tastes').map(({ uid }) => uid).sort()).toEqual(tastes.map(({ brew_id, person_id }) => `${uids.get(`brews ${brew_id}`)}.${uids.get(`people ${person_id}`)}`).sort());
   });
 
+  it('同じデータを別々に移しても、番号と直した時刻が同じになる', async () => {
+    const records = await Promise.all([0, 1].map(async () => {
+      const db = await database();
+      await init(db, 'ゆう');
+      // 版 3 までは、自分を移行のときに作る
+      return db.all(`SELECT * FROM sync_records WHERE uid <> 'self' ORDER BY uid`);
+    }));
+    expect(records[0].length).toBeGreaterThan(3);
+    expect(records[1]).toEqual(records[0]);
+  });
+
   it('移行後に作る抽出の番号は、消した抽出の番号とも重ならない', async () => {
     const db = await database();
     await init(db);

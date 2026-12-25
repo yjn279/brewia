@@ -143,8 +143,25 @@ const tasteUid = (row: string) => `(
       (SELECT uid FROM sync_records WHERE kind = 'people' AND row_id = ${row}.person_id)
     )`;
 
+/** すでにある記録の uid を作る値。種類の番号と、作った時刻の列。editedAt は、最後に直した時刻とみなす列。 */
+const EXISTING = {
+  people: { code: 1, madeAt: 'created_at', editedAt: 'created_at' },
+  beans: { code: 2, madeAt: 'created_at', editedAt: 'updated_at' },
+  presets: { code: 3, madeAt: 'created_at', editedAt: 'created_at' },
+  brews: { code: 4, madeAt: 'started_at', editedAt: 'started_at' },
+};
+
+/**
+ * すでにある記録に番号を付ける。バックアップや転送で同じデータを持つ 2 台が、別々に版を上げても同じ記録とわかるように、uid は乱数にせず、種類・作った時刻・端末の中の番号から作る。
+ * 直した時刻も中身から決める。版を上げた時刻にすると、あとから上げた端末の古い中身が、先に上げた端末での直しより新しいことになる。
+ */
+const numberExisting = (kind: (typeof NUMBERED)[number]) => {
+  const { code, madeAt, editedAt } = EXISTING[kind];
+  return `INSERT INTO sync_records (uid, kind, row_id, edited_at) SELECT printf('%02x%016x%014x', ${code}, ${madeAt}, id), '${kind}', id, ${editedAt} FROM ${kind};`;
+};
+
 // 同期の控え。記録 1 件ごとに、どの端末でも同じ番号 uid と、いまの中身を送り終えたかの印を持つ。消した記録の行も残す。
-// 作ったときにある記録のすべてに番号を付け、そのあとはトリガーが付ける。
+// 控えを作ったあとの記録には、トリガーが乱数の番号を付ける。
 // sync_state の cursor はサーバーから受け取り終えた続き番号、provider はログインの相手、synced_at は最後に同期を終えた時刻。ログインしていなければ、どれも null。
 const SYNC = `
   CREATE TABLE sync_records (
@@ -164,9 +181,9 @@ const SYNC = `
     synced_at INTEGER
   );
   INSERT INTO sync_state (id) VALUES (1);
-  ${NUMBERED.map((kind) => `INSERT INTO sync_records (kind, row_id) SELECT '${kind}', id FROM ${kind};`).join('\n  ')}
+  ${NUMBERED.map(numberExisting).join('\n  ')}
   UPDATE sync_records SET uid = '${SELF_UID}' WHERE kind = 'people' AND row_id = ${SELF_ID};
-  INSERT INTO sync_records (uid, kind) SELECT ${tasteUid('tastes')}, 'tastes' FROM tastes;
+  INSERT INTO sync_records (uid, kind, edited_at) SELECT ${tasteUid('tastes')}, 'tastes', started_at FROM tastes JOIN brews ON brews.id = brew_id;
   ${NUMBERED.map(numberedTriggers).join('')}
   CREATE TRIGGER tastes_added AFTER INSERT ON tastes BEGIN
     INSERT INTO sync_records (uid, kind) VALUES (${tasteUid('NEW')}, 'tastes') ON CONFLICT (uid) DO UPDATE SET ${EDITED}, deleted = 0;
