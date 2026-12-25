@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Animated, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { useReduceMotion } from './Fade';
@@ -8,8 +8,8 @@ import { Icon, Spinner } from './Icon';
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字。
-  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger';
+  // tone は面の色。primary は主ボタンと選択、accent はいま注いでいる最中、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字、google は Google の印を付けた、Google の決まりの配色。
+  tone?: 'primary' | 'accent' | 'accentSurface' | 'surface' | 'danger' | 'google';
   // small は人の名前など、主ボタンより小さいボタン。
   size?: 'large' | 'small';
   // disabled は、条件がそろわずに押せないとき。面をうすくする。
@@ -39,7 +39,7 @@ export function Button({
 }: ButtonProps) {
   const theme = useTheme();
   const quiet = tone === 'danger';
-  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger' } as const)[tone];
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accent: 'onAccent', accentSurface: 'accent', surface: 'text', danger: 'danger', google: 'onGoogle' } as const)[tone];
   const variant = quiet ? 'overline' : 'button';
   const textScale = useTextScale(variant);
   const still = useReduceMotion();
@@ -47,7 +47,7 @@ export function Button({
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
   const { motion } = theme;
-  const symbol = icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
+  const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
   const waiting = busy && size === 'large';
   const press = (down: boolean) => {
     setPressed(down);
@@ -68,7 +68,7 @@ export function Button({
       onPressIn={() => press(true)}
       onPressOut={() => press(false)}
       style={[{
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: size === 'large' ? theme.space.sm : theme.space.xs,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
         minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
         borderRadius: theme.radius.full,
@@ -89,4 +89,10 @@ export function Button({
       {mark}
     </AnimatedPressable>
   );
+}
+
+// Google の印。色と形は変えない。
+function GoogleMark({ scale }: { scale: number }) {
+  const side = useTheme().size.googleMark * scale;
+  return <Image source={require('../../assets/google.png')} accessibilityElementsHidden style={{ width: side, height: side }} />;
 }

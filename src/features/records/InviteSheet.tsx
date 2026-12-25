@@ -6,8 +6,9 @@ import { useLoop } from '@/components/Fade';
 import { finishTip } from '@/components/tips';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Invite } from '@/domain/types';
+import { SITE_URL } from '@/server';
 import { useTheme } from '@/theme';
-import { inviteUrl, SITE_URL } from './invite';
+import { inviteUrl } from './invite';
 import type { Tasting } from './Tasting';
 
 type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => void };

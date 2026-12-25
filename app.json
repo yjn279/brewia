@@ -8,7 +8,7 @@
     "platforms": ["ios"],
     "owner": "yjn279",
     "extra": {
-      "googleClientId": ""
+      "googleClientId": "920477049671-csrtfdhgblfsme1lsp026at0dmm10rod.apps.googleusercontent.com"
     },
     "ios": {
       "bundleIdentifier": "com.yjn279.brewia",
@@ -24,7 +24,26 @@
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
-        "NSPrivacyCollectedDataTypes": []
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          }
+        ]
       }
     },
     "plugins": [
@@ -49,7 +68,8 @@
             "backgroundColor": "#15100C"
           }
         }
-      ]
+      ],
+      ["expo-secure-store", { "faceIDPermission": false }]
     ]
   }
 }

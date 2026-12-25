@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Header, HeaderTip, IconButton, useConfirmDiscard } from '@/components';
 import { confirm, failed } from '@/components/dialog';
+import { useHoldImport } from '@/components/imports';
 import { deleteBean } from '@/db';
 import type { Bean } from '@/domain/types';
 import { BeanForm, useBeanForm } from './BeanForm';
@@ -12,6 +13,7 @@ export function BeanScreen({ bean }: { bean?: Bean }) {
   const { busy, begin, end } = form;
   const allowLeave = useConfirmDiscard(form.changed);
   const leave = () => { allowLeave(); router.back(); };
+  useHoldImport(true);
 
   async function remove(target: Bean) {
     if (!begin()) return;
