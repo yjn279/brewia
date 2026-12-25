@@ -1,6 +1,7 @@
 import { countryOf } from '@/domain/choices';
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewEdit, NewBrew, Pour, Preset } from '@/domain/types';
+import { datesOf } from '@/logic/dates';
 import { defaultBeanId, defaultConditions, selectedPreset } from '@/logic/defaults';
 import { pourIssue, type PourField, type PourIssue } from '@/logic/pours';
 import { conditionFields, spokenWeights } from '@/components/conditions';
@@ -18,25 +19,6 @@ export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], preset
   return { ...defaultConditions(brews, beanId, selectedPreset(presets)), beanId, startedAt, durationSec: null, pours: [], notes: '' };
 }
 
-// 記録した日付と時刻を端末の現地時刻で示す。日付は、今年なら年を省き「12/20」、年が違えば「2025/12/20」。
-function brewDates(timestamp: number, now: number): { date: string; time: string; spokenDate: string } {
-  const date = new Date(timestamp);
-  const today = new Date(now);
-  if (!Number.isFinite(date.getTime())) throw new RangeError('抽出の日時が正しくありません。');
-  if (!Number.isFinite(today.getTime())) throw new RangeError('現在の日時が正しくありません。');
-  const pad = (value: number) => String(value).padStart(2, '0');
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  const sameYear = year === today.getFullYear();
-  return {
-    date: `${sameYear ? '' : `${year}/`}${month}/${day}`,
-    time,
-    spokenDate: `${sameYear ? '' : `${year}年`}${month}月${day}日 ${time}`,
-  };
-}
-
 // 総抽出時間の表示「m:ss」と読み上げ。計っていない（null）ときは表示「-」、読み上げ「未計測」。
 export const durationText = (seconds: number | null) => (seconds === null ? '-' : formatClock(seconds));
 export const spokenDuration = (seconds: number | null) => (seconds === null ? '未計測' : formatClock(seconds));
@@ -47,7 +29,7 @@ function spokenBrew(brew: Brew): string {
 
 export function recordEntry(brew: Brew, bean: Bean | null, now: number = Date.now()): RecordEntry {
   if (brew.beanId !== (bean?.id ?? null)) throw new Error('抽出に対応する豆が正しくありません。');
-  const dates = brewDates(brew.startedAt, now);
+  const dates = datesOf(brew.startedAt, now);
   const summary = spokenBrew(brew);
   const taste = describeTaste(tasteOf(brew, SELF_ID));
   const spoken = [dates.spokenDate, ...(bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean) : ['豆なし']), summary, `味わい、${taste}`].join('。');

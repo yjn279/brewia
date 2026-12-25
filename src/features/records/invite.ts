@@ -1,14 +1,7 @@
 // 一緒に飲んだ人が味わいを書けるページへの招待の発行と取り消し、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
 import { ANSWER_NOTES_MAX_LENGTH, type Bean, type Brew, type Invite, type InviteAnswer } from '../../domain/types';
-
-/** 公開ページと、招待のサーバーのある場所。画面のテスト（e2e/run.sh）は、ビルドのときに手元の偽のサーバーへ替える。 */
-export const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL ?? 'https://brewia.yjn279.workers.dev/';
-
-/** 通信。fetch と同じ形で、テストでは差し替える。 */
-export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
-
-/** 通信を待つ長さの上限（ミリ秒）。 */
-const TIME_LIMIT = 10_000;
+import { base64url } from '../../logic/base64url';
+import { isRecord, jsonOf, send, SITE_URL, type Fetcher } from '../../server';
 
 /** URL に添える、自分の名前、豆の名前、ロースターの長さの上限。長いと QR コードのますが細かくなって読み取りにくい。 */
 const BY_MAX_LENGTH = 12;
@@ -16,33 +9,8 @@ const BEAN_MAX_LENGTH = 24;
 const SHOP_MAX_LENGTH = 20;
 
 const lengthOf = (text: string) => [...text].length;
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isTasteValue = (value: unknown): value is number => Number.isInteger(value) && Math.abs(value as number) <= 1;
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
-
-/**
- * 通信して、応答が決まった状態のどれかのときだけ返す。TIME_LIMIT までに本文を読み終えなければ、打ち切って失敗にする。失敗は、URL・鍵・本文を含まない決まった文と状態の番号だけの例外にする
- * （例外はそのままログに残るため）。
- */
-async function send(fetcher: Fetcher, path: string, init: RequestInit, statuses: readonly number[], what: string): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetcher(`${SITE_URL}${path}`, { ...init, signal: AbortSignal.timeout(TIME_LIMIT) });
-  } catch {
-    throw new Error(`${what} request failed`);
-  }
-  if (!statuses.includes(response.status)) throw new Error(`${what} failed with status ${response.status}`);
-  return response;
-}
-
-/** 本文を JSON で読む。失敗の例外に本文を含めない。 */
-async function jsonOf(response: Response, what: string): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    throw new Error(`${what} returned a body that could not be read as JSON`);
-  }
-}
 
 /** 招待を発行する。だれの招待かも送らない。201 で決まった形のときだけ返し、それ以外は例外。 */
 export async function issueInvite(personId: number, fetcher: Fetcher): Promise<Invite> {
@@ -96,10 +64,6 @@ export async function receiveInvite(invite: Invite, fetcher: Fetcher, save: (inv
   return true;
 }
 
-/** 文字列を UTF-8 の base64url にする。 */
-const base64url = (text: string) =>
-  btoa(String.fromCharCode(...new TextEncoder().encode(text))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-
 /**
  * 相手に渡す URL。飲んだ相手（自分の名前 by）と、いつ（開始時刻 startedAt）、どの豆（bean）を飲んだかを「#」のあとに添える。長い名前は末尾を「…」にし、決めていないものは添えない。
  * 「#」のあとはサーバーに送られず、開いたページだけが読む。
@@ -114,5 +78,5 @@ export function inviteUrl(invite: Invite, { by, bean, startedAt }: { by: string;
     by: label(by, BY_MAX_LENGTH), bean: label(bean?.name, BEAN_MAX_LENGTH), on: (date.getFullYear() * 100 + date.getMonth() + 1) * 100 + date.getDate(),
     from: bean?.country ?? undefined, shop: label(bean?.roaster, SHOP_MAX_LENGTH), roast: bean?.roast ?? undefined,
   };
-  return `${invite.url}.${base64url(JSON.stringify(note))}`;
+  return `${invite.url}.${base64url(new TextEncoder().encode(JSON.stringify(note)))}`;
 }
