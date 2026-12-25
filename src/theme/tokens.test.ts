@@ -24,7 +24,7 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
       [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
       [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
       [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent], [colors.text, colors.accentFaint], [colors.text, colors.faint],
-      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google], [colors.onApple, colors.apple],
+      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });

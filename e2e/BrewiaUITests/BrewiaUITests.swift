@@ -2790,7 +2790,7 @@ final class BrewiaUITests: AppTestCase {
             capture("menu-out", showing: account)
             tap(account)
             capture("login", showing: button("Google で続ける"))
-            let (apple, google) = (settled(button("Apple で続ける")), settled(button("Google で続ける")))
+            let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
             XCTAssertEqual(apple.size, google.size, "2 つのボタンは同じ大きさ")
             XCTAssertEqual(apple.minX, google.minX)
             XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")

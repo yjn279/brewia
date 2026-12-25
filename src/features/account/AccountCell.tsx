@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { AppText, Button, ChoiceCell, Header, IconButton, PolicyRow, Screen, Sheet, SheetPages } from '@/components';
+import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
+import { AppText, Button, ChoiceCell, Header, IconButton, PolicyRow, Screen, Sheet, SheetPages, Spinner, useTextScale } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
@@ -62,12 +63,20 @@ function AccountSheet({ open, onClose, account }: { open: boolean; onClose: () =
 }
 
 function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: Provider | 'leave' | null; onSignIn: (provider: Provider) => void }) {
-  const { space } = useTheme();
-  const buttons = (['apple', 'google'] as const).map((provider) => (
-    <Button key={provider} label={`${PROVIDER_NAMES[provider]} で続ける`} tone={provider} busy={busy !== null} waiting={busy === provider} onPress={() => onSignIn(provider)} />
-  ));
+  const { scheme, size, space } = useTheme();
+  // Apple の標準のボタンは、端末の文字の設定に付いて変わらず、文字の大きさが高さで決まる。高さを文字の倍率で変え、Google のボタンもそろえる。
+  const height = size.button * useTextScale('google');
+  const buttons = (
+    <View style={{ gap: space.md }}>
+      <AppleAuthenticationButton buttonType={AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthenticationButtonStyle[scheme === 'dark' ? 'WHITE' : 'WHITE_OUTLINE']}
+        cornerRadius={height / 2} style={{ height }} pointerEvents={busy === null ? 'auto' : 'none'} onPress={() => { if (busy === null) onSignIn('apple'); }} />
+      <Button label="Google で続ける" tone="google" busy={busy !== null} waiting={busy === 'google'} style={{ minHeight: height }} onPress={() => onSignIn('google')} />
+      {/* Apple の標準のボタンの中には出せないので、2 つのボタンの下に出す。 */}
+      {busy === 'apple' && <View style={{ position: 'absolute', top: '100%', left: 0, right: 0, height: size.touch, justifyContent: 'center' }}><Spinner tone="textMuted" /></View>}
+    </View>
+  );
   return (
-    <Screen header={<Header title="ログイン">{close}</Header>} footer={<View style={{ gap: space.md }}>{buttons}</View>}>
+    <Screen header={<Header title="ログイン">{close}</Header>} footer={buttons}>
       {/* 主ボタンのすぐ上に寄せる。flexGrow で寄せると、文字が大きくて入らないときに、本文が画面の高さに縮められて送れない。 */}
       <View style={{ marginTop: 'auto', gap: space.md }}>
         <AppText>ログインすると、iPhone を替えても、2 台で使っても、同じ記録が出ます。</AppText>

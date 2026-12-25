@@ -37,10 +37,6 @@ const lightColors = {
   // google は Google でログインするボタンの面と文字。Google の決まりにある、明暗のどちらでも使える配色。
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
-  // apple は Apple でログインするボタンの面、印と文字、輪郭の線。Apple の決まりにある配色で、線は、白い面が地に紛れる明るい表示だけで見える。
-  apple: '#FFFFFF',
-  onApple: '#000000',
-  appleLine: '#000000',
 } as const;
 
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
@@ -69,9 +65,6 @@ const darkColors: ThemeColors = {
   onTip: '#24160E',
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
-  apple: '#FFFFFF',
-  onApple: '#000000',
-  appleLine: '#FFFFFF',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -95,6 +88,7 @@ const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
 // iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
 // 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
+// google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と同じ大きさにする。標準のボタンの文字は、高さ（size.button）のおよそ 4 割。
 // flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
@@ -102,6 +96,7 @@ const typography = {
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
   button: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
+  google: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
   number: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
@@ -112,12 +107,14 @@ export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
 // 本文は端末の設定に従い、時計・数字・名前は面に収まる範囲で止める。ボタンと上端の見出し（button）は、高さを変えずに 1 行で収まるところで止める。
+// ログインのボタン（google）は、高さも同じ倍率で変え、画面の幅に 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
   figure: 1.4,
   body: 0,
   label: 0,
   button: 2,
+  google: 1.5,
   number: 2,
   caption: 2,
   overline: 2,
@@ -197,17 +194,16 @@ const shared = {
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
   // condition・field・clock は、条件・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
-  // providerMark は、ログインのボタンの、相手の印。
+  // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
-    providerMark: 20, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
-  // provider は、Apple でログインするボタンの輪郭の線。
-  borderWidth: { provider: 1 },
+  borderWidth: { regular: 1 },
   // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
@@ -233,7 +229,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle' | 'onApple';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },

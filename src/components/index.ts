@@ -1,4 +1,4 @@
-export { AppText } from './AppText';
+export { AppText, useTextScale } from './AppText';
 export { NoSwipeBack, Screen } from './Screen';
 export { Header } from './Header';
 export { Blank } from './Blank';
