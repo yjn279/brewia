@@ -2791,7 +2791,8 @@ final class BrewiaUITests: AppTestCase {
             tap(account)
             capture("login", showing: button("Google で続ける"))
             let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
-            XCTAssertEqual(apple.size, google.size, "2 つのボタンは同じ大きさ")
+            XCTAssertEqual(apple.width, google.width, "2 つのボタンは同じ幅")
+            XCTAssertEqual(apple.height, google.height, accuracy: 6, "標準の Apple のボタンは枠の中に上下の余白を取るので、枠だけが少し高い")
             XCTAssertEqual(apple.minX, google.minX)
             XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")
             for _ in 0..<2 { scroll(app.frame.height * 0.4) }
