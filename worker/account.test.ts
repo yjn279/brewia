@@ -261,16 +261,6 @@ describe('ログイン', () => {
     expect(slots.size).toBe(0);
   });
 
-  it('Google のクライアント ID が空なら 502', async () => {
-    jest.replaceProperty(expo.extra, 'googleClientId', '');
-    const { env } = fake();
-    outside.mockImplementationOnce(async (_, { body }) => {
-      expect((body as URLSearchParams).get('client_id')).toBe('');
-      return Response.json({ error: 'invalid_request' }, { status: 400 });
-    });
-    await expectEmpty(await signIn(env, google()), 502);
-  });
-
   it('Apple の秘密が入っていなければ、Apple のログインだけが 502 で、Google のログイン・同期・削除は動く', async () => {
     const { env } = fake({ APPLE_PRIVATE_KEY: undefined, APPLE_KEY_ID: undefined });
     await expectEmpty(await signIn(env, apple()), 502);

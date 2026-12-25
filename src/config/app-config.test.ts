@@ -60,8 +60,8 @@ describe('ストア公開の設定', () => {
     expect(expo.ios.usesAppleSignIn).toBe(true);
   });
 
-  it('Google のクライアント ID は、決まる前の空か、iOS 用の形', () => {
-    expect(expo.extra.googleClientId).toMatch(/^$|^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  it('Google のクライアント ID がある', () => {
+    expect(expo.extra.googleClientId).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
   });
 
   it('Face ID を使わない', () => {
