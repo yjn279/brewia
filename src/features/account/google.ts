@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { base64url } from '@/logic/base64url';
 import { expo } from '../../../app.json';
-import type { Grant } from './server';
+import type { GoogleGrant } from './server';
 
 /** Google のログインの画面。画面のテスト（e2e/run.sh）は、ビルドのときに手元の偽の画面へ替える。 */
 const LOGIN_URL = process.env.EXPO_PUBLIC_GOOGLE_LOGIN_URL ?? 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -16,7 +16,7 @@ const randomText = () => base64url(Crypto.getRandomBytes(32));
  * iPhone の標準のログイン用ブラウザで Google の画面を開き、1 回だけ使える引換コードを受け取る。利用者がやめたら null。
  * Google は、番号（openid）に名前かメールアドレスを添えて求めるように決めているので、名前（profile）を添える。アカウントは毎回選んでもらう。
  */
-export async function askGoogle(): Promise<Grant | null> {
+export async function askGoogle(): Promise<GoogleGrant | null> {
   const state = randomText();
   const codeVerifier = randomText();
   const challenge = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(codeVerifier));

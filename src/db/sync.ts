@@ -20,7 +20,7 @@ export type SyncResponse = { accepted: boolean; cursor: number; news: Change[] }
 export type Send = (request: SyncRequest) => Promise<SyncResponse>;
 
 /** ログインの相手。 */
-export type Provider = 'google';
+export type Provider = 'apple' | 'google';
 
 /** ログイン中の同期のようす。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
 export type SyncStatus = { provider: Provider; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };

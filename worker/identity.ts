@@ -70,11 +70,12 @@ export async function identify(grant: Grant, appleKey: AppleKey): Promise<Identi
   return { user: `apple:${tokens.sub}`, appleRefreshToken: tokens.refreshToken };
 }
 
-// アカウントの削除を Apple へ伝える。伝わらなければ投げる。
+// アカウントの削除を Apple へ伝える。渡した値がすでに無効なら（iPhone の設定で「Apple でサインイン」を止めたあとなど）、取り消し済みなので成功とする。伝わらなければ投げる。
 export async function revokeApple(refreshToken: string, appleKey: AppleKey): Promise<void> {
   const body = new URLSearchParams({
     client_id: bundleIdentifier, client_secret: await appleClientSecret(appleKey), token: refreshToken, token_type_hint: 'refresh_token',
   });
   const response = await fetch(`${APPLE_ORIGIN}/auth/revoke`, { method: 'POST', body });
+  if (response.status === 400 && (await response.json()).error === 'invalid_grant') return;
   if (!response.ok) throw new Error(`Apple への取り消しが ${response.status} で失敗しました`);
 }
