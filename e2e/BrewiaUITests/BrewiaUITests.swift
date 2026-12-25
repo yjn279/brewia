@@ -209,10 +209,9 @@ final class BrewiaUITests: AppTestCase {
     /// そこで「確定」すると次の一杯の用意が本文の上端から見える。
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
-        settled(button("開始"))
+        let start = settled(button("開始"))
         XCTAssertEqual(value(element("使う豆")), "なし")
         let steady = [element("使う豆"), element(containing: "経過時間")] + conditionLabels.map { element($0) }
-        let start = settled(button("開始"))
         let before = steady.map(\.frame)
         tap("開始")
         let pour = settled(button("1 投目の注ぎ終わり"))
