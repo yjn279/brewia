@@ -10,7 +10,7 @@ import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
-import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, knownTips, pourTip, restoreTimer, startSession, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -86,19 +86,21 @@ export function useTimer() {
     enqueue(async () => {
       await write();
       const presets = await db.listPresets();
-      if (current.current.status === 'ready') update({ ...current.current, presets });
+      const state = current.current;
+      if (state.status === 'ready') update(prepareTimer({ ...state, presets }, state.bean, state));
       done();
     }, (cause) => failed(...failure, cause));
   };
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const next = applySuggestion(value);
+    const starter = firstCup(value);
+    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value);
     if (next === value) return;
     update(next);
-    finishTip('apply');
+    finishTip(starter ? 'number' : 'apply');
     haptic(Haptics.selectionAsync());
-    AccessibilityInfo.announceForAccessibility('提案を反映しました');
+    AccessibilityInfo.announceForAccessibility(starter ? '目安を反映しました' : '提案を反映しました');
   };
   const start = () => {
     const value = current.current;

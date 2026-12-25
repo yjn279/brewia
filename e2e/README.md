@@ -18,13 +18,13 @@ e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
 結果は `~/Library/Caches/brewia-e2e/results/` に置き、次の実行で消します。
 
 - `summary.txt`: 通ったテストと落ちたテスト
-- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、一覧の絞り込みの `testFilterScreens`、ログインの `testAccountScreens` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
+- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、提案の `testSuggestionScreens` 、一覧の絞り込みの `testFilterScreens`、ログインの `testAccountScreens` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
 - `test.log`・`result.xcresult`: 落ちた理由の全文
 
 画像は、操作のテストでは分からない見た目の崩れ（重なり、はみ出し、読めない色）を見て確かめるためのものです。文字サイズ最大の画像は、次のように撮ります。操作のテストは標準の文字サイズで流します。
 
 ```sh
-E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testFilterScreens testAccountScreens
+E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testSuggestionScreens testFilterScreens testAccountScreens
 ```
 
 画面を撮るテストが「dark の表示、になりません」で落ちたら、シミュレータが外観の切り替えを受け付けていません。`xcrun simctl shutdown 'Brewia iPhone 17'` で止めてから流し直します。

@@ -15,15 +15,13 @@ export const weightText = (grams: number | null) => (grams === null ? '-' : `${g
 export const spokenWeights = ({ beanWeight, waterWeight }: Pick<BrewConditions, 'beanWeight' | 'waterWeight'>) =>
   [['豆', beanWeight], ['湯', waterWeight]].map(([name, grams]) => `${name} ${grams === null ? '未設定' : `${grams} g`}`).join('、');
 
-// 提案が示す、項目の数字の動き。amount は矢印に添える数字で、示さないときは null。
-// pending は反映できる変更で、いまの値から見た向きと、反映したあとの値を持つ。
-// manual は条件に入らず手元で合わせる変更で、変える量を持つ。blocked はもう動かせないこと。
-export type Delta = { direction: 'up' | 'down'; amount: number | null; look: 'pending' | 'manual' | 'blocked' };
+// 提案が示す、項目の数字の動き。amount は矢印に添える数字。
+// pending は反映できる変更で、いまの値から見た向きと、反映したあとの値を持つ。manual は条件に入らず手元で合わせる変更で、変える量を持つ。
+export type Delta = { direction: 'up' | 'down'; amount: number; look: 'pending' | 'manual' };
 
-// 動きの読み上げ。「17 クリック に下げる」「1 クリック 減らす」「増やす」「これ以上動かせない」。
+// 動きの読み上げ。「17 クリック に下げる」「1 クリック 減らす」。
 export function spokenDelta({ direction, amount, look }: Delta, unit: string): string {
   const up = direction === 'up';
-  if (look === 'blocked') return 'これ以上動かせない';
   if (look === 'pending') return `${amount} ${unit} に${up ? '上げる' : '下げる'}`;
-  return `${amount === null ? '' : `${amount} ${unit} `}${up ? '増やす' : '減らす'}`;
+  return `${amount} ${unit} ${up ? '増やす' : '減らす'}`;
 }

@@ -3,7 +3,7 @@ import { createTestDb } from '@/db/testing';
 import { SELF_ID } from '@/domain/people';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
-import { advanceSession, completedBrew, restoreTimer, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
+import { advanceSession, applySuggestion, completedBrew, plannedPours, restoreTimer, sessionPlan, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
@@ -33,6 +33,24 @@ describe('計測の保存と復旧', () => {
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(timerSuggestion(state)?.kind).toBe('adjust');
+  });
+  it('提案の予定は再開後も残り、実績には押した時刻と予定の累計湯量が入って、そのまま保存できる', async () => {
+    const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
+    const brew = await repository.createBrew({ ...completedBrew(session, 201_000), pours });
+    await repository.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: 0 } }] });
+    const state = restoreTimer(await readTimer(repository));
+    if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
+    const applied = applySuggestion(state);
+    const start = startSession(applied, 300_000);
+    expect(start.preset).toBeNull();
+    expect(sessionPlan(start).at(-1)?.end).toBe(180);
+    await repository.saveTimerSession(advanceSession(start, 329_000));
+    const running = restoreTimer(await readTimer(repository));
+    if (running.status !== 'running') throw new Error('計測中の表示ではありません');
+    expect(sessionPlan(running.session)).toEqual(plannedPours(applied));
+    const saved = await finishTimer(repository, advanceSession(running.session, 345_000), 371_000);
+    expect(saved.pours).toEqual([{ start: 0, end: 30, water: 50 }, { start: 45, end: 70, water: 100 }]);
+    expect((await repository.getBrew(brew.id))?.pours).toEqual(pours);
   });
   it('「確定」のあとは、先に読み直しが積まれていても終了後の状態から用意に戻り、用意ならそのまま', async () => {
     await repository.saveTimerSession(session);

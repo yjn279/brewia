@@ -139,7 +139,6 @@ const icons = {
   down: 'arrow.down',
   decrease: 'minus',
   increase: 'plus',
-  blocked: 'nosign',
   back: 'chevron.left',
   choose: 'chevron.up.chevron.down',
   filter: 'line.3.horizontal.decrease.circle',
