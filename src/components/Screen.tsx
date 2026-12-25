@@ -75,6 +75,9 @@ export function useScreenDial() {
   return dial;
 }
 
+// 本文の中の 1 つの文や欄に見込む、いちばん大きい高さ。5,000 字のメモを最大の文字で出すと、約 7 万になる。
+const MAX_TEXT_HEIGHT = 100_000;
+
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
 // 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。用のない footer（footerIdle）は薄く消え、用ができると薄く現れる。そのあいだも、帯の下には本文が続いて見える。
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
@@ -251,7 +254,9 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                     onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
                     onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
                   >
-                    {children}
+                    {/* 帯の下に続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
+                    <View style={{ height: MAX_TEXT_HEIGHT }} />
+                    <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}>{children}</View>
                   </ScrollView>
                   {turning && (
                     <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>
