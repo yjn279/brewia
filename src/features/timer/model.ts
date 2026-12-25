@@ -46,6 +46,13 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
 const planKey = (preset: Preset | null, source?: Brew) =>
   JSON.stringify([preset?.id, preset?.waterWeight, preset?.pours ?? source?.pours]);
 
+// 丸めで不完全な予定が総湯量に届いても、注湯の提案には使わない。前回の実績を使うのは未選択のときだけ。
+function suggestionPours(preset: Preset | null, source?: Brew) {
+  if (!preset || !source) return undefined;
+  if (!pourCurve(preset.pours, preset.waterWeight)) return [];
+  return planPours(preset.pours, preset.waterWeight, source.waterWeight);
+}
+
 // 豆を選んだ用意。previous は読み直す前の用意で、同じ豆のもとになる抽出が変わっていなければ、書き換えた条件を引き継ぐ。プリセットを直しても消しても、条件は変わらない。
 export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
@@ -56,11 +63,10 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   const dismissed = !!kept?.dismissed && JSON.stringify(previousTaste(kept.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
   const keepPlan = dismissed && kept.suggestedPours &&
     planKey(preset, source) === planKey(selectedPreset(kept.presets), previousBrew(kept));
-  const pours = preset && source ? planPours(preset.pours, preset.waterWeight, source.waterWeight) : undefined;
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
-    suggestion: dismissed ? null : suggestNext(brews, beanId, pours), dismissed,
+    suggestion: dismissed ? null : suggestNext(brews, beanId, suggestionPours(preset, source)), dismissed,
     suggestedPours: keepPlan ? kept.suggestedPours : undefined,
   };
 }

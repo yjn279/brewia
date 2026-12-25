@@ -223,6 +223,15 @@ describe('プリセット', () => {
     expect(plannedPours(choose(applied, 1))).toEqual(pours);
     expect(plannedPours(choose(applied, null))).toEqual([]);
   });
+  it('丸めで最後の累計が総湯量と一致しても、元のプリセットが不完全なら注湯を提案しない', () => {
+    const selected = preset(1, { selected: true, pours: [{ start: 0, end: 100, water: 249 }] });
+    const latest = brew(1, 1, { waterWeight: 200, tastes: own(1, 0), pours: [{ start: 0, end: 100, water: 200 }] });
+    const state = ready({ presets: [selected], brews: [latest] });
+    expect(plannedPours(state)).toEqual([{ start: 0, end: 100, water: 200 }]);
+    expect(state.suggestion?.kind).toBe('adjust');
+    expect(state.suggestion?.plan).toBeUndefined();
+    expect(applySuggestion(state).suggestedPours).toBeUndefined();
+  });
   it('選択中の 4:6 を前回の 192 g に合わせても、前 2 投の中で調整する', () => {
     const five = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
     const state = ready({ presets: [preset(1, { selected: true, pours: five })], brews: [brew(1, 1, { waterWeight: 192, tastes: own(0, 1) })] });
@@ -355,6 +364,13 @@ describe('提案の見せ方と反映', () => {
     expect(timerTips(applied)).not.toContain('apply');
     expect(chooseBean(applied, beans[1], beans)).toMatchObject({ suggestedPours: undefined });
     expect(pours.at(-1)?.end).toBe(200);
+  });
+  it('1 投の短縮を反映したら、注いでいる間は終了予定を参照でき、実績には押した時刻だけが入る', () => {
+    const state = ready(own(1, 0), { beanWeight: 12, waterWeight: 192, waterTemp: 90, grind: null, pours: [{ start: 0, end: 100, water: 192 }] });
+    const running = startSession(applySuggestion(state), 0);
+    expect(sessionPlan(running)).toEqual([{ start: 0, end: 90, water: 192 }]);
+    expect(running.pours).toEqual([FIRST_POUR]);
+    expect(advanceSession(running, 95_000).pours).toEqual([{ start: 0, end: 95, water: null }]);
   });
   it('豆量と配分を一度に反映し、手で変えた湯量に予告も予定も合わせる。4:6 の比率を守る', () => {
     const state = ready(own(-1, 1), { pours });

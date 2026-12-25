@@ -1805,7 +1805,7 @@ final class BrewiaUITests: AppTestCase {
 
         tap("開始")
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 50 グラムまで")
-        XCTAssertEqual(value(element("1 投目")), "0:00 から、累計 50 g")
+        XCTAssertEqual(value(element("1 投目")), "0:00 から、累計 50 g、注ぎ終わりの予定 0:20")
         for (row, frame) in zip([element("1 投目"), element("2 投目の予定"), element("3 投目の予定")], rows) {
             XCTAssertEqual(settled(row).minY, frame.minY, accuracy: 1, "「開始」の前後で \(row.label) の位置が変わらない")
         }
@@ -1813,7 +1813,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("プリセット").exists, "計測中は選べない")
         tap("1 投目の注ぎ終わり")
         XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで")
-        XCTAssertTrue(value(element("1 投目")).hasSuffix("、累計 50 g"))
+        XCTAssertTrue(value(element("1 投目")).hasSuffix("、累計 50 g"), "注ぎ終えたら予定を実績に置き換える")
         app.terminate()
         app.launch()
         XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで", "開き直しても、予定が続く")

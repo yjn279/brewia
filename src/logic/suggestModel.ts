@@ -1,8 +1,8 @@
-import type { BrewConditions, Taste } from '@/domain/types';
+import type { BrewConditions, Pour, Taste } from '@/domain/types';
 import type { PourCurve } from './plan';
 
 export type Recipe = BrewConditions & { curve: PourCurve | null }
-export type Sample = Recipe & { taste: Taste }
+export type Sample = Recipe & { taste: Taste; pours: readonly Pour[] }
 
 // 1 クリック、1 ℃、豆/湯比の約 3%、注湯時間の約 10%、1 投目の 2.5 ポイントあたりの仮の効果。
 // 実測値ではなく、少ない記録から極端な推定をしないための事前平均。
@@ -39,7 +39,7 @@ export function learn(history: Sample[]) {
   for (let i = 1; i < history.length; i++) {
     const from = history[i - 1];
     const to = history[i];
-    if (from.curve?.segments.length !== to.curve?.segments.length) continue;
+    if (from.pours.length !== to.pours.length) continue;
     const x = effects(from, to);
     if (!x.every(Number.isFinite)) continue;
     const projected = covariance.map((row) => dot(row, x));

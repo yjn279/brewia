@@ -113,6 +113,13 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([latest, previous, withFriend(brew(2, null), t(0, 0)), brew(4, t(1, 1), { beanId: 2 })], 1)).toEqual(learned);
   });
 
+  it('累計がどちらも未入力でも、投数が違う 2 杯の差からは学ばない', () => {
+    const pours = Array.from({ length: 5 }, (_, i) => ({ start: i * 30, end: i * 30 + 15, water: null }));
+    const latest = brew(2, t(0, 1), { pours });
+    const previous = brew(1, t(0, 1), { grind: 9, waterTemp: 91, pours: pours.slice(0, 1) });
+    expect(suggestNext([latest, previous], 1)).toEqual(suggestNext([latest], 1));
+  });
+
   it('全マスで数値と方向と反映内容が一致し、元の記録は変わらない', () => {
     for (const strength of [-1, 0, 1]) {
       for (const bias of [-1, 0, 1]) {
