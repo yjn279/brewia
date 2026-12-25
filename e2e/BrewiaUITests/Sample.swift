@@ -108,6 +108,18 @@ enum Sample {
       SELECT group_concat(json_object('start', n * 20, 'end', n * 20 + 10, 'water', n * 25 + 25)) FROM pour) || ']', 1, unixepoch() * 1000);
     """
 
+    /// 5 投のプリセットを選んでいるデータ。いまの版に移したあとのデータに使う。
+    static let fivePours = """
+    INSERT INTO presets (name, bean_weight, water_weight, grind, water_temp, pours, selected, created_at) VALUES ('5 投', 15, 250, 20, 92,
+      '[{"start":0,"end":20,"water":50},{"start":45,"end":65,"water":100},{"start":90,"end":110,"water":150},{"start":135,"end":155,"water":200},{"start":180,"end":200,"water":250}]',
+      1, unixepoch() * 1000);
+    """
+
+    /// 見本のいちばん新しい記録（イルガチェフェ G1）の、自分の味わいを変える。いまの版に移したあとのデータに使う。
+    static func rated(strength: Int, bias: Int) -> String {
+        "UPDATE tastes SET strength = \(strength), bias = \(bias) WHERE brew_id = 1 AND person_id = 1;"
+    }
+
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 
