@@ -2791,6 +2791,8 @@ final class BrewiaUITests: AppTestCase {
             capture("menu-out", showing: account)
             tap(account)
             capture("login", showing: button("Google で続行"))
+            scroll(app.frame.height * 0.4)
+            capture("login-end", showing: button("Google で続行"))
             openGoogle()
             answerGoogle("許可する")
             waitForSync()
