@@ -2794,8 +2794,9 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(apple.size, google.size, "2 つのボタンは同じ大きさ")
             XCTAssertEqual(apple.minX, google.minX)
             XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")
-            reveal(button("プライバシーポリシー"))
+            for _ in 0..<2 { scroll(app.frame.height * 0.4) }
             capture("login-end", showing: button("プライバシーポリシー"))
+            XCTAssertLessThanOrEqual(settled(button("プライバシーポリシー")).maxY, apple.minY, "本文の終わりは、ボタンに隠れない")
             openGoogle()
             answerGoogle("許可する")
             waitForSync()
