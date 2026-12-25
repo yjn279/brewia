@@ -332,11 +332,12 @@ describe('プリセット', () => {
 });
 
 describe('提案の見せ方と反映', () => {
-  const ready = (tastes: Brew['tastes'], extra: Partial<Brew> = {}): ReadyState => {
-    const state = restoreTimer({ beans, brews: [brew(1, 1, { tastes, grind: 10, waterTemp: 92, ...extra })], presets: [], people, session: null });
+  const read = (brews: Brew[], previous?: ReadyState): ReadyState => {
+    const state = restoreTimer({ beans, brews, presets: [], people, session: null }, previous);
     if (state.status !== 'ready') throw new Error('準備の状態になりません');
     return state;
   };
+  const ready = (tastes: Brew['tastes'], extra: Partial<Brew> = {}) => read([brew(1, 1, { tastes, grind: 10, waterTemp: 92, ...extra })]);
   const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
   const shown = (state: ReadyState) => {
     const suggestion = timerSuggestion(state);
@@ -371,6 +372,29 @@ describe('提案の見せ方と反映', () => {
     expect(timerTips(applied)).not.toContain('apply');
     expect(chooseBean(applied, beans[1], beans)).toMatchObject({ suggestedPours: undefined });
     expect(pours.at(-1)?.end).toBe(200);
+  });
+  it('用意の間に同期で届いた記録が前回の抽出になれば、手で直した条件は残し、反映した予定を外して、届いた記録から提案し直す', () => {
+    const applied = editConditions(applySuggestion(ready(own(1, 0), { pours })), { waterTemp: 88 });
+    expect(plannedPours(applied)).not.toEqual([]);
+    // 評価が前回と同じでも、別の一杯なら提案し直す。
+    for (const [tastes, basis] of [[own(1, 0), '前回は濃かった'], [own(0, 1), '前回は苦かった'], [[], undefined]] as const) {
+      const state = read([brew(2, 1, { tastes: [...tastes], grind: 20, waterTemp: 80 }), ...applied.brews], applied);
+      expect(state.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 88 });
+      expect(plannedPours(state)).toEqual([]);
+      expect(state.suggestion?.changes[0].basis).toBe(basis);
+    }
+    // ほかの豆の記録では、前回の抽出が変わらない。
+    const other = read([brew(2, 2, { tastes: own(0, 1) }), ...applied.brews], applied);
+    expect(other.conditions).toEqual(applied.conditions);
+    expect(plannedPours(other)).toEqual(plannedPours(applied));
+    expect(timerSuggestion(other)).toBeNull();
+  });
+  it('用意の間に同期で前回の抽出の評価が変われば、手で直した条件は残し、反映した予定を外して提案し直す', () => {
+    const applied = editConditions(applySuggestion(ready(own(1, 0), { pours })), { waterTemp: 88 });
+    const rated = read([{ ...applied.brews[0], tastes: own(0, 1) }], applied);
+    expect(rated.conditions).toEqual(applied.conditions);
+    expect(plannedPours(rated)).toEqual([]);
+    expect(rated.suggestion?.changes[0].basis).toBe('前回は苦かった');
   });
   it('1 投の短縮を反映したら、注いでいる間は終了予定を参照でき、実績には押した時刻だけが入る', () => {
     const state = ready(own(1, 0), { beanWeight: 12, waterWeight: 192, waterTemp: 90, grind: null, pours: [{ start: 0, end: 100, water: 192 }] });
