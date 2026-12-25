@@ -521,6 +521,14 @@ describe('アカウントの削除', () => {
     await expectEmpty(await sync(env, key, 0), 401);
   });
 
+  it('Apple に渡した値がすでに無効でも、取り消し済みとして削除する', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1', apple());
+    outside.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    await expectEmpty(await deleteAccount(env, key), 204);
+    expect(isEmpty(slots.get(key.split('.')[0])!)).toBe(true);
+  });
+
   it('Apple を待つあいだに別の端末がログインしたら、何も消さずに 502 で、もう一度試すと消える', async () => {
     const { env, slots } = fake();
     const key = await login(env, '1', apple());

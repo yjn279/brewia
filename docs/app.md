@@ -753,7 +753,7 @@ kv-store に使わない鍵 `guideDone` が残っていれば、どの版から�
 | `POST /api/session` | `{ provider: "google", code, codeVerifier, redirectUri }` か `{ provider: "apple", code }` | `200` `{ key }`。ログイン。Google か Apple が引換コードを認めなければ `401`、相手に届かないか、設定に誤りがあれば `502` |
 | `DELETE /api/session` | なし | `204`。ログアウト。送った鍵だけを無効にし、記録は残す |
 | `POST /api/sync` | `{ format, cursor, changes }` | `200` `{ accepted, cursor, news }`。送った `format` より新しい形で書かれた記録があれば `409`、置き場がいっぱいなら `413` |
-| `DELETE /api/account` | なし | `204`。アカウントの削除。Apple のログインでは先に Apple へ取り消しを伝え、伝えられないか、そのあいだに別の端末がログインしたら、何も消さずに `502`（もう一度試せる） |
+| `DELETE /api/account` | なし | `204`。アカウントの削除。Apple のログインでは先に Apple へ取り消しを伝え、伝えられないか、そのあいだに別の端末がログインしたら、何も消さずに `502`（もう一度試せる）。伝える値がすでに無効だと Apple が答えたら（`invalid_grant`）、取り消し済みとして消す |
 
 ログインのほかの口は、`Authorization: Bearer <鍵>` で呼びます。鍵がない・形が違う・ログアウトした・アカウントを削除したときは、どの口でも同じ `401` です。
 
