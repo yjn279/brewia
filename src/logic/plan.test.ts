@@ -66,6 +66,7 @@ describe('時刻と累計湯量を正規化した注湯', () => {
     ]);
     expect(watersOf(adjustPours(curve, 100, 200, -5)!)).toEqual([25, 75, 200]);
     expect(adjustPours(curve, 100, 200, 0)).toEqual(pours);
+    expect(adjustPours(curve, 100, 192.5, 0)?.at(-1)?.water).toBe(192.5);
   });
 
   it('4:6 の 5 投は 1、2 投目の間で移し、総湯量を変えたときも前半 4 割を保つ', () => {

@@ -42,6 +42,10 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
 }
 
+// 反映済みの予定は、もとにしたプリセットの配分・時刻や前回の実績が変わったら外す。
+const planKey = (preset: Preset | null, source?: Brew) =>
+  JSON.stringify([preset?.id, preset?.waterWeight, preset?.pours ?? source?.pours]);
+
 // 豆を選んだ用意。previous は読み直す前の用意で、同じ豆のもとになる抽出が変わっていなければ、書き換えた条件を引き継ぐ。プリセットを直しても消しても、条件は変わらない。
 export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
@@ -50,12 +54,14 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   const kept = previous && beanIdOf(previous.bean) === beanId && previous.defaultsKey === defaultsKey ? previous : null;
   const preset = selectedPreset(presets);
   const dismissed = !!kept?.dismissed && JSON.stringify(previousTaste(kept.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
+  const keepPlan = dismissed && kept.suggestedPours &&
+    planKey(preset, source) === planKey(selectedPreset(kept.presets), previousBrew(kept));
   const pours = preset && source ? planPours(preset.pours, preset.waterWeight, source.waterWeight) : undefined;
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
     suggestion: dismissed ? null : suggestNext(brews, beanId, pours), dismissed,
-    suggestedPours: dismissed ? kept?.suggestedPours : undefined,
+    suggestedPours: keepPlan ? kept.suggestedPours : undefined,
   };
 }
 
@@ -145,8 +151,8 @@ export function timerSuggestion(state: ReadyState) {
   const pending: Partial<BrewConditions> = {};
   for (const move of suggestion.changes.flatMap((change) => change.moves)) {
     const { field } = move;
-    if (move.blocked || !move.applied) {
-      deltas[field] = { direction: move.direction, amount: move.amount, look: move.blocked ? 'blocked' : 'manual' };
+    if (!move.applied) {
+      deltas[field] = { direction: move.direction, amount: move.amount, look: 'manual' };
       continue;
     }
     const current = state.conditions[field];
@@ -158,6 +164,8 @@ export function timerSuggestion(state: ReadyState) {
   const conditions = { ...state.conditions, ...pending };
   if ((pending.beanWeight || pending.waterWeight) && conditions.beanWeight !== null && conditions.waterWeight !== null && conditions.beanWeight >= conditions.waterWeight) return null;
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
+  // 予定を合わせられないときに、同時調整の一部だけを反映しない。
+  if (suggestion.plan && !plan.length) return null;
   const planText = plan.length ? suggestion.changes.filter((c) => !c.moves.length)
     .map((c) => c.transferTo ? describeTransfer(plan, c.transferTo) : c.change).join('。') : '';
   const shown = conditionFields.flatMap(({ field, name, unit }) => {
@@ -169,7 +177,7 @@ export function timerSuggestion(state: ReadyState) {
   if (planText) shown.push(planText);
   const spoken = shown.length ? `${shown.join('、')}、${first.basis}` : '';
   const applicable = Object.keys(pending).length > 0 || !!planText;
-  return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: plan.length && (planText || pending.waterWeight) ? suggestion.plan : undefined };
+  return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };
 }
 
 // 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。

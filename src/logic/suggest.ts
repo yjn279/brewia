@@ -35,15 +35,13 @@ export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
 
 /**
  * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
- * amount は動く量（g・クリック・℃）で、量を示せないときは null。
- * applied は conditions に反映されているか。blocked はその向きにもう動かせないこと。
+ * amount は動く量（g・クリック・℃）、applied は conditions に反映されているか。
  */
 export type SuggestedMove = {
   field: MoveField
   direction: 'up' | 'down'
-  amount: number | null
+  amount: number
   applied: boolean
-  blocked: boolean
 }
 
 const move = (field: MoveField, delta: number, applied: boolean): SuggestedMove => ({
@@ -51,7 +49,6 @@ const move = (field: MoveField, delta: number, applied: boolean): SuggestedMove 
   direction: delta > 0 ? 'up' : 'down',
   amount: Math.abs(delta),
   applied,
-  blocked: false,
 });
 
 /** 前回の味わいの、「前回は」に続く言い表し。両方外れていれば「濃くて酸っぱかった」のようにつなぐ。 */
@@ -162,7 +159,8 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
     const rating = tasteOf(b, SELF_ID);
     return rating ? [{ ...b, taste: rating, curve: pourCurve(b.pours, b.waterWeight) }] : [];
   });
-  const best = bestRecipe(history, base, pourCurve(pours ?? latest.pours, waterWeight));
+  const source = pourCurve(pours ?? latest.pours, waterWeight);
+  const best = bestRecipe(history, base, source);
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
     const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
@@ -181,8 +179,8 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
     changes.push({ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] });
   }
   if (stretch && curve) changes.push({ change: `注湯全体を ${curve.seconds} 秒にします`, basis, applied: true, moves: [] });
-  if (transfer && plan && curve) {
-    const transferTo = transferEnd(curve);
+  if (transfer && plan && source) {
+    const transferTo = transferEnd(source);
     changes.push({ change: describeTransfer(plan, transferTo), transferTo, basis, applied: true, moves: [] });
   }
   return { kind: 'adjust', conditions, changes, plan };

@@ -4,7 +4,7 @@ import { nextPourStep, POUR_STEP_SEC, pourIssue } from './pours';
 
 /**
  * プリセットの投目の予定を、いまの湯量に合わせる。from はプリセットの湯量、to はいまの湯量。
- * 累計湯量を湯量と同じ割合で変え、5 g 単位に丸める。プリセットの湯量と同じだった値は、いまの湯量にぴったり合わせる。
+ * 累計湯量を湯量と同じ割合で変え、5 g 単位（4:6 では 1 g 単位）に丸める。プリセットの湯量と同じだった値は、いまの湯量にぴったり合わせる。
  * どちらかの湯量が未入力か、湯量が同じなら、割合は変えない。どの場合も、いまの湯量を超える値は、いまの湯量にする。
  * 割合はいつもプリセットの値から計算するので、湯量を変えて戻しても、ずれが積もらない。
  */
@@ -84,7 +84,7 @@ export function adjustPours(curve: PourCurve, seconds: number, grams: number, tr
   const result = curve.segments.map(({ start, end, water }, i) => ({
     start: time(start),
     end: time(end),
-    water: Math.round((fourSix && i === 1 ? 0.4 : water) * grams) + (i < until - 1 ? transfer : 0),
+    water: i === curve.segments.length - 1 ? grams : Math.round((fourSix && i === 1 ? 0.4 : water) * grams) + (i < until - 1 ? transfer : 0),
   }));
   const lostPause = result.some(({ start }, i) =>
     start === (result[i - 1]?.end ?? 0) && curve.segments[i].start > (curve.segments[i - 1]?.end ?? 0));

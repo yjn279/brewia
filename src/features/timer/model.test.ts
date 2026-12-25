@@ -216,6 +216,10 @@ describe('プリセット', () => {
     expect(running.preset?.pours).toEqual(pours);
     expect(sessionPlan(running)).toEqual(plannedPours(applied));
     expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: null }]);
+    const reread = (presets: Preset[]) => prepareTimer({ ...applied, presets }, applied.bean, applied);
+    expect(plannedPours(reread([{ ...selected, name: '新しい名前' }]))).toEqual(plannedPours(applied));
+    expect(plannedPours(reread([{ ...selected, pours: pours.slice(0, 2) }]))).toEqual(pours.slice(0, 2));
+    expect(plannedPours(reread([]))).toEqual([]);
     expect(plannedPours(choose(applied, 1))).toEqual(pours);
     expect(plannedPours(choose(applied, null))).toEqual([]);
   });
@@ -354,8 +358,10 @@ describe('提案の見せ方と反映', () => {
   });
   it('豆量と配分を一度に反映し、手で変えた湯量に予告も予定も合わせる。4:6 の比率を守る', () => {
     const state = ready(own(-1, 1), { pours });
-    const small = editConditions(state, { waterWeight: 15 });
-    expect(applySuggestion(small)).toBe(small);
+    for (const waterWeight of [15, null]) {
+      const invalid = editConditions(state, { waterWeight });
+      expect(applySuggestion(invalid)).toBe(invalid);
+    }
     const edited = editConditions(state, { waterWeight: 192, waterTemp: 86 });
     expect(shown(edited)).toEqual({
       deltas: { beanWeight: { direction: 'up', amount: 15.5, look: 'pending' } },

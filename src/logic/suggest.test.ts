@@ -122,7 +122,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
         for (const m of s.changes.flatMap((c) => c.moves)) {
           expect(m.applied).toBe(true);
           expect(m.amount).toBeLessThanOrEqual({ beanWeight: 0.5, waterWeight: 5, grind: 1, waterTemp: 1 }[m.field]);
-          expected[m.field] += m.direction === 'up' ? m.amount! : -m.amount!;
+          expected[m.field] += m.direction === 'up' ? m.amount : -m.amount;
         }
         expect(s.conditions).toEqual(expected);
         expect(latest).toMatchObject({ beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 92 });
@@ -152,6 +152,13 @@ describe('本人の二軸に合わせた次の一杯', () => {
         }
       }
     }
+  });
+
+  it('配分を変えた結果が偶然 4:6 になっても、実際に調整する投目を知らせる', () => {
+    const pours = [50, 95, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
+    const suggested = suggestNext([brew(1, t(0, 1), { grind: null, pours })], 1);
+    expect(suggested?.plan?.map((p) => p.water)).toEqual([55, 100, 155, 205, 250]);
+    expect(suggested?.changes[0].change).toBe('1 投目を 55 g にして、5 投目で調整します');
   });
 
   it('実績をもとに時間や配分を調整する。未入力の実績なら、指定の予定があるときだけ調整する', () => {
