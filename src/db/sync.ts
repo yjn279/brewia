@@ -25,7 +25,8 @@ export type Provider = 'apple' | 'google';
 /** ログイン中の同期のようす。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
 export type SyncStatus = { provider: Provider; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
 
-const FORMAT = 1;
+// data の形の版。記録に入る選択肢（生産国など）を足したら上げる。前の版のアプリは、知らない選択肢の入った豆を読むと一覧を出せないので、受け取る前にサーバーが断る。
+const FORMAT = 2;
 // 1 回に送る量の上限。
 const MAX_CHANGES = 200;
 const MAX_BYTES = 1_000_000;

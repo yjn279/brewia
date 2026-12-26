@@ -731,7 +731,7 @@ final class BrewiaUITests: AppTestCase {
         type("テスト豆", into: "名前")
         closeKeyboard(besides: "名前")
         tap(button("生産国"))
-        assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エルサルバドル", "ホンジュラス"]), ("アジア・太平洋", ["インドネシア", "ベトナム"])])
+        assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エクアドル", "メキシコ"]), ("アジア・太平洋", ["インド", "ラオス"])])
         tap("エチオピア")
         tap("確定")
         tap(element(containing: "テスト豆。エチオピア"))

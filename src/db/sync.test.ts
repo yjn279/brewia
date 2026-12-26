@@ -14,13 +14,15 @@ let clock = 1_800_000_000_000;
 function createServer() {
   const records = new Map<string, Change & { seq: number }>();
   let seq = 0;
+  let newest = 0;
   return {
     /** 消した印を除く、いまの中身。 */
     live: () => [...records.values()].filter(({ data }) => data !== null),
     records,
     handle(request: SyncRequest): SyncResponse {
       const { format, cursor, changes } = JSON.parse(JSON.stringify(request)) as SyncRequest;
-      if (format !== 1 || cursor > seq || changes.length > 200 || new TextEncoder().encode(JSON.stringify(request)).length > 1_048_576) throw new Error('400');
+      if (newest > format) throw new Error('409');
+      if (cursor > seq || changes.length > 200 || new TextEncoder().encode(JSON.stringify(request)).length > 1_048_576) throw new Error('400');
       const news = [...records.values()].filter((record) => record.seq > cursor).map(({ seq: _, ...change }) => change);
       if (news.length > 0) return { accepted: false, cursor: seq, news };
       for (const change of changes) {
@@ -28,6 +30,7 @@ function createServer() {
         const pattern = kind === 'tastes' ? /^[0-9a-f]{32}\.([0-9a-f]{32}|self)$/ : kind === 'people' ? /^([0-9a-f]{32}|self)$/ : /^[0-9a-f]{32}$/;
         if (!pattern.test(uid)) throw new Error(`400 ${kind} ${uid}`);
         records.set(uid, { ...change, seq: seq += 1 });
+        newest = format;
         // 指す先は、先に届いている
         const owners = data === null ? [] : kind === 'tastes' ? [uid.slice(0, 32), uid.slice(33)] : kind === 'brews' && data.bean !== null ? [data.bean as string] : [];
         for (const owner of owners) if (!records.has(owner)) throw new Error(`${kind} ${uid} の指す先がありません: ${owner}`);
@@ -463,6 +466,36 @@ describe('プリセットの生産国', () => {
     expect(await a.countUnsent()).toBe(0);
     await settleAll(server, order.map((index) => [a, b][index]));
     for (const device of [a, b]) expect(await presetsOf(device)).toEqual([{ name: 'いつもの', country: 'kenya', grind: 2 }]);
+  });
+});
+
+describe('記録の形の番号', () => {
+  it('前の版のアプリは、選択肢を足した版が書いたあとは断られ、中身が変わらない。前の版が書いた記録は受け取れる。更新すると、続きから同期する', async () => {
+    const server = createServer();
+    const [a, old] = [await loggedIn(), await loggedIn()];
+    const before = (request: SyncRequest) => server.handle({ ...request, format: 1 });
+    const beansOn = async ({ repo }: Device) => (await repo.listBeans()).map(({ name, country }) => [name, country]).sort();
+    await old.repo.createBean(beanOf('ニエリ'));
+    await old.repo.createPreset(presetOf('いつもの', 1, 'kenya'));
+    await old.sync(before);
+    await a.sync(server.handle);
+    expect(await beansOn(a)).toEqual([['ニエリ', 'kenya']]);
+    expect((await a.repo.listPresets()).map(({ country }) => country)).toEqual(['kenya']);
+
+    await a.repo.createBean({ ...beanOf('カハマルカ'), country: 'peru' });
+    await a.repo.createPreset(presetOf('雲南', 1, 'china'));
+    await a.sync(server.handle);
+    await old.repo.createBean(beanOf('キリニャガ'));
+    const contents = await contentsOf(old);
+    await expect(old.sync(before)).rejects.toThrow('409');
+    expect(await contentsOf(old)).toEqual(contents);
+    expect(await old.countUnsent()).toBe(1);
+
+    await settleAll(server, [old, a]);
+    for (const device of [old, a]) {
+      expect(await beansOn(device)).toEqual([['カハマルカ', 'peru'], ['キリニャガ', 'kenya'], ['ニエリ', 'kenya']]);
+      expect((await device.repo.listPresets()).map(({ name, country }) => [name, country]).sort()).toEqual([['いつもの', 'kenya'], ['雲南', 'china']]);
+    }
   });
 });
 
