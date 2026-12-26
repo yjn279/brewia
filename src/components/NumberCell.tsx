@@ -1,7 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { dialSpecs, dialText, parseDirect, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
+import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
@@ -70,6 +70,8 @@ export function NumberCell({
   const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
   const spec = dialSpecs[kind];
   const [typed, setTyped] = useState<string | null>(null);
+  const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(returning.current), []);
   const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
   const active = selected || typing;
   useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, onChange }); });
@@ -100,7 +102,7 @@ export function NumberCell({
     setTyped(null);
     if (next !== null && next !== value) onChange?.(next);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
-    setTimeout(() => dial.select(id), RETURN_DELAY_MS);
+    returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
   const tone: TextTone = active ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
@@ -139,7 +141,7 @@ export function NumberCell({
               value={typed}
               onChangeText={(text) => setTyped(sanitizeDirect(spec, text))}
               onBlur={finishTyping}
-              inputMode={String(spec.direct).includes('.') ? 'decimal' : 'numeric'}
+              inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
               maxLength={7}
               accessibilityLanguage="ja-JP"
               accessibilityLabel={label}

@@ -795,7 +795,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         let start = settled(button("開始"))
         let bean = value(element("使う豆"))
-        turn("湯量", by: 5)
+        turn("湯量", by: 1)
         tap("使う豆")
         assertSameFrame(settled(button("豆を追加")), start, "「追加」が「開始」と同じ位置と大きさ")
         tap("豆を追加")
@@ -1362,9 +1362,9 @@ final class BrewiaUITests: AppTestCase {
         let frame = settled(dial("湯量"))
         assertSameFrame(button("開始").frame, start, "「開始」の位置と大きさが変わらない")
         XCTAssertEqual(frame.maxY, start.minY - 12, accuracy: 1, "ダイヤルが「開始」のすぐ上に出る")
-        XCTAssertEqual(value(button("湯量")), "251 グラム")
+        XCTAssertEqual(value(button("湯量")), "255 グラム", "湯量は 5 g ごとに動く")
         turn("湯量", by: -3)
-        XCTAssertEqual(value(button("湯量")), "248 グラム")
+        XCTAssertEqual(value(button("湯量")), "240 グラム")
         drag(from: CGPoint(x: frame.midX + 60, y: frame.midY), to: CGPoint(x: frame.midX - 60, y: frame.midY), seconds: 0.3)
         settled(dial("湯量"))
         let swiped = value(button("湯量"))
@@ -1429,7 +1429,11 @@ final class BrewiaUITests: AppTestCase {
         turn("豆量", by: 1)
         XCTAssertEqual(value(button("豆量")), "12.5 グラム", "端数からは、その向きの次の目盛りへ動く")
         turn("湯量", by: -1)
-        XCTAssertEqual(value(button("湯量")), "191 グラム")
+        XCTAssertEqual(value(button("湯量")), "190 グラム", "端数からは、その向きの次の目盛りへ動く")
+        turn("湯量", by: 1)
+        XCTAssertEqual(value(button("湯量")), "195 グラム")
+        turn("湯量", by: 1)
+        XCTAssertEqual(value(button("湯量")), "200 グラム")
     }
 
     /// 選んだ数字は、ダイヤルに隠れない位置まで送られて全体が見える。文字の欄を押すとダイヤルがキーボードに替わり、数字を押すとキーボードがダイヤルに替わる。
@@ -1544,7 +1548,7 @@ final class BrewiaUITests: AppTestCase {
     func testApplyKeepsOtherConditions() throws {
         try launch(Sample.full)
         turn("豆量", by: 2)
-        turn("湯量", by: -5)
+        turn("湯量", by: -1)
         clear("湯温")
         tap(button("提案を反映"))
         waitUntil("挽き目だけが提案の値になる") { value(button("挽き目")) == "17 クリック" && !button("提案を反映").exists }
@@ -2043,9 +2047,9 @@ final class BrewiaUITests: AppTestCase {
         let plan = ["0:00 から 0:20、累計 50 g", "0:40 から 0:55、累計 120 g", "1:25 から 1:40、累計 200 g"]
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
         // 湯量を変えると同じ割合で変わり、戻すと元に戻る。
-        turn("湯量", by: 5)
+        turn("湯量", by: 1)
         XCTAssertEqual(value(element("3 投目の予定")), "1:25 から 1:40、累計 205 g")
-        turn("湯量", by: -5)
+        turn("湯量", by: -1)
         tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
         let rows = (1...3).map { settled(element("\($0) 投目の予定")) }
@@ -2122,7 +2126,7 @@ final class BrewiaUITests: AppTestCase {
             !button("提案を反映").exists && !element("挽き目の提案").exists && !element("次の一杯").exists
         }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
-        turn("湯量", by: -10)
+        turn("湯量", by: -2)
         tap(x: app.frame.midX, y: app.frame.height * 0.2)
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)

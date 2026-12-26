@@ -8,14 +8,14 @@ export type DialKind = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp' | 'd
  * 目盛りの設定。目盛りは min から max まで step おきに並ぶ。
  * major は数字を添える太い目盛りの間隔で、値が major の倍数の目盛りを太く、その半分の倍数の目盛りを中間の長さにする。min・max と major の半分は step の倍数。
  * unit は読み上げの単位で、null は秒を「分:秒」で示し「分・秒」で読む。
- * direct は数字のキーボードで直接打てる精度で、null は打てない。打てる範囲は direct から max まで。
+ * direct は数字のキーボードで直接打てる範囲と精度で、null は打てない。打てる範囲は direct.min から max まで、精度は direct.step。目盛りとは別に持つ。
  */
-export type DialSpec = { min: number; max: number; step: number; major: number; unit: string | null; direct: number | null }
+export type DialSpec = { min: number; max: number; step: number; major: number; unit: string | null; direct: { min: number; step: number } | null }
 
 /** 時刻の上限は 99:59（投目は刻みに乗る 99:55）。 */
 export const dialSpecs: Record<DialKind, DialSpec> = {
-  beanWeight: { min: 0.5, max: 100, step: 0.5, major: 5, unit: 'グラム', direct: 0.1 },
-  waterWeight: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム', direct: 1 },
+  beanWeight: { min: 0.5, max: 100, step: 0.5, major: 5, unit: 'グラム', direct: { min: 0.1, step: 0.1 } },
+  waterWeight: { min: 5, max: 1000, step: 5, major: 50, unit: 'グラム', direct: { min: 1, step: 1 } },
   grind: { min: 0, max: 500, step: 1, major: 10, unit: 'クリック', direct: null },
   waterTemp: { min: 1, max: 100, step: 1, major: 10, unit: '度', direct: null },
   duration: { min: 0, max: 5999, step: 1, major: 10, unit: null, direct: null },
@@ -121,8 +121,8 @@ export function spokenDial({ unit }: DialSpec, value: number): string {
 }
 
 /** 直接打てる値の小数点以下の桁数。 */
-function directDecimals(direct: number): number {
-  return (String(direct).split('.')[1] ?? '').length;
+export function directDecimals({ step }: { step: number }): number {
+  return (String(step).split('.')[1] ?? '').length;
 }
 
 /** 直接打った文字から、数字と小数点以外と、精度より細かい桁を落とす。小数点は精度が整数なら打てない。 */
@@ -137,5 +137,5 @@ export function sanitizeDirect({ direct }: DialSpec, text: string): string {
 export function parseDirect(spec: DialSpec, text: string): number | null {
   const clean = sanitizeDirect(spec, text);
   const value = clean === '' || clean === '.' ? NaN : Number(clean);
-  return Number.isFinite(value) && value >= (spec.direct ?? Infinity) && value <= spec.max ? value : null;
+  return Number.isFinite(value) && value >= (spec.direct?.min ?? Infinity) && value <= spec.max ? value : null;
 }
