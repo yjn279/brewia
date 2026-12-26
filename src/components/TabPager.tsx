@@ -73,7 +73,7 @@ type PagerProps = NavigatorContentProps<TabOptions, PagerEvents, object, PagerCr
 
 // タブのページを横に並べ、指に付いて動き、ページで止まる。下のタブを押すとページが横に送られる。
 // ページは宣言の順に並べ、表示中のページはフォーカスのあるルートの 1 つ。スワイプは止まったページへ、タブは押した時点で移す。
-// 3 つのページは最初から描き、スワイプの途中で隣のページが見えるようにする。表示していないページは、読み上げと指の操作から外す。
+// ページは最初からすべて描き、スワイプの途中で隣のページが見えるようにする。表示していないページは、読み上げと指の操作から外す。
 function TabPagerContent({ state, descriptors, actions, routeNames, preload }: PagerProps) {
   const pages = routeNames.map((name) => {
     const route = state.routes.find((candidate) => candidate.name === name);
@@ -195,7 +195,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
 }
 
 export const TabPager = createStandardRouterNavigator<TabOptions, TabNavigationState<Record<string, object | undefined>>, PagerEvents, object, TabRouterOptions, PagerCreateProps>(TabPagerContent, TabRouter, {
-  // まだ開いていないタブにも、名前をキーにした仮のルートと、その中身を用意する。ページは最初から 3 つとも並ぶ。
+  // まだ開いていないタブにも、名前をキーにした仮のルートと、その中身を用意する。ページは最初からすべて並ぶ。
   processDescriptors: (descriptors, state, describe) => {
     const missing = state.routeNames.filter((name) => !state.routes.some((route) => route.name === name));
     if (missing.length === 0) return descriptors;

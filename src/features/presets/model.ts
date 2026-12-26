@@ -1,11 +1,11 @@
 import { availableName } from '@/domain/people';
-import type { BrewConditions, InputIssue, Pour, Preset, PresetInput } from '@/domain/types';
+import type { Bean, BrewConditions, InputIssue, Pour, Preset, PresetInput } from '@/domain/types';
 import { pourIssue, type PourIssue } from '@/logic/pours';
 
-/** 一杯の淹れ方から登録するプリセットの、初めの値。名前は豆の名前（豆なしは「プリセット」）で、同じ名前があれば後ろに番号を付ける。 */
-export function presetFrom({ beanWeight, waterWeight, grind, waterTemp, pours }: BrewConditions & { pours: Pour[] }, beanName: string | null, presets: readonly Preset[]): PresetInput {
-  const name = availableName(beanName ?? 'プリセット', (candidate) => presets.some((preset) => preset.name === candidate));
-  return { name, beanWeight, waterWeight, grind, waterTemp, pours };
+/** 一杯の淹れ方から登録するプリセットの、初めの値。名前と生産国は豆のもの（豆なしは「プリセット」と null）で、同じ名前があれば後ろに番号を付ける。 */
+export function presetFrom({ beanWeight, waterWeight, grind, waterTemp, pours }: BrewConditions & { pours: Pour[] }, bean: Pick<Bean, 'name' | 'country'> | null, presets: readonly Preset[]): PresetInput {
+  const name = availableName(bean?.name ?? 'プリセット', (candidate) => presets.some((preset) => preset.name === candidate));
+  return { name, country: bean?.country ?? null, beanWeight, waterWeight, grind, waterTemp, pours };
 }
 
 /** valid は保存できるか。nameIssue は、ほかのプリセットと同じ名前の誤り（空の名前は誤りでなく未入力）、issue は投目の並びの誤り。 */

@@ -74,10 +74,13 @@ async function restore(from: Device, skew = 0): Promise<Device> {
   return device;
 }
 
-/** 控えを持たない版 6 に戻してから、いまの版へ上げる。版 6 のバックアップから戻した端末に、新しいアプリを入れたときと同じ。 */
-async function upgrade({ db }: Device) {
-  for (const { name } of await db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'trigger'`)) await db.exec(`DROP TRIGGER ${name}`);
-  await db.exec('DROP TABLE sync_records; DROP TABLE sync_state; PRAGMA user_version = 6');
+/** 前の版に戻してから、いまの版へ上げる。前の版のバックアップから戻した端末に、新しいアプリを入れたときと同じ。版 6 は控えを、版 7 まではプリセットの生産国を持たない。 */
+async function upgrade({ db }: Device, version: 6 | 7) {
+  const triggers = version === 6 ? await db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'trigger'`) : [{ name: 'presets_edited' }];
+  for (const { name } of triggers) await db.exec(`DROP TRIGGER ${name}`);
+  await db.exec('ALTER TABLE presets DROP COLUMN country');
+  await db.exec(version === 6 ? 'DROP TABLE sync_records; DROP TABLE sync_state' : 'CREATE TRIGGER presets_edited AFTER UPDATE ON presets BEGIN SELECT 1; END');
+  await db.exec(`PRAGMA user_version = ${version}`);
   await initSchema(db, createTestSettings());
 }
 
@@ -109,7 +112,7 @@ async function expectSame(server: Server, devices: readonly Device[]) {
 }
 
 const beanOf = (name: string): BeanInput => ({ name, roaster: '', country: 'kenya', region: '', farm: '', variety: '', process: null, roast: 'light', priceJpy: null, notes: '' });
-const presetOf = (name: string, grind: number | null = null): PresetInput => ({ name, beanWeight: 15, waterWeight: 250, grind, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }] });
+const presetOf = (name: string, grind: number | null = null, country: PresetInput['country'] = null): PresetInput => ({ name, country, beanWeight: 15, waterWeight: 250, grind, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }] });
 const brewOf = (beanId: number | null, notes = '') => ({ beanId, startedAt: 1_000, durationSec: 150, beanWeight: 15.5, waterWeight: 250, grind: null, waterTemp: 92, pours: [{ start: 0, end: 20, water: 50 }], notes });
 
 /** 種を決めれば同じ並びになる、0 以上 1 未満の乱数。 */
@@ -138,9 +141,9 @@ async function operate({ db, repo }: Device, random: () => number, log = createL
   const edit = brew && { ...brew, tastes: [] };
   const own = (target: Brew) => tasteOf(target, SELF_ID);
   const actions: (() => Promise<unknown>)[] = [
-    async () => log.created.add(await uidOf('beans', (await repo.createBean(beanOf(mark))).id)),
+    async () => log.created.add(await uidOf('beans', (await repo.createBean(beanOf(pick([mark, name])))).id)),
     () => repo.createPerson(name),
-    async () => log.created.add(await uidOf('presets', (await repo.createPreset(presetOf(name))).id)),
+    async () => log.created.add(await uidOf('presets', (await repo.createPreset(presetOf(name, null, pick([null, 'ethiopia', 'brazil'])))).id)),
     ...[0, 1].map(() => async () => {
       const uid = await uidOf('brews', (await repo.createBrew(brewOf(bean?.id ?? null, mark))).id);
       log.created.add(uid);
@@ -226,7 +229,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid)) expect([uid, contents.get(`${uid}.self`) ?? null]).toEqual([uid, taste && { ...taste, notes: '' }]);
   }));
 
-  it('時計のずれた端末で、版 6 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
+  it('時計のずれた端末で、版 6 と版 7 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
     // 2 つのアカウントを行き来し、最後は 1 つ目にそろえる
     const servers = [createServer(), createServer()];
     const skew = () => Math.floor((random() - 0.5) * 7_200_000);
@@ -237,7 +240,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
       for (const index of [1, 2]) devices[index] = await restore(devices[0], skew());
       for (const device of devices) {
         for (let turn = 0; turn < 5; turn += 1) await operate(device, random);
-        await upgrade(device);
+        await upgrade(device, 6);
       }
     }
     const using = [servers[0], servers[0], servers[0]];
@@ -251,6 +254,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
         const target = Math.floor(random() * 3);
         [devices[target], using[target]] = [await restore(device, skew()), using[index]];
       } else if (chance < 0.1) await leave(device);
+      else if (chance < 0.13) await upgrade(device, 7);
       else if (chance < 0.2) {
         using[index] = servers[random() < 0.8 ? 0 : 1];
         await device.login();
@@ -321,14 +325,14 @@ describe('ログインしたとき', () => {
     const brews = [await repo.createBrew(brewOf(bean.id, '1')), await repo.createBrew(brewOf(bean.id, '2')), await repo.createBrew(brewOf(null, '3'))];
     for (const brew of brews) await repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: friend.id, taste: strong }] });
     const b = await restore(a);
-    await upgrade(a);
+    await upgrade(a, 6);
     await repo.updateBean(bean.id, { ...bean, notes: '直した豆' });
     await repo.updateBrew(brews[0].id, { ...brews[0], notes: '直したメモ', tastes: [{ personId: friend.id, taste: null }, { personId: SELF_ID, taste: strong }] });
     await repo.updatePreset(preset.id, { ...preset, name: 'アイス' });
     await repo.deleteBrew(brews[1].id);
     await repo.createBrew(brewOf(bean.id, 'a'));
     // あとから版を上げた端末の、直していない中身が勝たない
-    await upgrade(b);
+    await upgrade(b, 6);
     await b.repo.createBrew(brewOf(bean.id, 'b'));
     for (const index of order) await [a, b][index].login();
     await settleAll(server, order.map((index) => [a, b][index]));
@@ -394,6 +398,71 @@ describe('ログインしたとき', () => {
       expect(presets.map(({ name }) => name).sort()).toEqual(['いつもの', 'いつもの 2']);
       expect(presets.filter(({ selected }) => selected).map(({ grind }) => grind)).toEqual([index]);
     }
+  });
+});
+
+describe('プリセットの生産国', () => {
+  /** 生産国を知らない、版 7 のアプリの通信。送る写しに country がなく、届いた country を捨てる。 */
+  const withoutCountry = (server: Server) => (request: SyncRequest): SyncResponse => {
+    const strip = (changes: readonly Change[]) => changes.map((change) => {
+      const { country: _, ...data } = change.data ?? {};
+      return change.kind === 'presets' && change.data ? { ...change, data } : change;
+    });
+    const response = server.handle({ ...request, changes: strip(request.changes) });
+    return { ...response, news: strip(response.news) };
+  };
+  const presetsOf = async ({ repo }: Device) => (await repo.listPresets()).map(({ name, country, grind }) => ({ name, country, grind }));
+  const countriesOn = (server: Server) => server.live().filter(({ kind }) => kind === 'presets').map(({ data }) => data!.country);
+
+  it('版 7 のアプリが直したプリセットを取り込んでも消えず、サーバーの写しにも戻り、同じやり取りを繰り返さない', async () => {
+    const server = createServer();
+    const [a, old, b] = [await loggedIn(), await loggedIn(), await loggedIn()];
+    await a.repo.createPreset(presetOf('いつもの', 1, 'ethiopia'));
+    await a.sync(server.handle);
+    await old.sync(withoutCountry(server));
+    expect(await presetsOf(old)).toEqual([{ name: 'いつもの', country: null, grind: 1 }]);
+    const [preset] = await old.repo.listPresets();
+    await old.repo.updatePreset(preset.id, { ...preset, grind: 2 });
+    await old.repo.createPreset(presetOf('版 7 で登録'));
+    await old.sync(withoutCountry(server));
+    expect(countriesOn(server)).toEqual([undefined, undefined]);
+    // 生産国のない写しから始めた端末にも、あとから届く
+    await b.sync(server.handle);
+    await a.sync(server.handle);
+    expect(countriesOn(server)).toEqual(['ethiopia', undefined]);
+    const requests: number[] = [];
+    for (const device of [b, a, old, b, a, old]) await device.sync((request) => { requests.push(request.changes.length); return (device === old ? withoutCountry(server) : server.handle)(request); });
+    expect(requests.reduce((sum, count) => sum + count)).toBe(0);
+    for (const device of [a, b]) expect(await presetsOf(device)).toEqual([{ name: '版 7 で登録', country: null, grind: null }, { name: 'いつもの', country: 'ethiopia', grind: 2 }]);
+  });
+
+  it('版 7 のあいだに届いた生産国は、版を上げたあとの同期で届く。直した時刻は変わらない', async () => {
+    const server = createServer();
+    const [a, old] = [await loggedIn(), await loggedIn()];
+    await a.repo.createPreset(presetOf('いつもの', 1, 'ethiopia'));
+    await a.sync(server.handle);
+    await old.sync(withoutCountry(server));
+    const records = () => old.db.all('SELECT * FROM sync_records ORDER BY uid');
+    const before = await records();
+    await upgrade(old, 7);
+    await settleAll(server, [old, a]);
+    expect(await presetsOf(old)).toEqual([{ name: 'いつもの', country: 'ethiopia', grind: 1 }]);
+    expect(await records()).toEqual(before);
+  });
+
+  it.each([[0, 1], [1, 0]])('版を上げたときに豆から入れた生産国は、ほかの端末のまだ送っていない直しに負けず、消しもしない（%s 台目から同期）', async (...order) => {
+    const server = createServer();
+    const [a, b] = [await loggedIn(), await loggedIn()];
+    await a.repo.createBean(beanOf('いつもの'));
+    await a.repo.createPreset(presetOf('いつもの', 1));
+    await a.sync(server.handle);
+    await b.sync(server.handle);
+    const [preset] = await b.repo.listPresets();
+    await b.repo.updatePreset(preset.id, { ...preset, grind: 2 });
+    await upgrade(a, 7);
+    expect(await a.countUnsent()).toBe(0);
+    await settleAll(server, order.map((index) => [a, b][index]));
+    for (const device of [a, b]) expect(await presetsOf(device)).toEqual([{ name: 'いつもの', country: 'kenya', grind: 2 }]);
   });
 });
 

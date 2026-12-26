@@ -37,7 +37,7 @@ describe('previousTaste', () => {
 });
 
 const preset = (id: number, selected: boolean, over: Partial<Preset> = {}): Preset => ({
-  id, name: `プリセット ${id}`, beanWeight: 20, waterWeight: 180, grind: 30, waterTemp: 85, pours: [], selected, ...over,
+  id, name: `プリセット ${id}`, country: null, beanWeight: 20, waterWeight: 180, grind: 30, waterTemp: 85, pours: [], selected, ...over,
 });
 
 describe('プリセットの条件', () => {

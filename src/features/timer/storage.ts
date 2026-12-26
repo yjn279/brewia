@@ -53,7 +53,7 @@ export async function abandonTimer(storage: TimerStorage, running: RunningState)
 // 終了を取り消して、「終了」を押す直前の計測中に戻す。保存した抽出は消える。
 // 終了の保存に失敗したときは、抽出が保存されていなければ、計測中の状態がそのまま残っている。終了したあとに抽出が消されていれば、戻る計測もないので用意にする。
 export async function resumeTimer(storage: TimerStorage, state: RunningState | FinishedState): Promise<TimerState> {
-  const running = { status: 'running', endedAt: null, saveFailed: false } as const;
+  const running = { status: 'running', presets: await storage.listPresets(), endedAt: null, saveFailed: false } as const;
   const brew = savedSessionBrew(await storage.listBrews(), state.session);
   if (!brew) return state.status === 'finished' ? nextTimer(storage, state) : { ...running, bean: state.bean, session: state.session };
   const beans = await storage.listBeans();
