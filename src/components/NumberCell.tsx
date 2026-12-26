@@ -88,7 +88,7 @@ export function NumberCell({
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
-      setTyped(String(value));
+      setTyped('');
       return;
     }
     if (selected) { dial.leave(id); return; }
@@ -137,7 +137,8 @@ export function NumberCell({
             <TextInput
               autoFocus
               ref={input}
-              onFocus={() => input.current?.setSelection(0, typed.length)}
+              placeholder={dialText(spec, value)}
+              placeholderTextColor={theme.colors[mutedTone]}
               value={typed}
               onChangeText={(text) => setTyped(sanitizeDirect(spec, text))}
               onBlur={finishTyping}
