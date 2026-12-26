@@ -2822,6 +2822,10 @@ final class BrewiaUITests: AppTestCase {
             settled(button("開始"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))
+            // これまでの味わいに、どの濃さの段も出したところを撮る。
+            app.terminate()
+            try Sample.update(Sample.tasted)
+            app.launch()
             openMenu()
             capture("menu", showing: field("自分の名前"))
             reveal(button("はるか"))
