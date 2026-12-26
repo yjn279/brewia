@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
-import { AppText, Button, ChoiceCell, Header, IconButton, PolicyRow, Screen, Sheet, SheetPages, Spinner, useTextScale } from '@/components';
+import { AppText, Button, ChoiceCell, Header, IconButton, Screen, Sheet, SheetPages, Spinner, useTextScale, WebLink } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
 import { datesOf } from '@/logic/dates';
 import { useTheme } from '@/theme';
+import storeJson from '../../../store.config.json';
 import { deleteAccount, signIn, signOut, useAccount } from './account';
 import { deletionText, PROVIDER_NAMES, storedText, syncNote } from './model';
 
@@ -82,8 +83,8 @@ function SignInPage({ close, busy, onSignIn }: { close: ReactNode; busy: Provide
       {/* 主ボタンのすぐ上に寄せる。 */}
       <View style={{ marginTop: 'auto', gap: space.md }}>
         <AppText>ログインすると、iPhone を替えても、2 台で使っても、同じ記録が出ます。</AppText>
-        <AppText variant="caption" tone="textMuted">そのために、この iPhone にある豆、記録、プリセットと、自分と一緒に飲む人の名前を、ログインしたアカウントの記録として Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
-        <PolicyRow />
+        <AppText variant="caption" tone="textMuted">そのために、この iPhone にある豆、記録、プリセットと、自分とゲストの名前を、ログインしたアカウントの記録として Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
+        <WebLink title="プライバシーポリシー" url={storeJson.apple.info.ja.privacyPolicyUrl} />
       </View>
     </Screen>
   );

@@ -278,7 +278,7 @@ export function createRepository(db: Db) {
     },
 
     // 人
-    /** 自分が先頭で、あとは最近一緒に飲んだ順。まだ味わいのない人は、足した時刻で並べる。 */
+    /** 自分が先頭で、あとはゲストを、最近一緒に飲んだ順に並べる。まだ味わいのない人は、足した時刻で並べる。 */
     async listPeople(): Promise<Person[]> {
       const rows = await db.all<PersonRow>(`
         SELECT people.id, people.name FROM people LEFT JOIN tastes ON tastes.person_id = people.id LEFT JOIN brews ON brews.id = tastes.brew_id

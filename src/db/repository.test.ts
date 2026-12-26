@@ -298,7 +298,7 @@ describe('人', () => {
     expect(await repo.listPeople()).toEqual([{ id: SELF_ID, name: '', counts: [] }]);
   });
 
-  it('自分を先頭に、最近一緒に飲んだ順に並べ、まだ飲んでいない人は足した時刻で比べる', async () => {
+  it('自分を先頭に、ゲストを最近一緒に飲んだ順に並べ、まだ飲んでいない人は足した時刻で比べる', async () => {
     const [a, b, c] = [await repo.createPerson('A'), await repo.createPerson('B'), await repo.createPerson('C')];
     expect(await names()).toEqual(['', 'C', 'B', 'A']);
     const taste = { strength: 0, bias: 0 };
