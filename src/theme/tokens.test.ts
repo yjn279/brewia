@@ -1,4 +1,5 @@
 import { ROASTS } from '../domain/choices';
+import { HISTORY_LEVELS } from '../components/taste';
 import { themes } from './tokens';
 
 function luminance(hex: string): number {
@@ -71,5 +72,19 @@ describe('焙煎度の色', () => {
   it.each(ROASTS.map((roast, index) => [roast.id, roast.lightness, 62 - 6 * index] as const))('%s の L* が基準と ±0.5 以内で一致する', (id, base, expected) => {
     expect(base).toBe(expected);
     expect(Math.abs(lightness(roastColors[id]) - base)).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe('これまでの味わいの濃さ', () => {
+  // ground の上に、color を不透明度 opacity で重ねた色。
+  const mixed = (color: string, ground: string, opacity: number) => `#${[1, 3, 5].map((start) => {
+    const [over, under] = [color, ground].map((hex) => parseInt(hex.slice(start, start + 2), 16));
+    return Math.round(over * opacity + under * (1 - opacity)).toString(16).padStart(2, '0');
+  }).join('')}`;
+
+  it.each([['light', -1], ['dark', 1]] as const)('%s の表示で、隣り合う段の明るさ（L*）が、同じ向きに 9 以上離れている', (scheme, direction) => {
+    const { surfacePressed, accentFaint, accent } = themes[scheme].colors;
+    const levels = [surfacePressed, ...Array.from({ length: HISTORY_LEVELS }, (_, index) => mixed(accent, accentFaint, index / (HISTORY_LEVELS - 1)))].map(lightness);
+    for (const [index, level] of levels.slice(1).entries()) expect(direction * (level - levels[index])).toBeGreaterThanOrEqual(9);
   });
 });
