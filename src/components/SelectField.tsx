@@ -27,6 +27,8 @@ type ChoiceCellProps = {
   locked?: boolean;
   // clear があると、選んでいることを濃い面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
   clear?: { label: string; onPress: () => void };
+  // maxScale は、値の文字と印の拡大の上限を、本文の上限に代えて決めるとき。
+  maxScale?: number;
   // sheet は、押すと下から出す、選択肢の面。
   sheet: (state: { open: boolean; onClose: () => void }) => ReactNode;
   children: ReactNode;
@@ -34,9 +36,9 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked = false, clear, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked = false, clear, maxScale, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
-  const scale = useTextScale('body');
+  const scale = useTextScale('body', maxScale);
   const [open, setOpen] = useState(false);
   return (
     <View style={{ flexGrow: 1 }}>
@@ -117,8 +119,8 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
 
 // 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
 // empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、押せない「-」になる。
-export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, onChange, disabled }: {
-  label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean;
+export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, maxScale, onChange, disabled }: {
+  label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean; maxScale?: number;
   onChange: (value: Value | null) => void; disabled?: boolean;
 }) {
   const selected = options.find((option) => option.value === value);
@@ -127,13 +129,13 @@ export function SelectField<Value extends string>({ label, value, options, empty
   const barren = filters && options.length === 0;
   const clear = filters && selected ? { label: `${label}の絞り込みを解除`, onPress: () => onChange(null) } : undefined;
   return (
-    <ChoiceCell label={label} name={label} spoken={selected?.title ?? (barren ? 'なし' : emptyLabel)} fromPhoto={fromPhoto} disabled={disabled} locked={barren} clear={clear} sheet={({ open, onClose }) => (
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? (barren ? 'なし' : emptyLabel)} fromPhoto={fromPhoto} disabled={disabled} locked={barren} clear={clear} maxScale={maxScale} sheet={({ open, onClose }) => (
       <Sheet open={open} onClose={onClose}>
         <OptionList title={label} value={value} options={options} emptyTitle={empty} emptyLabel={emptyLabel} onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
       </Sheet>
     )}>
       {mark}
-      <AppText name tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? (barren ? undefined : empty) ?? '-'}</AppText>
+      <AppText name maxScale={maxScale} tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? (barren ? undefined : empty) ?? '-'}</AppText>
     </ChoiceCell>
   );
 }

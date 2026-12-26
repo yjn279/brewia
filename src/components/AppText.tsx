@@ -17,11 +17,11 @@ type AppTextProps = Omit<TextProps, 'allowFontScaling' | 'maxFontSizeMultiplier'
   maxScale?: number;
 };
 
-// 文字の種類ごとの、端末の設定に対する実際の拡大の倍率（上限 maxFontScale で止めたもの）。文字に添える印の大きさをそろえるときに使う。
-export function useTextScale(variant: TypographyName): number {
+// 文字の種類ごとの、端末の設定に対する実際の拡大の倍率（上限 maxFontScale か、代わりに渡す maxScale で止めたもの）。文字に添える印の大きさをそろえるときに使う。
+export function useTextScale(variant: TypographyName, maxScale?: number): number {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  const max = theme.maxFontScale[variant];
+  const max = maxScale ?? theme.maxFontScale[variant];
   return max === 0 ? fontScale : Math.min(fontScale, max);
 }
 

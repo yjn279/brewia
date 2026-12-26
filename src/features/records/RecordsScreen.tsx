@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { beanRow, Blank, Button, CountryMark, FilterFields, Header, HeaderTip, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CountryMark, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
@@ -61,9 +61,10 @@ const RecordRow = memo(function RecordRow({ entry: { brew, bean, date, spoken } 
 });
 
 function RecordsList({ onReload }: { onReload: () => void }) {
+  const maxScale = useTheme().maxFontScale.button;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const { beans, brews, entries } = state.status === 'ready' ? state : { beans: [], brews: [], entries: [] };
-  const { filter, change, reset, shown, button, many } = useListFilter({
+  const { filter, change, reset, shown, focus, bar } = useListFilter({
     items: entries, none: ALL_RECORDS, keep: (next) => keepRecordFilter(next, beans), apply: (next) => filterRecords(entries, next),
   });
   const choices = recordChoices(brews, beans, filter?.bean ?? null);
@@ -110,37 +111,28 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onReload} />,
     ready: (
-      <>
-        <Tip id={entries.length > 0 ? 'addRecord' : null} points="down" />
-        <Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />
-      </>
+      <ListFooter {...bar} addTip={entries.length > 0 ? 'addRecord' : null}
+        add={<Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />}>
+        {filter && (
+          <>
+            <SelectField label="豆" empty="すべて" filters maxScale={maxScale} value={filter.bean}
+              options={[
+                ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: <CountryMark country={null} /> }] : []),
+                ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
+              ]}
+              onChange={(bean) => change({ ...filter, bean })} />
+            <SelectField label="並び順" empty="新しい順" maxScale={maxScale} value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
+          </>
+        )}
+      </ListFooter>
     ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={footer} focus={filter ? { key: 'filter' } : undefined} header={<>
-      <Header menu>{button}</Header>
-      <HeaderTip id={many ? 'filter' : null} place={0} />
-    </>}>
+    <Screen edges={['top', 'left', 'right']} footer={footer} focus={focus}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
-        : (
-          <>
-            <FilterFields>
-              {filter && (
-                <>
-                  <SelectField label="豆" empty="すべて" filters value={filter.bean}
-                    options={[
-                      ...(choices.none ? [{ value: NO_BEAN, title: '豆なし', leading: <CountryMark country={null} /> }] : []),
-                      ...choices.beans.map((bean) => ({ value: String(bean.id), ...beanRow(bean, brews) })),
-                    ]}
-                    onChange={(bean) => change({ ...filter, bean })} />
-                  <SelectField label="並び順" empty="新しい順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
-                </>
-              )}
-            </FilterFields>
-            {shown.length === 0 ? <Blank icon="filter" /> : <RecordRows entries={shown} />}
-          </>
-        )}
+        : shown.length === 0 ? <Blank icon="filter" />
+        : <RecordRows entries={shown} />}
     </Screen>
   );
 }

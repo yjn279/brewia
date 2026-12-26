@@ -13,7 +13,7 @@ export { ChoiceCell, OptionList, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';
 export { ListRow, RowFacts } from './ListRow';
 export { PolicyRow } from './PolicyRow';
-export { FilterFields, useListFilter } from './ListFilter';
+export { ListFooter, useListFilter } from './ListFilter';
 export { TasteHistory, TasteHistoryMark, TasteMap, TasteMark } from './TasteMap';
 export { QrCode } from './QrCode';
 export { beanRow, CountryFlag, CountryMark, RoastSwatch } from './ChoiceMark';

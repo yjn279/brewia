@@ -11,8 +11,8 @@ import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタン）。
-  header: ReactNode;
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。header がなければ、本文は上端から space.sm 空けて始まり、送ると上端まで動く。
+  header?: ReactNode;
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を消し、本文を下端まで広げる。
   footerIdle?: boolean;
@@ -232,7 +232,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                     innerViewRef={inner}
                     style={{ overflow: 'visible' }}
                     contentContainerStyle={{
-                      flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge,
+                      flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge, paddingTop: header === undefined ? theme.space.sm : theme.space.none,
                       paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
                     }}
                     keyboardShouldPersistTaps="handled"
