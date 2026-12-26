@@ -2983,15 +2983,15 @@ final class BrewiaUITests: AppTestCase {
             try launch(Sample.full)
             settled(button("開始"))
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
-            func capture(_ name: String, showing element: XCUIElement) {
-                settled(element)
+            func capture(_ name: String) {
                 Thread.sleep(forTimeInterval: 1)
                 shot("licenses-\(name)-\(look)")
             }
             app.open(URL(string: "brewia://licenses")!)
-            capture("top", showing: element("@babel/runtime"))
+            settled(element("@babel/runtime"))
+            capture("top")
             reveal(element(containing: "expo-sqlite"))
-            capture("group", showing: element(containing: "expo-sqlite"))
+            capture("group")
             for name in ["hermes-engine", "boost", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
                 let title = element(containing: name)
                 for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
@@ -3004,8 +3004,8 @@ final class BrewiaUITests: AppTestCase {
                 app.swipeUp(velocity: .fast)
                 return last.frame == before
             }
-            capture("end", showing: last)
-            if look == "light" { tap("戻る") } else { swipeBack(from: last) }
+            capture("end")
+            if look == "light" { tap("戻る") } else { drag(from: CGPoint(x: 160, y: 400), to: CGPoint(x: 320, y: 400), seconds: 0.4) }
             settled(button("開始"))
         }
     }

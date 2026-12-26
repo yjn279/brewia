@@ -9,7 +9,7 @@ declare const __LICENSES__: { names: string[]; data: string[] }[];
 
 // ライセンスの画面。長いので、見えている所の近くだけを描く。
 export default function LicensesScreen() {
-  const { space } = useTheme();
+  const { space, maxFontScale } = useTheme();
   const { bottom } = useSafeAreaInsets();
   return (
     <Frame header={<Header title="ライセンス" onBack={() => router.back()} />}>
@@ -18,7 +18,7 @@ export default function LicensesScreen() {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{ paddingHorizontal: space.edge, paddingBottom: space.lg + bottom }}
         renderSectionHeader={({ section }) => (
-          <AppText variant="label" accessibilityRole="header" accessibilityLanguage="en-US" style={{ marginTop: section === __LICENSES__[0] ? space.none : space.xl }}>
+          <AppText variant="label" maxScale={maxFontScale.caption} accessibilityRole="header" accessibilityLanguage="en-US" style={{ marginTop: section === __LICENSES__[0] ? space.none : space.xl }}>
             {section.names.join('、')}
           </AppText>
         )}
