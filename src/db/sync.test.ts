@@ -563,6 +563,22 @@ describe('取り込みと送信', () => {
     await settleAll(server, [a, b]);
   });
 
+  it('3 台で、味わいを消す、選び直す、消す、の順に行えば、消したままになる', async () => {
+    const { server, devices: [a, b], brew } = await pair();
+    const c = await loggedIn();
+    const choose = async ({ repo }: Device, taste: Taste | null) => {
+      const [target] = await repo.listBrews();
+      await repo.updateBrew(target.id, { ...target, tastes: [{ personId: SELF_ID, taste }] });
+    };
+    await choose(a, strong);
+    await settleAll(server, [a, b, c]);
+    await choose(a, null);
+    await choose(c, { ...strong, bias: 1 });
+    await choose(b, null);
+    await settleAll(server, [a, b, c]);
+    expect(tasteOf((await a.repo.getBrew(brew.id))!, SELF_ID)).toBeNull();
+  });
+
   it('時計が戻っても、直した時刻は進む', async () => {
     const { devices: [a], bean } = await pair();
     const editedAt = async () => (await a.db.all<{ edited_at: number }>(`SELECT edited_at FROM sync_records WHERE kind = 'beans'`))[0].edited_at;

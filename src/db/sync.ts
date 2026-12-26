@@ -73,15 +73,16 @@ export function createSync(db: Db) {
 
   /**
    * 届いた記録を取り込むか。この端末に、まだ送っていない直しがなければ取り込む。あれば、消した方を、どちらも消していなければ直した時刻の新しい方を残す。
-   * 味わいだけは、未記録に戻したあとでも選び直せるので、消したことも時刻で比べる。
+   * 味わいだけは、未記録に戻したあとでも選び直せるので、消したことも時刻で比べる。抽出か人が消えていれば、もう選び直せないので、消したほうに合わせる。
    */
   async function wins({ uid, kind, editedAt, data }: Change): Promise<boolean> {
     const [mine] = await db.all<{ edited_at: number; sent: number; deleted: number }>('SELECT edited_at, sent, deleted FROM sync_records WHERE uid = ?', [uid]);
     if (!mine) return true;
     await db.run('UPDATE sync_records SET on_server = 1 WHERE uid = ?', [uid]);
-    if (mine.sent === 1 || (mine.deleted === 1 && data === null)) return true;
-    if (kind !== 'tastes' && (mine.deleted === 1 || data === null)) return data === null;
-    return mine.edited_at <= editedAt;
+    if (mine.sent === 1) return true;
+    const [brew, person] = tasteOwners(uid);
+    if (kind === 'tastes' && await rowOf(brew) !== null && await rowOf(person) !== null) return mine.edited_at <= editedAt;
+    return data === null || (mine.deleted === 0 && mine.edited_at <= editedAt);
   }
 
   /** 控えを届いた記録に合わせ、取り込みでトリガーが付けた「まだ送っていない」の印を外す。 */
