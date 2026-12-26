@@ -65,10 +65,11 @@ function createServer() {
       return reply(204);
     }
     if (path.startsWith('DELETE /api/links/')) {
-      const found = Object.entries(account.links).find((entry) => entry.includes(path.split('/').at(-1)!));
-      if (found === undefined) return reply(204);
+      const provider = path.split('/').at(-1) as Provider;
+      if (!(provider in account.links)) return reply(204);
       if (Object.keys(account.links).length === 1) return reply(409);
-      delete account.links[found[0] as Provider];
+      delete account.links[provider];
+      for (const other of keys) if (other.startsWith(name) && other !== key) keys.delete(other);
       return reply(204);
     }
     const { cursor, changes } = JSON.parse(init.body as string) as SyncRequest;
@@ -129,7 +130,6 @@ async function launch() {
     getCredentialStateAsync: jest.fn(async () => phone.appleState),
     addRevokeListener: (listener: () => void) => { revoke = listener; return { remove: jest.fn() }; },
   }));
-  jest.doMock('expo-crypto', () => ({ CryptoDigestAlgorithm: { SHA256: 'SHA-256' }, digestStringAsync: async (_: string, text: string) => sha256(text) }));
   jest.doMock('./google', () => ({ askGoogle: jest.fn(async () => grant) }));
   jest.doMock('expo-secure-store', () => ({
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
@@ -327,7 +327,7 @@ describe('断られたとき', () => {
     server.keys.clear();
     app.activate();
     await settle();
-    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントが削除されたか'));
+    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントを削除したか'));
     expect(signedIn()).toBe(false);
     expect(phone.keychain.size).toBe(0);
     expect(await beans()).toEqual(['ケニア']);
@@ -414,7 +414,7 @@ describe('ログアウトとアカウントの削除', () => {
     await app.account.signIn('google');
     server.keys.clear();
     expect(await app.account.deleteAccount()).toBe(false);
-    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントが削除されたか'));
+    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントを削除したか'));
     expect(signedIn()).toBe(false);
   });
 
@@ -464,7 +464,7 @@ describe('Apple のログイン', () => {
     ['アプリを開いたとき', launch],
     ['前面に戻ったとき', async () => { app.activate(); await settle(); }],
     ['iPhone が知らせたとき', async () => { app.revoke(); await settle(); }],
-  ])('止められていれば、%sに、ほかに相手がいないことを確かめてから 1 回だけ聞き、答えるまで同期しない。ログアウトを選ぶと、サーバーの記録は残る', async (_, notice) => {
+  ])('止められていれば、%sに 1 回だけ聞き、答えるまで通信しない。ログアウトを選ぶと、サーバーの記録は残る', async (_, notice) => {
     phone.appleState = REVOKED;
     const { length } = server.paths;
     await notice();
@@ -472,7 +472,7 @@ describe('Apple のログイン', () => {
     await settle();
     expect(app.confirm).toHaveBeenCalledTimes(1);
     expect(app.confirm.mock.lastCall![0].message).toContain('サーバーから、豆 1 件と、人の名前をすべて消します。');
-    expect(server.paths.splice(length)).toEqual([`DELETE /api/links/${NAMES.apple}`]);
+    expect(server.paths).toHaveLength(length);
     await answer('onCancel');
     expect([signedIn(), phone.keychain.size, server.keys.size]).toEqual([false, 0, 0]);
     expect(server.paths.slice(length)).toEqual(['DELETE /api/session']);
@@ -492,26 +492,14 @@ describe('Apple のログイン', () => {
 
   it('サーバーが削除を受け付けなければ、知らせてログインしたままにし、次に開いたときにもう一度聞く', async () => {
     phone.appleState = REVOKED;
-    await launch();
     server.state.fails = 502;
+    await launch();
     await answer('onConfirm');
     expect(app.failed).toHaveBeenCalledWith('アカウントを削除できませんでした', expect.any(String), expect.any(Error));
     expect(signedIn()).toBe(true);
     server.state.fails = null;
     expect(server.names()).toEqual(['ケニア']);
     await launch();
-    expect(app.confirm).toHaveBeenCalledTimes(1);
-  });
-
-  it('止められていても、サーバーに届かなければ、聞かずにログインを続け、次のきっかけで確かめる', async () => {
-    phone.appleState = REVOKED;
-    server.state.fails = 503;
-    await launch();
-    expect(app.confirm).not.toHaveBeenCalled();
-    expect(signedIn()).toBe(true);
-    server.state.fails = null;
-    app.activate();
-    await settle();
     expect(app.confirm).toHaveBeenCalledTimes(1);
   });
 
@@ -582,7 +570,7 @@ describe('紐付け', () => {
     server.paths.length = 0;
     expect(await app.account.link('apple')).toBe(true);
     await settle();
-    expect(server.paths).toEqual(['POST /api/session', 'POST /api/sync', 'POST /api/links', 'DELETE /api/session', 'POST /api/sync']);
+    expect(server.paths).toEqual(['POST /api/session', 'POST /api/sync', 'POST /api/sync', 'POST /api/links', 'DELETE /api/session', 'POST /api/sync']);
     expect(app.account.currentAccount()).toMatchObject({ links: ['google', 'apple'], unsent: 0, beans: 1 });
   });
 
@@ -608,8 +596,8 @@ describe('紐付け', () => {
     expect(server.paths).toHaveLength(length);
   });
 
-  // 同期は、1 回目が相手のアカウントから、2 回目がいまのアカウントからの受け取りで、3 回目がいまのアカウントへの送信
-  it.each([['POST /api/session', 1], ['POST /api/sync', 1], ['POST /api/sync', 2], ['POST /api/sync', 3], ['POST /api/links', 1]])('%s の %i 回目の返事が届かなければ例外で、ログインしたまま、どちらの記録も残る。開き直してやり直すと終わる', async (path, nth) => {
+  // 同期は、1 回目がいまのアカウントの確かめ、2 回目が相手のアカウントからの受け取り、3 回目がいまのアカウントからの受け取り、4 回目がいまのアカウントへの送信
+  it.each([['POST /api/session', 1], ['POST /api/sync', 1], ['POST /api/sync', 2], ['POST /api/sync', 3], ['POST /api/sync', 4], ['POST /api/links', 1]])('%s の %i 回目の返事が届かなければ例外で、ログインしたまま、どちらの記録も残る。開き直してやり直すと終わる', async (path, nth) => {
     server.addBean('ブラジル', 'apple');
     await app.db.createBean(bean('ケニア'));
     await app.account.signIn('google');
@@ -638,8 +626,8 @@ describe('紐付け', () => {
     const { handle } = server;
     let syncs = 0;
     server.handle = async (url, init) => {
-      // 1 回目は相手のアカウントから受け取る同期、2 回目は、いまのアカウントとの同期
-      if (url.endsWith('api/sync') && (syncs += 1) === 2) await leave();
+      // 3 回目は、相手のアカウントの記録を取り込んだあとの、いまのアカウントとの同期
+      if (url.endsWith('api/sync') && (syncs += 1) === 3) await leave();
       return handle(url, init);
     };
     await expect(app.account.link('apple')).rejects.toThrow();
@@ -655,6 +643,17 @@ describe('紐付け', () => {
     expect(app.inform).toHaveBeenCalledWith('紐付けられませんでした', expect.stringContaining('この Apple は、別の Google と紐付いています。'));
     expect(await beans()).toEqual([]);
     expect(linksOf()).toEqual(['google']);
+    expect(phone.keychain.has('appleUser')).toBe(false);
+  });
+
+  it('ほかの iPhone で別の Apple を紐付けていれば、記録を取り込まずに、そのことを知らせて false', async () => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    server.accountFor('google').account.links.apple = 'another';
+    expect(await app.account.link('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('紐付けられませんでした', expect.stringContaining('もう別の Apple が紐付いています。'));
+    expect([await beans(), beansIn('google'), beansIn('apple')]).toEqual([[], [], ['ブラジル']]);
+    expect(linksOf()).toEqual(['google', 'apple']);
     expect(phone.keychain.has('appleUser')).toBe(false);
   });
 
@@ -701,30 +700,26 @@ describe('紐付け', () => {
     expect(signedIn()).toBe(false);
   });
 
-  it('「Apple でサインイン」が止められても、Google も紐付いていれば、Apple だけを外して知らせ、ログインしたまま同期を続ける', async () => {
+  it('「Apple でサインイン」が止められても、Google も紐付いていれば、何も変えず、ログインしたまま同期を続ける', async () => {
     await app.account.signIn('apple');
     await app.account.link('google');
     phone.appleState = REVOKED;
     server.addBean('ブラジル');
     app.revoke();
     await settle();
-    expect(app.inform).toHaveBeenCalledWith('Apple を外しました', expect.any(String));
-    expect(app.confirm).not.toHaveBeenCalled();
-    expect(linksOf()).toEqual(['google']);
-    expect(await beans()).toEqual(['ブラジル']);
-    expect(phone.keychain.has('appleUser')).toBe(false);
     await launch();
-    expect(app.inform).not.toHaveBeenCalled();
+    expect([app.inform.mock.calls, app.confirm.mock.calls]).toEqual([[], []]);
+    expect(linksOf()).toEqual(['apple', 'google']);
+    expect(await beans()).toEqual(['ブラジル']);
   });
 
-  it('この iPhone で使った Apple が止められても、ほかの iPhone で紐付け直した別の Apple は外さない', async () => {
+  it('ほかの iPhone で紐付けた Apple だけが残っていれば、この iPhone では止められているかを確かめられないので、聞かずに同期する', async () => {
     await app.account.signIn('google');
-    await app.account.link('apple');
-    server.accountFor('google').account.links.apple = 'another';
+    Object.assign(server.accountFor('google').account, { links: { apple: 'another' } });
     phone.appleState = REVOKED;
-    await launch();
-    expect(linksOf()).toEqual(['google', 'apple']);
-    expect(phone.keychain.has('appleUser')).toBe(false);
+    for (let turn = 0; turn < 2; turn += 1) await launch();
+    expect(linksOf()).toEqual(['apple']);
+    expect(app.confirm).not.toHaveBeenCalled();
   });
 
   it('アカウントを削除すると、どちらの相手でログインしても、空のアカウントから始まる', async () => {

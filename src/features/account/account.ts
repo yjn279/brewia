@@ -8,7 +8,7 @@ import { isImportHeld, notifyImported, onImportReleased } from '@/components/imp
 import { absorb, EVERYTHING, onEdited, startSync, stopSync, sync, syncStatus, type Provider, type SyncStatus } from '@/db';
 import { createQueue } from '@/db/db';
 import { createSignal } from '@/logic/signal';
-import { appleLinkOf, askApple, isAppleStopped } from './apple';
+import { askApple, isAppleStopped } from './apple';
 import { askGoogle } from './google';
 import { deletionText, PROVIDER_NAMES } from './model';
 import { addLink, endSession, exchange, Refused, removeAccount, removeLink, startSession, type Refusal } from './server';
@@ -25,7 +25,7 @@ const forget = () => Promise.all([KEY_NAME, APPLE_USER_NAME].map((name) => Secur
 
 // サーバーに断られたときの知らせ。
 const NOTICES: Record<Refusal, [title: string, message: string]> = {
-  signedOut: ['ログアウトしました', 'アカウントが削除されたか、ほかのアカウントとまとめられました。この iPhone の記録は残っています。'],
+  signedOut: ['ログアウトしました', 'ほかの iPhone で、アカウントを削除したか、ログインの相手を変えたためです。この iPhone の記録は残っています。'],
   outdated: ['アプリを更新してください', '新しい版の Brewia で書いた記録があるため、同期を止めました。この iPhone の記録は残っています。更新すると、続きから同期します。'],
   full: ['同期を止めました', 'サーバーに置ける量を超えました。この iPhone の記録は残っていますが、新しい記録はほかの iPhone に届きません。'],
 };
@@ -108,28 +108,25 @@ async function syncWith(used: string) {
 }
 
 /**
- * この iPhone で使った Apple の「Apple でサインイン」が止められていれば、その紐付けを外し、ログインしたまま続ける。
- * ほかに紐付いている相手がなければ、ログアウトする。サーバーのアカウントも削除するかは、本人に選んでもらう。
- * expo-apple-authentication は、iPhone が状態を調べられなかったことを知らせず、そのとき「止められている」と答えることがありうるので、外したことは知らせ、聞かずには削除しない。
+ * Apple だけが紐付いていて、「Apple でサインイン」が止められていれば、ログアウトする。サーバーのアカウントも削除するかは、本人に選んでもらう。
+ * Google も紐付いていれば、Apple が止められていてもログインを続けられるので、何もしない。
+ * expo-apple-authentication は、iPhone が状態を調べられなかったことを知らせず、そのとき「止められている」と答えることがありうるので、聞かずには削除しない。
  */
-async function checkApple(used: string): Promise<void> {
+async function checkApple(): Promise<void> {
+  if (account?.links.join() !== 'apple') return;
   try {
     const user = await SecureStore.getItemAsync(APPLE_USER_NAME);
+    // ほかの iPhone で紐付けた Apple だけが残ると、この iPhone に番号はない
     if (user === null || !await isAppleStopped(user)) return;
-    if (isImportHeld()) {
-      postponed = true;
-      return;
-    }
-    if (await removeLink(used, await appleLinkOf(user), fetch)) {
-      await SecureStore.deleteItemAsync(APPLE_USER_NAME);
-      inform('Apple を外しました', '「Apple でサインイン」が止められているためです。ログインしたまま続けます。');
-      return;
-    }
   } catch (cause) {
     console.error('「Apple でサインイン」が止められていないかを、確かめられませんでした。', cause);
     return;
   }
-  if (key === null || account === null) return; // 待つ間にログアウトした
+  if (key === null) return; // 待つ間にログアウトした
+  if (isImportHeld()) {
+    postponed = true;
+    return;
+  }
   const message = `「Apple でサインイン」が止められているため、ログアウトします。削除すると、${deletionText(account)}`;
   const deletes = await new Promise<boolean>((resolve) => confirm({
     title: 'アカウントも削除しますか？', message, cancel: 'ログアウト', onCancel: () => resolve(false), action: '削除する', onConfirm: () => resolve(true),
@@ -158,7 +155,7 @@ async function sendUnsent(): Promise<void> {
   await inTurn(async () => {
     queued = false;
     await refresh();
-    if (receiving && key !== null) await checkApple(key);
+    if (receiving) await checkApple();
     const wanted = receiving || (account !== null && account.unsent > 0);
     receiving = false;
     if (key === null || stopped || !wanted) return;
@@ -215,9 +212,6 @@ export async function signIn(provider: Provider): Promise<boolean> {
   return true;
 }
 
-/** 鍵の、アカウント名の部分。 */
-const accountOf = (issued: string) => issued.split('.')[0];
-
 /** ログイン中のアカウントの紐付けを、ほかの同期と重ねずに変え、変わったら同期して受け取る。change には、鍵を渡す。 */
 async function relink(change: (used: string) => Promise<boolean>): Promise<boolean> {
   const isChanged = await inTurn(async () => {
@@ -228,26 +222,6 @@ async function relink(change: (used: string) => Promise<boolean>): Promise<boole
   stopped = false;
   await requestSync();
   return true;
-}
-
-/** other の鍵のアカウントにある記録を取り込み、used の鍵のアカウントへ送り終える。取り込み終えた続き番号を返す。まとめられないわけを知らせたら null。 */
-async function moveRecords(used: string, other: string, provider: Provider): Promise<number | null> {
-  const { news, cursor, links } = await exchange(other, EVERYTHING, fetch);
-  const partner = links.find((name) => name !== provider);
-  if (partner !== undefined) {
-    const [name, partnerName] = [PROVIDER_NAMES[provider], PROVIDER_NAMES[partner]];
-    inform('紐付けられませんでした', `この ${name} は、別の ${partnerName} と紐付いています。先に、その ${partnerName} でログインして、${name} を外してください。`);
-    return null;
-  }
-  if (news.length === 0) return cursor;
-  if (isImportHeld()) throw new Held();
-  await absorb(news);
-  notifyImported();
-  await syncAll(used);
-  // 待つ間にログアウトするか、データを消去していれば、送り終えていない
-  const status = await syncStatus();
-  if (key !== used || status === null || status.syncedAt === null) throw new Error('記録を送り終える前に、ログアウトしました。');
-  return cursor;
 }
 
 /**
@@ -261,12 +235,11 @@ export async function link(provider: Provider): Promise<boolean> {
     const other = await startSession(grant, fetch);
     try {
       // 同じアカウントに入ったなら、もう紐付いている
-      const isLinked = accountOf(other) === accountOf(used);
-      const cursor = isLinked ? 0 : await moveRecords(used, other, provider);
-      if (cursor === null) return false;
-      if (user !== null) await SecureStore.setItemAsync(APPLE_USER_NAME, user, HERE_ONLY);
-      if (!isLinked) await addLink(used, other, cursor, fetch);
-      return true;
+      if (other.split('.')[0] !== used.split('.')[0]) {
+        const cursor = await moveRecords(used, other, provider);
+        if (cursor === null) return false;
+        await addLink(used, other, cursor, fetch);
+      }
     } catch (cause) {
       // 鍵が使えないことは、どちらの鍵か分からないので、次の同期に任せる
       if (!(cause instanceof Refused) || cause.reason === 'signedOut') throw cause;
@@ -275,10 +248,41 @@ export async function link(provider: Provider): Promise<boolean> {
     } finally {
       endSession(other, fetch).catch((cause: unknown) => console.error('サーバーで鍵を無効にできませんでした。', cause));
     }
+    if (user !== null) await SecureStore.setItemAsync(APPLE_USER_NAME, user, HERE_ONLY);
+    return true;
   });
 }
 
-/** provider を外す。もうアカウントがなければ、そのことを知らせて false を返す。最後の 1 つは外せず、例外になる。 */
+/** other の鍵のアカウントにある記録を取り込み、used の鍵のアカウントへ送り終える。取り込み終えた続き番号を返す。まとめられないわけを知らせたら null。 */
+async function moveRecords(used: string, other: string, provider: Provider): Promise<number | null> {
+  // 取り込むと戻せないので、ほかの iPhone で変えた紐付けも受け取ってから、紐付けられるかを確かめる
+  await syncAll(used);
+  await refresh();
+  const { news, cursor, links } = await exchange(other, EVERYTHING, fetch);
+  const name = PROVIDER_NAMES[provider];
+  if (account?.links.includes(provider)) {
+    inform('紐付けられませんでした', `このアカウントには、もう別の ${name} が紐付いています。替えるときは、先にその ${name} を外してください。`);
+    return null;
+  }
+  const partner = links.find((linked) => linked !== provider);
+  if (partner !== undefined) {
+    const partnerName = PROVIDER_NAMES[partner];
+    inform('紐付けられませんでした', `この ${name} は、別の ${partnerName} と紐付いています。先に、その ${partnerName} でログインして、${name} を外してください。`);
+    return null;
+  }
+  if (news.length > 0) {
+    if (isImportHeld()) throw new Held();
+    await absorb(news);
+    notifyImported();
+    await syncAll(used);
+  }
+  // 待つ間にログアウトするか、データを消去していれば、送り終えていない
+  const status = await syncStatus();
+  if (key !== used || status === null || status.syncedAt === null) throw new Error('記録を送り終える前に、ログアウトしました。');
+  return cursor;
+}
+
+/** provider を外し、ほかの iPhone をログアウトさせる。もうアカウントがなければ、そのことを知らせて false を返す。最後の 1 つは外せず、例外になる。 */
 export async function unlink(provider: Provider): Promise<boolean> {
   return relink(async (used) => {
     try {

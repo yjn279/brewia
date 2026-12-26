@@ -1,5 +1,4 @@
 import { AppleAuthenticationCredentialState, getCredentialStateAsync, signInAsync } from 'expo-apple-authentication';
-import * as Crypto from 'expo-crypto';
 import type { AppleGrant } from './server';
 
 /**
@@ -21,6 +20,3 @@ export async function askApple(): Promise<{ grant: AppleGrant | null; user: stri
 export async function isAppleStopped(user: string): Promise<boolean> {
   return await getCredentialStateAsync(user) === AppleAuthenticationCredentialState.REVOKED;
 }
-
-/** user の人の紐付けを、サーバーで指す名前。 */
-export const appleLinkOf = (user: string): Promise<string> => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `apple:${user}`);

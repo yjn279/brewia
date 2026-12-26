@@ -198,13 +198,18 @@ async function settleAll(server: Server, devices: readonly Device[]) {
   await expectSame(server, devices);
 }
 
-/** 最後に書いた中身が残り、消した記録がないことを確かめる。 */
-async function expectLogged(device: Device, log: ReturnType<typeof createLog>) {
+/** 消していない記録に、最後に書いた中身が残っていることを確かめる。 */
+async function expectKept(device: Device, log: ReturnType<typeof createLog>) {
   const contents = await contentsOf(device) as Map<string, Record<string, unknown>>;
-  for (const uid of log.created) expect([uid, contents.has(uid)]).toEqual([uid, !log.deleted.has(uid)]);
-  for (const uid of log.deleted) expect([uid, contents.has(uid)]).toEqual([uid, false]);
+  for (const uid of log.created) if (!log.deleted.has(uid)) expect([uid, contents.has(uid)]).toEqual([uid, true]);
   for (const [uid, notes] of log.notes) if (!log.deleted.has(uid)) expect([uid, contents.get(uid)?.notes]).toEqual([uid, notes]);
-  for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid)) expect([uid, contents.get(`${uid}.self`) ?? null]).toEqual([uid, taste && { ...taste, notes: '' }]);
+  for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid) && taste) expect([uid, contents.get(`${uid}.self`)]).toEqual([uid, { ...taste, notes: '' }]);
+}
+
+/** 消した記録と味わいが、残っていないことを確かめる。 */
+async function expectDeleted(device: Device, log: ReturnType<typeof createLog>) {
+  const contents = await contentsOf(device);
+  for (const uid of [...log.deleted, ...[...log.tastes].filter(([, taste]) => taste === null).map(([uid]) => `${uid}.self`)]) expect([uid, contents.has(uid)]).toEqual([uid, false]);
 }
 
 const RUNS = Number(process.env.SYNC_RUNS ?? 25);
@@ -229,7 +234,8 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
       if (random() < 0.2) await device.sync(flaky(server, device, random, log)).catch(offline);
     }
     await settleAll(server, devices);
-    await expectLogged(devices[0], log);
+    await expectKept(devices[0], log);
+    await expectDeleted(devices[0], log);
   }));
 
   it('時計のずれた端末で、版 6 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
@@ -274,7 +280,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     await settleAll(servers[0], devices);
   }));
 
-  it('2 つのアカウントを使い分けて、通信が落ちながら 1 つにまとめても、最後に書いた中身が残り、消したものは戻らない', () => sweep(async (random) => {
+  it('2 つのアカウントを使い分けて、通信が落ちながら 1 つにまとめても、消していない記録には、最後に書いた中身が残る', () => sweep(async (random) => {
     const [server, log] = [createServer(), createLog()];
     let other = createServer();
     const devices = [await createDevice(), await createDevice(), await createDevice()];
@@ -307,7 +313,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     await devices[0].login();
     await join(devices[0], server.handle);
     await settleAll(server, devices);
-    await expectLogged(devices[0], log);
+    await expectKept(devices[0], log);
   }));
 
   it('1 台だけなら、通信が落ちても、同期で中身は何も変わらない', () => sweep(async (random) => {
@@ -469,21 +475,21 @@ describe('別のアカウントの記録を取り込むとき', () => {
     expect([await names(b), (await b.repo.listBeans()).length]).toEqual([['', 'ゆい'], 2]);
   });
 
-  it('別のアカウントで消した記録は、この端末が知らないあいだに、いまのアカウントへ届いていても消える', async () => {
+  it('別のアカウントで消した記録も、いまのアカウントで使い続けていれば、消えずに残る。いまのアカウントで消した記録は、戻らない', async () => {
     const [server, other] = [createServer(), createServer()];
-    const [a, b, moved] = [await loggedIn(), await loggedIn(), await loggedIn()];
-    const bean = await b.repo.createBean(beanOf('ケニア'));
+    const [a, b] = [await loggedIn(), await loggedIn()];
+    const [kept, deleted] = [await a.repo.createBean(beanOf('ケニア')), await a.repo.createBean(beanOf('ブラジル'))];
+    await a.sync(other.handle);
     await b.sync(other.handle);
-    await moved.sync(other.handle);
-    await b.repo.deleteBean(bean.id);
+    await b.repo.deleteBean((await b.repo.listBeans()).find(({ name }) => name === 'ケニア')!.id);
     await b.sync(other.handle);
+    await a.login();
+    await a.repo.deleteBean(deleted.id);
+    await a.repo.updateBean(kept.id, { ...beanOf('ケニア'), notes: '使い続けている' });
     await a.sync(server.handle);
-    await moved.login();
-    await moved.sync(server.handle);
     await a.absorb(allOf(other));
-    await a.sync(server.handle);
-    await settleAll(server, [a, moved]);
-    expect(await moved.repo.listBeans()).toEqual([]);
+    await settleAll(server, [a]);
+    expect(await a.repo.listBeans()).toMatchObject([{ name: 'ケニア', notes: '使い続けている' }]);
   });
 
   it('待つ間にログアウトしていれば例外で、何も取り込まない', async () => {

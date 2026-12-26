@@ -1,5 +1,5 @@
 // ログインと同期の受け口（worker/）との通信。
-import type { SyncRequest, SyncResponse } from '@/db';
+import type { Provider, SyncRequest, SyncResponse } from '@/db';
 import { isRecord, jsonOf, send, type Fetcher } from '@/server';
 
 /** ログインの相手から受け取った、1 回だけ使える引換コード。Google では、それが本人のものだと確かめる値を添える。 */
@@ -49,9 +49,9 @@ export async function addLink(key: string, other: string, cursor: number, fetche
   if (response.status !== 204) throw new Refused(refusalOf(response));
 }
 
-/** target の相手（ログインの相手か、appleLinkOf の値）を外す。もう外れていれば、そのまま終える。最後の 1 つなら、外さずに false。 */
-export async function removeLink(key: string, target: string, fetcher: Fetcher): Promise<boolean> {
-  const response = await send(fetcher, `api/links/${target}`, { method: 'DELETE', headers: withKey(key) }, [204, 401, 409], 'Unlink');
+/** provider を外す。もう外れていれば、そのまま終える。最後の 1 つなら、外さずに false。 */
+export async function removeLink(key: string, provider: Provider, fetcher: Fetcher): Promise<boolean> {
+  const response = await send(fetcher, `api/links/${provider}`, { method: 'DELETE', headers: withKey(key) }, [204, 401, 409], 'Unlink');
   if (response.status === 401) throw new Refused(refusalOf(response));
   return response.status === 204;
 }

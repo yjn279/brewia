@@ -202,16 +202,13 @@ export function createSync(db: Db) {
 
     /**
      * ログインしたまま、別のアカウントの全件 news を取り込む。重なりは、そのアカウントへログインしたときと同じに解決し、続けて、いまのアカウントとの同期を初めからやり直す。
-     * この端末にない記録を消したという印も控え、いまのアカウントに残っていれば、そこでも消す。
+     * そのアカウントで消したという印は、いまのアカウントで使い続けている記録を消さないように、取り込まない。
      */
     async absorb(news: readonly Change[]): Promise<void> {
       await inTransaction(db, async () => {
         if ((await readState()).cursor === null) throw new Error('ログインしていません。');
         await restart();
-        await apply(news);
-        for (const { uid, kind, editedAt, data } of news) {
-          if (data === null) await db.run('INSERT OR IGNORE INTO sync_records (uid, kind, edited_at, deleted) VALUES (?, ?, ?, 1)', [uid, kind, editedAt]);
-        }
+        await apply(news.filter(({ data }) => data !== null));
         await restart();
       });
     },
