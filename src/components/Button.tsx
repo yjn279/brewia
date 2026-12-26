@@ -19,7 +19,7 @@ type ButtonProps = {
   // waiting は、回る印を出すか。別のボタンで始めた処理なら false にする。
   waiting?: boolean;
   icon?: IconName;
-  // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。
+  // iconOnly は文字を出さずアイコンだけにする。label は読み上げに残る。アイコンは、large では上端の行のアイコンと同じ大きさのまま、small では並ぶ名前に合わせて大きくする。
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
@@ -49,7 +49,7 @@ export function Button({
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
   const { motion } = theme;
-  const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={textScale} />;
+  const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={iconOnly && size === 'large' ? 1 : textScale} />;
   const spins = waiting && size === 'large';
   const press = (down: boolean) => {
     setPressed(down);

@@ -141,11 +141,10 @@ const icons = {
   increase: 'plus',
   back: 'chevron.left',
   choose: 'chevron.up.chevron.down',
-  filter: 'line.3.horizontal.decrease.circle',
-  filterOn: 'line.3.horizontal.decrease.circle.fill',
+  filter: 'line.3.horizontal.decrease',
   preset: 'bookmark',
   edit: 'pencil',
-  menu: 'line.3.horizontal',
+  menu: 'person',
   photo: 'camera',
 } as const;
 

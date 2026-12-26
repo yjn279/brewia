@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, FilterFields, Header, HeaderTip, ListRow, Screen, SelectField, Tip, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellRow, CountryFlag, ListFooter, ListRow, Screen, SelectField, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { finishTip } from '@/components/tips';
 import { listBeans, listBrews } from '@/db';
 import type { Bean, Brew } from '@/domain/types';
 import { countryOptions, roastOptions } from '@/features/beans/BeanForm';
 import { ALL_BEANS, beanChoices, filterBeans, keepBeanFilter } from '@/logic/filter';
+import { useTheme } from '@/theme';
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; beans: Bean[]; brews: Brew[] };
 
@@ -18,9 +19,10 @@ export default function BeansScreen() {
 }
 
 function BeansList({ onRetry }: { onRetry: () => void }) {
+  const maxScale = useTheme().maxFontScale.button;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const beans = state.status === 'ready' ? state.beans : [];
-  const { filter, change, reset, shown, button, many } = useListFilter({
+  const { filter, change, reset, shown, focus, bar } = useListFilter({
     items: beans, none: ALL_BEANS, keep: (next) => keepBeanFilter(next, beans), apply: (next) => filterBeans(beans, next),
   });
   const { countries, roasts } = beanChoices(beans, filter?.country ?? null);
@@ -45,37 +47,30 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onRetry} />,
     ready: (
-      <>
-        <Tip id={beans.length === 0 ? 'addBean' : null} points="down" />
-        <Button label="追加" accessibilityLabel="豆を追加" onPress={() => { finishTip('addBean'); reset(); router.push('/beans/new'); }} />
-      </>
+      <ListFooter {...bar} addTip={beans.length === 0 ? 'addBean' : null}
+        add={<Button label="追加" accessibilityLabel="豆を追加" onPress={() => { finishTip('addBean'); reset(); router.push('/beans/new'); }} />}>
+        {filter && (
+          <>
+            <CellRow>
+              <SelectField label="生産国" empty="すべて" filters maxScale={maxScale} value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
+                options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
+              {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
+              <SelectField label="焙煎度" empty="すべて" filters maxScale={maxScale} value={filter.roast}
+                options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
+            </CellRow>
+            <SelectField label="並び順" empty="最近淹れた順" maxScale={maxScale} value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
+          </>
+        )}
+      </ListFooter>
     ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} header={<><Header menu>{button}</Header><HeaderTip id={many ? 'filter' : null} place={0} /></>} footer={footer} focus={filter ? { key: 'filter' } : undefined}>
+    <Screen edges={['top', 'left', 'right']} footer={footer} focus={focus}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
-        : (
-          <>
-            <FilterFields>
-              {filter && (
-                <>
-                  <CellRow>
-                    <SelectField label="生産国" empty="すべて" filters value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
-                      options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
-                    {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
-                    <SelectField label="焙煎度" empty="すべて" filters value={filter.roast}
-                      options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
-                  </CellRow>
-                  <SelectField label="並び順" empty="最近淹れた順" value={filter.order} options={orderOptions} onChange={(order) => change({ ...filter, order })} />
-                </>
-              )}
-            </FilterFields>
-            {shown.map((bean) => (
-              <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
-            ))}
-          </>
-        )}
+        : shown.map((bean) => (
+          <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+        ))}
     </Screen>
   );
 }
