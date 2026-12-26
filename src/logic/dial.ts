@@ -8,18 +8,19 @@ export type DialKind = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp' | 'd
  * 目盛りの設定。目盛りは min から max まで step おきに並ぶ。
  * major は数字を添える太い目盛りの間隔で、値が major の倍数の目盛りを太く、その半分の倍数の目盛りを中間の長さにする。min・max と major の半分は step の倍数。
  * unit は読み上げの単位で、null は秒を「分:秒」で示し「分・秒」で読む。
+ * direct は数字のキーボードで直接打てる精度で、null は打てない。打てる範囲は direct から max まで。
  */
-export type DialSpec = { min: number; max: number; step: number; major: number; unit: string | null }
+export type DialSpec = { min: number; max: number; step: number; major: number; unit: string | null; direct: number | null }
 
 /** 時刻の上限は 99:59（投目は刻みに乗る 99:55）。 */
 export const dialSpecs: Record<DialKind, DialSpec> = {
-  beanWeight: { min: 0.5, max: 100, step: 0.5, major: 5, unit: 'グラム' },
-  waterWeight: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム' },
-  grind: { min: 0, max: 500, step: 1, major: 10, unit: 'クリック' },
-  waterTemp: { min: 1, max: 100, step: 1, major: 10, unit: '度' },
-  duration: { min: 0, max: 5999, step: 1, major: 10, unit: null },
-  pourTime: { min: 0, max: 5995, step: POUR_STEP_SEC, major: 30, unit: null },
-  pourWater: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム' },
+  beanWeight: { min: 0.5, max: 100, step: 0.5, major: 5, unit: 'グラム', direct: 0.1 },
+  waterWeight: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム', direct: 1 },
+  grind: { min: 0, max: 500, step: 1, major: 10, unit: 'クリック', direct: null },
+  waterTemp: { min: 1, max: 100, step: 1, major: 10, unit: '度', direct: null },
+  duration: { min: 0, max: 5999, step: 1, major: 10, unit: null, direct: null },
+  pourTime: { min: 0, max: 5995, step: POUR_STEP_SEC, major: 30, unit: null, direct: null },
+  pourWater: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム', direct: null },
 };
 
 /** 未入力の数字を選んだときに入れる、始まりの値。投目の数字は、前後の投目から pourEndStart と pourWaterStart で決める。 */
@@ -117,4 +118,24 @@ export function spokenDial({ unit }: DialSpec, value: number): string {
   if (unit !== null) return `${value} ${unit}`;
   const minutes = Math.floor(value / 60);
   return minutes === 0 ? `${value} 秒` : `${minutes} 分 ${value % 60} 秒`;
+}
+
+/** 直接打てる値の小数点以下の桁数。 */
+function directDecimals(direct: number): number {
+  return (String(direct).split('.')[1] ?? '').length;
+}
+
+/** 直接打った文字から、数字と小数点以外と、精度より細かい桁を落とす。小数点は精度が整数なら打てない。 */
+export function sanitizeDirect({ direct }: DialSpec, text: string): string {
+  if (direct === null) throw new RangeError('直接打てない数字です');
+  const decimals = directDecimals(direct);
+  const [whole = '', ...rest] = text.replace(/[^0-9.]/g, '').split('.');
+  return decimals === 0 || rest.length === 0 ? whole : `${whole}.${rest.join('').slice(0, decimals)}`;
+}
+
+/** 直接打った文字の値。打てる範囲の外や、数字でない文字は null。 */
+export function parseDirect(spec: DialSpec, text: string): number | null {
+  const clean = sanitizeDirect(spec, text);
+  const value = clean === '' || clean === '.' ? NaN : Number(clean);
+  return Number.isFinite(value) && value >= (spec.direct ?? Infinity) && value <= spec.max ? value : null;
 }

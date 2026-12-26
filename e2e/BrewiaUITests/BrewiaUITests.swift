@@ -1380,8 +1380,9 @@ final class BrewiaUITests: AppTestCase {
         let left = value(button("湯量"))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(value(button("湯量")), left, "前の数字は、残りの慣性で変わらない")
-        tap(button("豆量"))
-        waitUntil("同じ数字を押すと閉じる") { !dial("豆量").exists && !button("豆量").isSelected }
+        select("湯温")
+        tap(button("湯温"))
+        waitUntil("同じ数字を押すと閉じる") { !dial("湯温").exists && !button("湯温").isSelected }
         select("湯温")
         tap(x: app.frame.midX, y: start.minY - 120)
         waitUntil("何もない所を押すと閉じる") { !dial("湯温").exists }
@@ -1390,6 +1391,45 @@ final class BrewiaUITests: AppTestCase {
         openTab("タイマー")
         waitUntil("タブを移ると閉じる") { button("湯温").isHittable && !dial("湯温").exists }
         XCTAssertEqual(value(button("湯温")), "92 度")
+    }
+
+    /// 豆量と湯量は、選んでいる面をもう一度押すと数字のキーボードで直接打てる。キーボードを閉じると、打った値が確定してダイヤルに戻る。
+    /// 範囲の外の値は確定せず元の値のままで、端数の値は別の数字を動かしても、保存して開き直しても丸まらず、ダイヤルを動かすとその向きの隣の目盛りへ動く。
+    func testTypeNumbers() throws {
+        try launch(Sample.full)
+        openRecord("イルガチェフェ")
+        func typeNumber(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+            if !button(label).isSelected { select(label, file: file, line: line) }
+            tap(button(label), file: file, line: line)
+            waitForKeyboard(true, file: file, line: line)
+            waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
+            field(label).typeText(text)
+            closeKeyboard(besides: label, file: file, line: line)
+            waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
+        }
+        typeNumber("豆量", "12.3")
+        XCTAssertEqual(value(button("豆量")), "12.3 グラム")
+        typeNumber("湯量", "192")
+        XCTAssertEqual(value(button("湯量")), "192 グラム")
+        typeNumber("豆量", "150")
+        XCTAssertEqual(value(button("豆量")), "12.3 グラム", "範囲の外の値は確定しない")
+        typeNumber("湯量", "0")
+        XCTAssertEqual(value(button("湯量")), "192 グラム", "範囲の外の値は確定しない")
+        typeNumber("豆量", "5.55")
+        XCTAssertEqual(value(button("豆量")), "5.5 グラム", "精度より細かい桁は打てない")
+        typeNumber("豆量", "12.3")
+        turn("湯温", by: -1)
+        XCTAssertEqual(value(button("豆量")), "12.3 グラム", "別の数字を動かしても丸めない")
+        XCTAssertEqual(value(button("湯量")), "192 グラム", "別の数字を動かしても丸めない")
+        tap("確定")
+        settled(button("記録を追加"))
+        openRecord("イルガチェフェ")
+        XCTAssertEqual(value(button("豆量")), "12.3 グラム")
+        XCTAssertEqual(value(button("湯量")), "192 グラム")
+        turn("豆量", by: 1)
+        XCTAssertEqual(value(button("豆量")), "12.5 グラム", "端数からは、その向きの次の目盛りへ動く")
+        turn("湯量", by: -1)
+        XCTAssertEqual(value(button("湯量")), "191 グラム")
     }
 
     /// 選んだ数字は、ダイヤルに隠れない位置まで送られて全体が見える。文字の欄を押すとダイヤルがキーボードに替わり、数字を押すとキーボードがダイヤルに替わる。
@@ -1519,7 +1559,6 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.empty)
         settled(button("開始"))
         XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
-        tap(button("豆量"))
         tap(button("豆量"))
         tap(button("目安を使う"))
         waitUntil("手入力を残し、挽き目は決めない") {
@@ -2007,7 +2046,7 @@ final class BrewiaUITests: AppTestCase {
         turn("湯量", by: 5)
         XCTAssertEqual(value(element("3 投目の予定")), "1:25 から 1:40、累計 205 g")
         turn("湯量", by: -5)
-        tap(button("湯量"))
+        tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
         let rows = (1...3).map { settled(element("\($0) 投目の予定")) }
 
@@ -2084,7 +2123,7 @@ final class BrewiaUITests: AppTestCase {
         }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
         turn("湯量", by: -10)
-        tap(button("湯量"))
+        tap(x: app.frame.midX, y: app.frame.height * 0.2)
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)
         tap(button("提案を反映"))
@@ -2677,6 +2716,12 @@ final class BrewiaUITests: AppTestCase {
             // 数字を選んで、ダイヤルが出たところを撮る。
             select("湯量")
             capture("timer-dial", showing: dial("湯量"))
+            // もう一度押して、数字を直接打っているところを撮る。
+            tap(button("湯量"))
+            waitForKeyboard(true)
+            capture("timer-type", showing: field("湯量"))
+            closeKeyboard(besides: "湯量")
+            waitUntil("ダイヤルに戻る") { dial("湯量").exists }
             // 豆を選ぶ面と、その中身が豆の登録に替わったところを撮る。
             tap("使う豆")
             capture("choose-bean", showing: button("豆を追加"))

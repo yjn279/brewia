@@ -1,7 +1,7 @@
-import { useId, useLayoutEffect, useRef } from 'react';
-import { Keyboard, Pressable, View, type HostInstance } from 'react-native';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { dialSpecs, dialText, spokenDial, type DialKind } from '@/logic/dial';
+import { dialSpecs, dialText, parseDirect, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
@@ -10,6 +10,9 @@ import { Fade } from './Fade';
 import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
+
+// キーボードを閉じたあと、ダイヤルに戻すまでの待ち。
+const RETURN_DELAY_MS = 100;
 
 type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
@@ -53,51 +56,69 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 }
 
 // 1 つの数字の面。押すと選ばれて濃い面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
-// 選んでいる間は、右端の印で未入力に戻せる。
+// 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
+// キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
   kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', look, delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
   const cell = useRef<HostInstance>(null);
+  const input = useRef<TextInputInstance>(null);
   const dial = useScreenDial();
   const reportFocus = useScreenFocus();
   const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
+  const spec = dialSpecs[kind];
+  const [typed, setTyped] = useState<string | null>(null);
+  const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
+  const active = selected || typing;
   useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, onChange }); });
   useLayoutEffect(() => {
     const view = cell.current;
-    if (!selected || !view) return;
+    if (!active || !view) return;
     reportFocus(true, view);
     return () => {
       reportFocus(false, view);
       dial.leave(id);
     };
-  }, [selected, reportFocus, dial, id]);
+  }, [active, reportFocus, dial, id]);
 
   const press = () => {
+    if (selected && spec.direct !== null && value !== null) {
+      dial.leave(id);
+      setTyped(String(value));
+      return;
+    }
     if (selected) { dial.leave(id); return; }
     Keyboard.dismiss();
     if (value === null) onChange?.(start);
     dial.select(id);
     haptic(Haptics.selectionAsync());
   };
-  const spec = dialSpecs[kind];
-  const tone: TextTone = selected ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
-  const mutedTone: TextTone = !selected ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
+  const finishTyping = () => {
+    const next = typed === null ? null : parseDirect(spec, typed);
+    setTyped(null);
+    if (next !== null && next !== value) onChange?.(next);
+    // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
+    setTimeout(() => dial.select(id), RETURN_DELAY_MS);
+  };
+  const tone: TextTone = active ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
+  const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
   const clock = variant === 'clock';
   const target = variant === 'target';
   const inTable = target || variant === 'number';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
-      <CellSurface shown={onChange !== undefined} tone={!selected ? 'surface' : error ? 'danger' : 'primary'} />
+      <CellSurface shown={onChange !== undefined} tone={!active ? 'surface' : error ? 'danger' : 'primary'} />
       <SurfacePressable
-        look={selected || !onChange ? 'none' : 'cell'}
+        look={active || !onChange ? 'none' : 'cell'}
         accessibilityRole={onChange ? 'button' : 'text'}
         accessibilityLanguage="ja-JP"
         accessibilityLabel={label}
         accessibilityValue={{ text: value === null ? unset : spokenDial(spec, value) }}
-        accessibilityHint={error ? `エラー。${error}` : hint}
+        accessible={!typing}
+        accessibilityHint={error ? `エラー。${error}` : [hint, selected && spec.direct !== null && 'もう一度押すと数字を打てます'].filter(Boolean).join('。') || undefined}
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
@@ -110,9 +131,29 @@ export function NumberCell({
       >
         {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
-          <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
-            {value === null ? '-' : dialText(spec, value)}
-          </AppText>
+          {typed !== null && typing ? (
+            <TextInput
+              autoFocus
+              ref={input}
+              onFocus={() => input.current?.setSelection(0, typed.length)}
+              value={typed}
+              onChangeText={(text) => setTyped(sanitizeDirect(spec, text))}
+              onBlur={finishTyping}
+              inputMode={String(spec.direct).includes('.') ? 'decimal' : 'numeric'}
+              maxLength={7}
+              accessibilityLanguage="ja-JP"
+              accessibilityLabel={label}
+              allowFontScaling
+              maxFontSizeMultiplier={theme.maxFontScale.figure}
+              selectionColor={theme.colors.onPrimary}
+              keyboardAppearance={theme.scheme}
+              style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
+            />
+          ) : (
+            <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
+              {value === null ? '-' : dialText(spec, value)}
+            </AppText>
+          )}
           {unit !== undefined && value !== null && <AppText variant="caption" tone={look === 'live' ? 'accent' : mutedTone}>{unit}</AppText>}
         </View>
       </SurfacePressable>
