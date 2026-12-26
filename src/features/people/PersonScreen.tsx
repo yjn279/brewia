@@ -12,7 +12,7 @@ import { PersonPart } from './PersonPart';
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[] };
 
-// 一緒に飲む人 1 人の画面。名前と、これまでの味わいを出す。上端の行に、削除のごみ箱を置く。
+// ゲスト 1 人の画面。名前と、これまでの味わいを出す。上端の行に、削除のごみ箱を置く。
 export function PersonScreen({ id }: { id: number }) {
   const theme = useTheme();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -25,7 +25,7 @@ export function PersonScreen({ id }: { id: number }) {
       personOf(people, id);
       setState({ status: 'ready', people });
     } catch (cause) {
-      console.error('人を読み込めませんでした。', cause);
+      console.error('ゲストを読み込めませんでした。', cause);
       setState({ status: 'error' });
     }
   }, [id]);
@@ -55,11 +55,11 @@ export function PersonScreen({ id }: { id: number }) {
   return (
     <Screen footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}
       header={
-        <Header title="一緒に飲む人" busy={busy} onBack={() => router.back()}>
+        <Header title="ゲスト" busy={busy} onBack={() => router.back()}>
           {person && <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={() => confirmRemove(person)} />}
         </Header>
       }>
-      {state.status !== 'ready' ? <Blank message={broken ? '人を読み込めませんでした。' : undefined} />
+      {state.status !== 'ready' ? <Blank message={broken ? 'ゲストを読み込めませんでした。' : undefined} />
         : <View style={{ gap: theme.space.xl }}><PersonPart id={id} people={state.people} disabled={busy} reload={load} /></View>}
     </Screen>
   );

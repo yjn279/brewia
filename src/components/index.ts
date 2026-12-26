@@ -12,7 +12,7 @@ export { TextField } from './TextField';
 export { ChoiceCell, OptionList, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';
 export { ListRow, RowFacts } from './ListRow';
-export { PolicyRow } from './PolicyRow';
+export { TextButton, WebLink } from './TextButton';
 export { ListFooter, useListFilter } from './ListFilter';
 export { TasteHistory, TasteHistoryMark } from './TasteHistory';
 export { TasteMap, TasteMark } from './TasteMap';

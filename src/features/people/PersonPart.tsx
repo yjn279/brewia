@@ -10,7 +10,7 @@ import { nameToSave, personLabel, personOf, sameNameIssue, SELF_ID } from '@/dom
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
 
-// メニューと、一緒に飲む人の画面に共通の、名前の欄と、これまでの味わい。children は、名前と同じ組に続ける欄。
+// メニューと、ゲストの画面に共通の、名前の欄と、これまでの味わい（1 度も選んでいなければ出さない）。children は、名前と同じ組に続ける欄。
 // 名前は、キーボードを閉じると保存する。ほかのタブや画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
 export function PersonPart({ id, people, disabled, reload, children }: { id: number; people: readonly Person[]; disabled: boolean; reload: () => Promise<void>; children?: ReactNode }) {
   const { space } = useTheme();
@@ -49,13 +49,15 @@ export function PersonPart({ id, people, disabled, reload, children }: { id: num
     <>
       <CellGroup>
         <TextField label={self ? '自分の名前' : '名前'} value={shown} onChangeText={setTyped} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-          returnKeyType="done" required={!self} editable={!disabled} error={issue ?? undefined} />
+          returnKeyType="done" large required={!self} editable={!disabled} error={issue ?? undefined} />
         {children}
       </CellGroup>
-      <View style={{ gap: space.sm }}>
-        <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
-        <TasteHistory counts={person.counts} />
-      </View>
+      {person.counts.length > 0 && (
+        <View style={{ gap: space.sm }}>
+          <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
+          <TasteHistory counts={person.counts} />
+        </View>
+      )}
     </>
   );
 }
