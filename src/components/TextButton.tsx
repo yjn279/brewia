@@ -1,4 +1,5 @@
 import { Linking, Pressable } from 'react-native';
+import { SITE_URL } from '../server';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { failed } from './dialog';
@@ -24,8 +25,8 @@ export function TextButton({ label, onPress, danger = false, busy = false, acces
   );
 }
 
-// 公開ページを、ブラウザで開くボタン。
-export function WebLink({ title, url }: { title: string; url: string }) {
-  const open = () => { Linking.openURL(url).catch((cause: unknown) => failed(`${title}を開けませんでした`, 'もう一度押してください。', cause)); };
+// 公開ページの path を、ブラウザで開くボタン。
+export function WebLink({ title, path }: { title: string; path: string }) {
+  const open = () => { Linking.openURL(`${SITE_URL}${path}`).catch((cause: unknown) => failed(`${title}を開けませんでした`, 'もう一度押してください。', cause)); };
   return <TextButton label={title} accessibilityHint="ブラウザで開きます" onPress={open} />;
 }

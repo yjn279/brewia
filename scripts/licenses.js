@@ -21,6 +21,10 @@ const CONTAINED = {
   'expo-router': ['React Navigation'],
   'react-native': ['abort-controller', 'bezier-easing'],
 };
+// Hermes のソースの external/ に写されて、iOS の hermesvm.framework に組み込まれる部品（facebook/hermes の同じ版の CMakeLists.txt が hermesvm_a に束ねるもの）。名前は hermes-engine と同じく、npm の部品ではないものとして載せる。
+// 載せないもの。boost（hoost に改名した Boost.Context）と fast_float は、React Native の同名の部品として載っている。dragonbox は Boost Software License で使えて、バイナリの配布に表示が要らない。
+// zip（miniz を含む）は、著作権が放棄されている。asmjit は JIT を切った既定のビルドに入らない。MD5 と SHA1 は、著作権が放棄されている。
+const HERMES_PARTS = ['LLVH', 'dtoa'];
 // どこにも文が入っていない部品の文は、その部品の版の配布元から写して、licenses/<名前>.txt に置く。
 
 // 部品の場所と licenses/ の順に文を探す。どちらにもなければ失敗させる。
@@ -41,7 +45,7 @@ function nativeParts(lock) {
   const section = (title) => lock.split('\n\n').find((part) => part.startsWith(`${title}:`)) ?? '';
   const paths = [...section('EXTERNAL SOURCES').matchAll(/:(?:path|podspec): "?([^"\n]+)/g)].map(([, path]) => join(root, 'ios', path));
   const published = [...section('SPEC REPOS').matchAll(/^ {4}- "?([^"\n]+)/gm)].map(([, name]) => name);
-  return { paths, libraries: ['hermes-engine', ...paths.filter((path) => path.includes('/rndeps-facades/')).map((path) => basename(path)), ...published] };
+  return { paths, libraries: ['hermes-engine', ...HERMES_PARTS, ...paths.filter((path) => path.includes('/rndeps-facades/')).map((path) => basename(path)), ...published] };
 }
 
 // paths のファイルを持つ npm の部品と、libraries の部品の著作権表示を、名前の順に並べる。同じ文の部品は 1 つにまとめる。

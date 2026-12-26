@@ -4,6 +4,7 @@ import appJson from '../../app.json';
 import packageJson from '../../package.json';
 import storeJson from '../../store.config.json';
 import easJson from '../../eas.json';
+import { SITE_URL } from '../server';
 import { themes } from '../theme/tokens';
 
 describe('app.json', () => {
@@ -112,10 +113,10 @@ describe('公開ページ', () => {
   const privacy = new URL(privacyPolicyUrl);
   const support = new URL(supportUrl);
 
-  it('プライバシーポリシーとサポートの URL は、同じホストの https', () => {
-    expect(privacy.protocol).toBe('https:');
+  it('App Store に出すプライバシーポリシーとサポートの URL は、アプリが開くものと同じ https', () => {
     expect(support.protocol).toBe('https:');
-    expect(privacy.host).toBe(support.host);
+    expect(supportUrl).toBe(SITE_URL);
+    expect(privacyPolicyUrl).toBe(`${SITE_URL}privacy/`);
   });
 
   it('App Store に出る名前は Brewia', () => {

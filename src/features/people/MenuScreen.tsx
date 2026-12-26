@@ -14,13 +14,11 @@ import type { Person } from '@/domain/types';
 import { signOut, useAccount } from '@/features/account/account';
 import { AccountPart } from '@/features/account/AccountPart';
 import { useTheme } from '@/theme';
-import storeJson from '../../../store.config.json';
 import { PersonName, PersonTastes } from './PersonPart';
 
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
 
-const { privacyPolicyUrl, supportUrl } = storeJson.apple.info.ja;
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
@@ -112,8 +110,8 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {[
           <TextButton key="tips" label="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />,
-          <WebLink key="contact" title="お問い合わせ" url={`${supportUrl}#contact`} />,
-          <WebLink key="privacy" title="プライバシーポリシー" url={privacyPolicyUrl} />,
+          <WebLink key="contact" title="お問い合わせ" path="#contact" />,
+          <WebLink key="privacy" title="プライバシーポリシー" path="privacy/" />,
           <TextButton key="licenses" label="ライセンス" onPress={() => router.push('/licenses')} />,
           <View key="version" style={{ minHeight: theme.size.touch, justifyContent: 'center' }}>
             <AppText variant="caption" tone="textMuted" accessibilityLabel={`バージョン ${version}`}>{version}</AppText>

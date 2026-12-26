@@ -48,5 +48,5 @@ it('Podfile.lock から、npm の部品の場所と、npm の部品ではない�
   ].join('\n\n');
   const { paths, libraries } = nativeParts(lock);
   expect(paths).toContain(join(__dirname, '../node_modules/expo-image/ios'));
-  expect(libraries).toEqual(['hermes-engine', 'boost', 'SDWebImage']);
+  expect(libraries).toEqual(['hermes-engine', 'LLVH', 'dtoa', 'boost', 'SDWebImage']);
 });
