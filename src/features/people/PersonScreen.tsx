@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Blank, Button, Header, IconButton, Screen } from '@/components';
+import { Blank, Button, CellGroup, Header, IconButton, Screen } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { onImported } from '@/components/imports';
 import { deletePerson, listPeople } from '@/db';
 import { personOf } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
-import { PersonPart } from './PersonPart';
+import { PersonName, PersonTastes } from './PersonPart';
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[] };
 
@@ -59,8 +59,12 @@ export function PersonScreen({ id }: { id: number }) {
           {person && <IconButton icon="delete" label={`${person.name}を削除`} busy={busy} onPress={() => confirmRemove(person)} />}
         </Header>
       }>
-      {state.status !== 'ready' ? <Blank message={broken ? 'ゲストを読み込めませんでした。' : undefined} />
-        : <View style={{ gap: theme.space.xl }}><PersonPart id={id} people={state.people} disabled={busy} reload={load} /></View>}
+      {state.status !== 'ready' ? <Blank message={broken ? 'ゲストを読み込めませんでした。' : undefined} /> : (
+        <View style={{ gap: theme.space.xl }}>
+          <CellGroup><PersonName id={id} people={state.people} disabled={busy} reload={load} /></CellGroup>
+          <PersonTastes counts={personOf(state.people, id).counts} />
+        </View>
+      )}
     </Screen>
   );
 }

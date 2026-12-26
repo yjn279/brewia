@@ -94,7 +94,7 @@ export function Button({
 }
 
 // Google の印。色と形は変えない。
-function GoogleMark({ scale }: { scale: number }) {
+export function GoogleMark({ scale }: { scale: number }) {
   const side = useTheme().size.googleMark * scale;
   return <Image source={require('../../assets/google.png')} accessibilityElementsHidden style={{ width: side, height: side }} />;
 }

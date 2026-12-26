@@ -2,7 +2,7 @@ export { AppText, useTextScale } from './AppText';
 export { Frame, NoSwipeBack, Screen } from './Screen';
 export { Header } from './Header';
 export { Blank } from './Blank';
-export { Button } from './Button';
+export { Button, GoogleMark } from './Button';
 export { Icon, IconButton, Spinner } from './Icon';
 export { CellGroup, CellRow, SurfaceAppears } from './Cell';
 export { NumberCell } from './NumberCell';

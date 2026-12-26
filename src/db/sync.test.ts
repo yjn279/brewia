@@ -3,7 +3,7 @@ import { SELF_ID, tasteOf } from '../domain/people';
 import type { BeanInput, Brew, PresetInput, Taste } from '../domain/types';
 import { createQueue, type SqlParam } from './db';
 import { createRepository } from './repository';
-import { createSync, runSync, type Change, type SyncRequest, type SyncResponse } from './sync';
+import { createSync, EVERYTHING, runSync, type Change, type SyncRequest, type SyncResponse } from './sync';
 import { initSchema } from './schema';
 import { createTestDb, createTestSettings } from './testing';
 
@@ -24,7 +24,7 @@ function createServer() {
       if (newest > format) throw new Error('409');
       if (cursor > seq || changes.length > 200 || new TextEncoder().encode(JSON.stringify(request)).length > 1_048_576) throw new Error('400');
       const news = [...records.values()].filter((record) => record.seq > cursor).map(({ seq: _, ...change }) => change);
-      if (news.length > 0) return { accepted: false, cursor: seq, news };
+      if (news.length > 0) return { accepted: false, cursor: seq, news, links: ['google'] };
       for (const change of changes) {
         const { uid, kind, data } = change;
         const pattern = kind === 'tastes' ? /^[0-9a-f]{32}\.([0-9a-f]{32}|self)$/ : kind === 'people' ? /^([0-9a-f]{32}|self)$/ : /^[0-9a-f]{32}$/;
@@ -35,7 +35,7 @@ function createServer() {
         const owners = data === null ? [] : kind === 'tastes' ? [uid.slice(0, 32), uid.slice(33)] : kind === 'brews' && data.bean !== null ? [data.bean as string] : [];
         for (const owner of owners) if (!records.has(owner)) throw new Error(`${kind} ${uid} の指す先がありません: ${owner}`);
       }
-      return { accepted: true, cursor: seq, news: [] };
+      return { accepted: true, cursor: seq, news: [], links: ['google'] };
     },
   };
 }
@@ -54,6 +54,7 @@ async function createDevice(skew = 0) {
     inOrder,
     repo: createRepository(db),
     login: () => step((s) => s.start('google')),
+    absorb: (news: readonly Change[]) => step((s) => s.absorb(news)),
     logout: () => step((s) => s.stop()),
     status: () => step((s) => s.status()),
     countUnsent: () => step(async (s) => (await s.status())?.unsent ?? null),
@@ -203,6 +204,20 @@ async function settleAll(server: Server, devices: readonly Device[]) {
   await expectSame(server, devices);
 }
 
+/** 消していない記録に、最後に書いた中身が残っていることを確かめる。 */
+async function expectKept(device: Device, log: ReturnType<typeof createLog>) {
+  const contents = await contentsOf(device) as Map<string, Record<string, unknown>>;
+  for (const uid of log.created) if (!log.deleted.has(uid)) expect([uid, contents.has(uid)]).toEqual([uid, true]);
+  for (const [uid, notes] of log.notes) if (!log.deleted.has(uid)) expect([uid, contents.get(uid)?.notes]).toEqual([uid, notes]);
+  for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid) && taste) expect([uid, contents.get(`${uid}.self`)]).toEqual([uid, { ...taste, notes: '' }]);
+}
+
+/** 消した記録と味わいが、残っていないことを確かめる。 */
+async function expectDeleted(device: Device, log: ReturnType<typeof createLog>) {
+  const contents = await contentsOf(device);
+  for (const uid of [...log.deleted, ...[...log.tastes].filter(([, taste]) => taste === null).map(([uid]) => `${uid}.self`)]) expect([uid, contents.has(uid)]).toEqual([uid, false]);
+}
+
 const RUNS = Number(process.env.SYNC_RUNS ?? 25);
 const seeds = Array.from({ length: RUNS }, (_, index) => index + Number(process.env.SYNC_SEED ?? 1));
 /** 種ごとに流し、食い違った種と理由を集める。 */
@@ -225,11 +240,8 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
       if (random() < 0.2) await device.sync(flaky(server, device, random, log)).catch(offline);
     }
     await settleAll(server, devices);
-    const contents = await contentsOf(devices[0]) as Map<string, Record<string, unknown>>;
-    for (const uid of log.created) expect([uid, contents.has(uid)]).toEqual([uid, !log.deleted.has(uid)]);
-    for (const uid of log.deleted) expect([uid, contents.has(uid)]).toEqual([uid, false]);
-    for (const [uid, notes] of log.notes) if (!log.deleted.has(uid)) expect([uid, contents.get(uid)?.notes]).toEqual([uid, notes]);
-    for (const [uid, taste] of log.tastes) if (!log.deleted.has(uid)) expect([uid, contents.get(`${uid}.self`) ?? null]).toEqual([uid, taste && { ...taste, notes: '' }]);
+    await expectKept(devices[0], log);
+    await expectDeleted(devices[0], log);
   }));
 
   it('時計のずれた端末で、版 6 と版 7 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
@@ -273,6 +285,42 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     }
     for (const [index, server] of using.entries()) if (server !== servers[0]) await devices[index].login();
     await settleAll(servers[0], devices);
+  }));
+
+  it('2 つのアカウントを使い分けて、通信が落ちながら 1 つにまとめても、消していない記録には、最後に書いた中身が残る', () => sweep(async (random) => {
+    const [server, log] = [createServer(), createLog()];
+    let other = createServer();
+    const devices = [await createDevice(), await createDevice(), await createDevice()];
+    const using = [server, server, other];
+    for (const device of devices) await device.login();
+    /** 別のアカウントの記録を取り込み、いまのアカウントへ送り終えたら、別のアカウントを消す。そこにログインしていた端末は、鍵が使えなくなる。 */
+    const join = async (device: Device, send: typeof server.handle | ReturnType<typeof flaky>) => {
+      const { news } = other.handle(EVERYTHING);
+      await device.absorb(news);
+      await device.sync(send);
+      other = createServer();
+      for (const [index, used] of using.entries()) {
+        if (used === server) continue;
+        using[index] = server;
+        await devices[index].logout();
+      }
+    };
+    for (let turn = 0; turn < 60; turn += 1) {
+      const index = Math.floor(random() * 3);
+      const device = devices[index];
+      await operate(device, random, log);
+      if (random() < 0.05 || (await device.countUnsent()) === null) {
+        using[index] = random() < 0.5 ? server : other;
+        await device.login();
+      }
+      if (random() < 0.2) await device.sync(flaky(using[index], device, random, log)).catch(offline);
+      if (random() < 0.05 && using[index] === server) await join(device, flaky(server, device, random, log)).catch(offline);
+    }
+    using[0] = server;
+    await devices[0].login();
+    await join(devices[0], server.handle);
+    await settleAll(server, devices);
+    await expectKept(devices[0], log);
   }));
 
   it('1 台だけなら、通信が落ちても、同期で中身は何も変わらない', () => sweep(async (random) => {
@@ -401,6 +449,62 @@ describe('ログインしたとき', () => {
       expect(presets.map(({ name }) => name).sort()).toEqual(['いつもの', 'いつもの 2']);
       expect(presets.filter(({ selected }) => selected).map(({ grind }) => grind)).toEqual([index]);
     }
+  });
+});
+
+describe('別のアカウントの記録を取り込むとき', () => {
+  const allOf = (server: Server) => server.handle(EVERYTHING).news;
+
+  it('いまのアカウントに両方の記録がそろい、同じ名前の人は 1 人になる。取り込み直しても変わらない', async () => {
+    const [server, other] = [createServer(), createServer()];
+    const devices = [await loggedIn(), await loggedIn()];
+    for (const [index, { repo }] of devices.entries()) {
+      const person = await repo.createPerson('ゆい');
+      const brew = await repo.createBrew(brewOf((await repo.createBean(beanOf('イルガチェフェ'))).id));
+      await repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: person.id, taste: strong }] });
+      await repo.createPreset(presetOf('いつもの', index));
+    }
+    const [a, b] = devices;
+    await a.sync(server.handle);
+    await b.sync(other.handle);
+    for (let turn = 0; turn < 2; turn += 1) {
+      await a.absorb(allOf(other));
+      expect(await a.status()).toMatchObject({ syncedAt: null, beans: 0 });
+      await a.sync(server.handle);
+      expect(await names(a)).toEqual(['', 'ゆい']);
+      expect((await a.repo.listBrews()).map(({ tastes }) => tastes.length)).toEqual([1, 1]);
+      expect((await a.repo.listPresets()).map(({ name }) => name).sort()).toEqual(['いつもの', 'いつもの 2']);
+      await expectSame(server, [a]);
+    }
+    // もう一方にいた端末がログインし直しても、増えない
+    await b.logout();
+    await settleAll(server, [b, a]);
+    expect([await names(b), (await b.repo.listBeans()).length]).toEqual([['', 'ゆい'], 2]);
+  });
+
+  it('別のアカウントで消した記録も、いまのアカウントで使い続けていれば、消えずに残る。いまのアカウントで消した記録は、戻らない', async () => {
+    const [server, other] = [createServer(), createServer()];
+    const [a, b] = [await loggedIn(), await loggedIn()];
+    const [kept, deleted] = [await a.repo.createBean(beanOf('ケニア')), await a.repo.createBean(beanOf('ブラジル'))];
+    await a.sync(other.handle);
+    await b.sync(other.handle);
+    await b.repo.deleteBean((await b.repo.listBeans()).find(({ name }) => name === 'ケニア')!.id);
+    await b.sync(other.handle);
+    await a.login();
+    await a.repo.deleteBean(deleted.id);
+    await a.repo.updateBean(kept.id, { ...beanOf('ケニア'), notes: '使い続けている' });
+    await a.sync(server.handle);
+    await a.absorb(allOf(other));
+    await settleAll(server, [a]);
+    expect(await a.repo.listBeans()).toMatchObject([{ name: 'ケニア', notes: '使い続けている' }]);
+  });
+
+  it('待つ間にログアウトしていれば例外で、何も取り込まない', async () => {
+    const [other, a, b] = [createServer(), await createDevice(), await loggedIn()];
+    await b.repo.createBean(beanOf('ケニア'));
+    await b.sync(other.handle);
+    await expect(a.absorb(allOf(other))).rejects.toThrow('ログインしていません');
+    expect([await a.repo.listBeans(), await a.status()]).toEqual([[], null]);
   });
 });
 
@@ -561,6 +665,22 @@ describe('取り込みと送信', () => {
     await settleAll(server, [a, b]);
   });
 
+  it('3 台で、味わいを消す、選び直す、消す、の順に行えば、消したままになる', async () => {
+    const { server, devices: [a, b], brew } = await pair();
+    const c = await loggedIn();
+    const choose = async ({ repo }: Device, taste: Taste | null) => {
+      const [target] = await repo.listBrews();
+      await repo.updateBrew(target.id, { ...target, tastes: [{ personId: SELF_ID, taste }] });
+    };
+    await choose(a, strong);
+    await settleAll(server, [a, b, c]);
+    await choose(a, null);
+    await choose(c, { ...strong, bias: 1 });
+    await choose(b, null);
+    await settleAll(server, [a, b, c]);
+    expect(tasteOf((await a.repo.getBrew(brew.id))!, SELF_ID)).toBeNull();
+  });
+
   it('時計が戻っても、直した時刻は進む', async () => {
     const { devices: [a], bean } = await pair();
     const editedAt = async () => (await a.db.all<{ edited_at: number }>(`SELECT edited_at FROM sync_records WHERE kind = 'beans'`))[0].edited_at;
@@ -619,9 +739,9 @@ describe('取り込みと送信', () => {
     await device.repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: strong }] });
     await device.login();
     // 自分、豆、抽出
-    expect(await device.status()).toEqual({ provider: 'google', unsent: 3, syncedAt: null, beans: 0, brews: 0, presets: 0 });
+    expect(await device.status()).toEqual({ links: ['google'], unsent: 3, syncedAt: null, beans: 0, brews: 0, presets: 0 });
     await device.sync(server.handle);
-    const synced = { provider: 'google', unsent: 0, syncedAt: expect.any(Number), beans: 1, brews: 1, presets: 0 };
+    const synced = { links: ['google'], unsent: 0, syncedAt: expect.any(Number), beans: 1, brews: 1, presets: 0 };
     expect(await device.status()).toEqual(synced);
     // 消したことを送るまでは、サーバーに残っている
     await device.repo.deleteBrew(brew.id);
@@ -630,6 +750,15 @@ describe('取り込みと送信', () => {
     expect(await device.status()).toEqual({ ...synced, brews: 0 });
     await device.logout();
     expect(await device.status()).toBeNull();
+  });
+
+  it('同期すると、紐付いている相手がいまのサーバーと同じになる', async () => {
+    const [server, device] = [createServer(), await loggedIn()];
+    const links = ['google', 'apple'] as const;
+    await device.sync((request) => ({ ...server.handle(request), links: [...links] }));
+    expect(await device.status()).toMatchObject({ links });
+    await device.sync(server.handle);
+    expect(await device.status()).toMatchObject({ links: ['google'] });
   });
 
   it('多い記録は、200 件と 1 MB を超えないように分けて送り、指す先が先に届く', async () => {
@@ -674,8 +803,8 @@ describe('取り込みと送信', () => {
     await device.sync(() => { throw new Error('送ってはいけない'); });
     await device.login();
     await expect(device.sync(() => { throw new Error('409'); })).rejects.toThrow('409');
-    await expect(device.sync(() => ({ accepted: false, cursor: 0, news: [] }))).rejects.toThrow('cursor');
-    await expect(device.sync(() => ({ accepted: true, cursor: 1, news: [] }))).rejects.toThrow('cursor');
+    await expect(device.sync(() => ({ accepted: false, cursor: 0, news: [], links: ['google'] }))).rejects.toThrow('cursor');
+    await expect(device.sync(() => ({ accepted: true, cursor: 1, news: [], links: ['google'] }))).rejects.toThrow('cursor');
     // 自分と豆
     expect(await device.countUnsent()).toBe(2);
   });

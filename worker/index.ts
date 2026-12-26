@@ -1,9 +1,10 @@
 // 味わいの受け渡し口と、ログインと同期の受け口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
 // 入力ページの HTML は Worker に文字列として取り込む。
-import type { Account } from './account';
+import { type Account, type Partner, isCount, signpostOf } from './account';
 import invitePage from './i.html';
 import { type AppleKey, type Identity, identify, parseGrant, revokeApple } from './identity';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
+import { report, reportException } from './log';
 import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
 import inputPage from './t.html';
 
@@ -26,7 +27,7 @@ type Stub<Target, Method extends keyof Target> = {
 
 export type Env = AppleKey & {
   INVITES: { getByName(name: string): Stub<Invite, 'create' | 'isOpen' | 'read' | 'write' | 'cancel'> };
-  ACCOUNTS: { getByName(name: string): Stub<Account, 'signIn' | 'signOut' | 'find' | 'erase' | 'sync'> };
+  ACCOUNTS: { getByName(name: string): Stub<Account, 'visit' | 'move' | 'clear' | 'enter' | 'signOut' | 'read' | 'link' | 'close' | 'join' | 'remove' | 'sync'> };
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
@@ -249,10 +250,26 @@ function badGateway(): Response {
   return new Response(null, { status: 502 });
 }
 
-// ログインの鍵は「<アカウント名>.<乱数>」。アカウント名で置き場を引く。鍵がないか形が違えば null。
+function conflict(): Response {
+  return new Response(null, { status: 409 });
+}
+
+// ログインの鍵は「<アカウント名>.<乱数>」。アカウント名で置き場を引く。形が違えば null。
+async function parseKey(text: string, env: Env) {
+  const key = text.match(/^([0-9a-f]{64})\.([A-Za-z0-9_-]{43})$/);
+  return key ? { name: key[1], account: env.ACCOUNTS.getByName(key[1]), hash: await sha256Hex(key[2]) } : null;
+}
+
 async function readKey(request: Request, env: Env) {
-  const key = request.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})\.([A-Za-z0-9_-]{43})$/);
-  return key ? { account: env.ACCOUNTS.getByName(key[1]), hash: await sha256Hex(key[2]) } : null;
+  const authorization = request.headers.get('Authorization');
+  return authorization?.startsWith('Bearer ') ? parseKey(authorization.slice('Bearer '.length), env) : null;
+}
+
+// 送られた鍵と、そのアカウントに紐付いている相手。鍵が無効なら null。
+async function readLogin(request: Request, env: Env) {
+  const key = await readKey(request, env);
+  const linked = await key?.account.read(key.hash);
+  return key && linked ? { ...key, linked } : null;
 }
 
 async function signIn(request: Request, env: Env): Promise<Response> {
@@ -267,10 +284,10 @@ async function signIn(request: Request, env: Env): Promise<Response> {
     return badGateway();
   }
   if (!identity) return unauthorized();
-  const name = await sha256Hex(identity.user);
+  const partner = { provider: grant.provider, name: await sha256Hex(identity.user) };
   const secret = randomSecret();
-  await env.ACCOUNTS.getByName(name).signIn(await sha256Hex(secret), identity.appleRefreshToken);
-  return json({ key: `${name}.${secret}` }, 200);
+  const account = await signpostOf(partner.name, env).visit(partner, await sha256Hex(secret), identity.appleRefreshToken, await sha256Hex(randomSecret()));
+  return json({ key: `${account}.${secret}` }, 200);
 }
 
 async function signOut(request: Request, env: Env): Promise<Response> {
@@ -287,52 +304,99 @@ async function sync(request: Request, env: Env): Promise<Response> {
   return key ? key.account.sync(key.hash, await readText(request, MAX_SYNC_BYTES)) : unauthorized();
 }
 
-// Apple のログインなら、先に Apple へ取り消しを伝える。伝わらなければ、何も消さない。
-async function deleteAccount(request: Request, env: Env): Promise<Response> {
+// ログイン中のアカウントに、もう 1 つの鍵 key のアカウントの相手を紐付け、そのアカウントを消す。
+async function link(request: Request, env: Env): Promise<Response> {
   const limited = await limitByIp(request, env.SESSION_LIMITER);
   if (limited) return limited;
-  const key = await readKey(request, env);
-  const login = await key?.account.find(key.hash);
-  if (!key || !login) return unauthorized();
-  if (login.appleRefreshToken !== null) {
+  const mine = await readLogin(request, env);
+  if (!mine) return unauthorized();
+  const body = await readBody(request, ['key', 'cursor']);
+  const other = typeof body?.key === 'string' ? await parseKey(body.key, env) : null;
+  if (!body || !other || !isCount(body.cursor)) return badRequest();
+  const linked = await other.account.read(other.hash);
+  if (!linked) return conflict();
+  const [[provider, name]] = Object.entries(linked.links);
+  return mine.account.link(mine.hash, { provider, name } as Partner, { name: other.name, keyHash: other.hash, cursor: body.cursor });
+}
+
+// ログイン中のアカウントから、names の相手を外す。Apple が入っていれば、先に Apple へ取り消しを伝える。伝わらなければ、何も変えない。
+async function remove({ account, hash, linked }: NonNullable<Awaited<ReturnType<typeof readLogin>>>, names: string[], env: Env): Promise<Response> {
+  if (linked.links.apple && names.includes(linked.links.apple)) {
     try {
-      await revokeApple(login.appleRefreshToken, env);
+      await revokeApple(linked.appleRefreshToken!, env);
     } catch {
       return badGateway();
     }
   }
-  return key.account.erase(key.hash, login.appleRefreshToken);
+  return account.remove(hash, linked, names);
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
-  const { pathname } = new URL(request.url);
-  if (pathname === '/i' && request.method === 'GET') return showInvitePage();
-  if (pathname === '/t' && request.method === 'GET') {
-    return new Response(inputPage, {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' },
-    });
-  }
-  if (pathname === '/api/invitations' && request.method === 'POST') return createInvite(request, env);
-  if (pathname === '/api/invitations/check' && request.method === 'POST') return checkInvite(request, env);
-  if (pathname === '/api/invitations/answer' && request.method === 'POST') return answerInvite(request, env);
-  const managing = pathname.match(/^\/api\/invitations\/([^/]+)$/);
-  if (managing && ['GET', 'DELETE'].includes(request.method)) return manageInvite(request, env, managing[1]);
-  if (pathname === '/api/session' && request.method === 'POST') return signIn(request, env);
-  if (pathname === '/api/session' && request.method === 'DELETE') return signOut(request, env);
-  if (pathname === '/api/sync' && request.method === 'POST') return sync(request, env);
-  if (pathname === '/api/account' && request.method === 'DELETE') return deleteAccount(request, env);
-  if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
-  const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
-  if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);
-  if (pathname === '/api/answers/check' && request.method === 'POST') return check(request, env);
-  if (pathname === '/api/answers' && request.method === 'POST') return answer(request, env);
-  return notFound();
+// 最後の 1 つは外さない。
+async function unlink(request: Request, env: Env, provider: Partner['provider']): Promise<Response> {
+  const limited = await limitByIp(request, env.SESSION_LIMITER);
+  if (limited) return limited;
+  const mine = await readLogin(request, env);
+  if (!mine) return unauthorized();
+  const name = mine.linked.links[provider];
+  if (name === undefined) return new Response(null, { status: 204 });
+  return Object.keys(mine.linked.links).length === 1 ? conflict() : remove(mine, [name], env);
 }
+
+async function deleteAccount(request: Request, env: Env): Promise<Response> {
+  const limited = await limitByIp(request, env.SESSION_LIMITER);
+  if (limited) return limited;
+  const mine = await readLogin(request, env);
+  return mine ? remove(mine, Object.values(mine.linked.links), env) : unauthorized();
+}
+
+type Handler = (request: Request, env: Env, match: RegExpMatchArray) => Response | Promise<Response>;
+
+// 道筋の名前は、記録（log.ts）に出る決まった語。
+const routes: { name: string; method: string[]; path: RegExp; handle: Handler }[] = [
+  { name: 'invite_page', method: ['GET'], path: /^\/i$/, handle: () => showInvitePage() },
+  { name: 'input_page', method: ['GET'], path: /^\/t$/, handle: () => new Response(inputPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' } }) },
+  { name: 'invite_create', method: ['POST'], path: /^\/api\/invitations$/, handle: createInvite },
+  { name: 'invite_check', method: ['POST'], path: /^\/api\/invitations\/check$/, handle: checkInvite },
+  { name: 'invite_answer', method: ['POST'], path: /^\/api\/invitations\/answer$/, handle: answerInvite },
+  { name: 'invite_manage', method: ['GET', 'DELETE'], path: /^\/api\/invitations\/([^/]+)$/, handle: (request, env, match) => manageInvite(request, env, match[1]) },
+  { name: 'sign_in', method: ['POST'], path: /^\/api\/session$/, handle: signIn },
+  { name: 'sign_out', method: ['DELETE'], path: /^\/api\/session$/, handle: signOut },
+  { name: 'sync', method: ['POST'], path: /^\/api\/sync$/, handle: sync },
+  { name: 'link', method: ['POST'], path: /^\/api\/links$/, handle: link },
+  { name: 'unlink', method: ['DELETE'], path: /^\/api\/links\/(google|apple)$/, handle: (request, env, match) => unlink(request, env, match[1] as Partner['provider']) },
+  { name: 'account_delete', method: ['DELETE'], path: /^\/api\/account$/, handle: deleteAccount },
+  { name: 'request_issue', method: ['POST'], path: /^\/api\/requests$/, handle: issue },
+  { name: 'request_read', method: ['GET'], path: /^\/api\/requests\/([^/]+)$/, handle: (request, env, match) => receive(request, env, match[1]) },
+  { name: 'answer_check', method: ['POST'], path: /^\/api\/answers\/check$/, handle: check },
+  { name: 'answer', method: ['POST'], path: /^\/api\/answers$/, handle: answer },
+];
 
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    return withCommonHeaders(await route(request, env));
+  // 端末の通信が途中で切れても、始めた処理は最後まで行う。
+  // 例外は、型の名前だけを記録して 500 を返す。例外の文は、値を含みうるので、プラットフォームの記録にも渡さない。
+  async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    let name = 'other';
+    const response = (async () => {
+      for (const candidate of routes) {
+        const match = candidate.method.includes(request.method) ? pathname.match(candidate.path) : null;
+        if (!match) continue;
+        name = candidate.name;
+        return await candidate.handle(request, env, match);
+      }
+      return notFound();
+    })().then(
+      (result) => {
+        report(name, result.status);
+        return result;
+      },
+      (error) => {
+        reportException(name, error);
+        return new Response(null, { status: 500 });
+      },
+    );
+    ctx.waitUntil(response);
+    return withCommonHeaders(await response);
   },
 };
 

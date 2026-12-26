@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { AppStateStatus } from 'react-native';
 import type * as Dialog from '@/components/dialog';
 import type * as Imports from '@/components/imports';
 import type * as Store from '@/db';
-import type { Change, SyncRequest } from '@/db/sync';
+import type { Change, Provider, SyncRequest } from '@/db/sync';
 import type { Db } from '@/db/db';
 import type * as Testing from '@/db/testing';
 import { SELF_ID } from '@/domain/people';
@@ -13,41 +14,83 @@ const grant: GoogleGrant = { provider: 'google', code: 'code', codeVerifier: 've
 const [REVOKED, AUTHORIZED, NOT_FOUND] = [0, 1, 2];
 const bean = (name: string) => ({ name, roaster: '', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '' });
 
-/** 約束どおりに動く、1 つのアカウントのサーバー。fails があれば、どの求めにもその状態を返す。 */
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+/** それぞれの相手の、利用者の番号から作った名前。はじめは、そのままアカウント名になる。 */
+const NAMES: Record<Provider, string> = { google: sha256('google:google-user'), apple: sha256('apple:apple-user') };
+
+/** 約束どおりに動くサーバー。fails があれば、どの求めにもその状態を返す。failsAt があれば、その道筋への nth 回目の求めだけが、受け付けたあとに返事を失う。 */
 function createServer() {
-  const records = new Map<string, Change & { seq: number }>();
+  type Stored = { records: Map<string, Change & { seq: number }>; seq: number; links: Partial<Record<Provider, string>> };
+  const accounts = new Map<string, Stored>();
+  const doors = new Map<string, string>();
   const keys = new Set<string>();
   const paths: string[] = [];
   const grants: unknown[] = [];
-  const state = { fails: null as number | null, issued: 0, seq: 0, wait: Promise.resolve() };
-  const put = (change: Change) => records.set(change.uid, { ...change, seq: state.seq += 1 });
+  const state = { fails: null as number | null, failsAt: null as { path: string; nth: number } | null, issued: 0, wait: Promise.resolve() };
+  /** provider の相手が入るアカウント。 */
+  const accountFor = (provider: Provider) => {
+    const door = doors.get(NAMES[provider]) ?? NAMES[provider];
+    const name = accounts.has(door) && accounts.get(door)!.links[provider] !== NAMES[provider] ? sha256(`${door} の次`) : door;
+    doors.set(NAMES[provider], name);
+    if (!accounts.has(name)) accounts.set(name, { records: new Map(), seq: 0, links: { [provider]: NAMES[provider] } });
+    return { name, account: accounts.get(name)! };
+  };
+  const put = (account: Stored, change: Change) => account.records.set(change.uid, { ...change, seq: account.seq += 1 });
   const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
-  async function handle(url: string, init: RequestInit): Promise<Response> {
-    const path = `${init.method} ${new URL(url).pathname}`;
-    paths.push(path);
-    await state.wait;
-    if (state.fails !== null) return reply(state.fails);
+  const erase = (name: string) => {
+    accounts.delete(name);
+    for (const key of keys) if (key.startsWith(name)) keys.delete(key);
+  };
+  function respond(path: string, init: RequestInit): Response {
     if (path === 'POST /api/session') {
-      grants.push(JSON.parse(init.body as string));
-      const key = `${'a'.repeat(64)}.${String(state.issued += 1).padStart(43, 'k')}`;
+      const grant = JSON.parse(init.body as string) as { provider: Provider };
+      grants.push(grant);
+      const key = `${accountFor(grant.provider).name}.${String(state.issued += 1).padStart(43, 'k')}`;
       keys.add(key);
       return reply(200, { key });
     }
     const key = (init.headers as Record<string, string>).Authorization.slice('Bearer '.length);
     if (!keys.has(key)) return reply(401);
+    const [name] = key.split('.');
+    const account = accounts.get(name)!;
     if (path === 'DELETE /api/session') { keys.delete(key); return reply(204); }
-    if (path === 'DELETE /api/account') { keys.clear(); records.clear(); return reply(204); }
+    if (path === 'DELETE /api/account') { erase(name); return reply(204); }
+    if (path === 'POST /api/links') {
+      const other = JSON.parse(init.body as string) as { key: string; cursor: number };
+      const theirs = accounts.get(other.key.split('.')[0]);
+      if (!keys.has(other.key) || theirs === undefined || theirs.seq !== other.cursor || Object.keys({ ...account.links, ...theirs.links }).length !== 2) return reply(409);
+      erase(other.key.split('.')[0]);
+      Object.assign(account.links, theirs.links);
+      for (const identity of Object.values(theirs.links)) doors.set(identity, name);
+      return reply(204);
+    }
+    if (path.startsWith('DELETE /api/links/')) {
+      const provider = path.split('/').at(-1) as Provider;
+      if (!(provider in account.links)) return reply(204);
+      if (Object.keys(account.links).length === 1) return reply(409);
+      delete account.links[provider];
+      for (const other of keys) if (other.startsWith(name) && other !== key) keys.delete(other);
+      return reply(204);
+    }
     const { cursor, changes } = JSON.parse(init.body as string) as SyncRequest;
-    const news = [...records.values()].filter((record) => record.seq > cursor).map(({ seq: _, ...change }) => change);
-    if (news.length === 0) changes.forEach(put);
-    return reply(200, { accepted: news.length === 0, cursor: state.seq, news });
+    const news = [...account.records.values()].filter((record) => record.seq > cursor).map(({ seq: _, ...change }) => change);
+    if (news.length === 0) for (const change of changes) put(account, change);
+    return reply(200, { accepted: news.length === 0, cursor: account.seq, news, links: Object.keys(account.links) });
+  }
+  async function handle(url: string, init: RequestInit): Promise<Response> {
+    const path = `${init.method} ${new URL(url).pathname}`;
+    paths.push(path);
+    await state.wait;
+    if (state.fails !== null) return reply(state.fails);
+    const response = respond(path, init);
+    return path === state.failsAt?.path && (state.failsAt.nth -= 1) === 0 ? reply(503) : response;
   }
   return {
-    state, keys, paths, grants, handle,
-    names: () => [...records.values()].filter(({ kind, data }) => kind === 'beans' && data !== null).map(({ data }) => data!.name).sort(),
-    /** ほかの iPhone が豆を足した。 */
-    addBean: (name: string) => put({
-      uid: String(state.seq).padStart(32, '0'), kind: 'beans', editedAt: 1,
+    state, keys, paths, grants, handle, accounts, accountFor,
+    names: () => [...accounts.values()].flatMap(({ records }) => [...records.values()]).filter(({ kind, data }) => kind === 'beans' && data !== null).map(({ data }) => data!.name).sort(),
+    /** ほかの iPhone が、provider の相手が入るアカウントに豆を足した。 */
+    addBean: (name: string, provider: Provider = 'google') => put(accountFor(provider).account, {
+      uid: sha256(name).slice(32), kind: 'beans', editedAt: 1,
       data: { name, roaster: ' ', country: null, region: '', farm: '', variety: '', process: null, roast: null, price_jpy: null, notes: '', created_at: 1, updated_at: 1 },
     }),
   };
@@ -166,7 +209,7 @@ describe('ログインと同期', () => {
     expect(await beans()).toEqual(['ケニア', 'ブラジル']);
     expect(server.names()).toEqual(['ケニア', 'ブラジル']);
     expect(imported).toHaveBeenCalledTimes(1);
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'google', unsent: 0, beans: 2, syncedAt: expect.any(Number) });
+    expect(app.account.currentAccount()).toMatchObject({ links: ['google'], unsent: 0, beans: 2, syncedAt: expect.any(Number) });
     const [key] = server.keys;
     expect([...phone.keychain.values()]).toEqual([key]);
     expect(JSON.stringify(await phone.db.all('SELECT * FROM sync_state'))).not.toContain(key);
@@ -284,7 +327,7 @@ describe('断られたとき', () => {
     server.keys.clear();
     app.activate();
     await settle();
-    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントが削除されています'));
+    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントを削除したか'));
     expect(signedIn()).toBe(false);
     expect(phone.keychain.size).toBe(0);
     expect(await beans()).toEqual(['ケニア']);
@@ -371,7 +414,7 @@ describe('ログアウトとアカウントの削除', () => {
     await app.account.signIn('google');
     server.keys.clear();
     expect(await app.account.deleteAccount()).toBe(false);
-    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントが削除されています'));
+    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントを削除したか'));
     expect(signedIn()).toBe(false);
   });
 
@@ -401,8 +444,8 @@ describe('Apple のログイン', () => {
 
   it('引換コードだけを送り、利用者の番号は iPhone の保管場所だけに置いて、ログアウトで消す', async () => {
     expect(server.grants).toEqual([{ provider: 'apple', code: 'apple-code' }]);
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'apple', unsent: 0, beans: 1 });
-    expect([...phone.keychain.values()].sort()).toEqual([[...server.keys][0], 'apple-user']);
+    expect(app.account.currentAccount()).toMatchObject({ links: ['apple'], unsent: 0, beans: 1 });
+    expect([...phone.keychain.values()].sort()).toEqual(['apple-user', [...server.keys][0]].sort());
     expect(JSON.stringify(await phone.db.all('SELECT * FROM sync_state'))).not.toContain('apple-user');
     await app.account.signOut();
     expect(phone.keychain.size).toBe(0);
@@ -410,7 +453,7 @@ describe('Apple のログイン', () => {
 
   it.each([['続いている', AUTHORIZED], ['iPhone が知らない', NOT_FOUND]])('「Apple でサインイン」が%sなら、何も聞かずに同期する', async (_, state) => {
     phone.appleState = state;
-    server.addBean('ブラジル');
+    server.addBean('ブラジル', 'apple');
     await launch();
     expect(app.confirm).not.toHaveBeenCalled();
     expect(await beans()).toEqual(['ケニア', 'ブラジル']);
@@ -492,7 +535,211 @@ describe('Apple のログイン', () => {
     phone.appleState = REVOKED;
     await launch();
     expect(app.confirm).not.toHaveBeenCalled();
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'google' });
+    expect(app.account.currentAccount()).toMatchObject({ links: ['google'] });
+  });
+});
+
+describe('紐付け', () => {
+  const linksOf = () => app.account.currentAccount()!.links;
+  /** 別の iPhone で、provider のアカウントに豆を入れてある。 */
+  const beansIn = (provider: Provider) => [...server.accountFor(provider).account.records.values()].filter(({ kind }) => kind === 'beans').map(({ data }) => data?.name).sort();
+
+  it.each<[Provider, Provider]>([['google', 'apple'], ['apple', 'google']])('%s でログイン中に %s を紐付けると、別々だった記録が 1 つになり、どちらでも同じアカウントに入る', async (mine, other) => {
+    server.addBean('ブラジル', other);
+    await app.db.createBean(bean('ケニア'));
+    await app.account.signIn(mine);
+    const key = phone.keychain.get('accountKey');
+    const imported = jest.fn();
+    app.imports.onImported(imported);
+    expect(await app.account.link(other)).toBe(true);
+    await settle();
+    expect(imported).toHaveBeenCalled();
+    expect(await beans()).toEqual(['ケニア', 'ブラジル']);
+    expect(beansIn(mine)).toEqual(['ケニア', 'ブラジル']);
+    expect(server.accountFor(other).name).toBe(server.accountFor(mine).name);
+    expect(server.accounts.size).toBe(1);
+    expect([...linksOf()].sort()).toEqual(['apple', 'google']);
+    expect([phone.keychain.get('accountKey'), phone.keychain.get('appleUser'), [...server.keys]]).toEqual([key, 'apple-user', [key]]);
+    await launch();
+    expect([...linksOf()].sort()).toEqual(['apple', 'google']);
+  });
+
+  it('いちども使っていない相手なら、記録をやり取りし直さずに紐付ける', async () => {
+    await app.db.createBean(bean('ケニア'));
+    await app.account.signIn('google');
+    server.paths.length = 0;
+    expect(await app.account.link('apple')).toBe(true);
+    await settle();
+    expect(server.paths).toEqual(['POST /api/session', 'POST /api/sync', 'POST /api/sync', 'POST /api/links', 'DELETE /api/session', 'POST /api/sync']);
+    expect(app.account.currentAccount()).toMatchObject({ links: ['google', 'apple'], unsent: 0, beans: 1 });
+  });
+
+  it('ほかの iPhone で紐付けたり外したりしたことは、次の同期で分かる', async () => {
+    await app.account.signIn('google');
+    const { account } = server.accountFor('google');
+    account.links.apple = NAMES.apple;
+    app.activate();
+    await settle();
+    expect(linksOf()).toEqual(['google', 'apple']);
+    expect(app.confirm).not.toHaveBeenCalled();
+    delete account.links.apple;
+    app.activate();
+    await settle();
+    expect(linksOf()).toEqual(['google']);
+  });
+
+  it('相手の画面でやめると、何も変わらない', async () => {
+    await app.account.signIn('apple');
+    const { length } = server.paths;
+    app.askGoogle.mockResolvedValue(null);
+    expect(await app.account.link('google')).toBe(false);
+    expect(server.paths).toHaveLength(length);
+  });
+
+  // 同期は、1 回目がいまのアカウントの確かめ、2 回目が相手のアカウントからの受け取り、3 回目がいまのアカウントからの受け取り、4 回目がいまのアカウントへの送信
+  it.each([['POST /api/session', 1], ['POST /api/sync', 1], ['POST /api/sync', 2], ['POST /api/sync', 3], ['POST /api/sync', 4], ['POST /api/links', 1]])('%s の %i 回目の返事が届かなければ例外で、ログインしたまま、どちらの記録も残る。開き直してやり直すと終わる', async (path, nth) => {
+    server.addBean('ブラジル', 'apple');
+    await app.db.createBean(bean('ケニア'));
+    await app.account.signIn('google');
+    server.state.failsAt = { path, nth };
+    await expect(app.account.link('apple')).rejects.toThrow('503');
+    server.state.failsAt = null;
+    expect(signedIn()).toBe(true);
+    expect(new Set(server.names())).toEqual(new Set(['ケニア', 'ブラジル']));
+    await launch();
+    expect(await app.account.link('apple')).toBe(true);
+    await settle();
+    expect(await beans()).toEqual(['ケニア', 'ブラジル']);
+    expect(beansIn('google')).toEqual(['ケニア', 'ブラジル']);
+    expect(server.accountFor('apple').name).toBe(server.accountFor('google').name);
+    expect([...linksOf()].sort()).toEqual(['apple', 'google']);
+    expect(phone.keychain.get('appleUser')).toBe('apple-user');
+    expect(server.keys.size).toBe(1);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['すべてのデータを消去', async () => { await app.db.clearAll(); }],
+    ['ログアウト', () => app.account.signOut()],
+  ])('いまのアカウントへ送り終える前に%sをすると、まとめずに終わり、相手のアカウントの記録は残る', async (_, leave) => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    const { handle } = server;
+    let syncs = 0;
+    server.handle = async (url, init) => {
+      // 3 回目は、相手のアカウントの記録を取り込んだあとの、いまのアカウントとの同期
+      if (url.endsWith('api/sync') && (syncs += 1) === 3) await leave();
+      return handle(url, init);
+    };
+    await expect(app.account.link('apple')).rejects.toThrow();
+    expect(server.paths).not.toContain('POST /api/links');
+    expect(beansIn('apple')).toEqual(['ブラジル']);
+  });
+
+  it('紐付ける相手が別の相手とも紐付いていれば、記録を取り込まずに、そのことを知らせて false', async () => {
+    server.addBean('ブラジル', 'apple');
+    server.accountFor('apple').account.links.google = 'another';
+    await app.account.signIn('google');
+    expect(await app.account.link('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('この Apple は、別の Google と紐付いています。'));
+    expect(await beans()).toEqual([]);
+    expect(linksOf()).toEqual(['google']);
+    expect(phone.keychain.has('appleUser')).toBe(false);
+  });
+
+  it('ほかの iPhone で別の Apple を紐付けていれば、記録を取り込まずに、そのことを知らせて false', async () => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    server.accountFor('google').account.links.apple = 'another';
+    expect(await app.account.link('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('もう別の Apple が紐付いています。'));
+    expect([await beans(), beansIn('google'), beansIn('apple')]).toEqual([[], [], ['ブラジル']]);
+    expect(linksOf()).toEqual(['google', 'apple']);
+    expect(phone.keychain.has('appleUser')).toBe(false);
+  });
+
+  it('計測中なら、相手の記録を取り込まずに、そのことを知らせて false。終わってからやり直せる', async () => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    const release = app.imports.holdImport();
+    expect(await app.account.link('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('味わいを書き終えてから'));
+    expect([await beans(), beansIn('apple'), linksOf()]).toEqual([[], ['ブラジル'], ['google']]);
+    release();
+    expect(await app.account.link('apple')).toBe(true);
+    expect(await beans()).toEqual(['ブラジル']);
+  });
+
+  it('紐付けている間に保存したものは、紐付けたあとに送る', async () => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    let release = () => {};
+    server.state.wait = new Promise((resolve) => { release = resolve; });
+    const linking = app.account.link('apple');
+    await app.db.createBean(bean('ケニア'));
+    app.activate();
+    await settle();
+    release();
+    expect(await linking).toBe(true);
+    await settle();
+    expect(beansIn('google')).toEqual(['ケニア', 'ブラジル']);
+    expect(app.account.currentAccount()).toMatchObject({ unsent: 0 });
+  });
+
+  it('片方を外すと、ログインしたまま、もう片方だけになる。Apple を外すと、利用者の番号も iPhone から消し、止められたと知らされても何もしない', async () => {
+    await app.db.createBean(bean('ケニア'));
+    await app.account.signIn('apple');
+    await app.account.link('google');
+    phone.appleState = REVOKED;
+    const unlinking = app.account.unlink('apple');
+    app.revoke();
+    expect(await unlinking).toBe(true);
+    await settle();
+    expect(linksOf()).toEqual(['google']);
+    expect(phone.keychain.has('appleUser')).toBe(false);
+    expect(signedIn()).toBe(true);
+    expect([app.inform.mock.calls, app.confirm.mock.calls]).toEqual([[], []]);
+    await expect(app.account.unlink('google')).rejects.toThrow('最後の 1 つは外せません');
+    expect(linksOf()).toEqual(['google']);
+    expect(server.names()).toEqual(['ケニア']);
+  });
+
+  it('外そうとしたアカウントがもうなければ、そのことを知らせてログアウトする', async () => {
+    await app.account.signIn('google');
+    await app.account.link('apple');
+    server.keys.clear();
+    expect(await app.account.unlink('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.any(String));
+    expect(signedIn()).toBe(false);
+  });
+
+  it('「Apple でサインイン」が止められても、Google も紐付いていれば、何も変えず、ログインしたまま同期を続ける', async () => {
+    await app.account.signIn('apple');
+    await app.account.link('google');
+    phone.appleState = REVOKED;
+    server.addBean('ブラジル');
+    app.revoke();
+    await settle();
+    await launch();
+    expect([app.inform.mock.calls, app.confirm.mock.calls]).toEqual([[], []]);
+    expect(linksOf()).toEqual(['apple', 'google']);
+    expect(await beans()).toEqual(['ブラジル']);
+  });
+
+  it('ほかの iPhone で紐付けた Apple だけが残っていれば、この iPhone では止められているかを確かめられないので、聞かずに同期する', async () => {
+    await app.account.signIn('google');
+    Object.assign(server.accountFor('google').account, { links: { apple: 'another' } });
+    phone.appleState = REVOKED;
+    for (let turn = 0; turn < 2; turn += 1) await launch();
+    expect(linksOf()).toEqual(['apple']);
+    expect(app.confirm).not.toHaveBeenCalled();
+  });
+
+  it('アカウントを削除すると、どちらの相手でログインしても、空のアカウントから始まる', async () => {
+    await app.db.createBean(bean('ケニア'));
+    await app.account.signIn('google');
+    await app.account.link('apple');
+    expect(await app.account.deleteAccount()).toBe(true);
+    expect([server.accounts.size, server.keys.size, phone.keychain.size]).toEqual([0, 0, 0]);
   });
 });
 

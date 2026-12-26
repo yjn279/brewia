@@ -15,6 +15,8 @@ type Grant =
   | { provider: 'google'; code: string; codeVerifier: string; redirectUri: string }
   | { provider: 'apple'; code: string };
 
+export type Provider = Grant['provider'];
+
 // user は、相手の名前と、相手が付けた利用者の番号。appleRefreshToken は、アカウントの削除を Apple へ伝えるための値で、Google なら null。
 export type Identity = { user: string; appleRefreshToken: string | null };
 

@@ -15,6 +15,8 @@ final class FakeServer {
     private var records: [(seq: Int, change: [String: Any])] = []
     private var lastSeq = 0
     private var syncs = 0
+    // アカウントに紐付いている相手。テストで画面を開けるのは Google だけなので、はじめは Google だけ。
+    private var linked = ["google"]
 
     /// false のあいだは、どの求めにも失敗を返す。
     var isUp: Bool {
@@ -27,6 +29,12 @@ final class FakeServer {
 
     /// ログイン中の iPhone の数。
     var logins: Int { queue.sync { keys.count } }
+
+    /// アカウントに紐付いている相手。ほかの iPhone で紐付けたり外したりしたことにするときは、ここを替える。
+    var links: [String] {
+        get { queue.sync { linked } }
+        set { queue.sync { linked = newValue } }
+    }
 
     /// これまでに受けた同期の数。
     var synced: Int { queue.sync { syncs } }
@@ -136,7 +144,9 @@ final class FakeServer {
         switch (request.method, request.url.path) {
         case ("DELETE", "/api/session"): keys.removeAll { $0 == key }
         case ("DELETE", "/api/account"): eraseAll()
-        case ("POST", "/api/sync"): return sync(request)
+        case ("POST", "/api/sync"): return sync(request, by: String(key))
+        case ("POST", "/api/links"): return link(request)
+        case ("DELETE", _) where request.url.path.hasPrefix("/api/links/"): return unlink(String(request.url.path.dropFirst("/api/links/".count)), by: String(key))
         default: return Response(status: "404 Not Found")
         }
         return Response()
@@ -161,25 +171,44 @@ final class FakeServer {
         """)
     }
 
-    /// 引換コードと一緒に届いた verifier が、画面を開いたときの challenge のもとでなければ断る。
+    /// 引換コードと一緒に届いた verifier が、画面を開いたときの challenge のもとでなければ断る。Google が紐付いていなければ、記録のない別のアカウント（鍵が b で始まる）に入る。
     private func logIn(_ request: Request) -> Response {
         let verifier = request.json["codeVerifier"] as? String ?? ""
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         guard request.json["code"] as? String == challenge else { return Response(status: "401 Unauthorized") }
         issuedKeys += 1
-        let key = String(repeating: "a", count: 64) + "." + String(format: "%043d", issuedKeys)
+        let key = String(repeating: linked.contains("google") ? "a" : "b", count: 64) + "." + String(format: "%043d", issuedKeys)
         keys.append(key)
         return .json(["key": key])
     }
 
-    private func sync(_ request: Request) -> Response {
+    private func sync(_ request: Request, by key: String) -> Response {
+        if key.hasPrefix("b") { return .json(["accepted": true, "cursor": 0, "news": [], "links": ["google"]] as [String: Any]) }
         syncs += 1
         let cursor = request.json["cursor"] as! Int
         guard cursor <= lastSeq else { return Response(status: "400 Bad Request") }
         let news = records.filter { $0.seq > cursor }.map(\.change)
         if news.isEmpty { (request.json["changes"] as! [[String: Any]]).forEach(put) }
-        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news] as [String: Any])
+        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news, "links": linked] as [String: Any])
+    }
+
+    /// 記録のない別のアカウントの Google を紐付け、そのアカウントの鍵を無効にする。
+    private func link(_ request: Request) -> Response {
+        let other = request.json["key"] as! String
+        guard other.hasPrefix("b"), keys.contains(other), request.json["cursor"] as! Int == 0 else { return Response(status: "400 Bad Request") }
+        keys.removeAll { $0 == other }
+        linked.append("google")
+        return Response()
+    }
+
+    /// 外すと、key のほかの鍵は無効になる。
+    private func unlink(_ provider: String, by key: String) -> Response {
+        guard linked.contains(provider) else { return Response() }
+        guard linked.count > 1 else { return Response(status: "409 Conflict") }
+        linked.removeAll { $0 == provider }
+        keys = [key]
+        return Response()
     }
 
     private func put(_ change: [String: Any]) {
@@ -192,5 +221,6 @@ final class FakeServer {
         keys = []
         records = []
         lastSeq = 0
+        linked = ["google"]
     }
 }
