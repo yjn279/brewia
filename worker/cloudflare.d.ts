@@ -1,6 +1,7 @@
 // Workers の実行環境が持つモジュールのうち、使うものだけの型。
 declare module 'cloudflare:workers' {
   export type DurableObjectState = {
+    id: { name?: string };
     storage: {
       kv: {
         get<T>(key: string): T | undefined;
