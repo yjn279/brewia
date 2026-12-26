@@ -6,7 +6,7 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#FFFCF8',
-  // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
+  // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
   surface: '#F4EDE3',
   surfacePressed: '#E9DFD1',
   text: '#2B1A11',
@@ -18,7 +18,7 @@ const lightColors = {
   selectedMuted: '#CDBCAE',
   accent: '#AD4C18',
   onAccent: '#FFF8F0',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、これまでの味わいの、いちばんうすいます。
   accentSurface: '#FAE8DB',
   accentFaint: '#E5BFA4',
   disabledSurface: '#EFE6DB',
@@ -172,10 +172,10 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの図の大きさ（pt）。side は一辺、most はいちばん多く選んだ味わいの丸の直径。一度も選んでいない場所は、味わいの図と同じ点（tasteMap の point）。
-  tasteHistory: { side: 300, most: 56 },
-  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。history は、これまでの味わいの印の丸の直径。
-  tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8, history: { least: 2.5, most: 5.5 } },
+  // これまでの味わいの大きさ（pt）。tile はますの一辺、markCorner は、一覧の小さな印の、外側でない角の丸み。
+  tasteHistory: { tile: 72, markCorner: 1.5 },
+  // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
+  tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },

@@ -1,5 +1,5 @@
 import { themes } from '../theme/tokens';
-import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteFromCell, tastePlane, validateTaste, TASTE_INDICES, type TasteValue } from './taste';
+import { describeHistory, describeTaste, historyLevel, HISTORY_LEVELS, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteFromCell, tastePlane, validateTaste, TASTE_INDICES, type TasteValue } from './taste';
 
 describe('味わいの格子座標', () => {
   it.each([
@@ -52,7 +52,7 @@ describe('味わいの言い表し方', () => {
   });
 });
 
-const { tasteHistory, tasteMap, tasteMark, size, space, typography } = themes.light;
+const { tasteMap, tasteMark, size, space, typography } = themes.light;
 
 // side は面の一辺、scale は軸の言葉の拡大の倍率。
 const planeAt = (side: number, scale: number) => {
@@ -124,8 +124,8 @@ describe('丸の中の名前', () => {
 });
 
 describe('味わいの小さな印', () => {
-  it.each([['選んだ丸', tasteMark.disc], ['これまでの味わいの丸', tasteMark.history.most]])('%s が、角の丸い地からはみ出さない', (_, disc) => {
-    const { side, radius, centers } = tasteMark;
+  it('丸が、角の丸い地からはみ出さない', () => {
+    const { side, radius, centers, disc } = tasteMark;
     expect(centers[1]).toBe(side / 2);
     expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(0);
     expect(centers[2] + disc / 2).toBeLessThanOrEqual(side);
@@ -137,25 +137,24 @@ describe('味わいの小さな印', () => {
     expect(half - (centers[2] - centers[1]) - disc / 2).toBeGreaterThanOrEqual(2);
     expect(half).toBeLessThan(side / 2);
   });
-
-  it('これまでの味わいの丸は、隣どうしで重ならない', () => {
-    expect(tasteMark.centers[1] - tasteMark.centers[0]).toBeGreaterThan(tasteMark.history.most);
-  });
 });
 
 describe('これまでの味わい', () => {
   const at = (strength: number, bias: number, count: number) => ({ taste: { strength, bias }, count });
   const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
 
-  it('丸の面積は、選んだ回数に比例して点より大きくなり、いちばん多い味わいで most になる', () => {
-    const sizes = { least: 8, most: 56 };
-    expect(historySize(sizes, counts, { strength: 1, bias: -1 })).toBe(56);
-    expect(historySize(sizes, counts, { strength: 0, bias: 0 })).toBeCloseTo(8 + 48 * Math.sqrt(3 / 5));
-    expect(historySize(sizes, counts, { strength: 1, bias: 1 })).toBe(8);
-    expect(historySize(sizes, [], { strength: 0, bias: 0 })).toBe(8);
+  // いちばん多い所が most 回のとき、count 回選んだ所の段。
+  const levelOf = (count: number, most: number) => historyLevel([at(1, 1, most), ...(count > 0 ? [at(0, 0, count)] : [])], { strength: 0, bias: 0 });
+  it.each([
+    [0, 9, 0], [1, 9, 1], [2, 9, 1], [3, 9, 2], [5, 9, 2], [6, 9, 3], [8, 9, 3], [9, 9, 4],
+    [1, 1, 4], [1, 2, 2], [1, 3, 2], [2, 3, 3], [1, 100, 1], [33, 100, 1], [34, 100, 2], [66, 100, 2], [67, 100, 3], [99, 100, 3],
+  ])('%s 回（いちばん多い所は %s 回）の濃さは、段 %s', (count, most, level) => {
+    expect(levelOf(count, most)).toBe(level);
   });
-  it('いちばん大きい丸が並んでも、重ならず、味わいの図の丸より大きくならない', () => {
-    expect(tasteHistory.most).toBeLessThanOrEqual(planeAt(tasteHistory.side, 1).disc);
+  it('1 回だけ選んだ人は、その 1 か所だけがいちばん濃く、一度も選んでいなければ、どこも 0', () => {
+    const cells = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => tasteFromCell(row, column)));
+    expect(cells.map((taste) => historyLevel([at(1, -1, 1)], taste))).toEqual([HISTORY_LEVELS, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(cells.map((taste) => historyLevel([], taste))).toEqual(cells.map(() => 0));
   });
   it('多い順に、回数を添えて読み上げる', () => {
     expect(describeHistory(counts)).toBe('濃い、酸味が 5 回、どちらもちょうどいいが 3 回、薄いが 1 回');
