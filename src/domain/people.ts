@@ -29,3 +29,10 @@ export const isNameTaken = (others: readonly Pick<Person, 'name'>[], label: stri
 /** 画面に出る名前が label と同じ人が others にいれば、その誤り。 */
 export const sameNameIssue = (others: readonly Person[], label: string): InputIssue | null =>
   isNameTaken(others, label) ? { text: '同じ名前', spoken: `「${label}」はすでにいます。` } : null;
+
+/** 欄に打った名前 typed を閉じたときに、保存する名前。変わっていないか、保存できない名前（ほかの人と同じ名前か、自分のほかは空の名前）なら null。 */
+export function nameToSave(typed: string, person: Person, others: readonly Person[]): string | null {
+  const name = typed.trim();
+  if (name === person.name || (name === '' && person.id !== SELF_ID)) return null;
+  return sameNameIssue(others, personLabel({ name })) === null ? name : null;
+}

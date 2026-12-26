@@ -182,7 +182,7 @@ export default function TimerScreen() {
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
       header={<Fade key={round} appears={appears}>
-        <Header menu {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
+        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
         {!finished && (
           <View style={{ paddingHorizontal: theme.space.edge }}>
             <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}

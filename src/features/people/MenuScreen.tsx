@@ -1,0 +1,110 @@
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
+import { router } from 'expo-router';
+import { AppText, Blank, Button, ListRow, PolicyRow, Screen, TasteHistoryMark } from '@/components';
+import { confirm, failed } from '@/components/dialog';
+import { notifyImported } from '@/components/imports';
+import { usePageLoad } from '@/components/TabPager';
+import { describeHistory } from '@/components/taste';
+import { forgetTips, resetTips } from '@/components/tips';
+import { clearAll, listBeans, listBrews, listPeople, listPresets, loadTimerSession } from '@/db';
+import { personOf, SELF_ID } from '@/domain/people';
+import type { Person } from '@/domain/types';
+import { signOut, useAccount } from '@/features/account/account';
+import { AccountCell } from '@/features/account/AccountCell';
+import { useTheme } from '@/theme';
+import { PersonPart } from './PersonPart';
+
+// data は、すべてのデータの消去で消えるものの言い表し。
+type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
+
+// メニュー。自分の名前とログイン、これまでの味わい、一緒に飲む人の一覧、使い方、プライバシーポリシー、すべてのデータの消去。
+export default function MenuScreen() {
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+
+  // 読み直しのあいだは、前の内容を出したままにする。
+  const load = useCallback(async () => {
+    try {
+      const [people, beans, brews, presets, session] = await Promise.all([listPeople(), listBeans(), listBrews(), listPresets(), loadTimerSession()]);
+      const data = [
+        beans.length > 0 && `豆 ${beans.length} 件`, brews.length > 0 && `記録 ${brews.length} 件`, presets.length > 0 && `プリセット ${presets.length} 件`, session !== null && '計測中の状態',
+        people.length > 1 && `一緒に飲む人 ${people.length - 1} 人`, personOf(people, SELF_ID).name !== '' && '自分の名前',
+      ].filter((item) => item !== false);
+      setState({ status: 'ready', people, data });
+    } catch (cause) {
+      console.error('メニューを読み込めませんでした。', cause);
+      setState({ status: 'error' });
+    }
+  }, []);
+  usePageLoad(useCallback(() => { void load(); }, [load]));
+
+  const broken = state.status === 'error';
+  return (
+    <Screen edges={['top', 'left', 'right']} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+      {state.status !== 'ready' ? <Blank message={broken ? 'メニューを読み込めませんでした。' : undefined} /> : <Menu people={state.people} data={state.data} reload={load} />}
+    </Screen>
+  );
+}
+
+function Menu({ people, data, reload }: { people: Person[]; data: string[]; reload: () => Promise<void> }) {
+  const theme = useTheme();
+  const account = useAccount();
+  const others = people.filter(({ id }) => id !== SELF_ID);
+  const [busy, setBusy] = useState(false);
+  // 消去した回数。消去すると名前の欄を作り直し、保存できずに残っている名前も消す。
+  const [clears, setClears] = useState(0);
+
+  // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。味わいを書いている途中なら、抽出の確定へ移る。
+  const showTips = () => {
+    if (busy) return;
+    resetTips();
+    router.dismissTo('/');
+  };
+  // 終えると、隣のタブのページにも読み直させ、スワイプの途中で消えた記録を見せない。
+  async function clear() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // 吹き出しの印を先に消す。印だけが消えても、次の読み込みで決め直すだけで、データは失わない。
+      await forgetTips();
+      await clearAll();
+      await signOut();
+      setClears((count) => count + 1);
+      notifyImported();
+    } catch (cause) {
+      failed('消去できませんでした', 'データはそのままです。もう一度消去してください。', cause);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const cleared = data.join('、');
+  const confirmClear = () => confirm({
+    title: 'すべてのデータを消去しますか？',
+    message: account === null ? `${cleared}を消去します。元に戻すことはできません。`
+      : `この iPhone から${cleared}を消去し、ログアウトします。サーバーの記録は残り、ログインすると戻ります。${account.unsent > 0 ? `まだ送っていない ${account.unsent} 件は戻りません。` : ''}`,
+    action: '消去する',
+    onConfirm: () => { void clear(); },
+  });
+
+  return (
+    <View style={{ gap: theme.space.xl }}>
+      <PersonPart key={clears} id={SELF_ID} people={people} disabled={busy} reload={reload}><AccountCell disabled={busy} /></PersonPart>
+      {others.length > 0 && (
+        <View style={{ gap: theme.space.sm }}>
+          <AppText variant="caption" tone="textMuted" accessibilityRole="header">一緒に飲む人</AppText>
+          <View>
+            {others.map((other) => (
+              <ListRow key={other.id} title={other.name} trailing={<TasteHistoryMark counts={other.counts} />}
+                accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
+            ))}
+          </View>
+        </View>
+      )}
+      <View>
+        <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
+        <PolicyRow />
+      </View>
+      {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
+    </View>
+  );
+}

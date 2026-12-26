@@ -10,7 +10,7 @@ import { useScreenFocus } from './Screen';
 const MAX_LENGTH = 200;
 const MEMO_MAX_LENGTH = 5000;
 
-type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'onBlur' | 'accessibilityLabel' | 'accessibilityHint'> & {
+type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSubmitEditing' | 'editable' | 'onFocus' | 'onBlur' | 'accessibilityLabel' | 'accessibilityHint'> & {
   // label は面の上に出す名前。読み上げの名前を変えるときは accessibilityLabel を渡す。
   label: string;
   value: string;
@@ -34,7 +34,7 @@ type TextFieldProps = Pick<TextInputProps, 'inputMode' | 'returnKeyType' | 'onSu
 // 文字を入れる面。名前の下に値を置き、空で入力中でなければ「-」を出す。長い値は折り返して全体を見せ、メモのほかは改行を入れない。
 // 面のどこを押しても入力が始まり、メモのほかは値の末尾から続けて書ける。
 // 末尾から書けるように、入力していない欄を押した指は、面が受け取って文字の欄を選ぶ。文字の欄に直に届くと、iOS がカーソルを押した位置に置き、末尾へ動かす指示が効かないことがある。
-export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, fromPhoto = false, action, revealRange, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
+export function TextField({ label, value, onChangeText, memo = false, unit, required = false, error, fromPhoto = false, action, revealRange, onFocus, onBlur, accessibilityLabel = label, accessibilityHint, ...props }: TextFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
@@ -74,7 +74,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         maxFontSizeMultiplier={theme.maxFontScale[variant]}
         selectionColor={theme.colors.text}
         keyboardAppearance={theme.scheme}
-        onFocus={() => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); }}
+        onFocus={(event) => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
         onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={{
           flexGrow: 1, minHeight: theme.size.field,
