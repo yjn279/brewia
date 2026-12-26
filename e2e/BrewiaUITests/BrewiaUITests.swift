@@ -2975,6 +2975,41 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// ライセンスの画面を、アプリの外からのリンクで開き、終わりまで送ってから、山形かスワイプでタブへ戻る。はじめと、同じ文の部品をまとめた所と、終わりを、明るい表示と暗い表示で撮る。
+    /// JavaScript の部品、iOS の部品、React Native とほかの部品に組み込み済みの部品の、どれの名前もある。
+    func testLicenses() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("licenses-\(name)-\(look)")
+            }
+            app.open(URL(string: "brewia://licenses")!)
+            capture("top", showing: element("@babel/runtime"))
+            reveal(element(containing: "expo-sqlite"))
+            capture("group", showing: element(containing: "expo-sqlite"))
+            for name in ["hermes-engine", "boost", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
+                let title = element(containing: name)
+                for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
+                XCTAssertTrue(title.exists, "\(name) がある")
+            }
+            // 終わりまで送ると、最後の部品の名前の位置が変わらなくなる。
+            let last = element("whatwg-url-minimum")
+            waitUntil("終わりまで送る", timeout: 120) {
+                let before = last.frame
+                app.swipeUp(velocity: .fast)
+                return last.frame == before
+            }
+            capture("end", showing: last)
+            if look == "light" { tap("戻る") } else { swipeBack(from: last) }
+            settled(button("開始"))
+        }
+    }
+
     /// すべての吹き出しを、明るい表示と暗い表示で撮る。
     func testTipScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
