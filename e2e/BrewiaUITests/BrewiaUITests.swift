@@ -3102,7 +3102,7 @@ final class BrewiaUITests: AppTestCase {
             }
         }
         // 終わりまで送るのは、最大の文字では 5 分ほどかかるので、明るい表示だけにする。
-        for name in ["hermes-engine", "boost", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
+        for name in ["hermes-engine", "boost", "dtoa", "LLVH", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
             let title = element(containing: name)
             for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
             XCTAssertTrue(title.exists, "\(name) がある")
