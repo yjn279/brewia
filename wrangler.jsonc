@@ -2,6 +2,8 @@
   "name": "brewia",
   "compatibility_date": "2026-12-20",
   "main": "worker/index.ts",
+  "routes": [{ "pattern": "brewia.catenaria.dev", "custom_domain": true }],
+  "workers_dev": true,
   "assets": {
     "directory": "./site",
     "run_worker_first": ["/api/*", "/i", "/t"]

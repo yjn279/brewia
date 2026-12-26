@@ -1,7 +1,7 @@
 // サーバー（worker/）との通信の、共通の決まり。
 
 /** 公開ページとサーバーのある場所。画面のテスト（e2e/run.sh）は、ビルドのときに手元の偽のサーバーへ替える。 */
-export const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL ?? 'https://brewia.yjn279.workers.dev/';
+export const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL ?? 'https://brewia.catenaria.dev/';
 
 /** 通信。fetch と同じ形で、テストでは差し替える。 */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;

@@ -490,7 +490,7 @@ describe('入力ページ /i', () => {
   });
 
   it('共有したときに出る画像が、公開ページにある', () => {
-    expect(page).toContain('<meta property="og:image" content="https://brewia.yjn279.workers.dev/og.png">');
+    expect(page).toContain('<meta property="og:image" content="https://brewia.catenaria.dev/og.png">');
     expect(readFileSync(join(__dirname, '..', 'site', 'og.png')).subarray(1, 4).toString()).toBe('PNG');
   });
 
