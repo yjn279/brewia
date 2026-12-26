@@ -141,11 +141,14 @@ const icons = {
   increase: 'plus',
   back: 'chevron.left',
   choose: 'chevron.up.chevron.down',
+  expand: 'chevron.down',
+  collapse: 'chevron.up',
   filter: 'line.3.horizontal.decrease',
   preset: 'bookmark',
   edit: 'pencil',
   menu: 'person',
   photo: 'camera',
+  apple: 'apple.logo',
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -241,6 +241,10 @@ export async function link(provider: Provider): Promise<boolean> {
         await addLink(used, other, cursor, fetch);
       }
     } catch (cause) {
+      if (cause instanceof Held) {
+        inform(`${PROVIDER_NAMES[provider]} を紐付けられませんでした`, '計測中の一杯の味わいを書き終えてから、もう一度押してください。');
+        return false;
+      }
       // 鍵が使えないことは、どちらの鍵か分からないので、次の同期に任せる
       if (!(cause instanceof Refused) || cause.reason === 'signedOut') throw cause;
       await refuse(cause.reason);
@@ -260,14 +264,15 @@ async function moveRecords(used: string, other: string, provider: Provider): Pro
   await refresh();
   const { news, cursor, links } = await exchange(other, EVERYTHING, fetch);
   const name = PROVIDER_NAMES[provider];
+  const title = `${name} を紐付けられませんでした`;
   if (account?.links.includes(provider)) {
-    inform('紐付けられませんでした', `このアカウントには、もう別の ${name} が紐付いています。替えるときは、先にその ${name} を外してください。`);
+    inform(title, `このアカウントには、もう別の ${name} が紐付いています。替えるときは、先にその ${name} を外してください。`);
     return null;
   }
   const partner = links.find((linked) => linked !== provider);
   if (partner !== undefined) {
     const partnerName = PROVIDER_NAMES[partner];
-    inform('紐付けられませんでした', `この ${name} は、別の ${partnerName} と紐付いています。先に、その ${partnerName} でログインして、${name} を外してください。`);
+    inform(title, `この ${name} は、別の ${partnerName} と紐付いています。先に、その ${partnerName} でログインして、${name} を外してください。`);
     return null;
   }
   if (news.length > 0) {

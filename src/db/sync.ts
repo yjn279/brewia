@@ -22,8 +22,8 @@ export type Send = (request: SyncRequest) => Promise<SyncResponse>;
 /** ログインの相手。 */
 export type Provider = 'apple' | 'google';
 
-/** ログイン中の同期のようす。links は、アカウントに紐付いている相手で、provider はその 1 つ目。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
-export type SyncStatus = { provider: Provider; links: Provider[]; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
+/** ログイン中の同期のようす。links は、アカウントに紐付いている相手で、必ず 1 つ以上ある。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
+export type SyncStatus = { links: Provider[]; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
 
 // data の形の版。記録に入る選択肢（生産国など）を足したら上げる。前の版のアプリは、知らない選択肢の入った豆を読むと一覧を出せないので、受け取る前にサーバーが断る。
 const FORMAT = 2;
@@ -234,14 +234,12 @@ export function createSync(db: Db) {
 
     /** 同期のようす。ログインしていなければ null。 */
     async status(): Promise<SyncStatus | null> {
-      const [{ cursor, providers, ...status }] = await db.all<Omit<SyncStatus, 'provider' | 'links'> & { cursor: number | null; providers: string }>(`
+      const [{ cursor, providers, ...status }] = await db.all<Omit<SyncStatus, 'links'> & { cursor: number | null; providers: string }>(`
         SELECT cursor, provider AS providers, synced_at AS syncedAt,
           (SELECT COUNT(DISTINCT CASE kind WHEN 'tastes' THEN substr(uid, 1, 32) ELSE uid END) FROM sync_records AS record WHERE ${UNSENT}) AS unsent,
           ${['beans', 'brews', 'presets'].map((kind) => `(SELECT COUNT(*) FROM sync_records WHERE kind = '${kind}' AND on_server = 1 AND (deleted = 0 OR sent = 0)) AS ${kind}`).join(', ')}
         FROM sync_state`);
-      if (cursor === null) return null;
-      const links = providers.split(',') as Provider[];
-      return { ...status, provider: links[0], links };
+      return cursor === null ? null : { ...status, links: providers.split(',') as Provider[] };
     },
 
     /** 次に送る内容。上限までを、指される種類から順に入れる。ログインしていなければ null。 */

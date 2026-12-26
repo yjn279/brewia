@@ -12,10 +12,10 @@ import { clearAll, listBeans, listBrews, listPeople, listPresets, loadTimerSessi
 import { personOf, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { signOut, useAccount } from '@/features/account/account';
-import { AccountCell } from '@/features/account/AccountCell';
+import { AccountPart } from '@/features/account/AccountPart';
 import { useTheme } from '@/theme';
 import storeJson from '../../../store.config.json';
-import { PersonPart } from './PersonPart';
+import { PersonName, PersonTastes } from './PersonPart';
 
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
@@ -58,7 +58,7 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
   const stacked = useWindowDimensions().fontScale >= theme.layout.stackFontScale;
   const guests = people.filter(({ id }) => id !== SELF_ID);
   const [busy, setBusy] = useState(false);
-  // 消去した回数。消去すると名前の欄を作り直し、保存できずに残っている名前も消す。
+  // 消去した回数。消去すると名前とログインの欄を作り直し、保存できずに残っている名前を消し、開いた所を閉じる。
   const [clears, setClears] = useState(0);
 
   // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。味わいを書いている途中なら、抽出の確定へ移る。
@@ -95,7 +95,8 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
 
   return (
     <View style={{ gap: theme.space.xl }}>
-      <PersonPart key={clears} id={SELF_ID} people={people} disabled={busy} reload={reload}><AccountCell disabled={busy} /></PersonPart>
+      <AccountPart key={clears} disabled={busy}><PersonName id={SELF_ID} people={people} disabled={busy} reload={reload} /></AccountPart>
+      <PersonTastes counts={personOf(people, SELF_ID).counts} />
       {guests.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityRole="header">ゲスト</AppText>

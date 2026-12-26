@@ -739,9 +739,9 @@ describe('取り込みと送信', () => {
     await device.repo.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: strong }] });
     await device.login();
     // 自分、豆、抽出
-    expect(await device.status()).toEqual({ provider: 'google', links: ['google'], unsent: 3, syncedAt: null, beans: 0, brews: 0, presets: 0 });
+    expect(await device.status()).toEqual({ links: ['google'], unsent: 3, syncedAt: null, beans: 0, brews: 0, presets: 0 });
     await device.sync(server.handle);
-    const synced = { provider: 'google', links: ['google'], unsent: 0, syncedAt: expect.any(Number), beans: 1, brews: 1, presets: 0 };
+    const synced = { links: ['google'], unsent: 0, syncedAt: expect.any(Number), beans: 1, brews: 1, presets: 0 };
     expect(await device.status()).toEqual(synced);
     // 消したことを送るまでは、サーバーに残っている
     await device.repo.deleteBrew(brew.id);
@@ -756,7 +756,7 @@ describe('取り込みと送信', () => {
     const [server, device] = [createServer(), await loggedIn()];
     const links = ['google', 'apple'] as const;
     await device.sync((request) => ({ ...server.handle(request), links: [...links] }));
-    expect(await device.status()).toMatchObject({ provider: 'google', links });
+    expect(await device.status()).toMatchObject({ links });
     await device.sync(server.handle);
     expect(await device.status()).toMatchObject({ links: ['google'] });
   });

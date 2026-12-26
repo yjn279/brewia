@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { AppText, CellGroup, TasteHistory, TextField } from '@/components';
+import { AppText, TasteHistory, TextField } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
@@ -10,10 +10,9 @@ import { nameToSave, personLabel, personOf, sameNameIssue, SELF_ID } from '@/dom
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
 
-// メニューと、ゲストの画面に共通の、名前の欄と、これまでの味わい（1 度も選んでいなければ出さない）。children は、名前と同じ組に続ける欄。
+// メニューと、ゲストの画面に共通の、名前の欄。組（CellGroup）の中に置く。
 // 名前は、キーボードを閉じると保存する。ほかのタブや画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
-export function PersonPart({ id, people, disabled, reload, children }: { id: number; people: readonly Person[]; disabled: boolean; reload: () => Promise<void>; children?: ReactNode }) {
-  const { space } = useTheme();
+export function PersonName({ id, people, disabled, reload }: { id: number; people: readonly Person[]; disabled: boolean; reload: () => Promise<void> }) {
   const person = personOf(people, id);
   const others = people.filter((other) => other.id !== id);
   const self = id === SELF_ID;
@@ -46,18 +45,19 @@ export function PersonPart({ id, people, disabled, reload, children }: { id: num
   useFocusEffect(useCallback(() => () => Keyboard.dismiss(), []));
 
   return (
-    <>
-      <CellGroup>
-        <TextField label={self ? '自分の名前' : '名前'} value={shown} onChangeText={setTyped} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-          returnKeyType="done" large required={!self} editable={!disabled} error={issue ?? undefined} />
-        {children}
-      </CellGroup>
-      {person.counts.length > 0 && (
-        <View style={{ gap: space.sm }}>
-          <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
-          <TasteHistory counts={person.counts} />
-        </View>
-      )}
-    </>
+    <TextField label={self ? '自分の名前' : '名前'} value={shown} onChangeText={setTyped} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+      returnKeyType="done" large required={!self} editable={!disabled} error={issue ?? undefined} />
+  );
+}
+
+// メニューと、ゲストの画面に共通の、これまでの味わい。1 度も選んでいなければ出さない。
+export function PersonTastes({ counts }: Pick<Person, 'counts'>) {
+  const { space } = useTheme();
+  if (counts.length === 0) return null;
+  return (
+    <View style={{ gap: space.sm }}>
+      <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
+      <TasteHistory counts={counts} />
+    </View>
   );
 }

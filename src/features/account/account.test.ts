@@ -209,7 +209,7 @@ describe('ログインと同期', () => {
     expect(await beans()).toEqual(['ケニア', 'ブラジル']);
     expect(server.names()).toEqual(['ケニア', 'ブラジル']);
     expect(imported).toHaveBeenCalledTimes(1);
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'google', unsent: 0, beans: 2, syncedAt: expect.any(Number) });
+    expect(app.account.currentAccount()).toMatchObject({ links: ['google'], unsent: 0, beans: 2, syncedAt: expect.any(Number) });
     const [key] = server.keys;
     expect([...phone.keychain.values()]).toEqual([key]);
     expect(JSON.stringify(await phone.db.all('SELECT * FROM sync_state'))).not.toContain(key);
@@ -444,7 +444,7 @@ describe('Apple のログイン', () => {
 
   it('引換コードだけを送り、利用者の番号は iPhone の保管場所だけに置いて、ログアウトで消す', async () => {
     expect(server.grants).toEqual([{ provider: 'apple', code: 'apple-code' }]);
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'apple', unsent: 0, beans: 1 });
+    expect(app.account.currentAccount()).toMatchObject({ links: ['apple'], unsent: 0, beans: 1 });
     expect([...phone.keychain.values()].sort()).toEqual(['apple-user', [...server.keys][0]].sort());
     expect(JSON.stringify(await phone.db.all('SELECT * FROM sync_state'))).not.toContain('apple-user');
     await app.account.signOut();
@@ -535,7 +535,7 @@ describe('Apple のログイン', () => {
     phone.appleState = REVOKED;
     await launch();
     expect(app.confirm).not.toHaveBeenCalled();
-    expect(app.account.currentAccount()).toMatchObject({ provider: 'google' });
+    expect(app.account.currentAccount()).toMatchObject({ links: ['google'] });
   });
 });
 
@@ -640,7 +640,7 @@ describe('紐付け', () => {
     server.accountFor('apple').account.links.google = 'another';
     await app.account.signIn('google');
     expect(await app.account.link('apple')).toBe(false);
-    expect(app.inform).toHaveBeenCalledWith('紐付けられませんでした', expect.stringContaining('この Apple は、別の Google と紐付いています。'));
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('この Apple は、別の Google と紐付いています。'));
     expect(await beans()).toEqual([]);
     expect(linksOf()).toEqual(['google']);
     expect(phone.keychain.has('appleUser')).toBe(false);
@@ -651,10 +651,22 @@ describe('紐付け', () => {
     await app.account.signIn('google');
     server.accountFor('google').account.links.apple = 'another';
     expect(await app.account.link('apple')).toBe(false);
-    expect(app.inform).toHaveBeenCalledWith('紐付けられませんでした', expect.stringContaining('もう別の Apple が紐付いています。'));
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('もう別の Apple が紐付いています。'));
     expect([await beans(), beansIn('google'), beansIn('apple')]).toEqual([[], [], ['ブラジル']]);
     expect(linksOf()).toEqual(['google', 'apple']);
     expect(phone.keychain.has('appleUser')).toBe(false);
+  });
+
+  it('計測中なら、相手の記録を取り込まずに、そのことを知らせて false。終わってからやり直せる', async () => {
+    server.addBean('ブラジル', 'apple');
+    await app.account.signIn('google');
+    const release = app.imports.holdImport();
+    expect(await app.account.link('apple')).toBe(false);
+    expect(app.inform).toHaveBeenCalledWith('Apple を紐付けられませんでした', expect.stringContaining('味わいを書き終えてから'));
+    expect([await beans(), beansIn('apple'), linksOf()]).toEqual([[], ['ブラジル'], ['google']]);
+    release();
+    expect(await app.account.link('apple')).toBe(true);
+    expect(await beans()).toEqual(['ブラジル']);
   });
 
   it('紐付けている間に保存したものは、紐付けたあとに送る', async () => {
