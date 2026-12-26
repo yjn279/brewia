@@ -28,17 +28,24 @@ beforeAll(async () => {
   applePem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g)!.join('\n')}\n-----END PRIVATE KEY-----\n`;
 });
 
-// Google と Apple への通信は、偽の応答に差し替える。ログには何も書かない。
+// Google と Apple への通信は、偽の応答に差し替える。ログに書いてよいのは、失敗の記録（log.ts）の warn と error だけ。
+const REPORT_KEYS = ['route', 'kind', 'status', 'error'];
 let outside: jest.SpyInstance<Promise<Response>, [string, RequestInit]>;
 let logs: jest.SpyInstance[];
+let reports: jest.SpyInstance[];
 beforeEach(() => {
   jest.replaceProperty(expo.extra, 'googleClientId', GOOGLE_CLIENT_ID);
   outside = jest.spyOn(globalThis, 'fetch') as unknown as typeof outside;
   outside.mockRejectedValue(new Error('用意していない通信'));
-  logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => jest.spyOn(console, level));
+  logs = (['log', 'info', 'debug'] as const).map((level) => jest.spyOn(console, level));
+  reports = (['warn', 'error'] as const).flatMap((level) => jest.spyOn(console, level).mockImplementation(() => {}));
 });
 afterEach(() => {
   for (const log of logs) expect(log).not.toHaveBeenCalled();
+  for (const [line, ...rest] of reports.flatMap((report) => report.mock.calls)) {
+    expect(rest).toEqual([]);
+    expect(Object.keys(line).every((key) => REPORT_KEYS.includes(key))).toBe(true);
+  }
   jest.restoreAllMocks();
 });
 
@@ -383,7 +390,7 @@ describe('同期', () => {
       if (query.startsWith('INSERT') && ++writes === 3) throw new Error('書けない');
       return prepare.call(db, query);
     });
-    await expect(sync(env, key, 0, [bean(1), bean(2), bean(3)])).rejects.toThrow('書けない');
+    await expectEmpty(await sync(env, key, 0, [bean(1), bean(2), bean(3)]), 500);
     expect(await (await sync(env, key, 0)).json()).toEqual({ accepted: true, cursor: 0, news: [], links: ['google'] });
   });
 
@@ -870,7 +877,7 @@ describe('重なりと停止', () => {
     const world = await separate();
     let calls = 0;
     world.hooks.reach = async () => { if ((calls += 1) === 2) throw new Error('止まった'); };
-    await expect(signIn(world.env, apple())).rejects.toThrow('止まった');
+    await expectEmpty(await signIn(world.env, apple()), 500);
     expect(usedSlots(world.slots).sort()).toEqual([world.mine, world.other, world.third].map(accountOf).sort());
     expect(accountOf(await enter(world.env, apple()))).toBe(accountOf(world.other));
   });
@@ -881,7 +888,7 @@ describe('重なりと停止', () => {
       const { env, slots, hooks, mine } = world;
       let calls = 0;
       hooks.reach = async () => { if ((calls += 1) >= at) throw new Error('止まった'); };
-      const done = await acts[act](world).then(({ status }) => status, () => null);
+      const done = await acts[act](world).then(({ status }) => (status === 500 ? null : status));
       hooks.reach = async () => {};
       if (done === null) {
         expect(beansOf(slots.get(accountOf(mine))!)).toEqual([uid(1), uid(2)]);
@@ -893,5 +900,56 @@ describe('重なりと停止', () => {
       if (act === '紐付け') for (const grant of [google(), apple()]) expect(accountOf(await enter(env, grant))).toBe(accountOf(mine));
       if (done !== null) return;
     }
+  });
+});
+
+describe('失敗の記録', () => {
+  const [warn, error] = [() => reports[0], () => reports[1]];
+  const SECRET = 'SECRET-code-0123456789';
+
+  it('相手のサービスの失敗（502）は、道筋・種類・状態だけを記録し、例外の文・コード・URL は入らない', async () => {
+    const { env } = fake();
+    outside.mockRejectedValueOnce(new TypeError(`https://oauth2.googleapis.com/token?code=${SECRET} に届かない`));
+    const ip = '203.0.113.99';
+    await expectEmpty(await signIn(env, google({ code: SECRET }), ip), 502);
+    expect(error().mock.calls).toEqual([[{ route: 'sign_in', kind: 'failure', status: 502 }]]);
+    expect(warn()).not.toHaveBeenCalled();
+    expect(JSON.stringify(reports.map((report) => report.mock.calls))).not.toMatch(new RegExp(`${SECRET}|googleapis|${ip}|brewia.example`));
+  });
+
+  it('上限に当たったこと（429・413）を、warn に記録する', async () => {
+    const { env, slots } = fake();
+    const key = await login(env, '1');
+    slots.get(key.split('.')[0])!.size = 20 * 1024 * 1024 + 1;
+    await expectEmpty(await sync(env, key, 0, [bean(1)]), 413);
+    const ip = '203.0.113.98';
+    for (let i = 0; i < 60; i++) await call(env, 'POST', '/api/sync', { key, ip });
+    await expectEmpty(await call(env, 'POST', '/api/sync', { key, ip }), 429);
+    expect(warn().mock.calls).toEqual([
+      [{ route: 'sync', kind: 'limit', status: 413 }],
+      [{ route: 'sync', kind: 'limit', status: 429 }],
+    ]);
+    expect(error()).not.toHaveBeenCalled();
+  });
+
+  it('記録しない状態（200・204・400・401・404・409）は、何も書かない', async () => {
+    const { env } = fake();
+    const key = await login(env, '1');
+    await call(env, 'POST', '/api/sync', { key, body: 'x' });
+    await call(env, 'POST', '/api/sync', { key: `${key}x` });
+    await call(env, 'GET', '/api/nothing');
+    expect((await sync(env, key, 0)).status).toBe(200);
+    for (const report of reports) expect(report).not.toHaveBeenCalled();
+  });
+
+  it('想定外の例外は、型の名前だけを記録して 500 を返し、鍵・URL・文は入らない', async () => {
+    const key = `${'a'.repeat(64)}.${'B'.repeat(43)}`;
+    const env = fakeEnv({
+      SYNC_LIMITER: fakeLimiter(60),
+      ACCOUNTS: { getByName: () => { throw new RangeError(`置き場 ${key} が壊れた https://brewia.example/api/sync`); } },
+    });
+    await expectEmpty(await call(env, 'POST', '/api/sync', { key, ip: '203.0.113.97' }), 500);
+    expect(error().mock.calls).toEqual([[{ route: 'sync', kind: 'exception', status: 500, error: 'RangeError' }]]);
+    expect(JSON.stringify(error().mock.calls)).not.toMatch(/aaaa|BBBB|brewia|203\.0/);
   });
 });

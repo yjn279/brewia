@@ -8,6 +8,10 @@ jest.mock('cloudflare:workers', () => ({ DurableObject: class {} }), { virtual: 
 
 const root = join(__dirname, '..');
 
+beforeEach(() => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
 afterEach(() => {
   jest.restoreAllMocks();
 });
@@ -93,8 +97,8 @@ describe('wrangler.jsonc', () => {
     ]);
   });
 
-  it('ログを残さない', () => {
-    expect(config.observability.enabled).toBe(false);
+  it('リクエストごとの自動の記録は切り、自分で書く失敗の 1 行だけを残す', () => {
+    expect(config.observability).toEqual({ enabled: true, logs: { invocation_logs: false } });
   });
 });
 

@@ -4,6 +4,7 @@ import { type Account, type Partner, isCount, signpostOf } from './account';
 import invitePage from './i.html';
 import { type AppleKey, type Identity, identify, parseGrant, revokeApple } from './identity';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
+import { report, reportException } from './log';
 import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
 import inputPage from './t.html';
 
@@ -348,39 +349,52 @@ async function deleteAccount(request: Request, env: Env): Promise<Response> {
   return mine ? remove(mine, Object.values(mine.linked.links), env) : unauthorized();
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
-  const { pathname } = new URL(request.url);
-  if (pathname === '/i' && request.method === 'GET') return showInvitePage();
-  if (pathname === '/t' && request.method === 'GET') {
-    return new Response(inputPage, {
-      status: 200,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' },
-    });
-  }
-  if (pathname === '/api/invitations' && request.method === 'POST') return createInvite(request, env);
-  if (pathname === '/api/invitations/check' && request.method === 'POST') return checkInvite(request, env);
-  if (pathname === '/api/invitations/answer' && request.method === 'POST') return answerInvite(request, env);
-  const managing = pathname.match(/^\/api\/invitations\/([^/]+)$/);
-  if (managing && ['GET', 'DELETE'].includes(request.method)) return manageInvite(request, env, managing[1]);
-  if (pathname === '/api/session' && request.method === 'POST') return signIn(request, env);
-  if (pathname === '/api/session' && request.method === 'DELETE') return signOut(request, env);
-  if (pathname === '/api/sync' && request.method === 'POST') return sync(request, env);
-  if (pathname === '/api/links' && request.method === 'POST') return link(request, env);
-  const unlinking = pathname.match(/^\/api\/links\/(google|apple)$/);
-  if (unlinking && request.method === 'DELETE') return unlink(request, env, unlinking[1] as Partner['provider']);
-  if (pathname === '/api/account' && request.method === 'DELETE') return deleteAccount(request, env);
-  if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
-  const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
-  if (receiving && request.method === 'GET') return receive(request, env, receiving[1]);
-  if (pathname === '/api/answers/check' && request.method === 'POST') return check(request, env);
-  if (pathname === '/api/answers' && request.method === 'POST') return answer(request, env);
-  return notFound();
-}
+type Handler = (request: Request, env: Env, match: RegExpMatchArray) => Response | Promise<Response>;
+
+// 道筋の名前は、記録（log.ts）に出る決まった語。
+const routes: { name: string; method: string[]; path: RegExp; handle: Handler }[] = [
+  { name: 'invite_page', method: ['GET'], path: /^\/i$/, handle: () => showInvitePage() },
+  { name: 'input_page', method: ['GET'], path: /^\/t$/, handle: () => new Response(inputPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' } }) },
+  { name: 'invite_create', method: ['POST'], path: /^\/api\/invitations$/, handle: createInvite },
+  { name: 'invite_check', method: ['POST'], path: /^\/api\/invitations\/check$/, handle: checkInvite },
+  { name: 'invite_answer', method: ['POST'], path: /^\/api\/invitations\/answer$/, handle: answerInvite },
+  { name: 'invite_manage', method: ['GET', 'DELETE'], path: /^\/api\/invitations\/([^/]+)$/, handle: (request, env, match) => manageInvite(request, env, match[1]) },
+  { name: 'sign_in', method: ['POST'], path: /^\/api\/session$/, handle: signIn },
+  { name: 'sign_out', method: ['DELETE'], path: /^\/api\/session$/, handle: signOut },
+  { name: 'sync', method: ['POST'], path: /^\/api\/sync$/, handle: sync },
+  { name: 'link', method: ['POST'], path: /^\/api\/links$/, handle: link },
+  { name: 'unlink', method: ['DELETE'], path: /^\/api\/links\/(google|apple)$/, handle: (request, env, match) => unlink(request, env, match[1] as Partner['provider']) },
+  { name: 'account_delete', method: ['DELETE'], path: /^\/api\/account$/, handle: deleteAccount },
+  { name: 'request_issue', method: ['POST'], path: /^\/api\/requests$/, handle: issue },
+  { name: 'request_read', method: ['GET'], path: /^\/api\/requests\/([^/]+)$/, handle: (request, env, match) => receive(request, env, match[1]) },
+  { name: 'answer_check', method: ['POST'], path: /^\/api\/answers\/check$/, handle: check },
+  { name: 'answer', method: ['POST'], path: /^\/api\/answers$/, handle: answer },
+];
 
 const worker = {
   // 端末の通信が途中で切れても、始めた処理は最後まで行う。
+  // 例外は、型の名前だけを記録して 500 を返す。例外の文は、値を含みうるので、プラットフォームの記録にも渡さない。
   async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
-    const response = route(request, env);
+    const { pathname } = new URL(request.url);
+    let name = 'other';
+    const response = (async () => {
+      for (const candidate of routes) {
+        const match = candidate.method.includes(request.method) ? pathname.match(candidate.path) : null;
+        if (!match) continue;
+        name = candidate.name;
+        return await candidate.handle(request, env, match);
+      }
+      return notFound();
+    })().then(
+      (result) => {
+        report(name, result.status);
+        return result;
+      },
+      (error) => {
+        reportException(name, error);
+        return new Response(null, { status: 500 });
+      },
+    );
     ctx.waitUntil(response);
     return withCommonHeaders(await response);
   },
