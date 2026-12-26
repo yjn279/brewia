@@ -21,3 +21,6 @@ export function fakeEnv(used: Partial<Env>): Env {
     },
   }) as Env;
 }
+
+/** テスト専用: 端末の通信が切れることのない、Worker の ctx。 */
+export const fakeCtx = { waitUntil: () => {} };

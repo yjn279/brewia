@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env } from './index';
-import { fakeEnv, fakeLimiter } from './testing';
+import { fakeCtx, fakeEnv, fakeLimiter } from './testing';
 
 jest.mock('cloudflare:workers', () => ({ DurableObject: class {} }), { virtual: true });
 
@@ -37,7 +37,7 @@ function fake(): Fake {
 }
 
 function call(path: string, init?: RequestInit, env: Env = fake().env): Promise<Response> {
-  return worker.fetch(new Request(`https://brewia.example${path}`, init), env);
+  return worker.fetch(new Request(`https://brewia.example${path}`, init), env, fakeCtx);
 }
 
 type Issued = { id: string; url: string; key: string; expiresAt: number };
@@ -385,7 +385,7 @@ describe('入力', () => {
       if (length !== undefined) headers['Content-Length'] = length;
       const request = new Request('https://brewia.example/api/answers', { method: 'POST', headers, body: text });
       const read = jest.spyOn(request.body!, 'getReader');
-      expect((await worker.fetch(request, env)).status).toBe(400);
+      expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
       expect(read).not.toHaveBeenCalled();
     }
   });
@@ -407,7 +407,7 @@ describe('入力', () => {
       body,
       duplex: 'half',
     } as RequestInit);
-    expect((await worker.fetch(request, env)).status).toBe(400);
+    expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
     // 1024 バイトずつ 5 回目で 4096 バイトを超え、そこで読むのをやめる。
     expect(pulls).toBeGreaterThanOrEqual(5);
     expect(pulls).toBeLessThanOrEqual(6);

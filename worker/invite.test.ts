@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { COUNTRIES, ROASTS } from '../src/domain/choices';
 import { themes } from '../src/theme/tokens';
 import worker, { type Env, Invite } from './index';
-import { fakeEnv, fakeLimiter } from './testing';
+import { fakeCtx, fakeEnv, fakeLimiter } from './testing';
 
 // Durable Object の土台は、受け取った ctx を持つだけ。
 jest.mock('cloudflare:workers', () => ({
@@ -46,7 +46,7 @@ function fakeInvites() {
       deleteAlarm: async () => void (slot.alarmAt = null),
       deleteAll: async () => values.clear(),
     };
-    slot.invite = new Invite({ storage } as unknown as ConstructorParameters<typeof Invite>[0]);
+    slot.invite = new Invite({ storage } as unknown as ConstructorParameters<typeof Invite>[0], undefined);
     slots.set(name, slot);
     return slot;
   };
@@ -72,7 +72,7 @@ function fake() {
 }
 
 function call(env: Env, path: string, init?: RequestInit): Promise<Response> {
-  return worker.fetch(new Request(`https://brewia.example${path}`, init), env);
+  return worker.fetch(new Request(`https://brewia.example${path}`, init), env, fakeCtx);
 }
 
 let lastIp = 0;
@@ -269,7 +269,7 @@ describe('回答を書く', () => {
     const headers = { 'CF-Connecting-IP': anyIp() };
     const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
     const reader = jest.spyOn(request.body!, 'getReader');
-    expect((await worker.fetch(request, env)).status).toBe(400);
+    expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
     expect(reader).not.toHaveBeenCalled();
   });
 

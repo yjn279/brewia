@@ -1,7 +1,8 @@
 // Workers の実行環境が持つモジュールのうち、使うものだけの型。
 declare module 'cloudflare:workers' {
   export type DurableObjectState = {
-    id: { name?: string };
+    id: { name: string };
+    blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
     storage: {
       kv: {
         get<T>(key: string): T | undefined;
@@ -18,8 +19,9 @@ declare module 'cloudflare:workers' {
     };
   };
 
-  export class DurableObject {
-    constructor(ctx: DurableObjectState);
+  export class DurableObject<Env = unknown> {
+    constructor(ctx: DurableObjectState, env: Env);
     protected ctx: DurableObjectState;
+    protected env: Env;
   }
 }

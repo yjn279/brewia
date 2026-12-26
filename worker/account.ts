@@ -1,7 +1,8 @@
 // 利用者 1 人の、記録の写しとログイン中の鍵を持つ Durable Object。アカウント名ごとに 1 つある。
-// 紐付けた相手を別の名前のアカウントへ導く道しるべにも、別の名前の置き場で同じクラスを使う。
+// ログインの相手ごとに、入るアカウント名を書いた道しるべの置き場にも、別の名前で同じクラスを使う。
 import { DurableObject } from 'cloudflare:workers';
 import type { Provider } from './identity';
+import type { Env } from './index';
 import { constantTimeEqual } from './invite';
 import { json, parseJson, parseObject } from './payload';
 
@@ -16,7 +17,10 @@ const RECORD_PATTERN = /^(people:(self|[0-9a-f]{32})|(beans|presets|brews):[0-9a
 // 記録 1 件の写し。data は JSON の文字のままで、中身はアプリだけが知る。null は、消したという印。
 type Change = { uid: string; kind: string; editedAt: number; data: string };
 
-// 紐付いている相手と、その利用者の番号から作った名前。必ず 1 つ以上ある。appleRefreshToken は、Apple へ取り消しを伝えるための値で、Apple が紐付いていなければ null。
+// ログインの相手 1 つ。name は、利用者の番号から作った名前。
+export type Partner = { provider: Provider; name: string };
+
+// アカウントに紐付いている相手の名前。必ず 1 つ以上ある。appleRefreshToken は、Apple へ取り消しを伝えるための値で、Apple が紐付いていなければ null。
 export type Linked = { links: Partial<Record<Provider, string>>; appleRefreshToken: string | null };
 
 // 鍵はハッシュだけを持つ。
@@ -47,14 +51,54 @@ function parseSync(text: string): { format: number; cursor: number; changes: Cha
   return changes.includes(null) ? null : { format: body.format, cursor: body.cursor, changes: changes as Change[] };
 }
 
-const isSame = (found: Linked | null, seen: Linked) => JSON.stringify([found?.links, found?.appleRefreshToken]) === JSON.stringify([seen.links, seen.appleRefreshToken]);
+const isSame = (found: Linked, seen: Linked) => JSON.stringify([found.links, found.appleRefreshToken]) === JSON.stringify([seen.links, seen.appleRefreshToken]);
 
-export class Account extends DurableObject {
-  // 置き場は、初めてログインしたときに作る。seq は続き番号で、書くたびに最新の次になる。format は、書いたアプリの記録の形の番号。
-  // すでにあるアカウントに、その相手が紐付いていなければ、何もせずに false を返す。
-  signIn(keyHash: string, provider: Provider, name: string, appleRefreshToken: string | null): boolean {
+const empty = (status: number) => new Response(null, { status });
+
+// 相手ごとの道しるべ。鍵の形に合わない名前の置き場なので、鍵では引けない。
+export const signpostOf = (name: string, env: Env) => env.ACCOUNTS.getByName(`link:${name}`);
+
+export class Account extends DurableObject<Env> {
+  // 紐付けを変えている途中なら、外そうとしている相手の名前。紐付ける途中なら空。変えていなければ null。
+  #leaving: string[] | null = null;
+
+  // 道しるべの処理。visit と move は、終わるまでほかの呼び出しを待たせるので、同じ相手のログインと紐付けは重ならない。
+
+  // partner でログインする。道しるべの指すアカウントに入り、そこに紐付いていなければ、道しるべを fresh に向けてから、その名前のアカウントを作る。入ったアカウント名を返す。
+  visit(partner: Partner, keyHash: string, appleRefreshToken: string | null, fresh: string): Promise<string> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      // 道しるべがなければ、相手の名前がそのままアカウント名になる
+      const name = this.ctx.storage.kv.get<string>(DESTINATION) ?? partner.name;
+      if (await this.env.ACCOUNTS.getByName(name).enter(partner, keyHash, appleRefreshToken)) return name;
+      this.ctx.storage.kv.put(DESTINATION, fresh);
+      await this.env.ACCOUNTS.getByName(fresh).enter(partner, keyHash, appleRefreshToken);
+      return fresh;
+    });
+  }
+
+  // partner の紐付けを、from のアカウントから to へ移し、from を消す。from を消せなければ、何も変えずに false を返す。
+  // 途中で止まると、partner はどこにも紐付いていないままになり、次のログインで新しいアカウントに入る。
+  move(partner: Partner, from: { name: string; keyHash: string; cursor: number }, to: string): Promise<boolean> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const closed = await this.env.ACCOUNTS.getByName(from.name).close(from.keyHash, partner, from.cursor);
+      if (!closed) return false;
+      this.ctx.storage.kv.put(DESTINATION, to);
+      return this.env.ACCOUNTS.getByName(to).join(partner, closed.appleRefreshToken);
+    });
+  }
+
+  // 道しるべが account を指していれば、置き場ごと消す。
+  async clear(account: string): Promise<void> {
+    if (this.ctx.storage.kv.get<string>(DESTINATION) === account) await this.ctx.storage.deleteAll();
+  }
+
+  // ここから先は、アカウントの処理。
+
+  // partner の鍵を足す。アカウントがなければ作る。partner が紐付いていないか、外している途中なら、何もせずに false を返す。
+  // seq は続き番号で、書くたびに最新の次になる。format は、書いたアプリの記録の形の番号。
+  enter({ provider, name }: Partner, keyHash: string, appleRefreshToken: string | null): boolean {
     const login = this.#load() ?? { links: { [provider]: name }, appleRefreshToken, keyHashes: [] };
-    if (login.links[provider] !== name) return false;
+    if (login.links[provider] !== name || this.#leaving?.includes(name)) return false;
     this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS records (seq INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, editedAt INTEGER NOT NULL, data TEXT NOT NULL, format INTEGER NOT NULL)',
     );
@@ -65,71 +109,93 @@ export class Account extends DurableObject {
   // その鍵だけを無効にする。鍵が無効なら、何もせずに false を返す。
   signOut(keyHash: string): boolean {
     const login = this.#load();
-    if (!login || !this.find(keyHash)) return false;
+    if (!login || !this.read(keyHash)) return false;
     this.#save({ ...login, keyHashes: login.keyHashes.filter((known) => known !== keyHash) });
     return true;
   }
 
-  // 鍵が無効なら、アカウントがないときと同じ null を返す。
-  find(keyHash: string): Linked | null {
+  // 紐付いている相手を返す。鍵が無効なら、アカウントがないときと同じ null を返す。
+  read(keyHash: string): Linked | null {
     const login = this.#load();
     return login?.keyHashes.some((known) => constantTimeEqual(keyHash, known)) ? { links: login.links, appleRefreshToken: login.appleRefreshToken } : null;
   }
 
-  // 紐付けを、find で見た seen から next に替える。そのあいだに鍵が無効になったか、紐付けが変わっていれば、何もせずに false を返す。
-  relink(keyHash: string, seen: Linked, next: Linked): boolean {
+  // other のアカウントの相手 partner を、ここに紐付け、other を消す。端末は先に、other の記録を cursor まで受け取り、ここへ送り終えている。
+  // 終わるまで、ここが消されることも、ほかの紐付けが始まることもない。
+  async link(keyHash: string, partner: Partner, other: { name: string; keyHash: string; cursor: number }): Promise<Response> {
+    const linked = this.read(keyHash);
+    if (!linked) return empty(401);
+    if (this.#leaving || partner.provider in linked.links) return empty(409);
+    this.#leaving = [];
+    try {
+      return empty(await signpostOf(partner.name, this.env).move(partner, other, this.ctx.id.name) ? 204 : 409);
+    } finally {
+      this.#leaving = null;
+    }
+  }
+
+  // 記録も鍵も、置き場ごと消し、持っていた値を返す。partner だけが紐付いていて、cursor より新しい記録がないときに限る。ほかは、何も消さずに null を返す。
+  async close(keyHash: string, partner: Partner, cursor: number): Promise<Linked | null> {
+    const linked = this.read(keyHash);
+    if (!linked || this.#leaving || Object.values(linked.links).join() !== partner.name || cursor !== this.#latest().seq) return null;
+    await this.ctx.storage.deleteAll();
+    return linked;
+  }
+
+  // partner を紐付ける。アカウントがなければ false を返す。
+  join({ provider, name }: Partner, appleRefreshToken: string | null): boolean {
     const login = this.#load();
-    if (!login || !isSame(this.find(keyHash), seen)) return false;
-    this.#save({ ...login, ...next });
+    if (!login) return false;
+    this.#save({ ...login, links: { ...login.links, [provider]: name }, appleRefreshToken: login.appleRefreshToken ?? appleRefreshToken });
     return true;
   }
 
-  // 記録も鍵も、置き場ごと消す。find で seen を見てからのあいだに、ログアウトや削除で鍵が無効になっていれば 401、
-  // ログインや紐付けで seen から変わっていれば 502 で、どちらも何も消さない。cursor を渡すと、それより新しい記録があるときも 502 にする。
-  async erase(keyHash: string, seen: Linked, cursor?: number): Promise<Response> {
-    const found = this.find(keyHash);
-    if (!found) return new Response(null, { status: 401 });
-    if (!isSame(found, seen) || (cursor !== undefined && cursor !== this.#latest().seq)) return new Response(null, { status: 502 });
-    await this.ctx.storage.deleteAll();
-    return new Response(null, { status: 204 });
+  // names の相手を外し、送られた鍵のほかを無効にする。すべての相手なら、置き場ごと消す。
+  // read で seen を見てからのあいだに、鍵が無効になっていれば 401、紐付けか Apple の値が変わっているか、変えている途中なら 502 で、どちらも何も変えない。
+  // 道しるべを先に消すので、途中で止まっても、同じ鍵でもう一度行えば終わる。
+  async remove(keyHash: string, seen: Linked, names: string[]): Promise<Response> {
+    const found = this.read(keyHash);
+    if (!found) return empty(401);
+    if (this.#leaving || !isSame(found, seen)) return empty(502);
+    this.#leaving = names;
+    try {
+      for (const name of names) await signpostOf(name, this.env).clear(this.ctx.id.name);
+      const { appleRefreshToken, keyHashes } = this.#load()!;
+      const left = Object.entries(found.links).filter(([, name]) => !names.includes(name));
+      if (left.length === 0) await this.ctx.storage.deleteAll();
+      else {
+        const links: Linked['links'] = Object.fromEntries(left);
+        this.#save({ links, appleRefreshToken: links.apple ? appleRefreshToken : null, keyHashes: keyHashes.filter((known) => known === keyHash) });
+      }
+      return empty(204);
+    } finally {
+      this.#leaving = null;
+    }
   }
 
   // 本文と返事は大きくなるので、無料の範囲では 1 回 10 ミリ秒までの Worker の計算時間を使わず、ここで開いて作る。text は、本文が上限を超えるか、長さが分からなければ null。
   sync(keyHash: string, text: string | null): Response {
-    const found = this.find(keyHash);
-    if (!found) return new Response(null, { status: 401 });
-    const links = Object.keys(found.links);
+    const linked = this.read(keyHash);
+    if (!linked) return empty(401);
+    const links = Object.keys(linked.links);
     const body = text === null ? null : parseSync(text);
-    if (!body) return new Response(null, { status: 400 });
+    if (!body) return empty(400);
     const { sql } = this.ctx.storage;
     const latest = this.#latest();
-    if (latest.format > body.format) return new Response(null, { status: 409 });
+    if (latest.format > body.format) return empty(409);
     // 端末はログインのたびに 0 から始めるので、サーバーより先へは進まない。
-    if (body.cursor > latest.seq) return new Response(null, { status: 400 });
+    if (body.cursor > latest.seq) return empty(400);
     const news = sql.exec<Change>('SELECT uid, kind, editedAt, data FROM records WHERE seq > ? ORDER BY seq', body.cursor).toArray();
     if (news.length > 0) {
       return json({ accepted: false, cursor: latest.seq, news: news.map((change) => ({ ...change, data: JSON.parse(change.data) })), links }, 200);
     }
-    if (body.changes.length > 0 && sql.databaseSize > MAX_STORED_BYTES) return new Response(null, { status: 413 });
+    if (body.changes.length > 0 && sql.databaseSize > MAX_STORED_BYTES) return empty(413);
     this.ctx.storage.transactionSync(() => {
       body.changes.forEach(({ uid, kind, editedAt, data }, i) => {
         sql.exec('INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?, ?, ?)', latest.seq + i + 1, uid, kind, editedAt, data, body.format);
       });
     });
     return json({ accepted: true, cursor: latest.seq + body.changes.length, news: [], links }, 200);
-  }
-
-  // 道しるべの指す先のアカウント名。なければ null。
-  destination(): string | null {
-    return this.ctx.storage.kv.get<string>(DESTINATION) ?? null;
-  }
-
-  // 道しるべの指す先が from のままなら to に替え、いま指している先を返す。to が null なら、置き場ごと消す。
-  async point(from: string | null, to: string | null): Promise<string | null> {
-    if (this.destination() !== from) return this.destination();
-    if (to === null) await this.ctx.storage.deleteAll();
-    else this.ctx.storage.kv.put(DESTINATION, to);
-    return to;
   }
 
   // 古い format の書き込みは受け取らないので、最新の記録の format がいちばん新しい。

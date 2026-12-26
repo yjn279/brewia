@@ -1,8 +1,8 @@
 // 味わいの受け渡し口と、ログインと同期の受け口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
 // 入力ページの HTML は Worker に文字列として取り込む。
-import { type Account, type Linked, isCount } from './account';
+import { type Account, type Partner, isCount, signpostOf } from './account';
 import invitePage from './i.html';
-import { type AppleKey, type Identity, type Provider, identify, parseGrant, revokeApple } from './identity';
+import { type AppleKey, type Identity, identify, parseGrant, revokeApple } from './identity';
 import { type Invite, type Taste, constantTimeEqual } from './invite';
 import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
 import inputPage from './t.html';
@@ -26,7 +26,7 @@ type Stub<Target, Method extends keyof Target> = {
 
 export type Env = AppleKey & {
   INVITES: { getByName(name: string): Stub<Invite, 'create' | 'isOpen' | 'read' | 'write' | 'cancel'> };
-  ACCOUNTS: { getByName(name: string): Stub<Account, 'signIn' | 'signOut' | 'find' | 'relink' | 'erase' | 'sync' | 'destination' | 'point'> };
+  ACCOUNTS: { getByName(name: string): Stub<Account, 'visit' | 'move' | 'clear' | 'enter' | 'signOut' | 'read' | 'link' | 'close' | 'join' | 'remove' | 'sync'> };
   REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
@@ -267,20 +267,8 @@ async function readKey(request: Request, env: Env) {
 // 送られた鍵と、そのアカウントに紐付いている相手。鍵が無効なら null。
 async function readLogin(request: Request, env: Env) {
   const key = await readKey(request, env);
-  const linked = await key?.account.find(key.hash);
+  const linked = await key?.account.read(key.hash);
   return key && linked ? { ...key, linked } : null;
-}
-
-// 相手の名前ごとの道しるべ。鍵の形に合わない名前の置き場なので、鍵では引けない。
-const signpostOf = (name: string, env: Env) => env.ACCOUNTS.getByName(`link:${name}`);
-
-// 相手が紐付いているアカウントに鍵を足し、そのアカウント名を返す。道しるべがなければ、相手の名前がそのままアカウント名になる。
-// 着いた先でその相手が外されていれば、新しいアカウントを作り、道しるべをそこへ向ける。
-async function enter(env: Env, name: string, provider: Provider, keyHash: string, appleRefreshToken: string | null): Promise<string> {
-  const signpost = signpostOf(name, env);
-  for (let to = await signpost.destination(); ; to = await signpost.point(to, await sha256Hex(randomSecret()))) {
-    if (await env.ACCOUNTS.getByName(to ?? name).signIn(keyHash, provider, name, appleRefreshToken)) return to ?? name;
-  }
 }
 
 async function signIn(request: Request, env: Env): Promise<Response> {
@@ -295,8 +283,9 @@ async function signIn(request: Request, env: Env): Promise<Response> {
     return badGateway();
   }
   if (!identity) return unauthorized();
+  const partner = { provider: grant.provider, name: await sha256Hex(identity.user) };
   const secret = randomSecret();
-  const account = await enter(env, await sha256Hex(identity.user), grant.provider, await sha256Hex(secret), identity.appleRefreshToken);
+  const account = await signpostOf(partner.name, env).visit(partner, await sha256Hex(secret), identity.appleRefreshToken, await sha256Hex(randomSecret()));
   return json({ key: `${account}.${secret}` }, 200);
 }
 
@@ -314,8 +303,7 @@ async function sync(request: Request, env: Env): Promise<Response> {
   return key ? key.account.sync(key.hash, await readText(request, MAX_SYNC_BYTES)) : unauthorized();
 }
 
-// ログイン中のアカウントに、もう 1 つの鍵 key のアカウントの相手を紐付け、そのアカウントを消す。端末は先に、そこの記録を cursor まで受け取り、ログイン中のアカウントへ送り終えている。
-// 消す、道しるべを向ける、紐付ける、の順に行う。途中で止まると、その相手はどこにも紐付いていないままになり、もう一度試せる。
+// ログイン中のアカウントに、もう 1 つの鍵 key のアカウントの相手を紐付け、そのアカウントを消す。
 async function link(request: Request, env: Env): Promise<Response> {
   const limited = await limitByIp(request, env.SESSION_LIMITER);
   if (limited) return limited;
@@ -324,57 +312,40 @@ async function link(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request, ['key', 'cursor']);
   const other = typeof body?.key === 'string' ? await parseKey(body.key, env) : null;
   if (!body || !other || !isCount(body.cursor)) return badRequest();
-  const linked = await other.account.find(other.hash);
+  const linked = await other.account.read(other.hash);
   if (!linked) return conflict();
-  const [[provider, name], ...more] = Object.entries(linked.links);
-  if (more.length > 0 || provider in mine.linked.links) return conflict();
-  if ((await other.account.erase(other.hash, linked, body.cursor)).status !== 204) return conflict();
-  const signpost = signpostOf(name, env);
-  await signpost.point(await signpost.destination(), mine.name);
-  const next = { links: { ...mine.linked.links, [provider]: name }, appleRefreshToken: mine.linked.appleRefreshToken ?? linked.appleRefreshToken };
-  return await mine.account.relink(mine.hash, mine.linked, next) ? new Response(null, { status: 204 }) : conflict();
+  const [[provider, name]] = Object.entries(linked.links);
+  return mine.account.link(mine.hash, { provider, name } as Partner, { name: other.name, keyHash: other.hash, cursor: body.cursor });
 }
 
-// Apple へ取り消しを伝える。伝える値がないか、伝われば true。
-async function revoke(appleRefreshToken: string | null, env: Env): Promise<boolean> {
-  if (appleRefreshToken === null) return true;
-  try {
-    await revokeApple(appleRefreshToken, env);
-    return true;
-  } catch {
-    return false;
+// ログイン中のアカウントから、names の相手を外す。Apple が入っていれば、先に Apple へ取り消しを伝える。伝わらなければ、何も変えない。
+async function remove({ account, hash, linked }: NonNullable<Awaited<ReturnType<typeof readLogin>>>, names: string[], env: Env): Promise<Response> {
+  if (linked.links.apple && names.includes(linked.links.apple)) {
+    try {
+      await revokeApple(linked.appleRefreshToken!, env);
+    } catch {
+      return badGateway();
+    }
   }
+  return account.remove(hash, linked, names);
 }
 
-// target の相手（google か apple か、その相手の名前）を外す。最後の 1 つは外さない。
-async function unlink(request: Request, env: Env, target: string): Promise<Response> {
+// 最後の 1 つは外さない。
+async function unlink(request: Request, env: Env, provider: Partner['provider']): Promise<Response> {
   const limited = await limitByIp(request, env.SESSION_LIMITER);
   if (limited) return limited;
   const mine = await readLogin(request, env);
   if (!mine) return unauthorized();
-  const all = Object.entries(mine.linked.links);
-  const removed = all.find((entry) => entry.includes(target));
-  if (!removed) return new Response(null, { status: 204 });
-  if (all.length === 1) return conflict();
-  const [provider, name] = removed;
-  const { appleRefreshToken } = mine.linked;
-  if (provider === 'apple' && !await revoke(appleRefreshToken, env)) return badGateway();
-  const next: Linked = { links: Object.fromEntries(all.filter((entry) => entry !== removed)), appleRefreshToken: provider === 'apple' ? null : appleRefreshToken };
-  if (!await mine.account.relink(mine.hash, mine.linked, next)) return badGateway();
-  await signpostOf(name, env).point(mine.name, null);
-  return new Response(null, { status: 204 });
+  const name = mine.linked.links[provider];
+  if (name === undefined) return new Response(null, { status: 204 });
+  return Object.keys(mine.linked.links).length === 1 ? conflict() : remove(mine, [name], env);
 }
 
-// Apple が紐付いていれば、先に Apple へ取り消しを伝える。伝わらなければ、何も消さない。
 async function deleteAccount(request: Request, env: Env): Promise<Response> {
   const limited = await limitByIp(request, env.SESSION_LIMITER);
   if (limited) return limited;
   const mine = await readLogin(request, env);
-  if (!mine) return unauthorized();
-  if (!await revoke(mine.linked.appleRefreshToken, env)) return badGateway();
-  const erased = await mine.account.erase(mine.hash, mine.linked);
-  if (erased.status === 204) await Promise.all(Object.values(mine.linked.links).map((name) => signpostOf(name, env).point(mine.name, null)));
-  return erased;
+  return mine ? remove(mine, Object.values(mine.linked.links), env) : unauthorized();
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -395,8 +366,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (pathname === '/api/session' && request.method === 'DELETE') return signOut(request, env);
   if (pathname === '/api/sync' && request.method === 'POST') return sync(request, env);
   if (pathname === '/api/links' && request.method === 'POST') return link(request, env);
-  const unlinking = pathname.match(/^\/api\/links\/([^/]+)$/);
-  if (unlinking && request.method === 'DELETE') return unlink(request, env, unlinking[1]);
+  const unlinking = pathname.match(/^\/api\/links\/(google|apple)$/);
+  if (unlinking && request.method === 'DELETE') return unlink(request, env, unlinking[1] as Partner['provider']);
   if (pathname === '/api/account' && request.method === 'DELETE') return deleteAccount(request, env);
   if (pathname === '/api/requests' && request.method === 'POST') return issue(request, env);
   const receiving = pathname.match(/^\/api\/requests\/([^/]+)$/);
@@ -407,8 +378,11 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 const worker = {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    return withCommonHeaders(await route(request, env));
+  // 端末の通信が途中で切れても、始めた処理は最後まで行う。
+  async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
+    const response = route(request, env);
+    ctx.waitUntil(response);
+    return withCommonHeaders(await response);
   },
 };
 
