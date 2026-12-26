@@ -23,7 +23,7 @@ type ScreenProps = {
 // 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
 // latest は下端まで見せたいもの（投目の並び、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
 // それを超えるときは、pin があれば並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、なければ本文の上端から見せる。
-// pin は、1 行ずつの要素が並ぶ latest のうち、必ず見せる行（終わりに rest 行を残した行）と、入れば一緒に見せる、その先の行の数（ahead）。並びより上で動いている Fold は、動き終えた高さで数える。
+// pin は、1 行ずつの要素が並ぶ latest のうち、必ず見せる行（終わりに rest 行を残した行）と、入れば一緒に見せる、その先の行の数（ahead）。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: { rest: number; ahead: number } };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
@@ -75,6 +75,17 @@ export function useScreenDial() {
   return dial;
 }
 
+// 動いている Fold を集める。report は FoldContext に渡し、excess は、どれも動き終えるまでに減る高さの合計を返す。
+function useFolds() {
+  const folds = useRef(new Set<() => number>());
+  const report = useCallback((fold: () => number) => {
+    folds.current.add(fold);
+    return () => { folds.current.delete(fold); };
+  }, []);
+  const excess = useCallback(() => [...folds.current].reduce((sum, fold) => sum + fold(), 0), []);
+  return [report, excess] as const;
+}
+
 // 本文の中の 1 つの文や欄に見込む、いちばん大きい高さ。5,000 字のメモを最大の文字で出すと、約 7 万になる。
 const MAX_TEXT_HEIGHT = 100_000;
 
@@ -112,12 +123,9 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
   const focusing = useRef<{ key: string | null; focus: ScreenFocus | null }>({ key: null, focus: null });
   // 行の上端を枠の上端に合わせるときに要る本文の高さ。並びが短くても、前の文字を送り切れるようにする。
   const [reach, setReach] = useState(0);
-  // 本文の中で動いている Fold の、動き終えるまでに減る高さ。
-  const folds = useRef(new Set<() => number>());
-  const reportFold = useCallback((excess: () => number) => {
-    folds.current.add(excess);
-    return () => { folds.current.delete(excess); };
-  }, []);
+  // 本文の上（header）と、本文の中で動いている Fold。本文の枠と並びの位置を、動き終えた高さで数える。
+  const [reportAbove, excessAbove] = useFolds();
+  const [reportInside, excessInside] = useFolds();
   const align = useCallback(() => {
     const current = focusing.current.focus;
     if (!current) return;
@@ -125,12 +133,12 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     const base = inner.current?.getBoundingClientRect().top;
     const rows = current.latest?.current;
     if (base === undefined || !rows) { setReach(0); return scrollTo(0); }
-    const { viewport } = sizes.current;
+    const viewport = sizes.current.viewport + excessAbove();
     const { pin } = current;
     const lines = Array.from(rows.children);
     const must = lines.length - 1 - (pin?.rest ?? 0);
     const { bottom } = (pin ? lines[must + pin.ahead] : rows).getBoundingClientRect();
-    const start = base + (pin ? [...folds.current].reduce((sum, excess) => sum + excess(), 0) : 0);
+    const start = base + (pin ? excessInside() : 0);
     const hidden = bottom - start - viewport;
     const fits = hidden <= (current.slack ?? 0);
     if (fits || !pin) { setReach(0); return scrollTo(fits ? Math.max(0, hidden) : 0); }
@@ -138,7 +146,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     const y = tops.find((top) => top >= hidden) ?? tops[must];
     setReach(y + viewport);
     scrollTo(y);
-  }, []);
+  }, [excessAbove, excessInside]);
   useLayoutEffect(() => {
     const key = focus?.key ?? null;
     if (key === focusing.current.key) return;
@@ -225,7 +233,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
           <BelowScreenContext value={0}>
             <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
               <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={release}>
-                {header}
+                <FoldContext value={reportAbove}>{header}</FoldContext>
                 <View ref={root} style={{ flex: 1, overflow: 'hidden' }}>
                   <ScrollView
                     ref={scroll}
@@ -263,7 +271,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                   >
                     {/* 帯の下に続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
                     <View style={{ height: MAX_TEXT_HEIGHT }} />
-                    <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><FoldContext value={reportFold}>{children}</FoldContext></View>
+                    <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><FoldContext value={reportInside}>{children}</FoldContext></View>
                   </ScrollView>
                   {turning && (
                     <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>

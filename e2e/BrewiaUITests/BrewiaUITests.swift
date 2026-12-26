@@ -104,9 +104,13 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。豆と記録の一覧とメニューには上端の行がなく、本文がその上端の高さから始まる。
+    /// 計測中の山形は、上端の行と同じ位置で時計に重なり、時計は「開始」の前と同じ、行の上端の高さから始まる。
     func testHeaders() throws {
         try launch(Sample.full + Sample.running)
         let back = settled(button("計測をやめる"))
+        let clock = settled(element(containing: "経過時間"))
+        XCTAssertEqual(clock.midY, back.minY + 70, accuracy: 1, "時計の位置")
+        XCTAssertGreaterThan(clock.minX, back.maxX - 11, "時計の数字が山形に掛からない")
         /// title は中央の見出し、label は戻るの山形、first は本文の最初の部品。
         func check(title: String?, back label: String?, first: XCUIElement, sheet: Bool = false, line: UInt = #line) {
             let start = settled(first, line: line).minY
@@ -178,10 +182,10 @@ final class BrewiaUITests: AppTestCase {
         check(title: "プリセット", back: "プリセットの一覧に戻る", first: field("名前"), sheet: true)
     }
 
-    /// 時計と、本文で見せたい要素（最新の投目、味わいの図）が、上端の行（計測中の本文なら時計の下端 clock）と下の帯の間に収まっている。
+    /// 時計と、本文で見せたい要素（最新の投目、味わいの図）が、上の安全な範囲（計測中の本文なら時計の下端 clock）と下の帯の間に収まっている。
     func assertShown(_ parts: [XCUIElement], below clock: CGFloat? = nil, above footer: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let bottom = settled(footer, file: file, line: line).minY
-        let top = clock ?? app.frame.height * 0.13
+        let top = clock ?? app.frame.height * 0.07
         for part in parts {
             XCTAssertTrue(part.frame.minY >= top && part.frame.maxY <= bottom, "\(part.label) の全体が見える", file: file, line: line)
         }
@@ -235,9 +239,9 @@ final class BrewiaUITests: AppTestCase {
         assertShown([button("総抽出時間"), button("3 投目の注ぎ始めの時刻")], above: button("確定"))
         XCTAssertFalse(button("どちらもちょうどいい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
         for (part, position) in zip(body, running) {
-            XCTAssertEqual(part.frame.midY, position, accuracy: 1, "「終了」の前後で \(part.label) の位置が変わらない")
+            XCTAssertEqual(part.frame.midY, position + 52, accuracy: 1, "「終了」で \(part.label) が、上端の行の分だけ下がる")
         }
-        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY, row, accuracy: 1, "「終了」の前後で 1 投目の行の位置が変わらない")
+        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY, row + 52, accuracy: 1, "「終了」で 1 投目の行が、上端の行の分だけ下がる")
         XCTAssertTrue(button("3 投目の注ぎ始めの時刻").exists && !button("4 投目の注ぎ始めの時刻").exists)
         tap("確定")
         settled(button("抽出に戻る"))
@@ -442,7 +446,7 @@ final class BrewiaUITests: AppTestCase {
         let clock = settled(element(containing: "経過時間"))
         tap("終了して保存")
         settled(button("確定"))
-        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY, accuracy: 1, "「終了」の前後で時計の位置が変わらない")
+        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY + 52, accuracy: 1, "「終了」で、時計の位置が上端の行の分だけ下がる")
     }
 
     /// 「終了」のあと、タイマーの画面のまま、総抽出時間・投目の時刻と累計湯量・条件をダイヤルで直し、「確定」で直した内容を保存して味わいの画面へ移り、そこで「確定」すると次の一杯の用意に戻る。
@@ -1083,7 +1087,7 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, count)
-        openMenu()
+        openTab("メニュー")
         reveal(clear)
         tap(clear)
         tap("消去する")
@@ -1663,7 +1667,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 20), "ブラウザで開く")
         app.activate()
         settled(button("使い方"))
-        swipeBack(from: element("これまでの味わい"))
+        swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
         settled(button("記録を追加"))
     }
 
@@ -1686,7 +1690,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("遥香"))
         XCTAssertFalse(button("はるか").exists)
         type("けんと", into: "自分の名前")
-        swipeBack(from: button("ログイン"))
+        swipeBack(from: button("ログイン"), start: 0.2, length: 240)
         settled(button("記録を追加"))
         waitForKeyboard(false)
         openRecord("イルガチェフェ")

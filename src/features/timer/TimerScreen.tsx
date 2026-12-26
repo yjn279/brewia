@@ -147,8 +147,8 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 }
 
 // タイマーのタブの根の画面。用意・計測中・抽出の確定が、その場で入れ替わる。
-// 時計は、用意と計測中では上端の行の下に留まり、抽出の確定では総抽出時間の面になって本文と一緒に送られる。
-// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。
+// 時計は、用意と計測中では上端の同じ場所に留まり、抽出の確定では総抽出時間の面になって本文と一緒に送られる。
+// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも同じ位置に出し、計測中は時計に重ねる。総抽出時間の面は幅いっぱいに広がるので、抽出の確定だけ、山形の行の場所を取る。
 export default function TimerScreen() {
   const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
@@ -181,14 +181,15 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<Fade key={round} appears={appears}>
-        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
+      header={<Fade key={round} appears={appears} style={{ paddingTop: theme.space.sm }}>
+        <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
         {!finished && (
           <View style={{ paddingHorizontal: theme.space.edge }}>
             <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
               uncovers={running !== null && seen.from === 'finished'} />
           </View>
         )}
+        <View style={overlaid}><Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} /></View>
       </Fade>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
       <SurfaceAppears value={finished !== null}>
