@@ -3,7 +3,7 @@ import type { Brew, Taste } from '@/domain/types';
 import { latestBrew } from './defaults';
 import { pastTaste, suggestNext } from './suggest';
 
-/** 一緒に飲んだ人の味わいも加えた抽出。 */
+/** ゲストの味わいも加えた抽出。 */
 const withFriend = (own: Brew, taste: Taste): Brew => ({ ...own, tastes: [...own.tastes, { personId: 2, taste, notes: '' }] });
 
 let seq = 0;

@@ -124,10 +124,14 @@ h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow
   // ---- 見出し。添え書きは、飲んだ相手 by、豆の名前 bean、日付 on（20261224 の形の数）、生産国 from、ロースター shop、焙煎度 roast の JSON の base64url。
   // どれもなくてよく、読めないものは、ないものとして扱う。生産国と焙煎度は、アプリの選択肢（src/domain/choices.ts）の識別子。
   const COUNTRIES = {
-    "brazil": "🇧🇷 ブラジル", "burundi": "🇧🇮 ブルンジ", "colombia": "🇨🇴 コロンビア", "costa_rica": "🇨🇷 コスタリカ", "el_salvador": "🇸🇻 エルサルバドル",
-    "ethiopia": "🇪🇹 エチオピア", "guatemala": "🇬🇹 グアテマラ", "honduras": "🇭🇳 ホンジュラス", "indonesia": "🇮🇩 インドネシア", "jamaica": "🇯🇲 ジャマイカ",
-    "kenya": "🇰🇪 ケニア", "nicaragua": "🇳🇮 ニカラグア", "panama": "🇵🇦 パナマ", "papua_new_guinea": "🇵🇬 パプアニューギニア", "rwanda": "🇷🇼 ルワンダ",
-    "tanzania": "🇹🇿 タンザニア", "vietnam": "🇻🇳 ベトナム", "yemen": "🇾🇪 イエメン", "blended": "🏳️‍🌈 ブレンド"
+    "bolivia": "🇧🇴 ボリビア", "brazil": "🇧🇷 ブラジル", "burundi": "🇧🇮 ブルンジ", "china": "🇨🇳 中国", "colombia": "🇨🇴 コロンビア",
+    "costa_rica": "🇨🇷 コスタリカ", "cuba": "🇨🇺 キューバ", "dominican_republic": "🇩🇴 ドミニカ共和国", "dr_congo": "🇨🇩 コンゴ民主共和国", "east_timor": "🇹🇱 東ティモール",
+    "ecuador": "🇪🇨 エクアドル", "el_salvador": "🇸🇻 エルサルバドル", "ethiopia": "🇪🇹 エチオピア", "guatemala": "🇬🇹 グアテマラ", "hawaii": "🇺🇸 ハワイ",
+    "honduras": "🇭🇳 ホンジュラス", "india": "🇮🇳 インド", "indonesia": "🇮🇩 インドネシア", "jamaica": "🇯🇲 ジャマイカ", "kenya": "🇰🇪 ケニア",
+    "laos": "🇱🇦 ラオス", "malawi": "🇲🇼 マラウイ", "mexico": "🇲🇽 メキシコ", "myanmar": "🇲🇲 ミャンマー", "nicaragua": "🇳🇮 ニカラグア",
+    "panama": "🇵🇦 パナマ", "papua_new_guinea": "🇵🇬 パプアニューギニア", "peru": "🇵🇪 ペルー", "rwanda": "🇷🇼 ルワンダ", "tanzania": "🇹🇿 タンザニア",
+    "thailand": "🇹🇭 タイ", "uganda": "🇺🇬 ウガンダ", "vietnam": "🇻🇳 ベトナム", "yemen": "🇾🇪 イエメン", "zambia": "🇿🇲 ザンビア",
+    "blended": "🏳️‍🌈 ブレンド"
   };
   const ROASTS = {
     "light": ["#BA8D5D", "ライトロースト"], "cinnamon": ["#AD7C4E", "シナモンロースト"], "medium": ["#9E6C41", "ミディアムロースト"], "high": ["#8D5D37", "ハイロースト"],

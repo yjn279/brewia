@@ -233,7 +233,7 @@ export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: B
   );
 }
 
-// 飲んだ人の並び（自分・一緒に飲んだ人・人を足すボタン）と、選んでいる人の味わいを選ぶ図。
+// 飲んだ人の並び（自分・ゲスト・人を足すボタン）と、選んでいる人の味わいを選ぶ図。
 function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   const theme = useTheme();
   const { draft, setDraft, people, personId, setPersonId, invites, busy } = tasting;
