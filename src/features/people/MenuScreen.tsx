@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, ListRow, PolicyRow, Screen, TasteHistoryMark } from '@/components';
+import { AppText, Blank, Button, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { notifyImported } from '@/components/imports';
 import { usePageLoad } from '@/components/TabPager';
@@ -18,7 +19,10 @@ import { PersonPart } from './PersonPart';
 // data は、すべてのデータの消去で消えるものの言い表し。
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[]; data: string[] };
 
-// メニュー。自分の名前とログイン、これまでの味わい、一緒に飲む人の一覧、使い方、プライバシーポリシー、すべてのデータの消去。
+// 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
+const version = Constants.expoConfig?.version;
+
+// メニュー。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号、すべてのデータの消去。
 export default function MenuScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -28,7 +32,7 @@ export default function MenuScreen() {
       const [people, beans, brews, presets, session] = await Promise.all([listPeople(), listBeans(), listBrews(), listPresets(), loadTimerSession()]);
       const data = [
         beans.length > 0 && `豆 ${beans.length} 件`, brews.length > 0 && `記録 ${brews.length} 件`, presets.length > 0 && `プリセット ${presets.length} 件`, session !== null && '計測中の状態',
-        people.length > 1 && `一緒に飲む人 ${people.length - 1} 人`, personOf(people, SELF_ID).name !== '' && '自分の名前',
+        people.length > 1 && `ゲスト ${people.length - 1} 人`, personOf(people, SELF_ID).name !== '' && '自分の名前',
       ].filter((item) => item !== false);
       setState({ status: 'ready', people, data });
     } catch (cause) {
@@ -49,7 +53,8 @@ export default function MenuScreen() {
 function Menu({ people, data, reload }: { people: Person[]; data: string[]; reload: () => Promise<void> }) {
   const theme = useTheme();
   const account = useAccount();
-  const others = people.filter(({ id }) => id !== SELF_ID);
+  const stacked = useWindowDimensions().fontScale >= theme.layout.stackFontScale;
+  const guests = people.filter(({ id }) => id !== SELF_ID);
   const [busy, setBusy] = useState(false);
   // 消去した回数。消去すると名前の欄を作り直し、保存できずに残っている名前も消す。
   const [clears, setClears] = useState(0);
@@ -89,22 +94,30 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
   return (
     <View style={{ gap: theme.space.xl }}>
       <PersonPart key={clears} id={SELF_ID} people={people} disabled={busy} reload={reload}><AccountCell disabled={busy} /></PersonPart>
-      {others.length > 0 && (
+      {guests.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
-          <AppText variant="caption" tone="textMuted" accessibilityRole="header">一緒に飲む人</AppText>
+          <AppText variant="caption" tone="textMuted" accessibilityRole="header">ゲスト</AppText>
           <View>
-            {others.map((other) => (
-              <ListRow key={other.id} title={other.name} trailing={<TasteHistoryMark counts={other.counts} />}
-                accessibilityValue={describeHistory(other.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: other.id } })} />
+            {guests.map((guest) => (
+              <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />}
+                accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
             ))}
           </View>
         </View>
       )}
-      <View>
-        <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
-        <PolicyRow />
+      {/* いちばん軽い段。2 列に並べ、大きな文字では 1 列に積む。 */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {[
+          <TextButton key="tips" label="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />,
+          <WebLink key="contact" title="お問い合わせ" path="#contact" />,
+          <WebLink key="privacy" title="プライバシーポリシー" path="privacy/" />,
+          <TextButton key="licenses" label="ライセンス" onPress={() => router.push('/licenses')} />,
+          <View key="version" style={{ minHeight: theme.size.touch, justifyContent: 'center' }}>
+            <AppText variant="caption" tone="textMuted" accessibilityLabel={`バージョン ${version}`}>{version}</AppText>
+          </View>,
+          data.length > 0 && <TextButton key="clear" label="すべてのデータを消去" danger busy={busy} onPress={confirmClear} />,
+        ].map((item) => item && <View key={item.key} style={{ width: stacked ? '100%' : '50%' }}>{item}</View>)}
       </View>
-      {data.length > 0 && <Button label="すべてのデータを消去" tone="danger" size="small" busy={busy} onPress={confirmClear} />}
     </View>
   );
 }

@@ -129,7 +129,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         check(title: "味わい", back: "抽出に戻る", first: button("自分"))
         tap("飲んだ人を追加")
-        check(title: "一緒に飲んだ人", back: nil, first: field("新しい名前"), sheet: true)
+        check(title: "ゲスト", back: nil, first: field("新しい名前"), sheet: true)
         tap("閉じる")
         tap("確定")
         settled(button("開始"))
@@ -167,7 +167,7 @@ final class BrewiaUITests: AppTestCase {
         openMenu()
         tap(button("はるか"))
         settled(button("はるかを削除"))
-        check(title: "一緒に飲む人", back: "戻る", first: field("名前"))
+        check(title: "ゲスト", back: "戻る", first: field("名前"))
         tap("戻る")
         openRecord("イルガチェフェ")
         tap("プリセットに登録")
@@ -731,7 +731,7 @@ final class BrewiaUITests: AppTestCase {
         type("テスト豆", into: "名前")
         closeKeyboard(besides: "名前")
         tap(button("生産国"))
-        assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エルサルバドル", "ホンジュラス"]), ("アジア・太平洋", ["インドネシア", "ベトナム"])])
+        assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エクアドル", "メキシコ"]), ("アジア・太平洋", ["インド", "ラオス"])])
         tap("エチオピア")
         tap("確定")
         tap(element(containing: "テスト豆。エチオピア"))
@@ -1091,7 +1091,7 @@ final class BrewiaUITests: AppTestCase {
         reveal(clear)
         tap(clear)
         tap("消去する")
-        waitUntil("一緒に飲む人がいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
+        waitUntil("ゲストがいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
         for relaunched in [false, true] {
             if relaunched {
                 app.terminate()
@@ -1279,7 +1279,7 @@ final class BrewiaUITests: AppTestCase {
         openMenu()
         func openPerson() { tap(button("はるか")); settled(button("はるかを削除")) }
         openPerson()
-        swipe("一緒に飲む人", from: element("これまでの味わい"), to: field("自分の名前"), redo: openPerson)
+        swipe("ゲスト", from: element("これまでの味わい"), to: field("自分の名前"), redo: openPerson)
         tap("戻る")
         openTab("記録")
         func openNieri() { tap(element(containing: "ニエリ")); settled(button("この抽出の記録を削除")) }
@@ -1656,18 +1656,24 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("はるか")), "苦味")
     }
 
-    /// 一緒に飲む人も、消すデータもなければ、その所を出さない。プライバシーポリシーはブラウザで開き、アプリへ戻るとメニューのまま。右へスワイプすると、隣の記録の一覧へ移る。
+    /// これまでの味わいも、ゲストも、消すデータもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとメニューのまま。右へスワイプすると、隣の記録の一覧へ移る。
     func testMenu() throws {
         try launch(Sample.empty)
         openMenu()
-        let name = settled(field("自分の名前")), guide = settled(button("使い方")), policy = settled(button("プライバシーポリシー"))
-        XCTAssertTrue(name.maxY < guide.minY && guide.maxY <= policy.minY, "名前、使い方、プライバシーポリシーの順に並ぶ")
-        XCTAssertFalse(element("一緒に飲む人").exists || button("すべてのデータを消去").exists)
-        tap("プライバシーポリシー")
-        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 20), "ブラウザで開く")
-        app.activate()
-        settled(button("使い方"))
-        swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
+        let account = settled(button("ログイン")), guide = settled(button("使い方")), contact = settled(button("お問い合わせ"))
+        let policy = settled(button("プライバシーポリシー")), licenses = settled(button("ライセンス")), version = settled(element(containing: "バージョン "))
+        XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
+        assertSameFrame(contact, guide.offsetBy(dx: guide.width, dy: 0), "お問い合わせは、使い方の右")
+        assertSameFrame(licenses, policy.offsetBy(dx: policy.width, dy: 0), "ライセンスは、プライバシーポリシーの右")
+        XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists || button("すべてのデータを消去").exists)
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        for page in ["お問い合わせ", "プライバシーポリシー"] {
+            tap(page)
+            XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 20), "\(page)は、ブラウザで開く")
+            app.activate()
+            settled(button("使い方"))
+        }
+        swipeBack(from: button("ログイン"), start: 0.2, length: 240)
         settled(button("記録を追加"))
     }
 
@@ -1944,7 +1950,7 @@ final class BrewiaUITests: AppTestCase {
         addPerson("みお", number: 3)
         reopen()
         tap("戻る")
-        waitUntil("一緒に飲む人の画面を開いていても取り込む") { button("みお").exists }
+        waitUntil("ゲストの画面を開いていても取り込む") { button("みお").exists }
     }
 
     /// 送れなければ、知らせを出さずに「未送信」の件数を出し、つながると送る。電波がなくても、ログアウトはできる。
@@ -2502,7 +2508,7 @@ final class BrewiaUITests: AppTestCase {
     let tips = [
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
         "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので調整します", "record": "タップするとあとから直せます",
-        "people": "飲んだ人にも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
+        "people": "ゲストにも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
         "addRecord": "タイマーなしの一杯も記録できます", "savePreset": "この淹れ方をプリセットに残せます", "preset": "登録した淹れ方を選べます", "filter": "絞り込みと並べ替えができます",
     ]
 
@@ -2822,12 +2828,18 @@ final class BrewiaUITests: AppTestCase {
             settled(button("開始"))
             openTab("記録")
             capture("records", showing: button("記録を追加"))
+            // これまでの味わいに、どの濃さの段も出したところを撮る。
+            app.terminate()
+            try Sample.update(Sample.tasted)
+            app.launch()
             openMenu()
             capture("menu", showing: field("自分の名前"))
             reveal(button("はるか"))
             tap(button("はるか"))
             capture("person", showing: button("はるかを削除"))
             tap("戻る")
+            reveal(button("すべてのデータを消去"))
+            capture("menu-end", showing: button("すべてのデータを消去"))
             openTab("記録")
             captureDetail("record", delete: "この抽出の記録を削除", last: button("2 投目の累計湯量"))
             reveal(button("飲んだ人を追加"))
@@ -2862,6 +2874,11 @@ final class BrewiaUITests: AppTestCase {
             openTab("豆")
             capture("beans", showing: button("豆を追加"))
             captureDetail("bean", delete: "この豆を削除", last: field("メモ"))
+            reveal(button("生産国"))
+            tap(button("生産国"))
+            capture("countries", showing: button("未選択"))
+            reveal(button("ブレンド"))
+            capture("countries-end", showing: button("ブレンド"))
             // 提案の出る見本の豆で計測に入り、2 投目を注ぎ始めたところを撮る。
             app.terminate()
             app.launch()
@@ -3054,6 +3071,52 @@ final class BrewiaUITests: AppTestCase {
             capture("unsent", showing: account)
             server.isUp = true
         }
+    }
+
+    /// ライセンスの画面を、メニューから（暗い表示）と、アプリの外からのリンクで（明るい表示）開き、はじめと、同じ文の部品をまとめた所を撮る。開いたもとのタブへ、スワイプと山形で戻る。
+    /// JavaScript の部品、iOS の部品、React Native とほかの部品に組み込み済みの部品の、どれの名前もある。
+    func testLicenses() throws {
+        func capture(_ name: String) {
+            Thread.sleep(forTimeInterval: 1)
+            shot("licenses-\(name)")
+        }
+        for (look, appearance) in [("dark", XCUIDevice.Appearance.dark), ("light", .light)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            if look == "dark" {
+                openMenu()
+                reveal(button("ライセンス"))
+                tap("ライセンス")
+            } else {
+                app.open(URL(string: "brewia://licenses")!)
+            }
+            settled(element("@babel/runtime"))
+            capture("top-\(look)")
+            reveal(element(containing: "expo-sqlite"))
+            capture("group-\(look)")
+            if look == "dark" {
+                drag(from: CGPoint(x: 160, y: 400), to: CGPoint(x: 320, y: 400), seconds: 0.4)
+                settled(button("ライセンス"))
+            }
+        }
+        // 終わりまで送るのは、最大の文字では 5 分ほどかかるので、明るい表示だけにする。
+        for name in ["hermes-engine", "boost", "dtoa", "LLVH", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
+            let title = element(containing: name)
+            for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
+            XCTAssertTrue(title.exists, "\(name) がある")
+        }
+        // 終わりまで送ると、最後の部品の名前の位置が変わらなくなる。
+        let last = element("whatwg-url-minimum")
+        waitUntil("終わりまで送る", timeout: 120) {
+            let before = last.frame
+            app.swipeUp(velocity: .fast)
+            return last.frame == before
+        }
+        capture("end-light")
+        tap("戻る")
+        settled(button("開始"))
     }
 
     /// すべての吹き出しを、明るい表示と暗い表示で撮る。

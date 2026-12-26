@@ -1,4 +1,4 @@
-// 一緒に飲んだ人が味わいを書けるページへの招待の発行と取り消し、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
+// ゲストが味わいを書けるページへの招待の発行と取り消し、届いた回答の受け取り。サーバーへ送るのは、招待の id と鍵だけ。
 import { ANSWER_NOTES_MAX_LENGTH, type Bean, type Brew, type Invite, type InviteAnswer } from '../../domain/types';
 import { base64url } from '../../logic/base64url';
 import { isRecord, jsonOf, send, SITE_URL, type Fetcher } from '../../server';

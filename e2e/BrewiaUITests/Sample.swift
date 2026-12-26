@@ -120,6 +120,16 @@ enum Sample {
         "UPDATE tastes SET strength = \(strength), bias = \(bias) WHERE brew_id = 1 AND person_id = 1;"
     }
 
+    /// 自分と「はるか」が、味わいごとに違う回数だけ選んだ、豆なしの古い記録を足す。これまでの味わいが、どの濃さの段も持つ。いまの版に移したあとのデータに使う。
+    static let tasted = """
+    WITH RECURSIVE cup(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM cup WHERE n < 27)
+    INSERT INTO brews (id, started_at, duration_sec, pours) SELECT 100 + n, (unixepoch() - (300 + n) * 3600) * 1000, 150, '[]' FROM cup;
+    INSERT INTO tastes (brew_id, person_id, strength, bias)
+    SELECT brews.id, people.id, column4, column5
+    FROM (VALUES (1, 100, 114, 0, 0), (1, 114, 123, 0, -1), (1, 123, 128, 1, -1), ('はるか', 100, 103, 0, 0), ('はるか', 103, 104, 0, 1))
+      JOIN people ON column1 IN (people.id, people.name) JOIN brews ON brews.id >= column2 AND brews.id < column3;
+    """
+
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 

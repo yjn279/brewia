@@ -18,7 +18,7 @@ const texts: Record<TipId, string> = {
   review: '違うところはタップして直せます',
   taste: '飲んだ味の所へ丸を動かします',
   apply: 'ので調整します',
-  people: '飲んだ人にも書いてもらえます',
+  people: 'ゲストにも書いてもらえます',
   invite: '名前を入れると QR コードが出ます',
   bean: '豆ごとに次の淹れ方を提案します',
   addBean: 'ここから豆を登録します',

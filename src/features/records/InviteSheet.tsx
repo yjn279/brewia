@@ -13,7 +13,7 @@ import type { Tasting } from './Tasting';
 
 type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => void };
 
-// 一緒に飲んだ人を決めて、その人に味わいを書いてもらう面。
+// ゲストを決めて、その人に味わいを書いてもらう面。
 // 名前を決めるか、これまでの人を押すと、その人が飲んだ人の並びに加わって選ばれ、面はそのままで、中身がその人の招待に替わる。期限内の招待がなければ、その場で作る。
 export function InviteSheet({ open, onClose, ...props }: InviteSheetProps & { open: boolean }) {
   const { invites, createInvite } = props.tasting;
@@ -32,7 +32,7 @@ export function InviteSheet({ open, onClose, ...props }: InviteSheetProps & { op
   );
 }
 
-// 新しい名前の欄と、これまで一緒に飲んだ人。もうこの一杯にいる人も並べ、押すとその人の招待へ移る。
+// 新しい名前の欄と、これまでのゲスト。もうこの一杯にいる人も並べ、押すとその人の招待へ移る。
 function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose }: Pick<InviteSheetProps, 'tasting' | 'onClose'> & { onChoose: (personId: number) => void }) {
   const theme = useTheme();
   const [name, setName] = useState('');
@@ -49,7 +49,7 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
   }
 
   return (
-    <Screen header={<Header title="一緒に飲んだ人"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
+    <Screen header={<Header title="ゲスト"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <View style={{ gap: theme.space.md }}>
         <View>
           <CellGroup>

@@ -125,8 +125,29 @@ describe('選択肢に合わせる', () => {
   });
 
   it.each([
-    ['生産国：メキシコ', undefined], ['Origin: Colombia & Brazil', 'blended'], ['産地：パナマ ボケテ地区', 'panama'], ['モカ イルガチェフェ', 'ethiopia'], ['スマトラ マンデリン', 'indonesia'],
+    ['生産国：フィリピン', undefined], ['Origin: Colombia & Brazil', 'blended'], ['産地：パナマ ボケテ地区', 'panama'], ['モカ イルガチェフェ', 'ethiopia'], ['スマトラ マンデリン', 'indonesia'],
+    ['Origin: Uganda', 'uganda'], ['Product of D.R. Congo', 'dr_congo'], ['ZAMBIA', 'zambia'], ['Malawi Mzuzu', 'malawi'],
+    ['Ecuador', 'ecuador'], ['Cuba Crystal Mountain', 'cuba'], ['ドミニカ バラオナ', 'dominican_republic'], ['Dominican Republic', 'dominican_republic'],
+    ['ペルー カハマルカ', 'peru'], ['Peruvian Cusco', 'peru'], ['Bolivia Caranavi', 'bolivia'], ['México Chiapas', 'mexico'], ['オアハカ', 'mexico'],
+    ['インド モンスーンマラバール', 'india'], ['Indian Mysore', 'india'], ['Thailand', 'thailand'], ['ドイチャン', 'thailand'], ['中国 雲南省', 'china'], ['Yunnan China', 'china'],
+    ['ハワイコナ', 'hawaii'], ["Hawai'i", 'hawaii'], ['100% Kona Coffee', 'hawaii'], ['コナコーヒー', 'hawaii'],
+    ['ティモール', 'east_timor'], ['Timor-Leste Ermera', 'east_timor'], ['Myanmar', 'myanmar'], ['Laos Bolaven', 'laos'],
   ])('生産国「%s」を %s にする', (text, country) => {
     expect(readLabel(list(text, '架空珈琲店')).country).toBe(country);
+  });
+
+  it.each([
+    ['生産国：インドネシア', 'indonesia'], ['生産国：インド', 'india'], ['Indonesia', 'indonesia'], ['India', 'india'], ['生産国：タイ', 'thailand'], ['タイ・チェンライ', 'thailand'],
+    ['新しいスタイル', undefined], ['タイプ', undefined], ['ブラインドテイスティング', undefined], ['ココナッツ', undefined], ['ミックスコーヒー', undefined], ['ロハスな豆', undefined],
+    ['モザンビーク', undefined], ['ハイブリッド・デ・ティモール', undefined], ['ティモール・ハイブリッド', undefined], ['Timor Hybrid', undefined],
+    ['中国製', undefined], ['Made in China', undefined], ['岡山県 中国地方', undefined],
+  ])('似た言葉と取り違えずに、「%s」を %s にする', (text, country) => {
+    expect(readLabel(list(text, '架空珈琲店')).country).toBe(country);
+    // 袋の材料や品種の言葉が、国の名前と並んでいても、国を決められる
+    if (country === undefined) expect(readLabel(list('エチオピア', text, '架空珈琲店')).country).toBe('ethiopia');
+  });
+
+  it('加えた国でも、地域の欄が埋まる', () => {
+    for (const [text, region] of [['ペルー クスコ', 'クスコ'], ['ハワイ コナ', 'コナ'], ['エクアドル ロハ', 'ロハ'], ['Uganda Bugisu', 'Bugisu']]) expect(readLabel(list(text, '架空珈琲店')).region).toBe(region);
   });
 });

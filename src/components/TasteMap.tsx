@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Animated, PixelRatio, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import type { TasteCount } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Ball, type Spot, type Spring } from './ball';
 import { Fade, useReduceMotion } from './Fade';
 import { haptic } from './haptic';
-import { describeHistory, describeTaste, historySize, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteCount, tasteFromCell, tastePlane, TASTE_INDICES, type TasteValue } from './taste';
+import { describeTaste, nameRows, namesInDisc, nameWidth, nearestTaste, sameTaste, tasteCell, tasteFromCell, tastePlane, TASTE_INDICES, type TasteValue } from './taste';
 
 type Taster = { name: string; taste: TasteValue | null };
 
@@ -28,12 +27,12 @@ const AnimatedText = Animated.createAnimatedComponent(AppText);
 
 type Position = Animated.Value | Animated.AnimatedInterpolation<number> | number;
 
-// target へ動く値。motion は、ばねか、一定の時間（ミリ秒）。from は出始めの値。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。
+// target へ動く値。motion は、ばねか、一定の時間（ミリ秒）。文字の色はネイティブの駆動で動かせないので、useNativeDriver を切る。
 // still は「視差効果を減らす」の設定で、動かさずに、行き先に置いた値を描き直しと同時に渡す。
-function useMoving(target: number, { motion, still, from = target, useNativeDriver = true }: { motion: Spring | number; still: boolean; from?: number; useNativeDriver?: boolean }): Animated.Value {
-  const [value] = useState(() => new Animated.Value(from));
+function useMoving(target: number, { motion, still, useNativeDriver = true }: { motion: Spring | number; still: boolean; useNativeDriver?: boolean }): Animated.Value {
+  const [value] = useState(() => new Animated.Value(target));
   const settled = useMemo(() => new Animated.Value(target), [target]);
-  const heading = useRef(from);
+  const heading = useRef(target);
   useEffect(() => {
     if (heading.current === target) return;
     heading.current = target;
@@ -61,9 +60,9 @@ function Disc({ ref, x, y, size, color }: { ref?: Ref<HostInstance>; x: number; 
   return <View ref={ref} pointerEvents="none" style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
 }
 
-// 中心を (x, y) に置いた、大きさの変わる丸。largest の大きさで描き、縮めて size にする。from があれば、その大きさから size になる。
-function Bead({ x, y, size, from = size, largest, color, still }: { x: number; y: number; size: number; from?: number; largest: number; color: string; still: boolean }) {
-  const scale = useMoving(size / largest, { motion: useTheme().motion.spring, still, from: from / largest });
+// 中心を (x, y) に置いた、大きさの変わる丸。largest の大きさで描き、縮めて size にする。
+function Bead({ x, y, size, largest, color, still }: { x: number; y: number; size: number; largest: number; color: string; still: boolean }) {
+  const scale = useMoving(size / largest, { motion: useTheme().motion.spring, still });
   return (
     <Animated.View pointerEvents="none" style={{
       position: 'absolute', left: x - largest / 2, top: y - largest / 2, width: largest, height: largest, borderRadius: largest / 2, backgroundColor: color, transform: [{ scale }],
@@ -97,10 +96,9 @@ function Word({ word, from, to, on, bold, maxScale, still }: { word: string; fro
 
 type PlaneSpace = Pick<ReturnType<typeof tastePlane>, 'disc' | 'centers' | 'edges'> & { side: number };
 
-// 味わいの平面。2 本の両端矢印と、その先の脇の軸の言葉を描く。chosen は選んでいる味わいで、その側の言葉を濃くする。plate は、押せる面を敷くか。
-// size があれば一辺をその長さにして左右の中央に置き、画面に入らなければ縮める。なければ幅いっぱいにする。
+// 味わいの平面。幅いっぱいの面の上に、2 本の両端矢印と、その先の脇の軸の言葉を描く。chosen は選んでいる味わいで、その側の言葉を濃くする。
 // 中身には、左上を基準にした、一辺 side、丸の直径 disc、3 つの行（か列）の中心 centers、押せる範囲の境目 edges を渡す。
-function Plane({ size, plate = false, chosen = null, children }: { size?: number; plate?: boolean; chosen?: TasteValue | null; children: (plane: PlaneSpace) => ReactNode }) {
+function Plane({ chosen, children }: { chosen: TasteValue | null; children: (plane: PlaneSpace) => ReactNode }) {
   const { colors, radius, tasteMap, typography } = useTheme();
   const still = useReduceMotion();
   const { fontScale } = useWindowDimensions();
@@ -111,10 +109,7 @@ function Plane({ size, plate = false, chosen = null, children }: { size?: number
   const measure = useCallback((frame: HostInstance | null) => { if (frame) setSide(frame.getBoundingClientRect().width); }, []);
   const plane = side === null ? null : { side, ...tastePlane({ ...tasteMap, word }, side) };
   return (
-    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{
-      width: size, maxWidth: '100%', aspectRatio: 1, alignSelf: size === undefined ? undefined : 'center',
-      borderRadius: radius.outer, backgroundColor: plate ? colors.surface : undefined,
-    }}>
+    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.outer, backgroundColor: colors.surface }}>
       {plane && (
         <>
           <Axes side={plane.side} half={plane.half} {...tasteMap.arrow} color={colors.tickMajor} />
@@ -148,7 +143,7 @@ export function TasteMap(props: TasteMapProps) {
   const lost = hold !== null && (props.disabled || hold.name !== name);
   if (lost) setHold(null);
   const held = lost ? null : hold;
-  return <Plane plate chosen={held?.near ?? taste}>{(plane) => <Cups {...props} plane={plane} hold={held} setHold={setHold} />}</Plane>;
+  return <Plane chosen={held?.near ?? taste}>{(plane) => <Cups {...props} plane={plane} hold={held} setHold={setHold} />}</Plane>;
 }
 
 // 面の上の丸と、選べる場所の点と、押せる範囲。
@@ -335,52 +330,16 @@ function Grip({ ball, spot, size, range: { low, high }, still, onHold, onLetGo, 
   );
 }
 
-// これまでの味わい。味わいの図と同じ平面に、選んだ回数が多いほど大きい丸を置き、選んだことのない場所には、味わいの図と同じ点を置く。
-// 開いたときに点からふくらむ。読むだけなので面を敷かず、全体を 1 つの要素として読み上げる。
-export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
-  const { colors, tasteHistory: { side, most }, tasteMap: { point } } = useTheme();
-  const still = useReduceMotion();
-  return (
-    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}>
-      <Plane size={side}>
-        {({ centers }) => cells.map(({ key, row, column, taste }) => (
-          <Bead key={key} x={centers[column]} y={centers[row]} size={historySize({ least: point, most }, counts, taste)} from={point} largest={most}
-            color={tasteCount(counts, taste) > 0 ? colors.accent : colors.tickMajor} still={still} />
-        ))}
-      </Plane>
-    </View>
-  );
-}
-
-// 小さな印の、角の丸い地と十字の線。未記録（empty）では線を薄くする。
-function MarkPlate({ empty }: { empty: boolean }) {
-  const { colors, tasteMark: { side, radius, half, line } } = useTheme();
-  return (
-    <View style={{ width: side, height: side, borderRadius: radius, backgroundColor: colors.surfacePressed }}>
-      <Axes side={side} half={half} line={line} color={empty ? colors.tick : colors.tickMajor} />
-    </View>
-  );
-}
-
-// 一覧に添える、これまでの味わいの小さな印。選んだことのある場所だけに、回数が多いほど大きい丸を置く。読み上げは置かれた場所の値が担う。
-export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) {
-  const { colors, tasteMark: { side, centers, history } } = useTheme();
-  return (
-    <View accessibilityElementsHidden style={{ width: side, height: side }}>
-      <MarkPlate empty={counts.length === 0} />
-      {cells.filter(({ taste }) => tasteCount(counts, taste) > 0).map(({ key, row, column, taste }) => (
-        <Disc key={key} x={centers[column]} y={centers[row]} size={historySize(history, counts, taste)} color={colors.accent} />
-      ))}
-    </View>
-  );
-}
-
-// 一覧などに添える、味わいの図を縮めた小さな印。未記録では、丸を置かない。読み上げは置かれた場所のラベルが担う。
+// 一覧などに添える、味わいの図を縮めた小さな印。未記録では、丸を置かず、線を薄くする。読み上げは置かれた場所のラベルが担う。
 // landing は、味わいの丸がほかの画面から飛んでくる印。ref は着地する丸で、waiting のあいだは場所だけを空け、着くとその丸はすぐに、地と線は薄く現れる。
 export function TasteMark({ value, landing }: { value: TasteValue | null; landing?: { ref: Ref<HostInstance>; waiting: boolean } }) {
-  const { colors, opacity, tasteMark: { side, centers, disc } } = useTheme();
+  const { colors, opacity, tasteMark: { side, radius, half, line, centers, disc } } = useTheme();
   const cell = value && tasteCell(value);
-  const plate = <MarkPlate empty={cell === null} />;
+  const plate = (
+    <View style={{ width: side, height: side, borderRadius: radius, backgroundColor: colors.surfacePressed }}>
+      <Axes side={side} half={half} line={line} color={cell ? colors.tickMajor : colors.tick} />
+    </View>
+  );
   return (
     <View accessibilityElementsHidden style={{ width: side, height: side }}>
       {landing ? <Fade style={StyleSheet.absoluteFill}>{!landing.waiting && plate}</Fade> : plate}

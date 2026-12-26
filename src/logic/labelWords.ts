@@ -2,26 +2,46 @@ import type { CountryId, ProcessId, RoastId } from '../domain/choices';
 
 // 豆の袋に書かれる、日本語と英語の言葉。英語は大文字と小文字を区別しない。
 
-/** 生産国の書き方。国の名前のほか、その国だけを指す産地と銘柄の名前（regions）からも国を決める。regions は、書かれていれば地域の欄に入れる。 */
+/**
+ * 生産国の書き方。国の名前のほか、その国だけを指す産地と銘柄の名前（regions）からも国を決める。regions は、書かれていれば地域の欄に入れる。
+ * 短い名前は、ほかの語の一部（「スタイル」のタイ、「ブラインド」のインド、「ココナッツ」のコナ、「ミックスコーヒー」のクスコ、「ロハス」のロハ）からは取らない。
+ */
 export const COUNTRY_WORDS: Record<Exclude<CountryId, 'blended'>, { country: RegExp; regions?: RegExp }> = {
+  bolivia: { country: /ボリビア|\bbolivian?\b/i, regions: /カラナビ|ユンガス|\bcaranavi\b|\byungas\b/i },
   brazil: { country: /ブラジル|\bbra[sz]il(?:ian)?\b/i, regions: /ミナス ?ジェライス|セラード|モジアナ|スル・?デ・?ミナス|バイーア|マンチケイラ|\bminas gerais\b|\bcerrado\b|\bmogiana\b|\bsul de minas\b|\bbahia\b|\bmantiqueira\b/i },
   burundi: { country: /ブルンジ|\bburundian?\b/i, regions: /カヤンザ|ンゴジ|ムインガ|\bkayanza\b|\bngozi\b|\bmuyinga\b/i },
+  china: { country: /中国(?!製|地方)|(?<!made in )\bchina\b|\bchinese\b/i, regions: /雲南|ユンナン|\byunnan\b|\bpu'?er\b/i },
   colombia: { country: /コロンビア|\bcolombian?\b/i, regions: /ウ[ィイ]ラ|ナリーニョ|カウカ|トリマ|アンティオキア|キンディオ|サンタンデール|\bhuila\b|\bnari[nñ]o\b|\bcauca\b|\btolima\b|\bantioquia\b|\bquind[ií]o\b|\bsantander\b/i },
   costa_rica: { country: /コスタ ?リカ|\bcosta rican?\b/i, regions: /タラス|ウ[エェ]スト・?バレー|セントラル・?バレー|トレス・?リオス|\btarraz[uú]\b|\bwest valley\b|\bcentral valley\b|\btres r[ií]os\b/i },
+  cuba: { country: /キューバ|\bcuban?\b/i, regions: /クリスタル・?マウンテン|\bcrystal mountain\b/i },
+  dominican_republic: { country: /ドミニカ|\bdominican\b/i, regions: /バラオナ|ハラバコア|シバオ|\bbarahona\b|\bjarabacoa\b|\bcibao\b/i },
+  dr_congo: { country: /コンゴ|\bcongo(?:lese)?\b/i, regions: /[南北]キ[ブヴ]|イトゥリ|\b(?:south|north) kivu\b|\bituri\b/i },
+  east_timor: { country: /(?<!デ[・ ]?)ティモール(?![・ ]?ハイブリッド)|\beast timor\b|\btimor[- ]leste\b/i, regions: /エルメラ|レテフォホ|マウベシ|\bermera\b|\bletefoho\b|\bmaubess?e\b/i },
+  ecuador: { country: /エクアドル|\becuador(?:[ei]an)?\b/i, regions: /ピチンチャ|(?<![ァ-ヶー])ロハ(?![ァ-ヶー])|\bpichincha\b|\bloja\b/i },
   el_salvador: { country: /エル・? ?サルバドル|\bel salvador\b|\bsalvadoran\b/i, regions: /サンタ・? ?アナ|アパネカ|チャラテナンゴ|\bsanta ana\b|\bapaneca\b|\bchalatenango\b/i },
   ethiopia: { country: /エチオピア|\bethiopian?\b/i, regions: /[イェ]+ルガチ[ェエ]フ?[ェエ]?|シダ[モマ]|グジ|ハラール?|ジンマ|ゲデブ|\byirgach?eff?e\b|\bsidam[ao]\b|\bguji\b|\bharr?ar\b|\blimu\b|\bjimma\b|\bgedeb\b/i },
   guatemala: { country: /グ[アァ]テマラ|\bguatemalan?\b/i, regions: /アンティグア|ウ[エェ]ウ[エェ]テナンゴ|アティトラン|コバン|アカテナンゴ|\bantigua\b|\bhuehuetenango\b|\batitl[aá]n\b|\bcob[aá]n\b|\bacatenango\b/i },
+  hawaii: { country: /ハワイ|\bhawai['’]?i(?:an)?\b/i, regions: /(?<=ハワイ[・ ]?)コナ|(?<![ァ-ヶー])コナ(?=[・ ]?コーヒー)|\bkona\b|\bka['’]u\b/i },
   honduras: { country: /ホンジュラス|ホンデュラス|\bhonduras\b|\bhonduran\b/i, regions: /コパン|コマヤグア|マルカラ|サンタ・?バルバラ|\bcop[aá]n\b|\bcomayagua\b|\bmarcala\b|\bsanta b[aá]rbara\b/i },
+  india: { country: /(?<![ァ-ヶー])インド(?!ネシア)|\bindian?\b/i, regions: /マラバール|マイソール|\bmalabar\b|\bmysore\b/i },
   indonesia: { country: /インドネシア|マンデリン|\bindonesian?\b|\bmandh?eling\b/i, regions: /スマトラ(?!式)|リントン|アチェ|ガヨ|トラジャ|スラウェシ|キンタマーニ|\bsumatra\b|\blintong\b|\baceh\b|\bgayo\b|\btoraja\b|\bsulawesi\b|\bkintamani\b/i },
   jamaica: { country: /ジャマイカ|\bjamaican?\b/i, regions: /ブルー・?マウンテン|\bblue mountain\b/i },
   kenya: { country: /ケニア|ケニヤ|\bkenyan?\b/i, regions: /ニ[エイ]リ|キリニャガ|キアンブ|エンブ|ムランガ|\bnyeri\b|\bkirinyaga\b|\bkiambu\b|\bembu\b|\bmurang'?a\b/i },
+  laos: { country: /ラオス|\blaos\b|\blaotian\b/i, regions: /ボラベン|ボーラウ?ェン|\bbolaven\b/i },
+  malawi: { country: /マラウ[イィ]|\bmalawi(?:an)?\b/i, regions: /ムズズ|ミスク|\bmzuzu\b|\bmisuku\b/i },
+  mexico: { country: /メキシコ|\bm[eé]xic(?:o|an)\b/i, regions: /チアパス|オアハカ|ベラクルス|\bchiapas\b|\boaxaca\b|\bveracruz\b/i },
+  myanmar: { country: /ミャンマー|\bmyanmar\b/i, regions: /ユアンガン|シャン州|\by[wu]angan\b|\bshan state\b/i },
   nicaragua: { country: /ニカラグア|\bnicaraguan?\b/i, regions: /ヒノテガ|マタガルパ|ヌエバ・?セゴビア|\bjinotega\b|\bmatagalpa\b|\bnueva segovia\b/i },
   panama: { country: /パナマ|\bpanama(?:nian)?\b/i, regions: /ボケテ|\bboquete\b/i },
   papua_new_guinea: { country: /パプア|\bpapua\b|\bPNG\b/i, regions: /ゴロカ|ハーゲン|\bgoroka\b|\b(?:mt\.?|mount) hagen\b/i },
+  peru: { country: /ペルー|\bperu(?:vian)?\b/i, regions: /カハマルカ|チャンチャマイヨ|(?<![ァ-ヶー])クスコ(?![ァ-ヶー])|\bcajamarca\b|\bchanchamayo\b|\bcu[sz]co\b/i },
   rwanda: { country: /ルワンダ|\brwandan?\b/i, regions: /ニャマガベ|ニャマシェケ|フイエ|ルチロ|ガケンケ|\bnyamagabe\b|\bnyamasheke\b|\bhuye\b|\brutsiro\b|\bgakenke\b/i },
   tanzania: { country: /タンザニア|\btanzanian?\b/i, regions: /キリマンジャロ|ムベヤ|アルーシャ|ンゴロンゴロ|\bkilimanjaro\b|\bmbeya\b|\barusha\b|\bngorongoro\b/i },
+  thailand: { country: /(?<![ァ-ヶー])タイ(?![ァ-ヶー])|\bthai(?:land)?\b/i, regions: /チェンライ|チェンマイ|ドイ・?(?:チャン|トゥン)|\bchiang (?:rai|mai)\b|\bdoi (?:chaang|tung)\b/i },
+  uganda: { country: /ウガンダ|\bugandan?\b/i, regions: /ブギス|ルウェンゾリ|\bbugisu\b|\brwenzori\b/i },
   vietnam: { country: /ベトナム|ヴェトナム|\bviet ?nam(?:ese)?\b/i, regions: /ダラット|ラムドン|\bda ?lat\b|\blam dong\b/i },
   yemen: { country: /イエメン|\byemeni?\b/i, regions: /バニー?・?マタル|ハラズ|\bbani matari?\b|\bharaaz\b/i },
+  zambia: { country: /ザンビア|\bzambian?\b/i, regions: /カサマ|\bkasama\b/i },
 };
 
 export const BLEND = /ブレンド|\bblend(?:ed)?\b/i;
