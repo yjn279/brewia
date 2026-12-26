@@ -11,7 +11,7 @@ import { useSwipeBack } from './Screen';
 type HeaderProps = {
   // menu は、3 つのタブの根の画面。戻る先がないあいだ、左にメニューを開くアイコンを出す。
   menu?: boolean;
-  // title はそのものが何かの 1 語。時計のある画面では、選んでいるプリセットの名前だけを出す。spoken は、読み上げだけ言い方を変えるとき。
+  // title はそのものが何かの 1 語。spoken は、読み上げだけ言い方を変えるとき。
   title?: string;
   spoken?: string;
   // onBack があると、左に戻るの山形を出し、右へのスワイプでも同じ操作をする。backLabel はその読み上げ。

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -85,9 +85,9 @@ export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きま�
   );
 }
 
-// 選択肢。行の見え方は ListRow と同じ。
+// 選択肢。行の見え方は ListRow と同じ。section は、選択肢をまとまりに分けるときの、その行のまとまりの見出し。null は見出しのないまとまり。
 type SelectOption<Value extends string> = {
-  value: Value; title: string; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
+  value: Value; title: string; section?: string | null; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
 };
 
 // 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）。
@@ -96,12 +96,20 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
   onChoose: (value: Value | null) => void; onClose: () => void;
 }) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
+  const { space } = useTheme();
   const marked = options.some((option) => option.leading !== undefined);
   return (
     <Screen footer={footer} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <ListRow title={emptyTitle} leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
-      {options.map(({ value: optionValue, ...row }) => (
-        <ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
+      {options.map(({ value: optionValue, section, ...row }, index) => (
+        <Fragment key={optionValue}>
+          {section !== options[index - 1]?.section && (
+            <View style={{ paddingTop: space.xl, paddingBottom: section ? space.sm : space.none }}>
+              {section && <AppText variant="caption" tone="textMuted" accessibilityRole="header">{section}</AppText>}
+            </View>
+          )}
+          <ListRow {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
+        </Fragment>
       ))}
     </Screen>
   );

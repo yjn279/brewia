@@ -112,6 +112,18 @@ export function createSync(db: Db) {
     await settle(change);
   }
 
+  /**
+   * プリセットを書く。生産国を消す操作はないので、生産国のない写し（列を持たない、前の版のアプリが書いた写しを含む）が届いても、いまある値を残す。
+   * 残した値は、サーバーの写しにも入るように、次に送る。
+   */
+  async function writePreset(change: Written): Promise<void> {
+    const { uid, data } = change;
+    const [mine] = await db.all<{ country: string | null }>('SELECT country FROM presets WHERE id = ?', [await rowOf(uid)]);
+    const country = data.country ?? mine?.country ?? null;
+    await write({ ...change, data: { ...data, country } });
+    if (country !== (data.country ?? null)) await db.run('UPDATE sync_records SET sent = 0 WHERE uid = ?', [uid]);
+  }
+
   /** 抽出か人が消えていれば、味わいも消えたことにして、次に送る。 */
   async function writeTaste(change: Written): Promise<void> {
     const { uid, editedAt, data } = change;
@@ -157,7 +169,7 @@ export function createSync(db: Db) {
         waiting.set(same.uid, same.name);
         await rename(same.uid, ` ${same.uid}`);
       }
-      await write(change);
+      await (kind === 'presets' ? writePreset(change) : write(change));
     }
     for (const [uid, name] of waiting) {
       const others = await listOthers(uid);

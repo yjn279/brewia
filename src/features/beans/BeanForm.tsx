@@ -10,7 +10,7 @@ import type { LabelBean } from '@/logic/label';
 import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, validateBeanForm, type BeanDraft, type BeanFormValues } from './form';
 
 // 生産国と焙煎度の選択肢。豆の一覧の絞り込みでも使う。
-export const countryOptions = COUNTRIES.map(({ id, label }) => ({ value: id, title: label, leading: <CountryMark country={id} /> }));
+export const countryOptions = COUNTRIES.map(({ id, label, area }) => ({ value: id, title: label, section: area, leading: <CountryMark country={id} /> }));
 export const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 

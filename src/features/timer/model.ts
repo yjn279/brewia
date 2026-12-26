@@ -17,8 +17,8 @@ export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
   defaultsKey: string; suggestion: Suggestion | null; dismissed: boolean; suggestedPours?: Pour[];
 };
-// endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
-export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
+// presets は、選ばずに始めた計測でも、プリセットの面の場所を保つために持つ。endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どれも端末には残さない。
+export type RunningState = Pick<TimerData, 'presets'> & { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
 // bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分と一緒に飲む人。端末には残さず、開き直すと用意に戻る。
 export type FinishedState = Pick<TimerData, 'beans' | 'brews'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
@@ -114,12 +114,12 @@ export function abandonedTimer(data: TimerData, { bean, session }: RunningState)
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
-  const { beans, brews, people, session } = snapshot;
+  const { beans, brews, people, presets, session } = snapshot;
   if (session) {
     const bean = findBean(beans, session.beanId);
     if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
     const same = previous.status === 'running' && previous.session.startedAt === session.startedAt;
-    return { status: 'running', bean, session, endedAt: same ? previous.endedAt : null, saveFailed: same && previous.saveFailed };
+    return { status: 'running', presets, bean, session, endedAt: same ? previous.endedAt : null, saveFailed: same && previous.saveFailed };
   }
   // 終了後の状態は、保存した抽出が残っていればその今の内容で保ち、消されていれば用意に戻す。
   if (previous.status === 'finished') {
@@ -233,7 +233,7 @@ export function startSession(state: ReadyState, now: number): TimerSession {
   const preset = selectedPreset(state.presets);
   return {
     ...state.conditions, beanId: beanIdOf(state.bean), startedAt: now, pours: [FIRST_POUR],
-    preset: preset && { name: preset.name, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
+    preset: preset && { name: preset.name, country: preset.country, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
     suggestedPours: state.suggestedPours && plannedPours(state),
   };
 }

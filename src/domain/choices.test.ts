@@ -29,6 +29,15 @@ describe('choices', () => {
     expect(Object.keys(codes)).toHaveLength(COUNTRIES.length - 1);
   });
 
+  it('生産国は地域ごとに続けて五十音順で並び、地域のないブレンドが最後に来る', () => {
+    const areas = [...new Set(COUNTRIES.map(({ area }) => area))];
+    expect(areas).toEqual(['アフリカ・中東', '中南米', 'アジア・太平洋', null]);
+    expect(COUNTRIES.map(({ id, area }) => [areas.indexOf(area), id])).toEqual([...COUNTRIES]
+      .sort((a, b) => areas.indexOf(a.area) - areas.indexOf(b.area) || a.label.localeCompare(b.label, 'ja'))
+      .map(({ id, area }) => [areas.indexOf(area), id]));
+    expect(COUNTRIES.filter(({ area }) => area === null).map(({ id }) => id)).toEqual(['blended']);
+  });
+
   it('識別子から選択肢を引き、選択肢にない値は例外にする', () => {
     expect(countryOf('kenya').label).toBe('ケニア');
     expect(roastOf('city').label).toBe('シティ');
