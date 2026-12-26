@@ -95,7 +95,7 @@ enum Sample {
     /// 見本のいちばん新しい記録に、書き終えた「はるか」と、まだ待っている「そうた」への招待を足す。いまの版に移したあとのデータに使う。
     static let invited = """
     INSERT INTO invites (id, brew_id, person_id, url, key, expires_at, received_at)
-    SELECT printf('%064d', id), 1, id, 'https://brewia.yjn279.workers.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',
+    SELECT printf('%064d', id), 1, id, 'https://brewia.catenaria.dev/i#0123456789abcdefghijklmnopqrstuvwxyzABCDEFG',
       'sample', (unixepoch() + 86400) * 1000, name = 'はるか'
     FROM people WHERE name IN ('はるか', 'そうた') ORDER BY id;
     UPDATE people SET name = 'けんと' WHERE id = 1;

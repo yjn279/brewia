@@ -75,6 +75,11 @@ describe('wrangler.jsonc', () => {
     });
   });
 
+  it('独自ドメインと、配信済みのアプリが使う workers.dev の、両方で動く', () => {
+    expect(config.routes).toEqual([{ pattern: 'brewia.catenaria.dev', custom_domain: true }]);
+    expect(config.workers_dev).toBe(true);
+  });
+
   it('招待とアカウントは、無料プランで使える SQLite の Durable Object に置く', () => {
     expect(config.durable_objects).toEqual({ bindings: [{ name: 'INVITES', class_name: 'Invite' }, { name: 'ACCOUNTS', class_name: 'Account' }] });
     expect(config.migrations).toEqual([{ tag: 'v1', new_sqlite_classes: ['Invite'] }, { tag: 'v2', new_sqlite_classes: ['Account'] }]);
