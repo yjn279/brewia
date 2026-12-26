@@ -3060,6 +3060,46 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// ライセンスの画面を、アプリの外からのリンクで開き、はじめと、同じ文の部品をまとめた所を、暗い表示と明るい表示で撮る。タブへは、スワイプと山形で戻る。
+    /// JavaScript の部品、iOS の部品、React Native とほかの部品に組み込み済みの部品の、どれの名前もある。
+    func testLicenses() throws {
+        func capture(_ name: String) {
+            Thread.sleep(forTimeInterval: 1)
+            shot("licenses-\(name)")
+        }
+        for (look, appearance) in [("dark", XCUIDevice.Appearance.dark), ("light", .light)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            app.open(URL(string: "brewia://licenses")!)
+            settled(element("@babel/runtime"))
+            capture("top-\(look)")
+            reveal(element(containing: "expo-sqlite"))
+            capture("group-\(look)")
+            if look == "dark" {
+                drag(from: CGPoint(x: 160, y: 400), to: CGPoint(x: 320, y: 400), seconds: 0.4)
+                settled(button("開始"))
+            }
+        }
+        // 終わりまで送るのは、最大の文字では 5 分ほどかかるので、明るい表示だけにする。
+        for name in ["hermes-engine", "boost", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
+            let title = element(containing: name)
+            for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
+            XCTAssertTrue(title.exists, "\(name) がある")
+        }
+        // 終わりまで送ると、最後の部品の名前の位置が変わらなくなる。
+        let last = element("whatwg-url-minimum")
+        waitUntil("終わりまで送る", timeout: 120) {
+            let before = last.frame
+            app.swipeUp(velocity: .fast)
+            return last.frame == before
+        }
+        capture("end-light")
+        tap("戻る")
+        settled(button("開始"))
+    }
+
     /// すべての吹き出しを、明るい表示と暗い表示で撮る。
     func testTipScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {

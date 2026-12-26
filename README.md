@@ -36,6 +36,8 @@ LANG=en_US.UTF-8 pnpm exec expo run:ios --configuration Release
 
 `ios/` は `expo prebuild` が生成する成果物です。コミットしません（`.expo/` も同様です）。
 
+アプリに入る部品の著作権表示（「ライセンス」の画面）は、バンドルを作るたびに、導入済みの部品から集めます。`ios/Podfile.lock` を読むので、`expo prebuild` のあとでなければバンドルを作れません。「著作権表示の文が、…にもありません」と出てビルドが止まったら、足した部品が文を同梱していないので、`scripts/licenses.js` に沿って文の在りかを足します。
+
 コードの書き方（セミコロンあり、シングルクォート）は `pnpm lint` が確かめます。色・余白・文字の規則は `src/theme/` に集め、画面に直書きしません。
 
 ## リリース
