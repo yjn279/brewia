@@ -199,7 +199,7 @@ describe('タイマー画面の状態', () => {
 
 describe('プリセット', () => {
   const pours = [{ start: 0, end: 15, water: 60 }, { start: 45, end: 60, water: 150 }, { start: 90, end: 105, water: 250 }];
-  const preset = (id: number, over: Partial<Preset> = {}): Preset => ({ id, name: `プリセット ${id}`, beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85, pours, selected: false, ...over });
+  const preset = (id: number, over: Partial<Preset> = {}): Preset => ({ id, name: `プリセット ${id}`, country: 'kenya', beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85, pours, selected: false, ...over });
   const presets = [preset(2, { waterWeight: 180, grind: null, pours: [] }), preset(1)];
   const brews = [brew(1, 1, { tastes: own(1, -1), waterWeight: 300, grind: 10 })];
   const ready = (data: Partial<Parameters<typeof prepareTimer>[0]> = {}, chosen: Bean | null = beans[0]) => prepareTimer({ beans, brews, presets, ...data }, chosen);
@@ -305,11 +305,11 @@ describe('プリセット', () => {
     expect(first.conditions.grind).toBe(30);
     expect(restoreTimer({ beans, brews, presets: [], people, session: null }, first)).toMatchObject({ conditions: { grind: 30 } });
   });
-  it('開始すると、名前と、そのときの湯量に合わせた予定が計測に写る。選んでいなければ null', () => {
+  it('開始すると、名前と生産国と、そのときの湯量に合わせた予定が計測に写る。選んでいなければ null', () => {
     const state = editConditions(choose(ready(), 1), { waterWeight: 300 });
     expect(startSession(state, 5000)).toEqual({
       beanId: 1, startedAt: 5000, beanWeight: 20, waterWeight: 300, grind: 30, waterTemp: 85, pours: [FIRST_POUR],
-      preset: { name: 'プリセット 1', pours: pours.map((pour, index) => ({ ...pour, water: [70, 180, 300][index] })) },
+      preset: { name: 'プリセット 1', country: 'kenya', pours: pours.map((pour, index) => ({ ...pour, water: [70, 180, 300][index] })) },
     });
     expect(startSession(ready(), 5000).preset).toBeNull();
   });

@@ -10,7 +10,7 @@ import { EMPTY_CONDITIONS } from '@/logic/defaults';
 import { useTheme } from '@/theme';
 import { checkPreset, presetFrom } from './model';
 
-const EMPTY: PresetInput = { name: '', ...EMPTY_CONDITIONS, pours: [] };
+const EMPTY: PresetInput = { name: '', country: null, ...EMPTY_CONDITIONS, pours: [] };
 
 // プリセットの登録と書き直しの書きかけ。start は書き始める値を入れる。leave は、書きかけがあれば捨ててよいかを確かめてから then を行う。
 export function usePresetForm() {
@@ -83,7 +83,7 @@ export function NewPreset({ recipe, bean, presets: initial, busy: outerBusy }: {
       <IconButton icon="preset" label="プリセットに登録" busy={outerBusy} onPress={() => {
         Keyboard.dismiss();
         finishTip('savePreset');
-        form.start(presetFrom(recipe, bean?.name ?? null, presets));
+        form.start(presetFrom(recipe, bean, presets));
         setOpen(true);
       }} />
       <Sheet open={open} onClose={close}>

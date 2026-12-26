@@ -289,7 +289,7 @@ describe('あとから足す記録', () => {
     });
   });
   it('抽出がなければ、条件はタイマーで選んでいるプリセットから', () => {
-    const preset = { id: 1, name: 'いつもの', beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
+    const preset = { id: 1, name: 'いつもの', country: null, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
     expect(laterBrew([bean], [], [preset], 1000)).toMatchObject({ beanId: 1, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91 });
   });
   it('抽出も豆もなければ、豆なし・条件すべて未入力', () => {

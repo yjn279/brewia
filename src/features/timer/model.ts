@@ -233,7 +233,7 @@ export function startSession(state: ReadyState, now: number): TimerSession {
   const preset = selectedPreset(state.presets);
   return {
     ...state.conditions, beanId: beanIdOf(state.bean), startedAt: now, pours: [FIRST_POUR],
-    preset: preset && { name: preset.name, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
+    preset: preset && { name: preset.name, country: preset.country, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
     suggestedPours: state.suggestedPours && plannedPours(state),
   };
 }

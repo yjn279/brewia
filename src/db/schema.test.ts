@@ -173,6 +173,64 @@ const V6_PRESETS = `
   CREATE UNIQUE INDEX presets_selected ON presets(selected) WHERE selected = 1;
 `;
 
+// 版 7（88bad40 の src/db/schema.ts）で版 6 に足した、同期の控えとトリガーの定義。
+const V7_NOW = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`;
+const V7_EDITED = `edited_at = MAX(edited_at + 1, ${V7_NOW}), sent = 0`;
+const v7TasteUid = (row: string) => `(
+      (SELECT uid FROM sync_records WHERE kind = 'brews' AND row_id = ${row}.brew_id) || '.' ||
+      (SELECT uid FROM sync_records WHERE kind = 'people' AND row_id = ${row}.person_id)
+    )`;
+const v7Triggers = (kind: string, before: string, after = before.replaceAll('OLD.', 'NEW.')) => `
+  CREATE TRIGGER ${kind}_added AFTER INSERT ON ${kind} BEGIN
+    INSERT INTO sync_records (kind, row_id) VALUES ('${kind}', NEW.id);
+  END;
+  CREATE TRIGGER ${kind}_edited AFTER UPDATE ON ${kind} WHEN (${before}) IS NOT (${after}) BEGIN
+    UPDATE sync_records SET ${V7_EDITED} WHERE kind = '${kind}' AND row_id = NEW.id;
+  END;
+  CREATE TRIGGER ${kind}_deleted AFTER DELETE ON ${kind} BEGIN
+    UPDATE sync_records SET ${V7_EDITED}, deleted = 1 WHERE kind = '${kind}' AND row_id = OLD.id;
+  END;
+`;
+const V7_SYNC = `
+  CREATE TABLE sync_records (
+    uid TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+    kind TEXT NOT NULL,
+    row_id INTEGER,
+    edited_at INTEGER NOT NULL DEFAULT (${V7_NOW}),
+    sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1)),
+    on_server INTEGER NOT NULL DEFAULT 0 CHECK (on_server IN (0, 1)),
+    deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1))
+  );
+  CREATE UNIQUE INDEX sync_records_row ON sync_records(kind, row_id);
+  CREATE TABLE sync_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    cursor INTEGER,
+    provider TEXT,
+    synced_at INTEGER
+  );
+  INSERT INTO sync_state (id) VALUES (1);
+  INSERT INTO sync_records (uid, kind, row_id, edited_at) SELECT printf('%02x%016x%014x', 1, created_at, id), 'people', id, created_at FROM people;
+  INSERT INTO sync_records (uid, kind, row_id, edited_at) SELECT printf('%02x%016x%014x', 2, created_at, id), 'beans', id, updated_at FROM beans;
+  INSERT INTO sync_records (uid, kind, row_id, edited_at) SELECT printf('%02x%016x%014x', 3, created_at, id), 'presets', id, created_at FROM presets;
+  INSERT INTO sync_records (uid, kind, row_id, edited_at) SELECT printf('%02x%016x%014x', 4, started_at, id), 'brews', id, started_at FROM brews;
+  UPDATE sync_records SET uid = 'self' WHERE kind = 'people' AND row_id = 1;
+  INSERT INTO sync_records (uid, kind, edited_at) SELECT ${v7TasteUid('tastes')}, 'tastes', started_at FROM tastes JOIN brews ON brews.id = brew_id;
+  ${v7Triggers('people', 'OLD.name, OLD.created_at')}
+  ${v7Triggers('beans', 'OLD.name, OLD.roaster, OLD.country, OLD.region, OLD.farm, OLD.variety, OLD.process, OLD.roast, OLD.price_jpy, OLD.notes, OLD.created_at, OLD.updated_at')}
+  ${v7Triggers('presets', 'OLD.name, OLD.bean_weight, OLD.water_weight, OLD.grind, OLD.water_temp, OLD.pours, OLD.created_at')}
+  ${v7Triggers('brews', '(SELECT id FROM beans WHERE id = OLD.bean_id), OLD.started_at, OLD.duration_sec, OLD.bean_weight, OLD.water_weight, OLD.grind, OLD.water_temp, OLD.pours, OLD.notes',
+    'NEW.bean_id, NEW.started_at, NEW.duration_sec, NEW.bean_weight, NEW.water_weight, NEW.grind, NEW.water_temp, NEW.pours, NEW.notes')}
+  CREATE TRIGGER tastes_added AFTER INSERT ON tastes BEGIN
+    INSERT INTO sync_records (uid, kind) VALUES (${v7TasteUid('NEW')}, 'tastes') ON CONFLICT (uid) DO UPDATE SET ${V7_EDITED}, deleted = 0;
+  END;
+  CREATE TRIGGER tastes_edited AFTER UPDATE ON tastes WHEN (OLD.strength, OLD.bias, OLD.notes) IS NOT (NEW.strength, NEW.bias, NEW.notes) BEGIN
+    UPDATE sync_records SET ${V7_EDITED} WHERE uid = ${v7TasteUid('NEW')};
+  END;
+  CREATE TRIGGER tastes_deleted AFTER DELETE ON tastes BEGIN
+    UPDATE sync_records SET ${V7_EDITED}, deleted = 1 WHERE uid = ${v7TasteUid('OLD')};
+  END;
+`;
+
 const init = (db: Db, selfName: string | null = null) => initSchema(db, createTestSettings(selfName));
 const version = async (db: Db) => (await db.all<{ user_version: number }>('PRAGMA user_version'))[0].user_version;
 const foreignKeys = async (db: Db) => (await db.all<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0].foreign_keys;
@@ -363,15 +421,23 @@ async function v6Database(): Promise<Db> {
   await db.exec('PRAGMA user_version = 6');
   return db;
 }
-const olds: [number, () => Promise<Db>][] = [[0, v0Database], [1, v1Database], [2, v2Database], [3, v3Database], [4, v4Database], [5, v5Database], [6, v6Database]];
+
+/** 版 7 のデータベース: 版 6 と同じ中身で、ログインして、すべてを送り終えている。 */
+async function v7Database(): Promise<Db> {
+  const db = await v6Database();
+  await db.exec(V7_SYNC);
+  await db.exec(`UPDATE sync_records SET sent = 1, on_server = 1; UPDATE sync_state SET cursor = 42, provider = 'google', synced_at = 600; PRAGMA user_version = 7`);
+  return db;
+}
+const olds: [number, () => Promise<Db>][] = [[0, v0Database], [1, v1Database], [2, v2Database], [3, v3Database], [4, v4Database], [5, v5Database], [6, v6Database], [7, v7Database]];
 const guestOlds = olds.filter(([from]) => from < 4);
 
 describe('版の管理', () => {
-  it('新規のデータベースは版 7 の表で作られ、名前のない自分が 1 人いて、プリセットはない', async () => {
+  it('新規のデータベースは版 8 の表で作られ、名前のない自分が 1 人いて、プリセットはない', async () => {
     const db = createRawTestDb();
     await init(db);
     expect(await version(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(7);
+    expect(SCHEMA_VERSION).toBe(8);
     const columns = (await db.all<{ name: string }>('PRAGMA table_info(brews)')).map(({ name }) => name);
     expect(columns).toEqual(['id', 'bean_id', 'started_at', 'duration_sec', 'bean_weight', 'water_weight', 'grind', 'water_temp', 'pours', 'notes']);
     expect(await peopleOf(db)).toEqual([{ id: 1, name: '', created_at: expect.any(Number) }]);
@@ -401,7 +467,7 @@ describe('版の管理', () => {
     await expect(db.run(`UPDATE presets SET selected = 1 WHERE name = 'A'`)).rejects.toThrow('UNIQUE');
   });
 
-  it('版 7 で初期化しても、何も変わらず、データベースの外にも触れない', async () => {
+  it('版 8 で初期化しても、何も変わらず、データベースの外にも触れない', async () => {
     const db = await v3Database();
     await init(db, 'ゆう');
     const before = await dump(db);
@@ -411,9 +477,9 @@ describe('版の管理', () => {
     expect(settings.items.size).toBe(1);
   });
 
-  it('版が 7 より大きいデータベースでは例外になり、中身に触れない', async () => {
+  it('版が 8 より大きいデータベースでは例外になり、中身に触れない', async () => {
     const db = await v2Database();
-    await db.exec('PRAGMA user_version = 8');
+    await db.exec('PRAGMA user_version = 9');
     const before = await dump(db);
     await expect(init(db)).rejects.toThrow('newer');
     expect(await dump(db)).toEqual(before);
@@ -429,7 +495,7 @@ describe('版の管理', () => {
   it.each(olds)('版 %s で表がそろっていなければ、作り直さずに例外になる', async (from, database) => {
     const partial = await database();
     await partial.exec('DROP TABLE timer_session');
-    const count = from < 4 ? 3 : from + 1;
+    const count = [3, 3, 3, 3, 5, 6, 7, 9][from];
     await expect(init(partial)).rejects.toThrow(`${count - 1} of ${count} tables`);
     expect(await version(partial)).toBe(from);
     if (from === 0) return;
@@ -440,26 +506,26 @@ describe('版の管理', () => {
   });
 });
 
-describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
-  it('豆・抽出・プリセット・計測中の状態・番号の採番を保ち、表と索引とトリガーを新規の版 7 と同じ形にする', async () => {
+describe.each(olds)('版 %s → 版 8 の移行', (from, database) => {
+  it('豆・抽出・プリセット・計測中の状態・番号の採番を保ち、表と索引とトリガーを新規の版 8 と同じ形にする', async () => {
     const db = await database();
     const [before, brews] = [await dump(db), await kept(db)];
     await init(db);
     const after = await dump(db);
-    expect(after.version).toBe(7);
+    expect(after.version).toBe(8);
     expect(after.rows.beans).toEqual(before.rows.beans);
     expect(await kept(db)).toEqual(brews);
     expect(after.rows.sqlite_sequence).toEqual(expect.arrayContaining(before.rows.sqlite_sequence));
-    // 版 0 の beans と timer_session は作り直さないので、定義の空白だけが違う
-    const shape = (schema: typeof after.schema) => schema.map((row) => ({ ...row, sql: row.sql?.replace('IF NOT EXISTS ', '').replace(/\s+/g, ' ') }));
+    // 版 0 の beans と timer_session は作り直さず、版 6 からの presets は列を足すので、定義の空白だけが違う
+    const shape = (schema: typeof after.schema) => schema.map((row) => ({ ...row, sql: row.sql?.replace('IF NOT EXISTS ', '').replace(/\s*([,)]|$)/g, '$1').replace(/\s+/g, ' ') }));
     expect(shape(after.schema)).toEqual(shape(await freshSchema()));
     if (from > 0) {
-      expect(after.schema).toEqual(await freshSchema());
       const [session] = before.rows.timer_session;
-      expect(after.rows.timer_session.map((row) => ({ ...row, data: JSON.parse(row.data as string) }))).toEqual([{ ...session, data: { preset: null, ...JSON.parse(session.data as string) } }]);
+      const { preset = null, ...data } = JSON.parse(session.data as string);
+      expect(after.rows.timer_session.map((row) => ({ ...row, data: JSON.parse(row.data as string) }))).toEqual([{ ...session, data: { ...data, preset: preset && { ...preset, country: null } } }]);
       expect(after.rows.brews.map((row) => row.pours)).toEqual(before.rows.brews.map((row) => row.pours));
     }
-    expect(after.rows.presets).toEqual(before.rows.presets ?? []);
+    expect(after.rows.presets).toEqual((before.rows.presets ?? []).map((preset) => ({ ...preset, country: null })));
     expect(after.rows.invites).toEqual(before.rows.invites ?? []);
     expect(await db.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(await foreignKeys(db)).toBe(1);
@@ -471,7 +537,7 @@ describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
     await init(failing(complete, (sql) => { statements.push(sql); return false; }), 'ゆう');
     const first = statements.indexOf('BEGIN');
     const last = statements.indexOf('COMMIT');
-    expect(last - first).toBeGreaterThan(20);
+    expect(last - first).toBeGreaterThan(from < 7 ? 20 : 8);
     const db = await database();
     const before = await dump(db);
     const settings = createTestSettings('ゆう');
@@ -497,10 +563,10 @@ describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
     expect(await dump(db)).toEqual(once);
   });
 
-  it('すべての記録に重ならない番号が付き、どれもまだ送っていない', async () => {
+  it('すべての記録に重ならない番号が付き、版 7 で送り終えたもののほかは、まだ送っていない', async () => {
     const db = await database();
     await init(db);
-    const records = await db.all<{ uid: string; kind: string; row_id: number | null }>('SELECT uid, kind, row_id FROM sync_records WHERE sent = 0 AND on_server = 0 AND deleted = 0');
+    const records = await db.all<{ uid: string; kind: string; row_id: number | null }>('SELECT uid, kind, row_id FROM sync_records WHERE sent = ? AND on_server = ? AND deleted = 0', from < 7 ? [0, 0] : [1, 1]);
     const uids = new Map(records.map(({ uid, kind, row_id }) => [`${kind} ${row_id}`, uid]));
     for (const kind of ['people', 'beans', 'presets', 'brews']) {
       const rows = await db.all<{ id: number }>(`SELECT id FROM ${kind}`);
@@ -544,7 +610,7 @@ describe.each(olds)('版 %s → 版 7 の移行', (from, database) => {
 
   it.each([
     ['ない豆を指す抽出がある', 'PRAGMA foreign_keys = OFF; UPDATE brews SET bean_id = 99 WHERE id = 3; PRAGMA foreign_keys = ON;', 'Foreign key'],
-    ...(from >= 6 ? [] : [['計測中の状態が JSON でない', `UPDATE timer_session SET data = 'x'`, 'JSON']]),
+    ['計測中の状態が JSON でない', `UPDATE timer_session SET data = 'x'`, 'JSON'],
     ...(from >= 5 ? [] : [
       ['決まりに合わない味わいがある', `PRAGMA ignore_check_constraints = ON; UPDATE ${from === 4 ? 'tastes SET strength = 5 WHERE brew_id = 1' : 'brews SET taste_strength = 5, taste_bias = 0 WHERE id = 2'}; PRAGMA ignore_check_constraints = OFF;`, 'CHECK'],
     ]),
@@ -617,6 +683,51 @@ describe('版 5 の記録の移行', () => {
     const repo = createRepository(db);
     expect((await repo.getBrew(1))?.invites).toEqual([{ personId: 4, id: 'a'.repeat(64), url: `https://example.com/i#${'T'.repeat(43)}`, key: 'k2', expiresAt: 4_000_000_000_000, receivedAt: 700 }]);
     expect((await repo.createPerson('新しい人')).id).toBe(6);
+  });
+});
+
+describe.each([[6, v6Database], [7, v7Database]])('版 %s のプリセットの生産国', (_, database) => {
+  it('名前が同じ豆の生産国を入れる。後ろの番号は、同じ名前の豆がなければ除いて比べ、1 つに決まらなければ null のまま', async () => {
+    const db = await database();
+    const beans: [string, string | null][] = [
+      ['ゲイシャ', 'panama'], ['ブレンド 3', 'blended'], ['ブレンド', 'brazil'], ['モカ', 'yemen'], ['モカ', 'ethiopia'], ['キリマンジャロ', 'tanzania'], ['キリマンジャロ', 'tanzania'], ['キリマンジャロ', null], ['マンデリン 2', null], ['マンデリン', 'indonesia'],
+    ];
+    for (const [name, country] of beans) await db.run(`INSERT INTO beans (name, roaster, country, created_at, updated_at) VALUES (?, ' ', ?, 1, 1)`, [name, country]);
+    const expected = {
+      'ケニア': 'kenya', 'ケニア 2': 'kenya', 'ケニア 2 3': null, 'ケニア2': null, 'ケニア 深煎り': null, 'ブラジル': null, 'ゲイシャ 12': 'panama',
+      'ブレンド 3': 'blended', 'ブレンド 4': 'brazil', 'モカ': null, 'キリマンジャロ': 'tanzania', 'マンデリン 2': null, 'マンデリン 3': 'indonesia', '濃いめ': null,
+    };
+    for (const name of Object.keys(expected).slice(0, -1)) await db.run(`INSERT INTO presets (name, pours, created_at) VALUES (?, '[]', 1)`, [name]);
+    await init(db);
+    const presets = await createRepository(db).listPresets();
+    expect(Object.fromEntries(presets.filter(({ name }) => name !== 'いつもの').map(({ name, country }) => [name, country]))).toEqual(expected);
+  });
+
+  it('計測中の状態のプリセットにも、同じ生産国を入れる', async () => {
+    const db = await database();
+    await db.run(`UPDATE beans SET name = '濃いめ' WHERE id = 1`);
+    await init(db);
+    expect((await createRepository(db).loadTimerSession())?.preset).toEqual({ name: '濃いめ', country: 'kenya', pours: [] });
+  });
+});
+
+describe('版 7 の同期の控えの移行', () => {
+  it('生産国を入れても、直した時刻も、送り終えた印も変えず、ログインしていれば、サーバーの全件を受け取り直す', async () => {
+    const db = await v7Database();
+    await db.run(`UPDATE beans SET name = 'いつもの' WHERE id = 1`);
+    await db.run('UPDATE presets SET grind = 20 WHERE id = 3');
+    const before = await db.all('SELECT * FROM sync_records ORDER BY uid');
+    await init(db);
+    expect((await createRepository(db).listPresets()).map(({ name, country }) => [name, country])).toEqual([['濃いめ', null], ['いつもの', 'kenya']]);
+    expect(await db.all('SELECT * FROM sync_records ORDER BY uid')).toEqual(before);
+    expect(await db.all('SELECT * FROM sync_state')).toEqual([{ id: 1, cursor: 0, provider: 'google', synced_at: 600 }]);
+  });
+
+  it('ログインしていなければ、ログインしていないまま', async () => {
+    const db = await v7Database();
+    await db.exec('UPDATE sync_state SET cursor = NULL, provider = NULL, synced_at = NULL');
+    await init(db);
+    expect(await db.all('SELECT * FROM sync_state')).toEqual([{ id: 1, cursor: null, provider: null, synced_at: null }]);
   });
 });
 

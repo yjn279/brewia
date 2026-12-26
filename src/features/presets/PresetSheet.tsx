@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Header, IconButton, OptionList, RowFacts, Sheet, SheetPages } from '@/components';
+import { CountryMark, Header, IconButton, OptionList, RowFacts, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { deletePreset, updatePreset } from '@/db';
+import { countryOf } from '@/domain/choices';
 import type { Preset, PresetInput } from '@/domain/types';
 import { selectedPreset } from '@/logic/defaults';
 import { PresetForm, usePresetForm } from './PresetForm';
@@ -32,8 +33,8 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
   };
   const close = () => leave(onClose);
   const edit = (preset: Preset) => {
-    const { name, beanWeight, waterWeight, grind, waterTemp, pours } = preset;
-    form.start({ name, beanWeight, waterWeight, grind, waterTemp, pours });
+    const { name, country, beanWeight, waterWeight, grind, waterTemp, pours } = preset;
+    form.start({ name, country, beanWeight, waterWeight, grind, waterTemp, pours });
     setEditing(preset);
   };
 
@@ -63,9 +64,9 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
           options={presets.map((preset) => {
             const count = preset.pours.length;
             return {
-              value: String(preset.id), title: preset.name,
+              value: String(preset.id), title: preset.name, leading: <CountryMark country={preset.country} />,
               description: <RowFacts facts={[weightText(preset.beanWeight), weightText(preset.waterWeight), count === 0 ? '-' : `${count} 投`]} />,
-              accessibilityLabel: `${preset.name}。${spokenWeights(preset)}、${count === 0 ? '投目なし' : `${count} 投`}`,
+              accessibilityLabel: [preset.name, preset.country && countryOf(preset.country).label, `${spokenWeights(preset)}、${count === 0 ? '投目なし' : `${count} 投`}`].filter(Boolean).join('。'),
               action: <IconButton inRow icon="edit" label={`${preset.name}を編集`} onPress={() => edit(preset)} />,
             };
           })} />

@@ -207,7 +207,7 @@ describe('計測の保存と復旧', () => {
   });
   it('選んだプリセットは、開き直しても、次の一杯でも選ばれたまま。計測中に直しても消しても、その計測の予定は変わらない', async () => {
     const pours = [{ start: 0, end: 15, water: 60 }, { start: 45, end: 60, water: 250 }];
-    const input = { name: 'いつもの', beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours };
+    const input = { name: 'いつもの', country: 'kenya' as const, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours };
     const { id } = await repository.createPreset(input);
     await repository.selectPreset(id);
     const ready = restoreTimer(await readTimer(repository));
@@ -218,7 +218,7 @@ describe('計測の保存と復旧', () => {
     await repository.updatePreset(id, { ...input, name: '直した', pours: [] });
     await repository.deletePreset(id);
     const loaded = await readTimer(repository);
-    expect(loaded.session?.preset).toEqual({ name: 'いつもの', pours });
+    expect(loaded.session?.preset).toEqual({ name: 'いつもの', country: 'kenya', pours });
     const brew = await finishTimer(repository, advanceSession(advanceSession(running, 17_000), 47_000), 65_000);
     expect(brew.pours).toEqual([{ start: 0, end: 15, water: 60 }, { start: 45, end: 65, water: 250 }]);
     const resumed = await resumeTimer(repository, { status: 'finished', beans: ready.beans, brews: [brew], bean: ready.bean, brew, people: [], session: running });

@@ -1,7 +1,8 @@
 import { useState, type ComponentProps } from 'react';
 import { Keyboard, View } from 'react-native';
-import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, Header, HeaderTip, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
+import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, CountryFlag, Header, HeaderTip, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
+import { countryOf } from '@/domain/choices';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { useTheme } from '@/theme';
 import { BeanForm, useBeanForm } from './BeanForm';
@@ -11,7 +12,7 @@ import { PhotoButton } from './PhotoButton';
 // onChoose の beans は、選んだ豆を含む豆の一覧。選ぶ面で登録した豆は、渡された一覧の先頭（いちばん新しい豆の位置）に加わっている。
 type ChooseBean = { bean: Bean | null; beans: Bean[]; brews: readonly Brew[]; onChoose: (bean: Bean | null, beans: Bean[]) => void };
 
-// 使う豆の面。豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
+// 使う豆の面。生産国の国旗と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
 // previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
 export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
   previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean;
@@ -20,7 +21,7 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
   const { bean } = choice;
   return (
     <CellGroup>
-      <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+      <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
         trailing={previous !== undefined && (
           <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
             style={{ marginLeft: theme.space.sm }}>
@@ -28,6 +29,7 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
           </View>
         )}
         sheet={(state) => <BeanSheet {...state} {...choice} />}>
+        {bean?.country && <CountryFlag country={bean.country} />}
         <AppText variant="label" oneLine name maxLines={2}>{bean?.name ?? '-'}</AppText>
       </ChoiceCell>
     </CellGroup>
