@@ -6,7 +6,7 @@ const kinds = Object.keys(dialSpecs) as DialKind[];
 
 describe('目盛りの設定', () => {
   it.each([
-    ['beanWeight', 0.5, 199], ['waterWeight', 1, 999], ['grind', 1, 500], ['waterTemp', 1, 99],
+    ['beanWeight', 0.5, 199], ['waterWeight', 5, 199], ['grind', 1, 500], ['waterTemp', 1, 99],
     ['duration', 1, 5999], ['pourTime', 5, 1199], ['pourWater', 1, 999],
   ] as const)('%s は %s おきで、端から端まで %i 目盛り', (kind, step, span) => {
     expect(dialSpecs[kind].step).toBe(step);
@@ -79,7 +79,7 @@ describe('位置と値', () => {
   });
 
   it('範囲の外の位置は端の値になる', () => {
-    expect(dialValue(dialSpecs.waterWeight, -3)).toBe(1);
+    expect(dialValue(dialSpecs.waterWeight, -3)).toBe(5);
     expect(dialValue(dialSpecs.waterWeight, 5000)).toBe(1000);
   });
 
@@ -89,7 +89,7 @@ describe('位置と値', () => {
   });
 
   it('範囲の外の値は端の位置になる', () => {
-    expect(dialPosition(dialSpecs.waterWeight, 1200)).toBe(999);
+    expect(dialPosition(dialSpecs.waterWeight, 1200)).toBe(199);
     expect(dialPosition(dialSpecs.beanWeight, 0.2)).toBe(0);
   });
 
@@ -109,11 +109,11 @@ describe('位置と値', () => {
 
 describe('1 目盛りの増減', () => {
   it.each([
-    ['beanWeight', 15, 15.5, 14.5], ['waterWeight', 250, 251, 249], ['pourTime', 30, 35, 25],
+    ['beanWeight', 15, 15.5, 14.5], ['waterWeight', 250, 255, 245], ['pourTime', 30, 35, 25],
     // 刻みに乗らない値は、その向きの隣の目盛りへ。
-    ['beanWeight', 15.3, 15.5, 15], ['pourTime', 7, 10, 5], ['beanWeight', 12.3, 12.5, 12], ['waterWeight', 192, 193, 191],
+    ['beanWeight', 15.3, 15.5, 15], ['pourTime', 7, 10, 5], ['beanWeight', 12.3, 12.5, 12], ['waterWeight', 192, 195, 190], ['waterWeight', 190, 195, 185], ['waterWeight', 195, 200, 190],
     // 端では、外へは変わらない。
-    ['waterWeight', 1000, 1000, 999], ['waterWeight', 1, 2, 1], ['duration', 0, 1, 0],
+    ['waterWeight', 1000, 1000, 995], ['waterWeight', 5, 10, 5], ['waterWeight', 3, 5, 3], ['duration', 0, 1, 0],
     // 範囲の外の値は、外へは変わらず、内へは端になる。
     ['waterWeight', 1200, 1200, 1000], ['beanWeight', 0.2, 0.5, 0.2],
   ] as const)('%s の %s は、増やすと %s、減らすと %s', (kind, value, up, down) => {
@@ -133,7 +133,7 @@ describe('目盛りの長さ', () => {
   });
 
   it.each([
-    ['waterWeight', 254, 250], ['waterWeight', 255, 260], ['waterWeight', 1, 0], ['waterWeight', 1200, 1000],
+    ['waterWeight', 254, 250], ['waterWeight', 272, 250], ['waterWeight', 275, 300], ['waterWeight', 1, 0], ['waterWeight', 1200, 1000],
     ['beanWeight', 15.3, 15], ['pourTime', 70, 60], ['duration', 185, 190],
   ] as const)('%s の %s に最も近い太い目盛りは %s', (kind, value, major) => {
     expect(nearestMajor(dialSpecs[kind], value)).toBe(major);
@@ -161,6 +161,23 @@ describe('直接打つ数字', () => {
     expect(sanitizeDirect(dialSpecs.beanWeight, '1.2.3')).toBe('1.2');
     expect(sanitizeDirect(dialSpecs.beanWeight, 'a1b2')).toBe('12');
     expect(sanitizeDirect(dialSpecs.waterWeight, '19.2')).toBe('19');
+  });
+
+  it('湯量は 5 g の目盛りに乗らない 1〜1000 g を直接打てる', () => {
+    expect(dialSpecs.waterWeight.direct).toEqual({ min: 1, step: 1 });
+    expect(parseDirect(dialSpecs.waterWeight, '3')).toBe(3);
+    expect(parseDirect(dialSpecs.waterWeight, '192')).toBe(192);
+  });
+
+  it('湯量のダイヤルは 190 → 195 → 200 と動き、端数は丸めずに次の目盛りへ移る', () => {
+    const spec = dialSpecs.waterWeight;
+    expect(turnDial(spec, 190, 1)).toBe(195);
+    expect(turnDial(spec, 195, 1)).toBe(200);
+    expect(turnDial(spec, 192, 1)).toBe(195);
+    expect(turnDial(spec, 192, -1)).toBe(190);
+    expect(turnDial(spec, 3, 1)).toBe(5);
+    expect(turnDial(spec, 3, -1)).toBe(3);
+    expect(turnDial(spec, 1003, -1)).toBe(1000);
   });
 
   it.each([

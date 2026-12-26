@@ -147,6 +147,29 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([latest, previous], 1)).toEqual(suggestNext([latest], 1));
   });
 
+  it.each([
+    [{ beanWeight: 12.4, waterWeight: 192 }], [{ beanWeight: 12.3, waterWeight: 197 }], [{ beanWeight: 15, waterWeight: 250 }], [{ beanWeight: 1, waterWeight: 3 }],
+  ])('変更後の豆量は 0.5 g、湯量は 5 g の目盛りに乗り、変更として出す値は元と違う（%j）', (over) => {
+    for (const strength of [-1, 0, 1]) {
+      for (const bias of [-1, 0, 1]) {
+        const s = suggestNext([brew(1, t(strength, bias), over)], 1)!;
+        const { beanWeight, waterWeight } = s.conditions;
+        if (waterWeight !== over.waterWeight) expect(waterWeight! % 5).toBe(0);
+        if (beanWeight !== over.beanWeight) expect((beanWeight! * 2) % 1).toBe(0);
+        const base: Record<string, number> = over;
+        for (const m of s.changes.flatMap((c) => c.moves)) {
+          const key = m.field as 'beanWeight' | 'waterWeight';
+          if (key !== 'beanWeight' && key !== 'waterWeight') continue;
+          // 表示の量・向き・反映される値が一致し、同じ値への変更は出ない。
+          expect(m.amount).toBeGreaterThan(0);
+          expect(base[key] + (m.direction === 'up' ? m.amount : -m.amount)).toBeCloseTo(s.conditions[key]!);
+          const word = key === 'beanWeight' ? '豆量' : '湯量';
+          expect(s.changes.some((c) => c.change.startsWith(`${word}を ${m.amount} g ${m.direction === 'up' ? '増やし' : '減らし'}`))).toBe(true);
+        }
+      }
+    }
+  });
+
   it('全マスで数値と方向と反映内容が一致し、元の記録は変わらない', () => {
     for (const strength of [-1, 0, 1]) {
       for (const bias of [-1, 0, 1]) {
