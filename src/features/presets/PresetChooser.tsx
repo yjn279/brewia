@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CountryMark, Header, IconButton, OptionList, RowFacts, Sheet, SheetPages } from '@/components';
+import { AppText, ChoiceCell, CountryFlag, CountryMark, Header, IconButton, OptionList, RowFacts, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -9,9 +9,7 @@ import type { Preset, PresetInput } from '@/domain/types';
 import { selectedPreset } from '@/logic/defaults';
 import { PresetForm, usePresetForm } from './PresetForm';
 
-type PresetSheetProps = {
-  open: boolean;
-  onClose: () => void;
+type ChoosePreset = {
   presets: Preset[];
   busy: boolean;
   // null は、どれも選ばないこと。
@@ -20,8 +18,19 @@ type PresetSheetProps = {
   onChange: (write: () => Promise<void>, done: () => void, failure: [title: string, message: string]) => void;
 };
 
+// プリセットの面。生産国の国旗と、選んでいるプリセット preset の名前（なければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。locked は選び直せない間。
+export function PresetChooser({ preset, locked, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country'> | null; locked: boolean }) {
+  return (
+    <ChoiceCell label="プリセット" name="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
+      disabled={choice.busy} locked={locked} sheet={(state) => <PresetSheet {...state} {...choice} />}>
+      {preset?.country && <CountryFlag country={preset.country} />}
+      <AppText variant="label" oneLine name maxLines={2}>{preset?.name ?? '-'}</AppText>
+    </ChoiceCell>
+  );
+}
+
 // プリセットを選ぶ面。先頭の「-」で外せる。行の鉛筆を押すと、面はそのままで中身がそのプリセットの欄に替わり、直すか消せる。
-export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: PresetSheetProps) {
+function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: ChoosePreset & { open: boolean; onClose: () => void }) {
   const form = usePresetForm();
   // editing は直しているプリセット。
   const [editing, setEditing] = useState<Preset | null>(null);
@@ -43,9 +52,10 @@ export function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }
     () => { succeeded('保存しました'); showList(); },
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
+  // 最後の 1 つを消すと、プリセットの面ごと外れ、この面はいまの見た目のまま下がって閉じる。
   const remove = ({ id, name }: Preset) => confirm({
     title: 'このプリセットを削除しますか？', message: `「${name}」を削除します。抽出の記録は残ります。元に戻すことはできません。`, action: '削除する',
-    onConfirm: () => onChange(() => deletePreset(id), presets.length === 1 ? onClose : showList, ['削除できませんでした', 'もう一度削除してください。']),
+    onConfirm: () => onChange(() => deletePreset(id), () => { if (presets.length > 1) showList(); }, ['削除できませんでした', 'もう一度削除してください。']),
   });
 
   return (

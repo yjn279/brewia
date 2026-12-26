@@ -58,7 +58,7 @@ describe('タイマー画面の状態', () => {
     });
   });
   it('条件の書き換えは、用意の状態でだけ受け止める', () => {
-    const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false };
+    const running: TimerState = { status: 'running', presets: [], bean: beans[1], session, endedAt: null, saveFailed: false };
     expect(editCondition(running, 'waterWeight', 300)).toBe(running);
     const loading: TimerState = { status: 'loading' };
     expect(editCondition(loading, 'waterWeight', 300)).toBe(loading);
@@ -88,9 +88,9 @@ describe('タイマー画面の状態', () => {
   });
   it('計測状態を復元し、経過時間は実時刻の差になる', () => {
     const restored = restoreTimer({ beans, brews: [], presets: [], people, session });
-    expect(restored).toEqual({ status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false });
+    expect(restored).toEqual({ status: 'running', presets: [], bean: beans[1], session, endedAt: null, saveFailed: false });
     expect(elapsedSeconds(session.startedAt, 12000)).toBe(11);
-    expect(restoreTimer({ beans, brews: [], presets: [], people, session }, { status: 'running', bean: beans[1], session, endedAt: 11000, saveFailed: true })).toMatchObject({ endedAt: 11000, saveFailed: true });
+    expect(restoreTimer({ beans, brews: [], presets: [], people, session }, { status: 'running', presets: [], bean: beans[1], session, endedAt: 11000, saveFailed: true })).toMatchObject({ endedAt: 11000, saveFailed: true });
   });
   it('豆なしの計測状態を復元する', () => {
     expect(restoreTimer({ beans, brews: [], presets: [], people, session: { ...session, beanId: null } })).toMatchObject({ status: 'running', bean: null });
@@ -135,7 +135,7 @@ describe('タイマー画面の状態', () => {
     const suggested = prepareTimer({ ...snapshot, brews: [brew(1, 1, { tastes: own(1, 0) })] }, beans[0]);
     expect(timerTips(suggested)).toEqual(['apply', 'start']);
     expect(timerTips(applySuggestion(suggested))).toEqual(['number', 'start']);
-    const running = (now: TimerSession, endedAt: number | null = null): TimerState => ({ status: 'running', bean: beans[1], session: now, endedAt, saveFailed: false });
+    const running = (now: TimerSession, endedAt: number | null = null): TimerState => ({ status: 'running', presets: [], bean: beans[1], session: now, endedAt, saveFailed: false });
     expect(timerTips(running(session))).toEqual(['pourEnd']);
     expect(timerTips(running(advanceSession(session, 21000)))).toEqual(['pourStart', 'finish']);
     expect(timerTips(running(advanceSession(advanceSession(session, 21000), 41000)))).toEqual(['pourEnd']);
@@ -165,7 +165,7 @@ describe('タイマー画面の状態', () => {
   });
   it('計測をやめると、豆と条件が開始する前のままになる', () => {
     const measured = { ...session, waterWeight: 260, grind: 12 };
-    expect(abandonedTimer({ beans, brews: [brew(1, 2)], presets: [] }, { status: 'running', bean: beans[1], session: measured, endedAt: null, saveFailed: false })).toMatchObject({
+    expect(abandonedTimer({ beans, brews: [brew(1, 2)], presets: [] }, { status: 'running', presets: [], bean: beans[1], session: measured, endedAt: null, saveFailed: false })).toMatchObject({
       status: 'ready', bean: beans[1], conditions: { beanWeight: 15, waterWeight: 260, grind: 12, waterTemp: null },
     });
   });
@@ -174,7 +174,7 @@ describe('タイマー画面の状態', () => {
     const refreshed = restoreTimer({ beans, brews: [brew(1, 1)], presets: [], people, session: null }, prepareTimer({ beans, brews: [brew(1, 1)], presets: [] }, beans[0]));
     expect(chooseBean(refreshed, added, [added, ...beans])).toMatchObject({ status: 'ready', bean: added, beans: [added, ...beans], conditions: { waterWeight: 250 } });
     expect(chooseBean(refreshed, beans[0], beans)).toBe(refreshed);
-    const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false };
+    const running: TimerState = { status: 'running', presets: [], bean: beans[1], session, endedAt: null, saveFailed: false };
     expect(chooseBean(running, added, [added, ...beans])).toBe(running);
   });
   it('抽出の確定で豆を選び直すと、保存するまで抽出は変えず、登録した豆を含む一覧だけを替える', () => {
@@ -270,7 +270,7 @@ describe('プリセット', () => {
     expect(timerSuggestion(none)).not.toBeNull();
     const edited = editCondition(ready(), 'waterWeight', 280);
     expect(choosePreset(edited, null)).toBe(edited);
-    const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false };
+    const running: TimerState = { status: 'running', presets: [], bean: beans[1], session, endedAt: null, saveFailed: false };
     expect(choosePreset(running, 1)).toBe(running);
   });
   it('次の一杯は、選んだまま、条件は豆の前回の抽出から始まり、提案も出る。初めての豆ならプリセットの条件から始まる', () => {

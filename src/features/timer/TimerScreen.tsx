@@ -1,12 +1,12 @@
 import { useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTip, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { useScreenDial } from '@/components/Screen';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
-import { PresetSheet } from '@/features/presets/PresetSheet';
+import { PresetChooser } from '@/features/presets/PresetChooser';
 import { previousTaste, selectedPreset } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
 import { pastTaste } from '@/logic/suggest';
@@ -20,9 +20,9 @@ import { useTimerParts } from './TimerLayout';
 
 const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
-// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
-// 計測に入ると、豆と条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
-// 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻る。
+// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、プリセット（1 つもなければ出さない）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
+// 計測に入ると、豆とプリセットと条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
+// 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは場所を詰めて消える。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
 // プリセットや提案による予定があれば、投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
 // pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
@@ -41,13 +41,30 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const tips = timerTips(state);
   const applicable = tips.includes('apply');
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
+  const presets = state.status === 'finished' ? [] : state.presets;
+  const beanTip = <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
       {live && <KeepAwake />}
       <View>
-        <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
-          landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
-        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />
+        <CellGroup>
+          {/* 面のすき間を、プリセットの面と一緒に出し入れする。 */}
+          <View>
+            <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
+              landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
+            {presets.length > 0 && beanTip}
+            <Fold>
+              {presets.length > 0 && (
+                <View style={{ paddingTop: theme.space.hair }}>
+                  <PresetChooser preset={state.status === 'running' ? state.session.preset : selectedPreset(presets)} presets={presets} locked={!ready} busy={busy}
+                    onChoose={timer.selectPreset} onChange={timer.changePresets} />
+                </View>
+              )}
+            </Fold>
+          </View>
+        </CellGroup>
+        {presets.length === 0 && beanTip}
+        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" />
       </View>
       <View>
         <ConditionCells conditions={brew} deltas={flying ? undefined : suggestion?.deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
@@ -136,7 +153,6 @@ export default function TimerScreen() {
   const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
   const { busy, loadFailed } = timer;
-  const [choosing, setChoosing] = useState(false);
   const ready = state.status === 'ready' ? state : null;
   const running = state.status === 'running' ? state : null;
   const finished = state.status === 'finished' ? state : null;
@@ -147,9 +163,8 @@ export default function TimerScreen() {
     backLabel: '計測に戻る',
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
-  const preset = ready ? selectedPreset(ready.presets) : running?.session.preset;
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆の面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
-  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆と条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆かプリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
+  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆とプリセットと条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
@@ -157,7 +172,7 @@ export default function TimerScreen() {
   const focus = watched ? {
     key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
-  } : currentTip === 'bean' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  } : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -167,17 +182,7 @@ export default function TimerScreen() {
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
       header={<Fade key={round} appears={appears}>
-        <Header menu {...back} title={preset?.name} backDisabled={loadFailed} busy={busy || tasting?.busy}>
-          <Fade>
-            {ready !== null && ready.presets.length > 0 && !loadFailed && (
-              <IconButton icon="preset" label="プリセット" value={preset?.name ?? 'なし'} onPress={() => { finishTip('preset'); setChoosing(true); }} />
-            )}
-          </Fade>
-          {ready && (
-            <PresetSheet open={choosing} onClose={() => setChoosing(false)} presets={ready.presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
-          )}
-        </Header>
-        <HeaderTip id={!loadFailed && timerTips(state).includes('preset') ? 'preset' : null} place={0} />
+        <Header menu {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} />
         {!finished && (
           <View style={{ paddingHorizontal: theme.space.edge }}>
             <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}

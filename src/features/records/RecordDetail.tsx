@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, ConditionCells, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
+import { Button, CellGroup, ConditionCells, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { confirm as ask, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
@@ -72,10 +72,12 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
       <HeaderTip id={added ? null : 'savePreset'} place={1} />
     </>}>
       <View style={{ gap: theme.space.xl }}>
-        <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
-          setBeans(all);
-          setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
-        }} />
+        <CellGroup>
+          <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
+            setBeans(all);
+            setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
+          }} />
+        </CellGroup>
         <TastingPart tasting={tasting} bean={bean} />
         <View style={{ gap: theme.space.md }}>
           <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>

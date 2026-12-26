@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Keyboard, View } from 'react-native';
-import { AppText, beanRow, Button, CellGroup, ChoiceCell, confirmDiscard, CountryFlag, Header, HeaderTip, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
+import { AppText, beanRow, Button, ChoiceCell, confirmDiscard, CountryFlag, Header, HeaderTip, IconButton, OptionList, Sheet, SheetPages, TasteMark } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { countryOf } from '@/domain/choices';
 import type { Bean, Brew, Taste } from '@/domain/types';
@@ -20,19 +20,17 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
   const theme = useTheme();
   const { bean } = choice;
   return (
-    <CellGroup>
-      <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
-        trailing={previous !== undefined && (
-          <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
-            style={{ marginLeft: theme.space.sm }}>
-            <TasteMark value={previous} landing={landing} />
-          </View>
-        )}
-        sheet={(state) => <BeanSheet {...state} {...choice} />}>
-        {bean?.country && <CountryFlag country={bean.country} />}
-        <AppText variant="label" oneLine name maxLines={2}>{bean?.name ?? '-'}</AppText>
-      </ChoiceCell>
-    </CellGroup>
+    <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+      trailing={previous !== undefined && (
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
+          style={{ marginLeft: theme.space.sm }}>
+          <TasteMark value={previous} landing={landing} />
+        </View>
+      )}
+      sheet={(state) => <BeanSheet {...state} {...choice} />}>
+      {bean?.country && <CountryFlag country={bean.country} />}
+      <AppText variant="label" oneLine name maxLines={2}>{bean?.name ?? '-'}</AppText>
+    </ChoiceCell>
   );
 }
 

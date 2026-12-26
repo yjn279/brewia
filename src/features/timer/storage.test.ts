@@ -137,7 +137,7 @@ describe('計測の保存と復旧', () => {
   });
   it('計測をやめると、抽出を残さずに計測状態が消え、用意に戻る。消せなければ計測が続く', async () => {
     await repository.saveTimerSession(session);
-    const running: RunningState = { status: 'running', bean: (await repository.listBeans())[0], session, endedAt: null, saveFailed: false };
+    const running: RunningState = { status: 'running', presets: [], bean: (await repository.listBeans())[0], session, endedAt: null, saveFailed: false };
     jest.spyOn(repository, 'clearTimerSession').mockRejectedValueOnce(new Error('消去失敗'));
     await expect(abandonTimer(repository, running)).rejects.toThrow('消去失敗');
     expect(await repository.loadTimerSession()).toEqual(session);
@@ -152,7 +152,7 @@ describe('計測の保存と復旧', () => {
     const brew = await finishTimer(repository, pouring, 60000);
     await repository.updateBrew(brew.id, { ...brew, notes: '消えるメモ' });
     const resumed = await resumeTimer(repository, { status: 'finished', beans: [bean], brews: [brew], bean, brew, people: [], session: pouring });
-    expect(resumed).toEqual({ status: 'running', bean, session: pouring, endedAt: null, saveFailed: false });
+    expect(resumed).toEqual({ status: 'running', presets: [], bean, session: pouring, endedAt: null, saveFailed: false });
     expect(restoreTimer(await readTimer(repository))).toEqual(resumed);
     expect(await repository.listBrews()).toHaveLength(0);
     if (resumed.status !== 'running') throw new Error('計測中の表示ではありません');
@@ -168,7 +168,7 @@ describe('計測の保存と復旧', () => {
   });
   it('終了の保存に失敗したあとに計測へ戻ると、抽出だけが保存されていても消え、二重に残らない', async () => {
     await repository.saveTimerSession(session);
-    const failed: RunningState = { status: 'running', bean: (await repository.listBeans())[0], session, endedAt: 10000, saveFailed: true };
+    const failed: RunningState = { status: 'running', presets: [], bean: (await repository.listBeans())[0], session, endedAt: 10000, saveFailed: true };
     expect(await resumeTimer(repository, failed)).toEqual({ ...failed, endedAt: null, saveFailed: false });
     jest.spyOn(repository, 'clearTimerSession').mockRejectedValueOnce(new Error('消去失敗'));
     await expect(finishTimer(repository, session, 10000)).rejects.toThrow('消去失敗');
@@ -223,6 +223,14 @@ describe('計測の保存と復旧', () => {
     expect(brew.pours).toEqual([{ start: 0, end: 15, water: 60 }, { start: 45, end: 65, water: 250 }]);
     const resumed = await resumeTimer(repository, { status: 'finished', beans: ready.beans, brews: [brew], bean: ready.bean, brew, people: [], session: running });
     expect(resumed).toMatchObject({ status: 'running', session: { preset: running.preset } });
+  });
+  it('プリセットを選ばずに始めた計測も、開き直しても、終了を取り消しても、プリセットがあることを覚えている', async () => {
+    const preset = await repository.createPreset({ name: 'いつもの', country: null, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours: [] });
+    await repository.saveTimerSession(session);
+    const running = restoreTimer(await readTimer(repository));
+    expect(running).toMatchObject({ status: 'running', presets: [preset], session: { preset: null } });
+    const brew = await finishTimer(repository, session, 60_000);
+    expect(await resumeTimer(repository, { status: 'finished', beans: [], brews: [brew], bean: null, brew, people: [], session })).toMatchObject({ status: 'running', presets: [preset], session: { preset: null } });
   });
   it('豆なしで計測し、保存できる', async () => {
     const bare = { ...session, beanId: null, beanWeight: null, waterWeight: null };
