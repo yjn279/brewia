@@ -22,6 +22,8 @@ pnpm test
 pnpm exec expo-doctor
 ```
 
+検証のうち `expo-doctor` を除く 3 つは、Pull Request と `main` への取り込みのたびに GitHub Actions でも自動で流れます。
+
 テストは Node 上で動きます。データ層のテストは Node 組み込みの `node:sqlite` を使うため、端末やシミュレータは要りません。
 
 主な操作は、`e2e/run.sh` がシミュレータの画面で自動で確かめます。使い方は [e2e/README.md](e2e/README.md) にあります。
