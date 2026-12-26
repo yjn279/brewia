@@ -2874,6 +2874,11 @@ final class BrewiaUITests: AppTestCase {
             openTab("豆")
             capture("beans", showing: button("豆を追加"))
             captureDetail("bean", delete: "この豆を削除", last: field("メモ"))
+            reveal(button("生産国"))
+            tap(button("生産国"))
+            capture("countries", showing: button("未選択"))
+            reveal(button("ブレンド"))
+            capture("countries-end", showing: button("ブレンド"))
             // 提案の出る見本の豆で計測に入り、2 投目を注ぎ始めたところを撮る。
             app.terminate()
             app.launch()
