@@ -1,8 +1,12 @@
 import { getCredentialStateAsync, signInAsync } from 'expo-apple-authentication';
-import { askApple, isAppleStopped } from './apple';
+import { appleLinkOf, askApple, isAppleStopped } from './apple';
 
 jest.mock('expo-apple-authentication', () => ({
   signInAsync: jest.fn(), getCredentialStateAsync: jest.fn(), AppleAuthenticationCredentialState: { REVOKED: 0, AUTHORIZED: 1, NOT_FOUND: 2, TRANSFERRED: 3 },
+}));
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: async (_: string, text: string) => jest.requireActual<typeof import('node:crypto')>('node:crypto').createHash('sha256').update(text).digest('hex'),
 }));
 
 const screen = signInAsync as jest.MockedFunction<typeof signInAsync>;
@@ -35,5 +39,9 @@ describe('Apple のログイン', () => {
     credentialState.mockResolvedValue(state);
     expect(await isAppleStopped('0012.ab')).toBe(stopped);
     expect(credentialState).toHaveBeenCalledWith('0012.ab');
+  });
+
+  it('サーバーで指す名前は、apple:<利用者の番号> の SHA-256', async () => {
+    expect(await appleLinkOf('0012.ab')).toBe('b0f4b086847a600817ffe29217ba911be3ae33da48ba9a0a1bbd83234d1fa3bb');
   });
 });

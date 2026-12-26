@@ -15,6 +15,8 @@ final class FakeServer {
     private var records: [(seq: Int, change: [String: Any])] = []
     private var lastSeq = 0
     private var syncs = 0
+    // アカウントに紐付いている相手。ログインは Google だけなので、はじめは Google だけ。
+    private var linked = ["google"]
 
     /// false のあいだは、どの求めにも失敗を返す。
     var isUp: Bool {
@@ -27,6 +29,12 @@ final class FakeServer {
 
     /// ログイン中の iPhone の数。
     var logins: Int { queue.sync { keys.count } }
+
+    /// アカウントに紐付いている相手。ほかの iPhone で紐付けたことにするときは、ここへ足す。
+    var links: [String] {
+        get { queue.sync { linked } }
+        set { queue.sync { linked = newValue } }
+    }
 
     /// これまでに受けた同期の数。
     var synced: Int { queue.sync { syncs } }
@@ -137,6 +145,7 @@ final class FakeServer {
         case ("DELETE", "/api/session"): keys.removeAll { $0 == key }
         case ("DELETE", "/api/account"): eraseAll()
         case ("POST", "/api/sync"): return sync(request)
+        case ("DELETE", _) where request.url.path.hasPrefix("/api/links/"): return unlink(String(request.url.path.dropFirst("/api/links/".count)))
         default: return Response(status: "404 Not Found")
         }
         return Response()
@@ -179,7 +188,15 @@ final class FakeServer {
         guard cursor <= lastSeq else { return Response(status: "400 Bad Request") }
         let news = records.filter { $0.seq > cursor }.map(\.change)
         if news.isEmpty { (request.json["changes"] as! [[String: Any]]).forEach(put) }
-        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news] as [String: Any])
+        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news, "links": linked] as [String: Any])
+    }
+
+    /// Apple の画面はテストで開けないので、紐付ける道筋は持たず、外すことだけに答える。
+    private func unlink(_ provider: String) -> Response {
+        guard linked.contains(provider) else { return Response() }
+        guard linked.count > 1 else { return Response(status: "409 Conflict") }
+        linked.removeAll { $0 == provider }
+        return Response()
     }
 
     private func put(_ change: [String: Any]) {
@@ -192,5 +209,6 @@ final class FakeServer {
         keys = []
         records = []
         lastSeq = 0
+        linked = ["google"]
     }
 }

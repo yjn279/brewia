@@ -162,7 +162,7 @@ const numberExisting = (kind: (typeof NUMBERED)[number]) => {
 
 // 同期の控え。記録 1 件ごとに、どの端末でも同じ番号 uid と、いまの中身を送り終えたかの印を持つ。消した記録の行も残す。
 // 控えを作ったあとの記録には、トリガーが乱数の番号を付ける。
-// sync_state の cursor はサーバーから受け取り終えた続き番号、provider はログインの相手、synced_at は最後に同期を終えた時刻。ログインしていなければ、どれも null。
+// sync_state の cursor はサーバーから受け取り終えた続き番号、provider は紐付いている相手（コンマ区切り）、synced_at は最後に同期を終えた時刻。ログインしていなければ、どれも null。
 const SYNC = `
   CREATE TABLE sync_records (
     uid TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(16)))),

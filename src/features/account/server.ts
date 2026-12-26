@@ -38,8 +38,22 @@ export async function exchange(key: string, request: SyncRequest, fetcher: Fetch
   const response = await send(fetcher, 'api/sync', init, [200, 401, 409, 413], 'Sync', SYNC_TIME_LIMIT);
   if (response.status !== 200) throw new Refused(refusalOf(response));
   const body = await jsonOf(response, 'Sync');
-  if (!isRecord(body) || typeof body.accepted !== 'boolean' || !Number.isSafeInteger(body.cursor) || !Array.isArray(body.news)) throw new Error('Sync returned an unexpected body');
+  if (!isRecord(body) || typeof body.accepted !== 'boolean' || !Number.isSafeInteger(body.cursor) || !Array.isArray(body.news) || !Array.isArray(body.links) || body.links.length === 0) throw new Error('Sync returned an unexpected body');
   return body as SyncResponse;
+}
+
+/** other の鍵のアカウントの相手を、key のアカウントに紐付け、other のアカウントを消す。先に、そこの記録を cursor まで受け取り、key のアカウントへ送り終えておく。 */
+export async function addLink(key: string, other: string, cursor: number, fetcher: Fetcher): Promise<void> {
+  const init = { method: 'POST', headers: { ...withKey(key), 'Content-Type': 'application/json' }, body: JSON.stringify({ key: other, cursor }) };
+  const response = await send(fetcher, 'api/links', init, [204, 401], 'Link');
+  if (response.status !== 204) throw new Refused(refusalOf(response));
+}
+
+/** target の相手（ログインの相手か、appleLinkOf の値）を外す。もう外れていれば、そのまま終える。最後の 1 つなら、外さずに false。 */
+export async function removeLink(key: string, target: string, fetcher: Fetcher): Promise<boolean> {
+  const response = await send(fetcher, `api/links/${target}`, { method: 'DELETE', headers: withKey(key) }, [204, 401, 409], 'Unlink');
+  if (response.status === 401) throw new Refused(refusalOf(response));
+  return response.status === 204;
 }
 
 /** アカウントを削除し、サーバーの記録をすべて消す。 */

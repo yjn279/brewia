@@ -13,8 +13,8 @@ type Written = Change & { data: Data };
 /** サーバーへ送る内容。cursor は受け取り終えた続き番号、format は data の形の版。 */
 export type SyncRequest = { format: number; cursor: number; changes: Change[] };
 
-/** サーバーの返事。accepted が false なら、changes は受け取られず、端末がまだ受け取っていない記録が news に入る。cursor は、サーバーの最新の続き番号。 */
-export type SyncResponse = { accepted: boolean; cursor: number; news: Change[] };
+/** サーバーの返事。accepted が false なら、changes は受け取られず、端末がまだ受け取っていない記録が news に入る。cursor は、サーバーの最新の続き番号。links は、アカウントに紐付いている相手で、必ず 1 つ以上ある。 */
+export type SyncResponse = { accepted: boolean; cursor: number; news: Change[]; links: Provider[] };
 
 /** 1 回の通信。失敗したら例外にする。 */
 export type Send = (request: SyncRequest) => Promise<SyncResponse>;
@@ -22,10 +22,12 @@ export type Send = (request: SyncRequest) => Promise<SyncResponse>;
 /** ログインの相手。 */
 export type Provider = 'apple' | 'google';
 
-/** ログイン中の同期のようす。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
-export type SyncStatus = { provider: Provider; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
+/** ログイン中の同期のようす。links は、アカウントに紐付いている相手で、provider はその 1 つ目。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
+export type SyncStatus = { provider: Provider; links: Provider[]; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
 
 const FORMAT = 1;
+/** 何も送らずに、サーバーの全件を受け取る求め。 */
+export const EVERYTHING: SyncRequest = { format: FORMAT, cursor: 0, changes: [] };
 // 1 回に送る量の上限。
 const MAX_CHANGES = 200;
 const MAX_BYTES = 1_000_000;
@@ -179,16 +181,38 @@ export function createSync(db: Db) {
     }
   }
 
+  /**
+   * 端末の全件を送り、サーバーの全件を受け取るところからやり直す。
+   * 空の自分の名前は、入れた直後のものと見分けられないので、どの時刻に直したものより古いとみなし、名前のある方を残す。
+   */
+  async function restart(): Promise<void> {
+    await db.run('UPDATE sync_records SET sent = 0, on_server = 0');
+    await db.run(`UPDATE sync_records SET edited_at = 0 WHERE uid = ? AND (SELECT name FROM people WHERE id = ?) = ''`, [SELF_UID, SELF_ID]);
+    await db.run('UPDATE sync_state SET cursor = 0, synced_at = NULL');
+  }
+
   return {
-    /**
-     * provider でログインしたときに呼ぶ。端末の全件を送り、サーバーの全件を受け取るところから始める。
-     * 空の自分の名前は、入れた直後のものと見分けられないので、どの時刻に直したものより古いとみなし、名前のある方を残す。
-     */
+    /** provider でログインしたときに呼ぶ。 */
     async start(provider: Provider): Promise<void> {
       await inTransaction(db, async () => {
-        await db.run('UPDATE sync_records SET sent = 0, on_server = 0');
-        await db.run(`UPDATE sync_records SET edited_at = 0 WHERE uid = ? AND (SELECT name FROM people WHERE id = ?) = ''`, [SELF_UID, SELF_ID]);
-        await db.run('UPDATE sync_state SET cursor = 0, provider = ?, synced_at = NULL', [provider]);
+        await restart();
+        await db.run('UPDATE sync_state SET provider = ?', [provider]);
+      });
+    },
+
+    /**
+     * ログインしたまま、別のアカウントの全件 news を取り込む。重なりは、そのアカウントへログインしたときと同じに解決し、続けて、いまのアカウントとの同期を初めからやり直す。
+     * この端末にない記録を消したという印も控え、いまのアカウントに残っていれば、そこでも消す。
+     */
+    async absorb(news: readonly Change[]): Promise<void> {
+      await inTransaction(db, async () => {
+        if ((await readState()).cursor === null) throw new Error('ログインしていません。');
+        await restart();
+        await apply(news);
+        for (const { uid, kind, editedAt, data } of news) {
+          if (data === null) await db.run('INSERT OR IGNORE INTO sync_records (uid, kind, edited_at, deleted) VALUES (?, ?, ?, 1)', [uid, kind, editedAt]);
+        }
+        await restart();
       });
     },
 
@@ -199,12 +223,14 @@ export function createSync(db: Db) {
 
     /** 同期のようす。ログインしていなければ null。 */
     async status(): Promise<SyncStatus | null> {
-      const [{ cursor, ...status }] = await db.all<SyncStatus & { cursor: number | null }>(`
-        SELECT cursor, provider, synced_at AS syncedAt,
+      const [{ cursor, providers, ...status }] = await db.all<Omit<SyncStatus, 'provider' | 'links'> & { cursor: number | null; providers: string }>(`
+        SELECT cursor, provider AS providers, synced_at AS syncedAt,
           (SELECT COUNT(DISTINCT CASE kind WHEN 'tastes' THEN substr(uid, 1, 32) ELSE uid END) FROM sync_records AS record WHERE ${UNSENT}) AS unsent,
           ${['beans', 'brews', 'presets'].map((kind) => `(SELECT COUNT(*) FROM sync_records WHERE kind = '${kind}' AND on_server = 1 AND (deleted = 0 OR sent = 0)) AS ${kind}`).join(', ')}
         FROM sync_state`);
-      return cursor === null ? null : status;
+      if (cursor === null) return null;
+      const links = providers.split(',') as Provider[];
+      return { ...status, provider: links[0], links };
     },
 
     /** 次に送る内容。上限までを、指される種類から順に入れる。ログインしていなければ null。 */
@@ -229,7 +255,7 @@ export function createSync(db: Db) {
      * サーバーの返事を、1 つのトランザクションで取り込む。送るものも受け取るものもなくなれば true。
      * 送ったあとに直した記録は、まだ送っていないままにする。待つ間にログアウトしたか、データを消去していれば、返事を捨てて終わる。
      */
-    async receive(request: SyncRequest, { accepted, cursor, news }: SyncResponse): Promise<boolean> {
+    async receive(request: SyncRequest, { accepted, cursor, news, links }: SyncResponse): Promise<boolean> {
       // 進まない返事を取り込むと、同じやり取りが終わらない
       if (cursor < request.cursor + (accepted ? request.changes.length : 1)) throw new Error(`Sync cursor went from ${request.cursor} to ${cursor}`);
       let finished = true;
@@ -238,7 +264,7 @@ export function createSync(db: Db) {
         if (accepted) {
           for (const { uid, editedAt } of request.changes) await db.run('UPDATE sync_records SET on_server = 1, sent = (edited_at = ?) WHERE uid = ?', [editedAt, uid]);
         } else await apply(news);
-        await db.run('UPDATE sync_state SET cursor = ?', [cursor]);
+        await db.run('UPDATE sync_state SET cursor = ?, provider = ?', [cursor, links.join(',')]);
         finished = (await readState()).unsent === 0;
         if (finished) await db.run('UPDATE sync_state SET synced_at = ?', [Date.now()]);
       });

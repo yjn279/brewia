@@ -3,7 +3,7 @@ import { createSignal } from '../logic/signal';
 import { getDb } from './connection';
 import { createQueue } from './db';
 import { createRepository, type Repository } from './repository';
-import { createSync, runSync, type Provider, type Send, type Sync } from './sync';
+import { createSync, runSync, type Provider, type Send, type Sync, type SyncResponse } from './sync';
 
 let repository: Promise<Repository> | null = null;
 const inOrder = createQueue();
@@ -58,7 +58,9 @@ const inTurn = createQueue();
 const step = <T>(work: (sync: Sync) => Promise<T>): Promise<T> => inOrder(async () => work(createSync(await getDb())));
 
 export const startSync = (provider: Provider) => inTurn(() => step((s) => s.start(provider)));
+export const absorb = (news: SyncResponse['news']) => step((s) => s.absorb(news));
 export const stopSync = () => step((s) => s.stop());
 export const syncStatus = () => step((s) => s.status());
 export const sync = (send: Send) => inTurn(() => runSync(step, send));
+export { EVERYTHING } from './sync';
 export type { Provider, Send, SyncRequest, SyncResponse, SyncStatus } from './sync';

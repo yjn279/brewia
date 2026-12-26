@@ -1,7 +1,7 @@
 import type { SyncStatus } from '@/db';
 import { deletionText, storedText, syncNote } from './model';
 
-const status: SyncStatus = { provider: 'google', unsent: 0, syncedAt: null, beans: 0, brews: 0, presets: 0 };
+const status: SyncStatus = { provider: 'google', links: ['google'], unsent: 0, syncedAt: null, beans: 0, brews: 0, presets: 0 };
 const at = (...parts: [number, number, number, number, number]) => new Date(...parts).getTime();
 const now = at(2026, 11, 25, 9, 0);
 
