@@ -145,7 +145,7 @@ final class FakeServer {
         case ("DELETE", "/api/session"): keys.removeAll { $0 == key }
         case ("DELETE", "/api/account"): eraseAll()
         case ("POST", "/api/sync"): return sync(request)
-        case ("DELETE", _) where request.url.path.hasPrefix("/api/links/"): return unlink(String(request.url.path.dropFirst("/api/links/".count)))
+        case ("DELETE", _) where request.url.path.hasPrefix("/api/links/"): return unlink(String(request.url.path.dropFirst("/api/links/".count)), by: String(key))
         default: return Response(status: "404 Not Found")
         }
         return Response()
@@ -191,11 +191,12 @@ final class FakeServer {
         return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news, "links": linked] as [String: Any])
     }
 
-    /// Apple の画面はテストで開けないので、紐付ける道筋は持たず、外すことだけに答える。
-    private func unlink(_ provider: String) -> Response {
+    /// Apple の画面はテストで開けないので、紐付ける道筋は持たず、外すことだけに答える。外すと、key のほかの鍵は無効になる。
+    private func unlink(_ provider: String, by key: String) -> Response {
         guard linked.contains(provider) else { return Response() }
         guard linked.count > 1 else { return Response(status: "409 Conflict") }
         linked.removeAll { $0 == provider }
+        keys = [key]
         return Response()
     }
 
