@@ -734,6 +734,7 @@ final class BrewiaUITests: AppTestCase {
         type("テスト豆", into: "名前")
         closeKeyboard(besides: "名前")
         tap(button("生産国"))
+        assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エルサルバドル", "ホンジュラス"]), ("アジア・太平洋", ["インドネシア", "ベトナム"])])
         tap("エチオピア")
         tap("確定")
         tap(element(containing: "テスト豆。エチオピア"))
@@ -744,6 +745,17 @@ final class BrewiaUITests: AppTestCase {
         closeKeyboard(besides: "ロースター")
         tap("確定")
         settled(element(containing: "テスト豆2。テスト焙煎所。エチオピア"))
+    }
+
+    /// 生産国の面で、地域の見出しが、そこにある国の初めと終わりを続けて従え、この順で並び、どの地域にも入らないブレンドが最後に来る。
+    func assertAreas(_ areas: [(name: String, ends: [String])], file: StaticString = #filePath, line: UInt = #line) {
+        settled(button(areas[0].ends[0]), file: file, line: line)
+        let headings = ["アフリカ・中東", "中南米", "アジア・太平洋"].filter { app.staticTexts[$0].exists }
+        XCTAssertEqual(headings, areas.map(\.name), "国のある地域だけを出す", file: file, line: line)
+        let places = areas.flatMap { [app.staticTexts[$0.name]] + $0.ends.map { button($0) } } + [button("ブレンド")]
+        for (above, below) in zip(places, places.dropFirst()) where above.label != below.label {
+            XCTAssertLessThan(above.frame.maxY - below.frame.minY, 1, "\(above.label) の下に \(below.label)", file: file, line: line)
+        }
     }
 
     /// 豆の一覧と豆を選ぶ面は、最後に淹れた順（淹れていない豆は登録した時刻で比べる）に並び、行が前回の味わいを持つ。
@@ -2339,6 +2351,9 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("名前順に並ぶ") { names() == ["アイス用", "イルガチェフェ G1", "サンタ・ロサ", "サンプルブレンド", "ニエリ AA"] }
         filter("並び順", by: "焙煎度の浅い順")
         waitUntil("焙煎度の浅い順に並ぶ") { names() == ["イルガチェフェ G1", "サンプルブレンド", "ニエリ AA", "サンタ・ロサ", "アイス用"] }
+        tap(button("生産国"))
+        assertAreas([("アフリカ・中東", ["エチオピア", "エチオピア"]), ("中南米", ["コロンビア", "ブラジル"])])
+        tap("閉じる")
         filter("生産国", by: "エチオピア", without: "ケニア")
         waitUntil("選んだ国の豆だけになる") { names() == ["イルガチェフェ G1", "ニエリ AA"] }
         filter("焙煎度", by: "シティ", without: "フレンチ")

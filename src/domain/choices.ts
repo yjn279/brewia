@@ -1,26 +1,26 @@
 // 保存値は安定した識別子（id）、画面の表示は日本語（label）。
-// 生産国は国旗の絵文字（flag）を持つ。ブレンドは虹の旗。
+// 生産国は、国旗の絵文字（flag）と、選択肢を分ける地域（area）を持ち、地域ごとに五十音順で並べる。ブレンドは虹の旗で、地域を持たず最後に置く。
 // 焙煎度は、豆の色の明るさの基準（CIELAB の L*、lightness）を持つ。画面に出す色は、見た目の決まりとして src/theme/tokens.ts の roastColors に置く。
 export const COUNTRIES = [
-  { id: 'brazil', label: 'ブラジル', flag: '🇧🇷' },
-  { id: 'burundi', label: 'ブルンジ', flag: '🇧🇮' },
-  { id: 'colombia', label: 'コロンビア', flag: '🇨🇴' },
-  { id: 'costa_rica', label: 'コスタリカ', flag: '🇨🇷' },
-  { id: 'el_salvador', label: 'エルサルバドル', flag: '🇸🇻' },
-  { id: 'ethiopia', label: 'エチオピア', flag: '🇪🇹' },
-  { id: 'guatemala', label: 'グアテマラ', flag: '🇬🇹' },
-  { id: 'honduras', label: 'ホンジュラス', flag: '🇭🇳' },
-  { id: 'indonesia', label: 'インドネシア', flag: '🇮🇩' },
-  { id: 'jamaica', label: 'ジャマイカ', flag: '🇯🇲' },
-  { id: 'kenya', label: 'ケニア', flag: '🇰🇪' },
-  { id: 'nicaragua', label: 'ニカラグア', flag: '🇳🇮' },
-  { id: 'panama', label: 'パナマ', flag: '🇵🇦' },
-  { id: 'papua_new_guinea', label: 'パプアニューギニア', flag: '🇵🇬' },
-  { id: 'rwanda', label: 'ルワンダ', flag: '🇷🇼' },
-  { id: 'tanzania', label: 'タンザニア', flag: '🇹🇿' },
-  { id: 'vietnam', label: 'ベトナム', flag: '🇻🇳' },
-  { id: 'yemen', label: 'イエメン', flag: '🇾🇪' },
-  { id: 'blended', label: 'ブレンド', flag: '🏳️‍🌈' },
+  { id: 'yemen', label: 'イエメン', flag: '🇾🇪', area: 'アフリカ・中東' },
+  { id: 'ethiopia', label: 'エチオピア', flag: '🇪🇹', area: 'アフリカ・中東' },
+  { id: 'kenya', label: 'ケニア', flag: '🇰🇪', area: 'アフリカ・中東' },
+  { id: 'tanzania', label: 'タンザニア', flag: '🇹🇿', area: 'アフリカ・中東' },
+  { id: 'burundi', label: 'ブルンジ', flag: '🇧🇮', area: 'アフリカ・中東' },
+  { id: 'rwanda', label: 'ルワンダ', flag: '🇷🇼', area: 'アフリカ・中東' },
+  { id: 'el_salvador', label: 'エルサルバドル', flag: '🇸🇻', area: '中南米' },
+  { id: 'guatemala', label: 'グアテマラ', flag: '🇬🇹', area: '中南米' },
+  { id: 'costa_rica', label: 'コスタリカ', flag: '🇨🇷', area: '中南米' },
+  { id: 'colombia', label: 'コロンビア', flag: '🇨🇴', area: '中南米' },
+  { id: 'jamaica', label: 'ジャマイカ', flag: '🇯🇲', area: '中南米' },
+  { id: 'nicaragua', label: 'ニカラグア', flag: '🇳🇮', area: '中南米' },
+  { id: 'panama', label: 'パナマ', flag: '🇵🇦', area: '中南米' },
+  { id: 'brazil', label: 'ブラジル', flag: '🇧🇷', area: '中南米' },
+  { id: 'honduras', label: 'ホンジュラス', flag: '🇭🇳', area: '中南米' },
+  { id: 'indonesia', label: 'インドネシア', flag: '🇮🇩', area: 'アジア・太平洋' },
+  { id: 'papua_new_guinea', label: 'パプアニューギニア', flag: '🇵🇬', area: 'アジア・太平洋' },
+  { id: 'vietnam', label: 'ベトナム', flag: '🇻🇳', area: 'アジア・太平洋' },
+  { id: 'blended', label: 'ブレンド', flag: '🏳️‍🌈', area: null },
 ] as const;
 
 export const ROASTS = [
