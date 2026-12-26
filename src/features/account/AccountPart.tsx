@@ -78,19 +78,21 @@ function Tile({ label, value, hint, busy, onPress, style, children }: {
 // 「ログイン」の欄。紐付いている相手と、最後の同期か送れていない件数を出し、右端の山形で、すぐ下が開いているかを示す。ログインしていなければ、ログインすると何ができるかを出す。
 // 処理（working）が長引いたら、山形の場所に回る印を出す。
 function AccountCell({ account, open, disabled, working, onPress }: { account: SyncStatus | null; open: boolean; disabled: boolean; working: boolean; onPress: () => void }) {
-  const { layout, size, space } = useTheme();
+  const { layout, maxFontScale, size, space } = useTheme();
+  // 文字と印の拡大は、下に開く行と同じ倍率で止める。
+  const maxScale = maxFontScale.button;
   const stacked = useWindowDimensions().fontScale >= layout.stackFontScale;
   const text = account ? linkedText(account) : 'iPhone を替えても、同じ記録が出る';
   const note = account && syncNote(account);
   const noteText = note && <AppText variant="caption" tone="textMuted">{note}</AppText>;
-  const mark = <Icon name={open ? 'collapse' : 'expand'} size="mark" scale={useTextScale('body')} />;
+  const mark = <Icon name={open ? 'collapse' : 'expand'} size="mark" scale={useTextScale('body', maxScale)} />;
   return (
     <Tile label="ログイン" value={[!account && 'ログインしていません', text, note, open && '開いています'].filter(Boolean).join('、')}
       hint={open ? undefined : account ? 'アカウントの操作を開きます' : 'ログインのボタンを開きます'} busy={disabled || working} onPress={onPress}
       style={{ gap: space.md, minHeight: size.field, paddingVertical: size.fieldInset }}>
       <View style={{ flex: 1, gap: space.hair }}>
         <FieldName label="ログイン" />
-        <AppText>{text}</AppText>
+        <AppText maxScale={maxScale}>{text}</AppText>
         {stacked && noteText}
       </View>
       {!stacked && noteText}

@@ -1879,7 +1879,9 @@ final class BrewiaUITests: AppTestCase {
         openMenu()
         XCTAssertEqual(value(account), signedOut)
         XCTAssertEqual(server.synced, 0)
+        let cell = settled(account)
         logIn()
+        assertSameFrame(settled(account), cell, "ログインの前と後で、欄の位置と大きさは変わらない")
         let stored = ["people": 4, "beans": 5, "brews": 8, "tastes": 10]
         XCTAssertEqual(server.stored, stored)
         openAccount(showing: "ログアウト")
@@ -3123,7 +3125,6 @@ final class BrewiaUITests: AppTestCase {
             }
             openMenu()
             capture("out", showing: account)
-            let cell = settled(account)
             openAccount(showing: "Google で続ける")
             capture("out-open", showing: button("Google で続ける"))
             let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
@@ -3140,7 +3141,6 @@ final class BrewiaUITests: AppTestCase {
             waitForClose("Google で続ける")
             reveal(account)
             capture("in", showing: account)
-            assertSameFrame(settled(account), cell, "ログインの前と後で、欄の位置と大きさは変わらない")
             openAccount(showing: "ログアウト")
             capture("in-one", showing: button("ログアウト"))
             server.links = ["google", "apple"]
