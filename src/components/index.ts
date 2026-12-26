@@ -1,5 +1,5 @@
 export { AppText, useTextScale } from './AppText';
-export { NoSwipeBack, Screen } from './Screen';
+export { Frame, NoSwipeBack, Screen } from './Screen';
 export { Header } from './Header';
 export { Blank } from './Blank';
 export { Button } from './Button';
