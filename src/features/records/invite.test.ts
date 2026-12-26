@@ -181,7 +181,7 @@ describe('相手に渡す URL', () => {
   it('自分の名前は 12 文字、豆の名前は 24 文字、ロースターは 20 文字を超えたら末尾を「…」にし、いちばん長い URL も QR コードに入る', () => {
     const longest = { by: 'あ'.repeat(12), bean: 'い'.repeat(24), shop: 'う'.repeat(20) };
     expect(read(inviteUrl(invite, { by: longest.by, bean: { ...bean, name: longest.bean, roaster: longest.shop }, startedAt })).note).toMatchObject(longest);
-    const url = inviteUrl(invite, { by: '😀'.repeat(13), bean: { ...bean, name: '😀'.repeat(25), roaster: '😀'.repeat(21), country: 'papua_new_guinea', roast: 'full_city' }, startedAt });
+    const url = inviteUrl(invite, { by: '😀'.repeat(13), bean: { ...bean, name: '😀'.repeat(25), roaster: '😀'.repeat(21), country: 'dominican_republic', roast: 'full_city' }, startedAt });
     expect(read(url).note).toMatchObject({ by: `${'😀'.repeat(11)}…`, bean: `${'😀'.repeat(23)}…`, shop: `${'😀'.repeat(19)}…` });
     expect(() => qrCode(url)).not.toThrow();
   });

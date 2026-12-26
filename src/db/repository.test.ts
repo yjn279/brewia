@@ -31,7 +31,7 @@ const brewOf = (beanId: number | null, startedAt: number): NewBrew => ({
 });
 
 const presetOf = (name: string): PresetInput => ({
-  name, beanWeight: 15, waterWeight: 250, grind: 18.5, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }],
+  name, country: 'ethiopia', beanWeight: 15, waterWeight: 250, grind: 18.5, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }],
 });
 
 const editOf = (brew: Brew): BrewEdit => ({
@@ -298,7 +298,7 @@ describe('人', () => {
     expect(await repo.listPeople()).toEqual([{ id: SELF_ID, name: '', counts: [] }]);
   });
 
-  it('自分を先頭に、最近一緒に飲んだ順に並べ、まだ飲んでいない人は足した時刻で比べる', async () => {
+  it('自分を先頭に、ゲストを最近一緒に飲んだ順に並べ、まだ飲んでいない人は足した時刻で比べる', async () => {
     const [a, b, c] = [await repo.createPerson('A'), await repo.createPerson('B'), await repo.createPerson('C')];
     expect(await names()).toEqual(['', 'C', 'B', 'A']);
     const taste = { strength: 0, bias: 0 };
@@ -519,8 +519,8 @@ describe('プリセット', () => {
     expect(first).toEqual({ ...presetOf('いつもの'), id: 1, selected: false });
     await repo.createPreset({ ...presetOf('アイス'), beanWeight: null, waterWeight: null, grind: null, pours: [] });
     expect(await repo.listPresets()).toEqual([{ ...presetOf('アイス'), beanWeight: null, waterWeight: null, grind: null, pours: [], id: 2, selected: false }, first]);
-    await repo.updatePreset(first.id, { ...presetOf('濃いめ '), beanWeight: 18 });
-    expect((await repo.listPresets())[1]).toEqual({ ...presetOf('濃いめ'), beanWeight: 18, id: 1, selected: false });
+    await repo.updatePreset(first.id, { ...presetOf('濃いめ '), country: null, beanWeight: 18 });
+    expect((await repo.listPresets())[1]).toEqual({ ...presetOf('濃いめ'), country: null, beanWeight: 18, id: 1, selected: false });
     await repo.deletePreset(2);
     expect(await names()).toEqual(['濃いめ']);
     await expect(repo.deletePreset(2)).rejects.toThrow('not found');
@@ -531,7 +531,7 @@ describe('プリセット', () => {
     await repo.createPreset(presetOf('いつもの'));
     const { id } = await repo.createPreset(presetOf('アイス'));
     const refused: [PresetInput, string][] = [
-      [presetOf(' '), 'CHECK'], [presetOf('いつもの '), 'UNIQUE'], [{ ...presetOf('A'), waterWeight: 0 }, 'positive'],
+      [presetOf(' '), 'CHECK'], [presetOf('いつもの '), 'UNIQUE'], [{ ...presetOf('A'), waterWeight: 0 }, 'positive'], [{ ...presetOf('A'), country: 'atlantis' as never }, 'Unknown choice'],
       [{ ...presetOf('A'), waterWeight: 200 }, '湯量以下'], [{ ...presetOf('A'), pours: [{ start: 10, end: 5, water: null }] }, '注ぎ終わり'],
     ];
     for (const [input, message] of refused) {
@@ -594,7 +594,7 @@ describe('timer session', () => {
       grind: null,
       waterTemp: null,
       pours: [{ start: 0, end: null, water: null }],
-      preset: { name: 'いつもの', pours: [{ start: 0, end: 15, water: 60 }] },
+      preset: { name: 'いつもの', country: 'ethiopia' as const, pours: [{ start: 0, end: 15, water: 60 }] },
     };
     await repo.saveTimerSession(session);
     expect(await repo.loadTimerSession()).toEqual(session);

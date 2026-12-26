@@ -51,7 +51,7 @@ type BrewRow = {
   notes: string
 }
 
-type PresetRow = Pick<BrewRow, 'id' | 'bean_weight' | 'water_weight' | 'grind' | 'water_temp' | 'pours'> & { name: string; selected: number }
+type PresetRow = Pick<BrewRow, 'id' | 'bean_weight' | 'water_weight' | 'grind' | 'water_temp' | 'pours'> & { name: string; country: string | null; selected: number }
 
 type PersonRow = { id: number; name: string }
 
@@ -120,8 +120,8 @@ function toBrew(row: BrewRow, tastes: readonly TasteRow[], invites: readonly Inv
 }
 
 const toPreset = (row: PresetRow): Preset => ({
-  id: row.id, name: row.name, beanWeight: row.bean_weight, waterWeight: row.water_weight, grind: row.grind, waterTemp: row.water_temp,
-  pours: JSON.parse(row.pours) as Pour[], selected: row.selected === 1,
+  id: row.id, name: row.name, country: row.country === null ? null : choose(row.country, isCountryId),
+  beanWeight: row.bean_weight, waterWeight: row.water_weight, grind: row.grind, waterTemp: row.water_temp, pours: JSON.parse(row.pours) as Pour[], selected: row.selected === 1,
 });
 
 function choose<T extends string>(value: string, guard: (v: string) => v is T): T {
@@ -225,9 +225,10 @@ export function createRepository(db: Db) {
   ];
 
   const presetParams = (input: PresetInput) => {
+    if (input.country !== null) choose(input.country, isCountryId);
     assertConditions(input);
     assertPours(input.pours, input.waterWeight);
-    return [input.name.trim(), input.beanWeight, input.waterWeight, input.grind, input.waterTemp, JSON.stringify(input.pours)];
+    return [input.name.trim(), input.country, input.beanWeight, input.waterWeight, input.grind, input.waterTemp, JSON.stringify(input.pours)];
   };
 
   return {
@@ -277,7 +278,7 @@ export function createRepository(db: Db) {
     },
 
     // 人
-    /** 自分が先頭で、あとは最近一緒に飲んだ順。まだ味わいのない人は、足した時刻で並べる。 */
+    /** 自分が先頭で、あとはゲストを、最近一緒に飲んだ順に並べる。まだ味わいのない人は、足した時刻で並べる。 */
     async listPeople(): Promise<Person[]> {
       const rows = await db.all<PersonRow>(`
         SELECT people.id, people.name FROM people LEFT JOIN tastes ON tastes.person_id = people.id LEFT JOIN brews ON brews.id = tastes.brew_id
@@ -451,13 +452,13 @@ export function createRepository(db: Db) {
 
     /** 選んでいないプリセットを足す。名前が空か、ほかのプリセットと同じなら例外。 */
     async createPreset(input: PresetInput): Promise<Preset> {
-      const { lastInsertId } = await db.run('INSERT INTO presets (name, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
+      const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
       return { ...input, name: input.name.trim(), id: lastInsertId, selected: false };
     },
 
     /** 名前が空か、ほかのプリセットと同じなら例外。選んでいるかどうかは変わらない。 */
     async updatePreset(id: number, input: PresetInput): Promise<void> {
-      const { changes } = await db.run('UPDATE presets SET name = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ? WHERE id = ?', [...presetParams(input), id]);
+      const { changes } = await db.run('UPDATE presets SET name = ?, country = ?, bean_weight = ?, water_weight = ?, grind = ?, water_temp = ?, pours = ? WHERE id = ?', [...presetParams(input), id]);
       assertChanged(changes, 'Preset', id);
     },
 

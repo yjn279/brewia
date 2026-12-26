@@ -56,7 +56,7 @@ export type Person = { id: number; name: string; counts: TasteCount[] }
 export type PersonTaste = { personId: number; taste: Taste; notes: string }
 
 /**
- * 一緒に飲んだ人が味わいを書けるページへの招待。抽出と人の組ごとに 1 つで、personId はその招待を渡す人。
+ * ゲスト（一緒に飲んだ人）が味わいを書けるページへの招待。抽出と人の組ごとに 1 つで、personId はその招待を渡す人。
  * id は 64 桁の 16 進、url は相手に渡すページの URL、key は回答の受け取りに使う鍵、expiresAt は期限（エポックミリ秒）。
  * receivedAt は、取り込んだ回答の書かれた時刻（まだなければ 0）。これより後に書かれた回答だけを取り込む。
  */
@@ -99,8 +99,8 @@ export type BrewEdit = BrewConditions & {
   tastes: { personId: number; taste: Taste | null }[]
 }
 
-/** 淹れ方のプリセットの登録と書き直しで入力する内容。名前は空でなく、ほかのプリセットと重ならない。pours は投目の予定で、形と並びの規則は抽出の投目と同じ。 */
-export type PresetInput = BrewConditions & { name: string; pours: Pour[] };
+/** 淹れ方のプリセットの登録と書き直しで入力する内容。名前は空でなく、ほかのプリセットと重ならない。country は、登録したときの豆の生産国で、豆には結び付かない。pours は投目の予定で、形と並びの規則は抽出の投目と同じ。 */
+export type PresetInput = BrewConditions & { name: string; country: CountryId | null; pours: Pour[] };
 
 /** 淹れ方のプリセット。selected は、タイマーで選んでいること（全体で 1 つまで）。 */
 export type Preset = PresetInput & { id: number; selected: boolean };
@@ -110,8 +110,8 @@ export type TimerSession = BrewConditions & {
   beanId: number | null
   startedAt: number
   pours: Pour[]
-  /** 開始したときに選んでいたプリセットの名前と、そのときの湯量に合わせた投目の予定。選んでいなければ null */
-  preset: { name: string; pours: Pour[] } | null
+  /** 開始したときに選んでいたプリセットの名前と生産国と、そのときの湯量に合わせた投目の予定。選んでいなければ null */
+  preset: Pick<PresetInput, 'name' | 'country' | 'pours'> | null
   /** この一杯にだけ反映した投目の予定。計測した pours と、選んでいるプリセットとは分ける。 */
   suggestedPours?: Pour[]
 }

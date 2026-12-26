@@ -25,7 +25,8 @@ export type Provider = 'apple' | 'google';
 /** ログイン中の同期のようす。links は、アカウントに紐付いている相手で、provider はその 1 つ目。unsent はまだ送っていない件数で、1 つの抽出は、その味わいと合わせて 1 件。syncedAt は最後に同期を終えた時刻で、まだなければ null。beans・brews・presets は、サーバーにある件数。 */
 export type SyncStatus = { provider: Provider; links: Provider[]; unsent: number; syncedAt: number | null; beans: number; brews: number; presets: number };
 
-const FORMAT = 1;
+// data の形の版。記録に入る選択肢（生産国など）を足したら上げる。前の版のアプリは、知らない選択肢の入った豆を読むと一覧を出せないので、受け取る前にサーバーが断る。
+const FORMAT = 2;
 /** 何も送らずに、サーバーの全件を受け取る求め。 */
 export const EVERYTHING: SyncRequest = { format: FORMAT, cursor: 0, changes: [] };
 // 1 回に送る量の上限。
@@ -115,6 +116,18 @@ export function createSync(db: Db) {
     await settle(change);
   }
 
+  /**
+   * プリセットを書く。生産国を消す操作はないので、生産国のない写し（列を持たない、前の版のアプリが書いた写しを含む）が届いても、いまある値を残す。
+   * 残した値は、サーバーの写しにも入るように、次に送る。
+   */
+  async function writePreset(change: Written): Promise<void> {
+    const { uid, data } = change;
+    const [mine] = await db.all<{ country: string | null }>('SELECT country FROM presets WHERE id = ?', [await rowOf(uid)]);
+    const country = data.country ?? mine?.country ?? null;
+    await write({ ...change, data: { ...data, country } });
+    if (country !== (data.country ?? null)) await db.run('UPDATE sync_records SET sent = 0 WHERE uid = ?', [uid]);
+  }
+
   /** 抽出か人が消えていれば、味わいも消えたことにして、次に送る。 */
   async function writeTaste(change: Written): Promise<void> {
     const { uid, editedAt, data } = change;
@@ -160,7 +173,7 @@ export function createSync(db: Db) {
         waiting.set(same.uid, same.name);
         await rename(same.uid, ` ${same.uid}`);
       }
-      await write(change);
+      await (kind === 'presets' ? writePreset(change) : write(change));
     }
     for (const [uid, name] of waiting) {
       const others = await listOthers(uid);

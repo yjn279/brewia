@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import appJson from '../../app.json';
 import packageJson from '../../package.json';
@@ -127,5 +127,9 @@ describe('公開ページ', () => {
       expect(url.pathname.endsWith('/')).toBe(true);
       expect(existsSync(join(root, 'site', url.pathname, 'index.html'))).toBe(true);
     }
+  });
+
+  it('サポートのページに、メニューの「お問い合わせ」が開く見出しがある', () => {
+    expect(readFileSync(join(root, 'site', support.pathname, 'index.html'), 'utf8')).toContain('<h2 id="contact">お問い合わせ</h2>');
   });
 });

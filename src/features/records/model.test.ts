@@ -107,8 +107,8 @@ describe('記録の画面の検査', () => {
     ['投目の累計湯量', { pours: waters([60, 250]) }],
     ['メモ', { notes: '' }],
     ['自分の味わい', { tastes: [{ personId: SELF_ID, taste }, other] }],
-    ['一緒に飲んだ人の味わい', { tastes: [draft.tastes[0], { personId: 2, taste }] }],
-    ['一緒に飲んだ人を取り除く（味わいを消す）', { tastes: [draft.tastes[0], { personId: 2, taste: null }] }],
+    ['ゲストの味わい', { tastes: [draft.tastes[0], { personId: 2, taste }] }],
+    ['ゲストを取り除く（味わいを消す）', { tastes: [draft.tastes[0], { personId: 2, taste: null }] }],
     ['人を足して味わいを選ぶ', { tastes: [...draft.tastes, { personId: 3, taste }] }],
   ])('%sの書き換えを数える', (_, change) => {
     expect(check(change)).toMatchObject({ changed: true, edit: expect.any(Object) });
@@ -289,7 +289,7 @@ describe('あとから足す記録', () => {
     });
   });
   it('抽出がなければ、条件はタイマーで選んでいるプリセットから', () => {
-    const preset = { id: 1, name: 'いつもの', beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
+    const preset = { id: 1, name: 'いつもの', country: null, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
     expect(laterBrew([bean], [], [preset], 1000)).toMatchObject({ beanId: 1, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91 });
   });
   it('抽出も豆もなければ、豆なし・条件すべて未入力', () => {

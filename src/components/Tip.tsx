@@ -7,27 +7,27 @@ import { Fold, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
 import { BASICS, finishTip, useTip, type TipId } from './tips';
 
-// 文。2 つに分けたものは、2 行にする。文字を標準より大きくしているときは、分けずに続ける。
-const texts: Record<TipId, readonly string[]> = {
-  number: ['タップして豆やお湯の量を決めます'],
-  dial: ['左右に回すと数字が変わります'],
-  start: ['お湯を注ぎ始めるときにタップします'],
-  pourEnd: ['お湯を注ぎ終えたらタップします'],
-  pourStart: ['次のお湯を注ぎ始めたらタップします'],
-  finish: ['コーヒーが落ちきったらタップします'],
-  review: ['違うところがあればタップして直し、', '「確定」で味わいの記録に進みます'],
-  taste: ['飲んだ味に近い所へ丸を動かします'],
-  apply: ['提案した淹れ方に変えます'],
-  people: ['一緒に飲んだ人にも、', '味わいを書いてもらえます'],
-  invite: ['名前を入れて「＋」をタップすると、', 'その人に見せる QR コードが出ます'],
-  bean: ['豆を登録しておくと、', '豆ごとに次の淹れ方を提案します'],
-  addBean: ['淹れる豆をここから登録します'],
-  photo: ['袋の写真を撮ると、', '豆の情報が自動で入ります'],
-  record: ['記録はタップしてあとから直せます'],
-  addRecord: ['タイマーを使わなかった一杯も、', 'ここから記録できます'],
-  savePreset: ['この淹れ方をプリセットに登録すると、', '次から選ぶだけで使えます'],
-  preset: ['登録した淹れ方は、ここから選べます'],
-  filter: ['豆や生産国で絞り込んだり、', '並び順を変えたりできます'],
+// 文。幅 375 pt の画面で、標準の文字なら 1 行に収まる長さ（全角 16 字まで）にする。apply は、前回の味わい（「酸っぱかった」）の後ろに続ける。
+const texts: Record<TipId, string> = {
+  number: 'タップして量を決めます',
+  dial: '左右に回すと数字が変わります',
+  start: '注ぎ始めるときにタップします',
+  pourEnd: '注ぎ終えたらタップします',
+  pourStart: '次を注ぎ始めたらタップします',
+  finish: '落ちきったらタップします',
+  review: '違うところはタップして直せます',
+  taste: '飲んだ味の所へ丸を動かします',
+  apply: 'ので調整します',
+  people: 'ゲストにも書いてもらえます',
+  invite: '名前を入れると QR コードが出ます',
+  bean: '豆ごとに次の淹れ方を提案します',
+  addBean: 'ここから豆を登録します',
+  photo: '袋を撮ると自動で入ります',
+  record: 'タップするとあとから直せます',
+  addRecord: 'タイマーなしの一杯も記録できます',
+  savePreset: 'この淹れ方をプリセットに残せます',
+  preset: '登録した淹れ方を選べます',
+  filter: '絞り込みと並べ替えができます',
 };
 
 // 矢印の真ん中の位置（pt）。置いた枠の左端か右端からの長さ。
@@ -71,7 +71,7 @@ export function HeaderTip({ id, place }: { id: TipId | null; place: 0 | 1 }) {
 }
 
 // 吹き出しの形。矢印の先を中心にして現れ、どこを押しても閉じる。
-function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'up' | 'down'; at?: TipAt }) {
+function Bubble({ id, last = '', points, at }: { id: TipId; last?: string; points: 'up' | 'down'; at?: TipAt }) {
   const { colors, motion, opacity, radius, space, tip } = useTheme();
   const still = useReduceMotion();
   const textScale = useTextScale('button');
@@ -102,7 +102,7 @@ function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'u
       if (seen >= tip.read) finishTip(id);
     };
   }, [id, tip]);
-  const lines = last === undefined ? texts[id] : [`前回は${last}ので、`, ...texts[id]];
+  const text = `${last}${texts[id]}`;
   const { width, height, radius: round, root } = tip.arrow;
   const [near, nearMargin, nearPadding, nearCorner] = points === 'up' ? (['top', 'marginTop', 'paddingTop', 'borderTopLeftRadius'] as const)
     : (['bottom', 'marginBottom', 'paddingBottom', 'borderBottomRightRadius'] as const);
@@ -119,13 +119,13 @@ function Bubble({ id, last, points, at }: { id: TipId; last?: string; points: 'u
         <View style={[{ position: 'absolute', [near]: height + root - side / 2 }, edge === null ? { left: 0, right: 0, alignItems: 'center' } : { [edge]: reach - side / 2 }]}>
           <View style={{ width: side, height: side, [nearCorner]: round, backgroundColor: colors.tip, transform: [{ scaleX: width / (2 * half) }, { rotate: '45deg' }] }} />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={lines.join('')} accessibilityHint="押すと閉じます"
+        <Pressable accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={text} accessibilityHint="押すと閉じます"
           onPress={() => finishTip(id)} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
           style={{
             flexDirection: 'row', alignItems: 'center', gap: tip.between, alignSelf: align, ...(margin && { [margin]: out }),
             paddingVertical: tip.inset, paddingHorizontal: space.lg, borderRadius: radius.outer, backgroundColor: colors.tip,
           }}>
-          <AppText variant="button" tone="onTip">{lines.join(textScale > 1 ? '' : '\n')}</AppText>
+          <AppText variant="button" tone="onTip">{text}</AppText>
           <Icon name="close" tone="onTip" size="mark" scale={textScale} />
         </Pressable>
       </View>

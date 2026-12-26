@@ -1,17 +1,18 @@
 import type { Preset } from '@/domain/types';
 import { checkPreset, presetFrom } from './model';
 
-const recipe = { beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }] };
+const recipe = { country: null, beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }] };
 const preset = (id: number, name: string): Preset => ({ ...recipe, id, name, selected: false });
 
 describe('登録するプリセットの初めの値', () => {
-  it('一杯の条件と投目だけを取り、名前は豆の名前、豆なしなら「プリセット」にする', () => {
-    const brew = { ...recipe, beanId: 1, durationSec: 185, notes: 'メモ', tastes: [] };
-    expect(presetFrom(brew, 'イルガチェフェ G1', [])).toEqual({ ...recipe, name: 'イルガチェフェ G1' });
-    expect(presetFrom(brew, null, []).name).toBe('プリセット');
+  const bean = { name: 'イルガチェフェ G1', country: 'ethiopia' } as const;
+  it('一杯の条件と投目だけを取り、名前と生産国は豆のもの、豆なしなら「プリセット」と null にする', () => {
+    const { country: _, ...brew } = { ...recipe, beanId: 1, durationSec: 185, notes: 'メモ', tastes: [] };
+    expect(presetFrom(brew, bean, [])).toEqual({ ...recipe, ...bean });
+    expect(presetFrom(brew, null, [])).toEqual({ ...recipe, name: 'プリセット' });
   });
   it('同じ名前があれば、後ろに 2 からの番号を付ける', () => {
-    expect(presetFrom(recipe, 'イルガチェフェ G1', [preset(1, 'イルガチェフェ G1')]).name).toBe('イルガチェフェ G1 2');
+    expect(presetFrom(recipe, bean, [preset(1, 'イルガチェフェ G1')]).name).toBe('イルガチェフェ G1 2');
     expect(presetFrom(recipe, null, [preset(1, 'プリセット'), preset(2, 'プリセット 2')]).name).toBe('プリセット 3');
   });
 });
