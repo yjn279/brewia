@@ -2475,26 +2475,28 @@ final class BrewiaUITests: AppTestCase {
 
     /// 吹き出しの印と文。
     let tips = [
-        "number": "タップして豆やお湯の量を決めます", "dial": "左右に回すと数字が変わります", "start": "お湯を注ぎ始めるときにタップします", "pourEnd": "お湯を注ぎ終えたらタップします",
-        "pourStart": "次のお湯を注ぎ始めたらタップします", "finish": "コーヒーが落ちきったらタップします", "review": "違うところがあればタップして直し、「確定」で味わいの記録に進みます",
-        "taste": "飲んだ味に近い所へ丸を動かします", "apply": "前回は酸っぱかったので、提案した淹れ方に変えます", "record": "記録はタップしてあとから直せます",
-        "people": "一緒に飲んだ人にも、味わいを書いてもらえます", "invite": "名前を入れて「＋」をタップすると、その人に見せる QR コードが出ます", "bean": "豆を登録しておくと、豆ごとに次の淹れ方を提案します",
-        "addBean": "淹れる豆をここから登録します", "photo": "袋の写真を撮ると、豆の情報が自動で入ります", "addRecord": "タイマーを使わなかった一杯も、ここから記録できます",
-        "savePreset": "この淹れ方をプリセットに登録すると、次から選ぶだけで使えます", "preset": "登録した淹れ方は、ここから選べます", "filter": "豆や生産国で絞り込んだり、並び順を変えたりできます",
+        "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
+        "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので調整します", "record": "タップするとあとから直せます",
+        "people": "飲んだ人にも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
+        "addRecord": "タイマーなしの一杯も記録できます", "savePreset": "この淹れ方をプリセットに残せます", "preset": "登録した淹れ方を選べます", "filter": "絞り込みと並べ替えができます",
     ]
 
     func tip(_ id: String) -> XCUIElement { button(tips[id]!) }
 
     /// 出ている吹き出しが id の 1 つだけになるのを待つ。nil は、しばらく待っても 1 つも出ないこと。
-    func waitForTip(_ id: String?, file: StaticString = #filePath, line: UInt = #line) {
+    /// standard は標準の文字の大きさのとき。文は、幅 375 pt の画面（左右の余白を除いて 335 pt）でも 1 行に収まる。
+    func waitForTip(_ id: String?, standard: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
         if id == nil { Thread.sleep(forTimeInterval: 0.7) }
         let shown = app.buttons.matching(NSPredicate(format: "label IN %@", Array(tips.values)))
         waitUntil("吹き出しが「\(id ?? "なし")」", file: file, line: line) { shown.allElementsBoundByIndex.map(\.label) == [id].compactMap { $0.map { tips[$0]! } } }
+        guard let id, standard else { return }
+        let bubble = tip(id).frame
+        XCTAssertTrue(bubble.width <= 335 && bubble.height < 50, "「\(id)」の文が 1 行に収まる: \(bubble)", file: file, line: line)
     }
 
     /// 機能の吹き出しを、読めるだけの間出しておく。画面を移ると、二度と出なくなる。
-    func read(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
-        waitForTip(id, file: file, line: line)
+    func read(_ id: String, standard: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
+        waitForTip(id, standard: standard, file: file, line: line)
         Thread.sleep(forTimeInterval: 3.5)
     }
 
@@ -3035,7 +3037,7 @@ final class BrewiaUITests: AppTestCase {
             try launch(Sample.empty, tips: true)
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
             func capture(_ id: String) {
-                read(id)
+                read(id, standard: false)
                 shot("tip-\(id)-\(look)")
             }
             capture("number")
