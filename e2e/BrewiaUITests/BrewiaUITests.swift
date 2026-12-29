@@ -2853,7 +2853,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// アプリが動いていても止まっていても、リンクからレシピの中身が出る。「追加」を押すまでプリセットは増えず、押すと一覧の先頭に入り、選ばれない。同じ名前には番号が付く。
-    /// 挽き目は、切り替えたときだけ入る。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。
+    /// 挽き目は、切り替えたときだけ入る。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。足したあとは、開いたもとの画面へ戻る。
     func testRecipeFromLink() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -2873,6 +2873,7 @@ final class BrewiaUITests: AppTestCase {
         tap(addRecipe)
         settled(button("開始"))
         waitUntil("足しただけでは選ばれない") { value(button("プリセット")) == "なし" }
+        openRecords()
         openRecipe(recipeCode(["name": "夜の一杯"]))
         settled(addRecipe)
         toggle("挽き目も追加").tap()
@@ -2884,6 +2885,8 @@ final class BrewiaUITests: AppTestCase {
         toggle("挽き目も追加").tap()
         waitUntil("切り替えがオンになる") { value(toggle("挽き目も追加")) == "1" }
         tap(addRecipe)
+        settled(button("記録を追加"))
+        tap("戻る")
         settled(button("開始"))
         XCTAssertEqual(value(button("プリセット")), "なし")
         XCTAssertEqual(presetNames(), ["\(recipeName) 2", recipeName])
@@ -2896,6 +2899,29 @@ final class BrewiaUITests: AppTestCase {
             tap("閉じる")
             settled(button("開始"))
         }
+    }
+
+    /// 書きかけの記録の上でレシピを開いて、戻っても「追加」しても、破棄の確認は出ず、記録の画面に書きかけが残り、確定できる。
+    func testRecipeOverRecord() throws {
+        try launch(Sample.full)
+        openRecord("ニエリ")
+        tap(button("薄い"))
+        settled(button("確定"))
+        for leave in ["戻る", "プリセットに追加"] {
+            openRecipe(recipeCode())
+            settled(addRecipe)
+            tap(button(leave))
+            settled(button("この抽出の記録を削除"))
+            XCTAssertFalse(addRecipe.exists || button("破棄して戻る").exists, "「\(leave)」で、レシピの画面だけが閉じる")
+            XCTAssertEqual(selectedTastes, ["薄い"], "書きかけが残る")
+        }
+        tap("確定")
+        settled(button("記録を追加"))
+        tap("戻る")
+        settled(button("開始"))
+        XCTAssertEqual(presetNames(), [recipeName])
+        openRecord("ニエリ")
+        XCTAssertEqual(selectedTastes, ["薄い"])
     }
 
     /// 決まりから外れたリンクと、新しい版のリンクでは、文だけが出て、足せない。戻ると、プリセットは増えていない。

@@ -40,8 +40,7 @@ function ReceivedRecipe({ recipe }: { recipe: Recipe }) {
       setBusy(false);
     }
     succeeded('プリセットに追加しました');
-    // 上に重ねた画面だけを外し、計測中も味わいも、開いていたままのタイマーへ戻る。
-    router.dismissAll();
+    router.back();
   }
 
   return (
