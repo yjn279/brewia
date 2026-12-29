@@ -86,15 +86,22 @@ describe('ゲストの味わい', () => {
     }
   });
 
-  it('自分の評価 9 通りとゲストの有無・評価の 90 通りのどれでも、プリセットの有無によらず、豆量と湯量は変えない', () => {
-    for (const self of allTastes) {
-      for (const guest of [undefined, ...allTastes]) {
-        for (const presetSelected of [false, true]) {
-          expect(suggestNext(cup(self, guest), 1, presetSelected)!.conditions).toMatchObject({ beanWeight: 18, waterWeight: 300 });
+  it.each([[12, 192], [15, 250], [18, 300], [30, 450]])(
+    '豆 %i g・湯 %i g では、自分とゲストの評価の 90 通りのどれでも、投目の記録とプリセットの有無によらず、豆量と湯量は変えない',
+    (beanWeight, waterWeight) => {
+      const scaled = fivePours.map((p) => ({ ...p, water: p.water * waterWeight / 300 }));
+      for (const self of allTastes) {
+        for (const guest of [undefined, ...allTastes]) {
+          for (const pours of [scaled, []]) {
+            const brews = [{ ...cup(self, guest)[0], beanWeight, waterWeight, pours }];
+            for (const presetSelected of [false, true]) {
+              expect(suggestNext(brews, 1, presetSelected)!.conditions).toMatchObject({ beanWeight, waterWeight });
+            }
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   it.each([[t(1, -1), 55], [t(-1, 1), 65]])('自分だけが %j と付ければ、注ぎ方を変えて 1 投目を %i g にする', (taste, water) => {
     const s = suggestNext(cup(taste), 1)!;
@@ -315,18 +322,24 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(s?.plan).toBeUndefined();
   });
 
-  it('薄くて苦いときと、濃くて酸っぱいときは、豆と湯の比を変える', () => {
-    expect(suggestNext([brew(1, t(-1, 1), { beanWeight: 12, waterWeight: 192 })], 1)?.conditions)
-      .toEqual({ beanWeight: 12.5, waterWeight: 192, grind: 10, waterTemp: 92 });
-    expect(suggestNext([brew(1, t(1, -1), { beanWeight: 12, waterWeight: 192 })], 1)?.conditions)
-      .toEqual({ beanWeight: 11.5, waterWeight: 192, grind: 10, waterTemp: 92 });
+  it('挽き目と湯温が未入力で、薄くて苦いか濃くて酸っぱければ、豆と湯の比を変える', () => {
+    expect(suggestNext([brew(1, t(-1, 1), { beanWeight: 12, waterWeight: 192, grind: null, waterTemp: null })], 1)?.conditions)
+      .toEqual({ beanWeight: 12.5, waterWeight: 192, grind: null, waterTemp: null });
+    expect(suggestNext([brew(1, t(1, -1), { beanWeight: 20, waterWeight: 200, grind: null, waterTemp: null })], 1)?.conditions)
+      .toEqual({ beanWeight: 19.5, waterWeight: 200, grind: null, waterTemp: null });
   });
 
   it('目盛りの間からは動かす量だけ隣の目盛りに合わせる', () => {
-    const water = brew(1, t(1, -1), { beanWeight: null, waterWeight: 192, grind: null, waterTemp: null });
+    const water = brew(1, t(1, 0), { beanWeight: null, waterWeight: 192, grind: null, waterTemp: null });
     expect(suggestNext([water], 1)?.conditions).toEqual({ beanWeight: null, waterWeight: 195, grind: null, waterTemp: null });
-    const beans = brew(1, t(1, -1), { beanWeight: 12.4, waterWeight: 192 });
-    expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: 10, waterTemp: 92 });
+    const beans = brew(1, t(1, -1), { beanWeight: 12.4, waterWeight: 192, grind: null, waterTemp: null });
+    expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: null, waterTemp: null });
+  });
+
+  it.each([[192, 195, 190], [300, 305, 295]])('湯量だけの記録が %i g なら、濃ければ %i g に増やし、薄ければ %i g に減らす', (from, thick, thin) => {
+    for (const [strength, waterWeight] of [[1, thick], [-1, thin]]) {
+      expect(suggestNext([brew(1, t(strength, 0), { ...empty, waterWeight: from })], 1)?.conditions).toEqual({ ...empty, waterWeight });
+    }
   });
 
   it('粗くしても苦いままなら、もう 1 クリック粗くする', () => {
@@ -336,10 +349,10 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 12, waterTemp: 92 });
   });
 
-  it('湯温を下げて濃くなった記録が 1 組あっても、逆の効果とはみなさず、濃いのに湯温を上げない', () => {
+  it('2 か所を同時に変えて行き過ぎたら、前の淹れ方との間へ戻す', () => {
     const first = brew(1, t(-1, -1));
     const second = brew(2, t(1, 0), { grind: 9, waterTemp: 90 });
-    expect(suggestNext([second, first], 1)?.conditions.waterTemp).toBeLessThanOrEqual(90);
+    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 9, waterTemp: 91 });
   });
 
   it('同じ時刻の抽出があっても、条件と味わいを前回の抽出（latestBrew）の 1 件から取る', () => {

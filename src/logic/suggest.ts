@@ -4,7 +4,7 @@ import { brewsOfBean } from './defaults';
 import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
-import { learn, type Recipe, type Sample } from './suggestModel';
+import { learn, recipeDifference, type Recipe, type Sample } from './suggestModel';
 
 export type Suggestion = {
   /** adjust: 1 か所だけ変える案 / keep: この条件を続ける */
@@ -64,8 +64,8 @@ export function pastTaste({ strength, bias }: Taste): string {
 const steps = { grind: 1, waterTemp: 1, beanWeight: dialSpecs.beanWeight.step, waterWeight: POUR_WATER_STEP };
 const fields = Object.keys(steps) as MoveField[];
 
-/** w: 1 か所変える手間。小さいほど選ばれやすく、挽き目、湯温、注ぎ方、豆量と湯量の順になる。pour は注湯時間と配分。 */
-const efforts = { grind: 1 / 25, waterTemp: 2 / 25, beanWeight: 7.5 / 25, waterWeight: 7.5 / 25, pour: 3 / 25 };
+/** w: x の 1 目盛りを変える手間（並びは x と同じ）。小さいほど選ばれやすく、挽き目、湯温、注ぎ方、豆量と湯量の順になる。 */
+const efforts = [1, 2, 3, 3, 9].map((w) => w / 25);
 
 function describe(field: MoveField, delta: number): string {
   switch (field) {
@@ -76,10 +76,10 @@ function describe(field: MoveField, delta: number): string {
 }
 
 /**
- * 次に試す案。前回の条件と注ぎ方から、1 か所だけ変える。effort はその手間。
+ * 次に試す案。前回の条件と注ぎ方から、1 か所だけ変える。
  * plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、予定がなければ前回の注ぎ方。
  */
-type Candidate = { conditions: BrewConditions; effort: number; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
+type Candidate = { conditions: BrewConditions; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
 
 /** 値のある項目を 1 つだけ、一段下か一段上にした条件。 */
 function neighbors(base: BrewConditions) {
@@ -97,28 +97,28 @@ function neighbors(base: BrewConditions) {
 
 function candidates(base: BrewConditions, curve: PourCurve | null, presetSelected: boolean): Candidate[] {
   // プリセットを選んでいれば注ぎ方はプリセットのとおりなので、条件だけを変える。注ぎ方がわからないときも同じ。
-  if (!curve || presetSelected) return neighbors(base).map(({ field, conditions }) => ({ conditions, effort: efforts[field], curve }));
+  if (!curve || presetSelected) return neighbors(base).map(({ conditions }) => ({ conditions, curve }));
   const planned = (
-    conditions: BrewConditions, effort: number, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange,
+    conditions: BrewConditions, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange,
   ): Candidate[] => {
     // 折れ線があるので、湯量は入力済み。
     const grams = conditions.waterWeight!;
     const plan = adjustPours(curve, seconds, grams, transfer);
-    return plan ? [{ conditions, effort, curve: pourCurve(plan, grams), plan, pour: pour?.(plan) }] : [];
+    return plan ? [{ conditions, curve: pourCurve(plan, grams), plan, pour: pour?.(plan) }] : [];
   };
   const step = Math.round(curve.seconds * 0.1 / POUR_STEP_SEC) * POUR_STEP_SEC;
   return [
     ...neighbors(base).flatMap(({ field, conditions }) =>
-      field === 'waterWeight' ? planned(conditions, efforts[field], curve.seconds, 0) : [{ conditions, effort: efforts[field], curve }]),
+      field === 'waterWeight' ? planned(conditions, curve.seconds, 0) : [{ conditions, curve }]),
     ...(step === 0 ? [] : [-step, step]).flatMap((stretch) =>
-      planned(base, efforts.pour, curve.seconds + stretch, 0, (plan) => ({ more: stretch > 0, end: plan[plan.length - 1].end! }))),
+      planned(base, curve.seconds + stretch, 0, (plan) => ({ more: stretch > 0, end: plan[plan.length - 1].end! }))),
     ...[-POUR_WATER_STEP, POUR_WATER_STEP].flatMap((transfer) =>
-      planned(base, efforts.pour, curve.seconds, transfer, () => ({ more: transfer > 0, to: transferEnd(curve) }))),
+      planned(base, curve.seconds, transfer, () => ({ more: transfer > 0, to: transferEnd(curve) }))),
   ];
 }
 
 /**
- * 手間あたりの改善 (J(0) − J(x)) / w(x) がいちばん大きい案。改善が手間に満たなければ null。同点なら、候補の並びで先の案にする。
+ * 手間あたりの改善 (J(0) − J(x)) / Σ w_k |x_k| がいちばん大きい案。改善が手間に満たなければ null。同点なら、候補の並びで先の案にする。
  * J(x) は、本人の好みからの見込みのずれの 2 乗から、見込みの分散を引いたもの。外れていれば近づく案が、ちょうどよければまだよく分からない案が小さくなる。
  */
 function bestCandidate(history: Sample[], base: BrewConditions, presetSelected: boolean): Candidate | null {
@@ -133,7 +133,9 @@ function bestCandidate(history: Sample[], base: BrewConditions, presetSelected: 
   // 改善が手間を超える案だけを選ぶ。
   let score = 1;
   for (const candidate of candidates(base, latest.curve, presetSelected)) {
-    const next = (current - J({ ...candidate.conditions, curve: candidate.curve })) / candidate.effort;
+    const recipe = { ...candidate.conditions, curve: candidate.curve };
+    const effort = recipeDifference(latest, recipe).reduce((sum, x, k) => sum + efforts[k] * Math.abs(x), 0);
+    const next = (current - J(recipe)) / effort;
     // 計算の丸め誤差ほどの差は、同点とする。
     if (next > score + 1e-9) {
       best = candidate;

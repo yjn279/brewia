@@ -339,7 +339,7 @@ describe('提案の見せ方と反映', () => {
   };
 
   it('豆量も、反映したあとの値と両軸の根拠を示す', () => {
-    expect(shown(ready(own(1, -1)))).toEqual({
+    expect(shown(ready(own(1, -1), { grind: null, waterTemp: null }))).toEqual({
       deltas: { beanWeight: { direction: 'down', amount: 14.5, look: 'pending' } },
       spoken: '豆量を 14.5 g に下げる、前回は濃くて酸っぱかった',
     });
@@ -408,7 +408,7 @@ describe('提案の見せ方と反映', () => {
     expect(next([second])).toBe('注ぎ終わりを 3 分 20 秒 に遅らせます、前回は薄くて酸っぱかった');
   });
   it('豆量の提案は、手で変えた湯量が豆量以下なら出さない', () => {
-    const state = ready(own(-1, 1));
+    const state = ready(own(-1, 1), { grind: null, waterTemp: null });
     expect(applySuggestion(state).conditions.beanWeight).toBe(15.5);
     const invalid = editConditions(state, { waterWeight: 15 });
     expect(applySuggestion(invalid)).toBe(invalid);

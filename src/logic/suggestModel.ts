@@ -41,7 +41,7 @@ function gap(from: number | null, to: number | null, unit?: number) {
 }
 
 /** x: 挽き目のクリック、湯温の ℃、注湯時間の約 10%、1 投目の 2.5 ポイント、豆/湯比の約 3% を単位にした差。比べられない項目は NaN。 */
-function recipeDifference(from: Recipe, to: Recipe): number[] {
+export function recipeDifference(from: Recipe, to: Recipe): number[] {
   return [
     gap(from.grind, to.grind),
     gap(from.waterTemp, to.waterTemp),
