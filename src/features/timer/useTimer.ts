@@ -148,8 +148,8 @@ export function useTimer() {
     enqueue(async () => {
       const brew = await finishTimer(storage, ended.session, ended.endedAt);
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
-      const { beans, brews, people } = await readTimer(storage);
-      update({ status: 'finished', beans, brews, bean: ended.bean, brew, people, session: ended.session });
+      const { beans, brews, people, presets } = await readTimer(storage);
+      update({ status: 'finished', beans, brews, presets, bean: ended.bean, brew, people, session: ended.session });
       finishTip('finish');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
       AccessibilityInfo.announceForAccessibility(SAVED_NOTICE);

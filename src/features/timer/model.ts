@@ -20,8 +20,8 @@ export type ReadyState = TimerData & {
 // presets は、選ばずに始めた計測でも、プリセットの面の場所を保つために持つ。endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どれも端末には残さない。
 export type RunningState = Pick<TimerData, 'presets'> & { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
-// bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
-export type FinishedState = Pick<TimerData, 'beans' | 'brews'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
+// bean は brew の豆で、beans と brews は豆を選び直すための一覧、presets はプリセットに登録するときに名前が重ならないかを見る一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = Pick<TimerData, 'beans' | 'brews' | 'presets'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
@@ -143,7 +143,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, beans, brews, bean, brew: saved, people };
+      return { ...previous, beans, brews, presets, bean, brew: saved, people };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。
@@ -222,6 +222,10 @@ export function timerTips(state: TimerState): readonly TipId[] {
   const tip = pourTip(state.session.pours);
   return tip === 'pourStart' ? [tip, 'finish'] : [tip];
 }
+
+// 味わいの画面の吹き出し。saved は保存してある抽出。使った豆は、豆なしの一杯で、豆を 1 つも登録していないとき。プリセットに残すことは、プリセットを選ばずに淹れたとき。
+export const tasteTips = ({ beans, session }: FinishedState, saved: Brew): readonly TipId[] =>
+  [...(saved.beanId === null && beans.length === 0 ? ['bean'] as const : []), ...(session.preset === null ? ['savePreset'] as const : [])];
 
 // 持っている道具の答え。saved は端末に残っている答え。答えていなければ、豆か記録か計測があれば両方を持っているとみなし、どれもなければ null（最初のページで聞く）。
 // 豆も記録もない用意に、同期で初めて記録が届いたら、値のある項目の道具をオンにする。値を記録していた人は、その道具を持っているため。オフにはしない。

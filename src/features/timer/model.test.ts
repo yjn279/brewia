@@ -5,7 +5,7 @@ import { FIRST_PRESET } from '@/db/repository';
 import { ALL_GEAR } from '@/logic/defaults';
 import { FIRST_POUR } from '@/logic/pours';
 import { elapsedSeconds } from '@/logic/timer';
-import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, sessionPlan, startSession, timerSuggestion, timerTips, knownTips, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
+import { abandonedTimer, advanceSession, applySuggestion, chooseBean, choosePreset, completedBrew, editCondition, flightTaste, plannedPours, prepareTimer, previousBrew, restoreTimer, savedSessionBrew, sessionPlan, startSession, tasteTips, timerSuggestion, timerTips, knownTips, watchedPours, type FinishedState, type ReadyState, type TimerState } from './model';
 
 const bean = (id: number): Bean => ({ id, name: `豆 ${id}`, roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '', createdAt: id, updatedAt: id });
 const beans = [bean(1), bean(2)];
@@ -136,7 +136,15 @@ describe('タイマー画面の状態', () => {
     expect(timerTips(running(advanceSession(session, 21000)))).toEqual(['pourStart', 'finish']);
     expect(timerTips(running(advanceSession(advanceSession(session, 21000), 41000)))).toEqual(['pourEnd']);
     expect(timerTips(running(session, 21000))).toEqual([]);
-    expect(timerTips({ status: 'finished', beans, brews: [], bean: beans[1], brew: brew(5, 2), people, session })).toEqual(['review']);
+    expect(timerTips({ status: 'finished', beans, brews: [], presets: [], bean: beans[1], brew: brew(5, 2), people, session })).toEqual(['review']);
+  });
+  it('味わいの画面では、豆が 1 つもない豆なしの一杯に使った豆を、プリセットを選ばずに淹れた一杯にプリセットに残すことを教える', () => {
+    const preset = { name: 'いつもの', country: null, pours: [] };
+    const finished: FinishedState = { status: 'finished', beans: [], brews: [], presets: [], bean: null, brew: brew(5, null), people, session: { ...session, beanId: null } };
+    expect(tasteTips(finished, brew(5, null))).toEqual(['bean', 'savePreset']);
+    expect(tasteTips({ ...finished, session: { ...finished.session, preset } }, brew(5, null))).toEqual(['bean']);
+    expect(tasteTips({ ...finished, beans }, brew(5, null))).toEqual(['savePreset']);
+    expect(tasteTips({ ...finished, beans, session: { ...session, preset } }, brew(5, 2))).toEqual([]);
   });
   it('豆も記録もない人は何も知らず、ほかの人は、最初の一杯までのことと、使ったことのある機能を知っている', () => {
     const empty = { beans: [], brews: [], people, presets: [], gear, session: null };
@@ -152,7 +160,7 @@ describe('タイマー画面の状態', () => {
     expect(applySuggestion(state)).toBe(state);
   });
   it('終了後の状態は、保存した抽出が残っていれば読み直しで保ち（豆・抽出・人と、選び直すための豆の一覧は今の内容にする）、消えていれば用意に戻る', () => {
-    const finished: TimerState = { status: 'finished', beans, brews: [brew(5, 2)], bean: beans[1], brew: brew(5, 2), people: [], session };
+    const finished: TimerState = { status: 'finished', beans, brews: [brew(5, 2)], presets: [], bean: beans[1], brew: brew(5, 2), people: [], session };
     const renamed = { ...beans[1], name: '新しい名前' };
     const tasted = brew(5, 2, { notes: '記録の画面で書いた' });
     expect(restoreTimer({ beans: [beans[0], renamed], brews: [tasted], presets: [], people, gear, session: null }, finished)).toEqual({ ...finished, beans: [beans[0], renamed], brews: [tasted], bean: renamed, brew: tasted, people });
@@ -175,12 +183,12 @@ describe('タイマー画面の状態', () => {
   });
   it('抽出の確定で豆を選び直すと、保存するまで抽出は変えず、登録した豆を含む一覧だけを替える', () => {
     const added = bean(3);
-    const finished: FinishedState = { status: 'finished', beans, brews: [brew(5, 2)], bean: beans[1], brew: brew(5, 2), people, session };
+    const finished: FinishedState = { status: 'finished', beans, brews: [brew(5, 2)], presets: [], bean: beans[1], brew: brew(5, 2), people, session };
     expect(chooseBean(finished, added, [added, ...beans])).toEqual({ ...finished, beans: [added, ...beans] });
   });
   it('丸を飛ばすのは、用意がその一杯を前回とし、自分の味わいがあるときだけ', () => {
     const tasted = brew(5, 2, { tastes: own(1, 0) });
-    const page: FinishedState = { status: 'finished', beans, brews: [], bean: beans[1], brew: brew(5, 2), people, session };
+    const page: FinishedState = { status: 'finished', beans, brews: [], presets: [], bean: beans[1], brew: brew(5, 2), people, session };
     expect(flightTaste(prepareTimer({ beans, brews: [tasted], presets: [], gear }, beans[1]), page)).toEqual({ strength: 1, bias: 0 });
     expect(flightTaste(prepareTimer({ beans, brews: [tasted], presets: [], gear }, beans[0]), page)).toBeNull();
     expect(flightTaste(prepareTimer({ beans, brews: [brew(5, 2)], presets: [], gear }, beans[1]), page)).toBeNull();

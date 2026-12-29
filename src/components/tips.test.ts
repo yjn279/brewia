@@ -116,12 +116,12 @@ describe('1 度に出す 1 つ', () => {
     tips.resetTips();
     expect(seen.at(-1)).toBe('number');
   });
-  it('味わいの画面では、味わい、使った豆、ゲストの順に出す', async () => {
+  it('味わいの画面では、味わい、使った豆、ゲスト、プリセットの順に出す', async () => {
     const tips = launch();
     await tips.loadTips([]);
     const seen: (TipId | null)[] = [];
-    for (const id of ['people', 'bean', 'taste'] as const) tips.wantTip(id, (current) => seen.push(current));
-    for (const id of ['taste', 'bean', 'people'] as const) {
+    for (const id of ['savePreset', 'people', 'bean', 'taste'] as const) tips.wantTip(id, (current) => seen.push(current));
+    for (const id of ['taste', 'bean', 'people', 'savePreset'] as const) {
       expect(seen.at(-1)).toBe(id);
       tips.finishTip(id);
     }

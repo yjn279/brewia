@@ -212,6 +212,9 @@ final class BrewiaUITests: AppTestCase {
         check(title: nil, back: "計測に戻る", first: button("総抽出時間"))
         tap("確定")
         check(title: "味わい", back: "抽出に戻る", first: button("自分"))
+        let save = settled(button("プリセットに登録"))
+        XCTAssertEqual(save.minY, back.minY, accuracy: 1, "しおりが山形と同じ高さ")
+        XCTAssertEqual(save.maxX, app.frame.maxX - back.minX, accuracy: 1, "しおりが右端")
         tap("飲んだ人を追加")
         check(title: "ゲスト", back: nil, first: field("新しい名前"), sheet: true)
         tap("閉じる")
@@ -2504,6 +2507,33 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"), file: file, line: line)
     }
 
+    /// プリセットを選ばずに淹れた一杯を、味わいの画面のしおりから登録できる。味わいの書きかけは残り、登録しても選ばれず、次の用意の「プリセット」から選べる。
+    func testSavePresetAfterTaste() throws {
+        try launch(Sample.full + Sample.running)
+        finishBrew()
+        turn("湯温", by: -3)
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("濃い"))
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "イルガチェフェ G1")
+        XCTAssertEqual(value(button("湯温")), "89 度", "いまの下書きの数字から始まる")
+        tap(button("確定"))
+        waitUntil("登録の面が閉じる") { !field("名前").exists && button("抽出に戻る").isHittable }
+        XCTAssertEqual(selectedTastes, ["濃い"], "味わいの書きかけが残る")
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "イルガチェフェ G1 2", "登録した名前とは重ならない")
+        tap("閉じる")
+        settled(button("抽出に戻る"))
+        tap("確定")
+        settled(button("開始"))
+        waitUntil("登録しただけでは選ばれない") { value(button("プリセット")) == "なし" }
+        choosePreset("イルガチェフェ G1")
+        XCTAssertEqual(value(button("湯温")), "89 度")
+    }
+
     /// 記録から登録して選ぶと、条件と投目の予定が入り、予定を見ながら 3 投して終えると、累計湯量が入っている。
     /// プリセットの面は使う豆の面のすぐ下に出て、「開始」を押しても、時計・豆・プリセット・条件の位置が変わらない。抽出の確定では出さない。
     /// 次の一杯でも選ばれたままで、予定は「反映」の下に続き、反映すると上に詰まる。
@@ -3291,6 +3321,9 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
         tap("確定")
         settled(button("抽出に戻る"))
+        waitForTip("savePreset")
+        assertPoints("savePreset", at: button("プリセットに登録"))
+        tap(tip("savePreset"))
         waitForTip(nil)
         tap(button("酸味"))
         tap("確定")
@@ -3442,7 +3475,7 @@ final class BrewiaUITests: AppTestCase {
         closeKeyboard(besides: "名前")
         tap("確定")
         waitUntil("登録した豆が選ばれる") { button("抽出に戻る").isHittable && value(button("使った豆")) == "最初の豆" }
-        waitForTip(nil)
+        waitForTip("savePreset")
     }
 
     /// 「使い方」を押すとタイマーに移り、すべてがもう一度出る。味わいを書いている途中でも、書きかけは残る。
