@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface, FieldName, FROM_PHOTO, SurfacePressable } from './Cell';
+import { CellSurface, FieldName, FROM_PHOTO, OutsideGroup, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
 import { Header } from './Header';
 import { Icon, IconButton } from './Icon';
@@ -82,7 +82,7 @@ export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きま�
           <Icon name="clear" tone="selectedMuted" size="small" scale={scale} />
         </Pressable>
       )}
-      {!locked && sheet({ open, onClose: () => setOpen(false) })}
+      {!locked && <OutsideGroup>{sheet({ open, onClose: () => setOpen(false) })}</OutsideGroup>}
     </View>
   );
 }

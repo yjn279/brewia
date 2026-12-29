@@ -199,7 +199,7 @@ final class BrewiaUITests: AppTestCase {
         }
         XCTAssertEqual(pour.minX, start.minX, accuracy: 1, "投目のボタンの左端が「開始」と同じ", file: file, line: line)
         XCTAssertEqual(finish.maxX, start.maxX, accuracy: 1, "「終了」の右端が「開始」と同じ", file: file, line: line)
-        XCTAssertEqual(finish.minX - pour.maxX, 12, accuracy: 1, "「終了」が投目のボタンの右に、組どうしの余白だけ空けて並ぶ", file: file, line: line)
+        XCTAssertEqual(finish.minX - pour.maxX, 12, accuracy: 1, "「終了」が投目のボタンの右に、12 pt 空けて並ぶ", file: file, line: line)
         XCTAssertLessThan(finish.width, pour.width, "「終了」のほうが狭い", file: file, line: line)
     }
 
@@ -2151,8 +2151,8 @@ final class BrewiaUITests: AppTestCase {
         registerPreset(from: "サンタ・ロサ", as: "いつもの")
         XCTAssertEqual(value(button("プリセット")), "なし")
         let bean = settled(button("使う豆")), preset = settled(button("プリセット"))
-        assertSameFrame(preset, bean.offsetBy(dx: 0, dy: bean.height + 2), "使う豆の面のすぐ下に、同じ大きさで並ぶ")
-        XCTAssertEqual(button("豆量").frame.minY - preset.maxY, 12, accuracy: 1, "条件との間は、組どうしの余白")
+        assertSameFrame(preset, bean.offsetBy(dx: 0, dy: bean.height), "使う豆の行のすぐ下に、同じ大きさで並ぶ")
+        XCTAssertEqual(button("豆量").frame.minY - preset.maxY, 8, accuracy: 1, "条件との間は、面どうしの余白")
         XCTAssertFalse(element("1 投目の予定").exists)
         settled(button("提案を反映"))
         let steady = [element(containing: "経過時間"), element("使う豆"), element("プリセット")] + conditionLabels.map { element($0) }
@@ -2204,13 +2204,13 @@ final class BrewiaUITests: AppTestCase {
         tap("3 投目の注ぎ始め")
         tap("終了して保存")
         settled(button("確定"))
-        waitUntil("プリセットの面が、場所ごと消える") { !element("プリセット").exists && abs(button("豆量").frame.minY - button("使う豆").frame.maxY - 12) < 1 }
+        waitUntil("プリセットの面が、場所ごと消える") { !element("プリセット").exists && abs(button("豆量").frame.minY - button("使う豆").frame.maxY - 8) < 1 }
         XCTAssertEqual((1...3).map { value(button("\($0) 投目の累計湯量")) }, ["50 グラム", "120 グラム", "200 グラム"])
         // 計測に戻ると、場所ごと戻る。
         tap("計測に戻る")
         tap(app.alerts.buttons["計測に戻る"])
         waitUntil("プリセットの面が、使う豆と条件の間に戻る") {
-            element("プリセット").exists && abs(element("プリセット").frame.minY - element("使う豆").frame.maxY - 2) < 1 && abs(element("豆量").frame.minY - element("プリセット").frame.maxY - 12) < 1
+            element("プリセット").exists && abs(element("プリセット").frame.minY - element("使う豆").frame.maxY) < 1 && abs(element("豆量").frame.minY - element("プリセット").frame.maxY - 8) < 1
         }
         tap("終了して保存")
         settled(button("確定"))
@@ -2224,13 +2224,13 @@ final class BrewiaUITests: AppTestCase {
         let row = settled(element("1 投目の予定"))
         XCTAssertGreaterThan(row.minY, apply.maxY, "予定は「反映」の下に続く")
         tap("開始")
-        waitUntil("予定が投目の場所に収まる") { abs(element("1 投目").frame.minY - (row.minY - apply.height - 12)) < 1 }
+        waitUntil("予定が投目の場所に収まる") { abs(element("1 投目").frame.minY - (row.minY - apply.height - 8)) < 1 }
         tap("計測をやめる")
         tap("やめる")
         assertSameFrame(settled(button("提案を反映")), apply, "計測をやめると「反映」が戻る")
         assertSameFrame(settled(element("1 投目の予定")), row, "予定も「反映」の下に戻る")
         tap(button("提案を反映"))
-        waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 12)) < 1 }
+        waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 8)) < 1 }
         XCTAssertEqual(value(button("挽き目")), "19 クリック")
         choosePreset(nil)
         XCTAssertFalse(element("1 投目の予定").exists)
@@ -2351,7 +2351,7 @@ final class BrewiaUITests: AppTestCase {
         tap("削除する")
         settled(button("開始"))
         waitUntil("プリセットの面が、場所ごと消える") {
-            !element("プリセット").exists && !element("1 投目の予定").exists && abs(button("豆量").frame.minY - button("使う豆").frame.maxY - 12) < 1
+            !element("プリセット").exists && !element("1 投目の予定").exists && abs(button("豆量").frame.minY - button("使う豆").frame.maxY - 8) < 1
         }
         XCTAssertEqual(value(button("湯温")), "92 度", "条件は残る")
         openRecord("サンタ・ロサ")
@@ -2827,7 +2827,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(bean.minY - button("使う豆").frame.maxY, 12, accuracy: 1, "使う豆の面のすぐ下に出る")
         XCTAssertGreaterThan(button("プリセット").frame.minY, bean.maxY)
         tap(tip("bean"))
-        waitUntil("プリセットの面が、使う豆の面のすぐ下に戻る") { abs(button("プリセット").frame.minY - button("使う豆").frame.maxY - 2) < 1 }
+        waitUntil("プリセットの面が、使う豆の面のすぐ下に戻る") { abs(button("プリセット").frame.minY - button("使う豆").frame.maxY) < 1 }
     }
 
     /// 「使い方」を押すとタイマーに移り、すべてがもう一度出る。味わいを書いている途中でも、書きかけは残る。

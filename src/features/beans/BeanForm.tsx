@@ -49,7 +49,7 @@ export function useBeanForm(bean?: Bean) {
   return { bean, ...draft, change, fill, session, changed: beanFormChanged(draft.values, bean), busy, begin, end, reset };
 }
 
-// 豆の登録と編集の欄と「確定」。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
+// 豆の登録と編集の欄と「確定」。すべての欄を 1 枚のまとまりの面に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // 写真から入ったままの欄には、名前の横に印を付ける。
 // header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。
 export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void }) {

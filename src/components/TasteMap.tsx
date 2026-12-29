@@ -109,7 +109,7 @@ function Plane({ chosen, children }: { chosen: TasteValue | null; children: (pla
   const measure = useCallback((frame: HostInstance | null) => { if (frame) setSide(frame.getBoundingClientRect().width); }, []);
   const plane = side === null ? null : { side, ...tastePlane({ ...tasteMap, word }, side) };
   return (
-    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.outer, backgroundColor: colors.surface }}>
+    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.surface, backgroundColor: colors.surface }}>
       {plane && (
         <>
           <Axes side={plane.side} half={plane.half} {...tasteMap.arrow} color={colors.tickMajor} />

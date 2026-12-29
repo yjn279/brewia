@@ -86,10 +86,11 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// 本文の組は 3 つの間で並べる。hair は組の中の面のすき間、md は同じ話の組どうし、xl は話が変わる所。sm は見出し語と中身の間と、上端の行の上下、lg は面の内側、edge は画面の左右。
+// 本文は 2 つの間で並べる。sm は同じ話の面どうしと、見出し語と中身の間、xl は話が変わる所。sm は上端の行の上下にも使う。
+// hair は名前と値のような文字の行間、xs は面の端から、行の中の塗りまで、md は下の帯の中と、本文の始まりと、行の中の印と文字の間、lg は面の内側、edge は画面の左右。
 const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24 } as const;
-// inner は組の割れ目の角、outer は組の外側の角、full はボタンと印。
-const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
+// どの面も、四隅を同じ丸みにする。surface は面、fill は面の中の行の塗りと、これまでの味わいのます、full はボタンと印。
+const radius = { surface: 20, fill: 16, full: 999 } as const;
 
 // iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
@@ -181,8 +182,8 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの大きさ（pt）。tile はますの一辺、markCorner は、一覧の小さな印の、外側でない角の丸み。
-  tasteHistory: { tile: 72, markCorner: 1.5 },
+  // これまでの味わいの大きさ（pt）。tile はますの一辺、mark は、一覧の小さな印の、ますの間と角の丸み。
+  tasteHistory: { tile: 72, mark: { gap: 3, radius: 2.5 } },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
@@ -200,7 +201,7 @@ const shared = {
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
   // condition・field・clock は、条件とメニューとゲストの名前・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。

@@ -41,7 +41,7 @@ function RecordRows({ entries }: { entries: readonly RecordEntry[] }) {
   return entries.slice(0, count).map((entry, index) => (
     <Fragment key={entry.brew.id}>
       <RecordRow entry={entry} />
-      {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.md }} />}
+      {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.sm }} />}
     </Fragment>
   ));
 }

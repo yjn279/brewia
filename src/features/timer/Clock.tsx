@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { AppText } from '@/components';
 import { CellSurface } from '@/components/Cell';
 import { elapsedSeconds, formatClock } from '@/logic/timer';
@@ -36,7 +36,7 @@ export function Clock({ startedAt, endedAt, failed, uncovers = false }: { starte
   }, []);
   return (
     <View style={{ minHeight: theme.size.clock, justifyContent: 'center', alignItems: 'center' }}>
-      <View style={[StyleSheet.absoluteFill, { borderRadius: theme.radius.outer, overflow: 'hidden' }]}><CellSurface shown={covered} /></View>
+      <CellSurface shown={covered} />
       {clock.error
         ? <AppText tone="danger" accessibilityRole="alert">{clock.error} 端末の日時を確認してください。</AppText>
         : <AppText variant="clock" numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`経過時間 ${clock.text}`}>{clock.text}</AppText>}

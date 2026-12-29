@@ -123,7 +123,7 @@ function Bubble({ id, last = '', points, at }: { id: TipId; last?: string; point
           onPress={() => finishTip(id)} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
           style={{
             flexDirection: 'row', alignItems: 'center', gap: tip.between, alignSelf: align, ...(margin && { [margin]: out }),
-            paddingVertical: tip.inset, paddingHorizontal: space.lg, borderRadius: radius.outer, backgroundColor: colors.tip,
+            paddingVertical: tip.inset, paddingHorizontal: space.lg, borderRadius: radius.surface, backgroundColor: colors.tip,
           }}>
           <AppText variant="button" tone="onTip">{text}</AppText>
           <Icon name="close" tone="onTip" size="mark" scale={textScale} />
