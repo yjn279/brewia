@@ -494,8 +494,6 @@ export function createRepository(db: Db) {
     },
 
     async deletePreset(id: number): Promise<void> {
-      // 直していない最初のプリセットは送ったことがないので、消した印を残さないように、先に控えの行を消す
-      await db.run(`DELETE FROM sync_records AS record WHERE ${UNTOUCHED} AND row_id = ?`, [id]);
       const { changes } = await db.run('DELETE FROM presets WHERE id = ?', [id]);
       assertChanged(changes, 'Preset', id);
     },

@@ -519,8 +519,11 @@ describe('最初のプリセット', () => {
     const [server, a, b] = [createServer(), await started(), await started('いつもの')];
     await a.repo.deletePreset((await firstOf(a)).id);
     await a.login();
+    // 自分だけ
+    expect(await a.countUnsent()).toBe(1);
     await a.sync(server.handle);
     expect(sentPresets(server)).toEqual([]);
+    expect(await a.countUnsent()).toBe(0);
     expect(await presetsOf(a)).toEqual([]);
     await settleAll(server, [b, a]);
     expect(await presetsOf(b)).toEqual([['いつもの', true]]);
@@ -545,13 +548,16 @@ describe('最初のプリセット', () => {
     expect(await presetsOf(old)).toEqual([['夜の一杯', false]]);
   });
 
-  it.each(['beans', 'brews'] as const)('豆も抽出もない端末に初めて届くと、直していないものは控えごとなくなり、直したものは残る（%s）', async (kind) => {
+  it.each(['beans', 'brews'] as const)('豆も抽出もない端末に初めて届くと、直していないものは、送らずになくなり、出入りしても戻らない。直したものは残る（%s）', async (kind) => {
     const { server, device: old } = await used(kind);
     const [untouched, edited] = [await started(), await started('いつもの')];
     await untouched.login();
     await untouched.sync(server.handle);
     expect(await presetsOf(untouched)).toEqual([]);
-    expect(await untouched.db.all(`SELECT * FROM sync_records WHERE kind = 'presets'`)).toEqual([]);
+    expect(await untouched.countUnsent()).toBe(0);
+    await untouched.logout();
+    await settleAll(server, [untouched, old]);
+    expect(await presetsOf(untouched)).toEqual([]);
     expect(sentPresets(server)).toEqual([]);
     await settleAll(server, [edited, untouched, old]);
     expect(await presetsOf(edited)).toEqual([['いつもの', true]]);
