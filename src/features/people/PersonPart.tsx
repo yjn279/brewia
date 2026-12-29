@@ -10,7 +10,7 @@ import { nameToSave, personLabel, personOf, sameNameIssue, SELF_ID } from '@/dom
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
 
-// メニューと、ゲストの画面に共通の、名前の欄。組（CellGroup）の中に置く。
+// メニューと、ゲストの画面に共通の、名前の欄。
 // 名前は、キーボードを閉じると保存する。ほかのタブや画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
 export function PersonName({ id, people, disabled, reload }: { id: number; people: readonly Person[]; disabled: boolean; reload: () => Promise<void> }) {
   const person = personOf(people, id);

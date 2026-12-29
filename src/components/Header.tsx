@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { Fade } from './Fade';
+import { GlassContext, GlassFade } from './Glass';
 import { IconButton } from './Icon';
 import { useSwipeBack } from './Screen';
 
@@ -20,19 +21,19 @@ type HeaderProps = {
 };
 
 // 画面と、下から出る面の上端の行。Screen の header に置き、本文を送っても残る。
-// 左に戻るの山形、画面の中央に見出し、右に操作のアイコンを置く。左右の端のアイコンは、本文の左右の端にそろえる。
+// 左に戻るの山形、画面の中央に見出し、右に操作のアイコンを置く。左右の端のボタンは、円の外側を本文の左右の端にそろえる。
 export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabled, busy, children }: HeaderProps) {
   const { size, space } = useTheme();
+  // 見出しの左右に空ける幅。中央に置くので、右に並ぶボタンの幅を、両側に同じだけ空ける。
+  const aside = space.edge + Math.max(1, Children.toArray(children).length) * (size.touch + space.sm);
   useSwipeBack(onBack === undefined || backDisabled || busy ? null : onBack);
   return (
-    <View style={{
-      flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginVertical: space.sm, paddingHorizontal: space.edge - (size.touch - size.icon) / 2,
-    }}>
-      <Fade>{onBack !== undefined && <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} />}</Fade>
-      <Fade style={{ position: 'absolute', left: 2 * size.touch, right: 2 * size.touch, height: size.touch, justifyContent: 'center' }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginVertical: space.sm, paddingHorizontal: space.edge }}>
+      <GlassFade>{onBack !== undefined && <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} />}</GlassFade>
+      <Fade style={{ position: 'absolute', left: aside, right: aside, height: size.touch, justifyContent: 'center' }}>
         {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</AppText>}
       </Fade>
-      <View style={{ flexDirection: 'row' }}>{children}</View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}><GlassContext value={true}>{children}</GlassContext></View>
     </View>
   );
 }

@@ -4,7 +4,7 @@ export { Header } from './Header';
 export { Blank } from './Blank';
 export { Button, GoogleMark } from './Button';
 export { Icon, IconButton, Spinner } from './Icon';
-export { CellGroup, CellRow, SurfaceAppears } from './Cell';
+export { CellGroup, CellRow, Divider, SurfaceAppears } from './Cell';
 export { NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
 export { PourTable } from './PourTable';

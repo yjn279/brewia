@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
+import { AppText, Blank, Button, CellGroup, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { notifyImported } from '@/components/imports';
 import { usePageLoad } from '@/components/TabPager';
@@ -98,12 +98,12 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
       {guests.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityRole="header">ゲスト</AppText>
-          <View>
+          <CellGroup>
             {guests.map((guest) => (
               <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />}
                 accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
             ))}
-          </View>
+          </CellGroup>
         </View>
       )}
       {/* いちばん軽い段。2 列に並べ、大きな文字では 1 列に積む。 */}

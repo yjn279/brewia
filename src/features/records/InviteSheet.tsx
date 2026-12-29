@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Animated, Keyboard, Share, StyleSheet, View } from 'react-native';
-import { AppText, Button, CellGroup, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField, Tip } from '@/components';
+import { AppText, Button, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField, Tip } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
 import { finishTip } from '@/components/tips';
@@ -50,13 +50,11 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 
   return (
     <Screen header={<Header title="ゲスト"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
-      <View style={{ gap: theme.space.md }}>
+      <View style={{ gap: theme.space.sm }}>
         <View>
-          <CellGroup>
-            <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
-              onSubmitEditing={() => { if (issue === null) void choose(name); }}
-              action={name.trim() !== '' && <IconButton icon="increase" label="追加" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
-          </CellGroup>
+          <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
+            onSubmitEditing={() => { if (issue === null) void choose(name); }}
+            action={name.trim() !== '' && <IconButton icon="increase" label="追加" busy={busy} disabled={issue !== null} onPress={() => { void choose(name); }} />} />
           <Tip id="invite" points="up" />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.space.sm }}>
@@ -104,7 +102,7 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
       footer={missing
         ? <Button label="もう一度" onPress={() => { void createInvite(personId); }} />
         : <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { if (url) void share(url); }} />}>
-      <View style={{ alignItems: 'center', gap: theme.space.md }}>
+      <View style={{ alignItems: 'center', gap: theme.space.sm }}>
         <View style={{ width: theme.qr.side, height: theme.qr.side }}>
           <Fade>{!url && <Pulse running={busy}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>
           <Fade style={StyleSheet.absoluteFill}>{url && <QrCode value={url} label={`${name}への招待の QR コード`} />}</Fade>

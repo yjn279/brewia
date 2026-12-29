@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Keyboard, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
-import { AppText, Button, CellGroup, CellRow, Fold, GoogleMark, Icon, Spinner, useTextScale } from '@/components';
-import { CellSurface, FieldName, SurfacePressable } from '@/components/Cell';
+import { AppText, Button, CellGroup, CellRow, Divider, Fold, GoogleMark, Icon, Spinner, useTextScale } from '@/components';
+import { FieldName, SurfacePressable } from '@/components/Cell';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
@@ -12,7 +12,7 @@ import { deletionText, linkedText, PROVIDER_NAMES, PROVIDERS, syncNote } from '.
 
 const CHECK_CONNECTION = '通信の状態を確かめて、もう一度押してください。';
 
-// メニューの、自分の名前の欄（children）とログインの欄の組。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
+// メニューの、自分の名前の欄（children）とログインの欄を収めた、まとまりの面。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
 export function AccountPart({ disabled, children }: { disabled: boolean; children: ReactNode }) {
   const current = useAccount();
   const [open, setOpen] = useState(false);
@@ -57,14 +57,13 @@ export function AccountPart({ disabled, children }: { disabled: boolean; childre
   );
 }
 
-// 組の中の、中身を横に並べた面。onPress がなければ、面を消して読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
+// まとまりの面の、中身を横に並べた行。onPress がなければ、読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
 function Tile({ label, value, hint, busy, onPress, style, children }: {
   label: string; value?: string; hint?: string; busy: boolean; onPress?: () => void; style: ViewStyle; children: ReactNode;
 }) {
   const { space } = useTheme();
   return (
     <View style={{ flexGrow: 1 }}>
-      <CellSurface shown={onPress !== undefined} />
       <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
         accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
         accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
@@ -109,7 +108,7 @@ function SignInButtons({ busy, onSignIn }: { busy: boolean; onSignIn: (provider:
   // 見える面の高さをそろえるために、枠は大きくし、はみ出す分を負の余白で消す。
   const appleHeight = height / appleButtonFill;
   return (
-    <View style={{ gap: space.md, paddingTop: space.md }}>
+    <View style={{ gap: space.sm, paddingTop: space.sm }}>
       <AppText variant="caption" tone="textMuted">この iPhone の豆・記録・プリセットと、自分とゲストの名前を、Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
       <AppleAuthenticationButton buttonType={AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthenticationButtonStyle[scheme === 'dark' ? 'WHITE' : 'WHITE_OUTLINE']}
         cornerRadius={height / 2} style={{ height: appleHeight, marginVertical: (height - appleHeight) / 2 }} pointerEvents={busy ? 'none' : 'auto'} onPress={() => { if (!busy) onSignIn('apple'); }} />
@@ -137,15 +136,18 @@ function AccountActions({ account, busy, run }: {
     });
     const press = !linked ? add : rest ? remove : undefined;
     return (
-      <Tile key={provider} label={name} value={linked ? '紐付いています' : '紐付いていません'} hint={press && (linked ? '押すと外します' : '押すと紐付けます')} busy={busy} onPress={press}
-        style={{ gap: space.md, minHeight: size.button, paddingVertical: space.sm }}>
-        {provider === 'apple' ? <Icon name="apple" tone="text" scale={scale} /> : <GoogleMark scale={scale} />}
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <AppText maxScale={maxScale}>{name}</AppText>
-          {linked && <Icon name="selected" tone="text" size="small" scale={scale} />}
-        </View>
-        {press && <AppText variant="label" maxScale={maxScale} tone={linked ? 'textMuted' : 'text'}>{linked ? '外す' : '紐付ける'}</AppText>}
-      </Tile>
+      <View key={provider}>
+        <Divider />
+        <Tile label={name} value={linked ? '紐付いています' : '紐付いていません'} hint={press && (linked ? '押すと外します' : '押すと紐付けます')} busy={busy} onPress={press}
+          style={{ gap: space.md, minHeight: size.button, paddingVertical: space.sm }}>
+          {provider === 'apple' ? <Icon name="apple" tone="text" scale={scale} /> : <GoogleMark scale={scale} />}
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <AppText maxScale={maxScale}>{name}</AppText>
+            {linked && <Icon name="selected" tone="text" size="small" scale={scale} />}
+          </View>
+          {press && <AppText variant="label" maxScale={maxScale} tone={linked ? 'textMuted' : 'text'}>{linked ? '外す' : '紐付ける'}</AppText>}
+        </Tile>
+      </View>
     );
   };
   const leave = () => { void run(signOut, 'ログアウトしました', ['ログアウトできませんでした', 'もう一度押してください。']); };
@@ -155,12 +157,15 @@ function AccountActions({ account, busy, run }: {
   });
   const center: ViewStyle = { minHeight: size.touch, justifyContent: 'center', paddingVertical: space.sm };
   return (
-    <View style={{ gap: space.hair, paddingTop: space.hair }}>
+    <View>
       {PROVIDERS.map(row)}
-      <CellRow>
-        <Tile label="ログアウト" busy={busy} onPress={leave} style={center}><AppText variant="overline">ログアウト</AppText></Tile>
-        <Tile label="アカウントを削除" busy={busy} onPress={confirmDelete} style={center}><AppText variant="overline" tone="danger">アカウントを削除</AppText></Tile>
-      </CellRow>
+      <View>
+        <Divider />
+        <CellRow>
+          <Tile label="ログアウト" busy={busy} onPress={leave} style={center}><AppText variant="overline">ログアウト</AppText></Tile>
+          <Tile label="アカウントを削除" busy={busy} onPress={confirmDelete} style={center}><AppText variant="overline" tone="danger">アカウントを削除</AppText></Tile>
+        </CellRow>
+      </View>
     </View>
   );
 }
