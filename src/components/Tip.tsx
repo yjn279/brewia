@@ -65,11 +65,11 @@ export function Tip({ id, points, at, last, held = false, style, ref }: TipProps
   );
 }
 
-// 上端の行の、右のアイコンを指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。place は、右端から数えたアイコンの順で、右端が 0。
-export function HeaderTip({ id, place }: { id: TipId | null; place: 0 | 1 }) {
+// 上端の行の、右に 2 つ並ぶアイコンの左のほうを指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。
+export function HeaderTip({ id }: { id: TipId | null }) {
   const { size, space } = useTheme();
   // 上端の行の下の余白を、吹き出しの下へ移す。
-  return <Tip id={id} points="up" at={{ right: size.touch / 2 + place * (size.touch + space.sm) }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
+  return <Tip id={id} points="up" at={{ right: size.touch * 1.5 + space.sm }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
 }
 
 // 吹き出しの形。矢印の先を中心にして現れ、どこを押しても閉じる。

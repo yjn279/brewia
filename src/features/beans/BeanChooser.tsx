@@ -68,13 +68,13 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: Ch
         <PhotoButton form={form} />
         <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
       </Header>
-      <HeaderTip id={editing ? null : 'photo'} place={1} />
+      <HeaderTip id={editing ? null : 'photo'} />
     </>
   );
   return (
     <Sheet open={open} onClose={close} onClosed={() => { showList(); list.reset(); }}>
       {/* 開くたびに作り直し、欄を先頭から見せる。 */}
-      <SheetPages next={writing && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDelete={editing && (() => remove(editing))} />}>
+      <SheetPages next={writing && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDelete={remove} />}>
         <OptionList title="豆" value={bean && String(bean.id)} emptyLabel="なし" focus={list.focus}
           options={list.shown.map((candidate) => ({
             value: String(candidate.id), ...beanRow(candidate, brews),

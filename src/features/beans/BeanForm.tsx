@@ -15,12 +15,12 @@ export const countryOptions = COUNTRIES.map(({ id, label, area }) => ({ value: i
 export const roastOptions = ROASTS.map(({ id, label }) => ({ value: id, title: label, leading: <RoastSwatch roast={id} large /> }));
 const processOptions = PROCESSES.map(({ id, label }) => ({ value: id, title: label }));
 
-// 豆の登録（bean なし）と編集の書きかけと、処理中かどうか。描くのは BeanForm で、戻り方と、書きかけがあるときの確認は、使う側が決める。
+// 豆の登録（bean なし）と編集の書きかけと、処理中かどうか。描くのは BeanForm で、戻り方と、書きかけがあるときの確認は、使う側が決める。初めは登録。
 // change は欄を書き換え、fill は写真から読んだ内容を入れて、写真から入った欄を返す（1 つも入らなければ空）。session は、書きかけを捨てるか画面を離れるたびに変わる番号。
 // 処理（保存と削除）は 1 つだけで、begin で始め、end で終える。start は書きかけを捨て、渡した豆の編集（なければ登録）を始める。turn は、start のたびに変わる番号。
-export function useBeanForm(initial?: Bean) {
-  const [{ bean, turn }, setTarget] = useState({ bean: initial, turn: 0 });
-  const [draft, setDraft] = useState<BeanDraft>(() => ({ values: beanFormValues(initial), fromPhoto: [] }));
+export function useBeanForm() {
+  const [{ bean, turn }, setTarget] = useState<{ bean?: Bean; turn: number }>({ turn: 0 });
+  const [draft, setDraft] = useState<BeanDraft>(() => ({ values: beanFormValues(), fromPhoto: [] }));
   // 写真を読むあいだも書き続けられるので、読み終えたときの書きかけに入れる。
   const latest = useRef(draft);
   const update = (next: BeanDraft) => { latest.current = next; setDraft(next); };
@@ -80,8 +80,8 @@ export function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>
 
 // 豆の登録と編集の欄と「確定」。すべての欄を 1 枚のまとまりの面に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // 写真から入ったままの欄には、名前の横に印を付ける。
-// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。onDelete があると、欄の下に削除のボタンを置く。
-export function BeanForm({ form, header, onSaved, onDelete }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void; onDelete?: () => void }) {
+// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。編集では、欄の下に削除のボタンを置き、押すと onDelete を呼ぶ。
+export function BeanForm({ form, header, onSaved, onDelete }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void; onDelete: (bean: Bean) => void }) {
   const { space } = useTheme();
   const { bean, values, fromPhoto, change, changed, busy, begin, end } = form;
   const result = validateBeanForm(values);
@@ -125,7 +125,7 @@ export function BeanForm({ form, header, onSaved, onDelete }: { form: ReturnType
           <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
           <TextField label="メモ" fromPhoto={fromPhoto.includes('notes')} value={values.notes} onChangeText={(value) => change('notes', value)} memo editable={!busy} />
         </CellGroup>
-        {onDelete && <Button label="この豆を削除" tone="danger" size="small" busy={busy} onPress={onDelete} style={{ alignSelf: 'center' }} />}
+        {bean && <Button label="この豆を削除" tone="danger" size="small" busy={busy} onPress={() => onDelete(bean)} style={{ alignSelf: 'center' }} />}
       </View>
     </Screen>
   );

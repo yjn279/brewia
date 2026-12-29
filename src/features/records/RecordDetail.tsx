@@ -70,7 +70,7 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
         <NewPreset recipe={draft} bean={bean} presets={presets} busy={busy} />
         <IconButton icon="delete" label="この抽出の記録を削除" busy={busy} onPress={confirmDelete} />
       </Header>
-      <HeaderTip id={added ? null : 'savePreset'} place={1} />
+      <HeaderTip id={added ? null : 'savePreset'} />
     </>}>
       <View style={{ gap: theme.space.xl }}>
         <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
