@@ -39,13 +39,13 @@ const allTastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(st
 const offTastes = allTastes.filter(({ strength, bias }) => strength || bias);
 
 /**
- * 提案の条件と注ぎ方を次に反映しながら cups 杯淹れ、各杯のあとの提案を返す。
+ * 提案の条件と注ぎ方を次に反映しながら cups 杯淹れ、各杯のあとの提案を返す。淹れた抽出は brews に入る。
  * プリセットを選んでいれば、毎回プリセットの予定を湯量に合わせて淹れる。record は投目の記録のしかた。
  */
 function keepBrewing(
   rate: (cup: number, recipe: BrewConditions) => Taste, cups: number, presetSelected: boolean, record = (pours: Pour[]) => pours,
+  brews: Brew[] = [],
 ) {
-  const brews: Brew[] = [];
   let conditions = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 };
   let planned: Pour[] = fivePours;
   return Array.from({ length: cups }, (_, i) => {
@@ -131,16 +131,28 @@ describe('淹れ続ける', () => {
   /** 提案が変える所。 */
   const changed = ({ kind, change }: Suggestion) => (kind === 'keep' ? 'keep' : change.pour ? 'pour' : change.moves[0].field);
 
-  it.each([
-    ['挽き目', 'grind', [t(0, -1), t(0, 1), t(1, 1), t(-1, -1)]],
-    ['湯温', 'waterTemp', [t(1, 0), t(-1, 0)]],
-  ])('同じ外れた評価が続くと、%sから変え、時間・配分・豆量・湯量はそのあとに出る', (_, first, tastes) => {
-    for (const taste of tastes) {
-      for (const presetSelected of [false, true]) {
-        const order = keepBrewing(() => taste, 12, presetSelected).map(changed);
-        expect(order[0]).toBe(first);
-        const other = order.findIndex((field) => ['pour', 'beanWeight', 'waterWeight'].includes(field));
-        if (other >= 0) expect(order.slice(0, other)).toContain('waterTemp');
+  /** 外れた評価のうち、挽き目から直すもの（残りの 2 つは、挽き目や湯温では酸味・苦味か濃さの片方が悪くなる）。 */
+  const grindFirst = [t(0, -1), t(0, 1), t(1, 1), t(-1, -1), t(1, 0), t(-1, 0)];
+
+  it.each([false, true])('同じ外れた評価が続くと、挽き目から変え、そのあと湯温も変える（プリセット %s）', (presetSelected) => {
+    for (const taste of grindFirst) {
+      const order = keepBrewing(() => taste, 12, presetSelected).map(changed);
+      expect(order[0]).toBe('grind');
+      expect(order).toContain('waterTemp');
+    }
+  });
+
+  it.each([false, true])('ちょうどよい杯が何杯続いたあとでも、一度外れたら挽き目を変える（プリセット %s）', (presetSelected) => {
+    const followed: Brew[] = [];
+    keepBrewing(() => t(0, 0), 101, presetSelected, undefined, followed);
+    // 提案に従った抽出と、初めの淹れ方を続けた抽出。
+    const unchanged = followed.map((_, i) => ({ ...followed[0], startedAt: i }));
+    for (const brews of [followed, unchanged]) {
+      for (const cups of [0, 1, 3, 6, 10, 30, 100]) {
+        for (const taste of grindFirst) {
+          const off = { ...brews[cups], tastes: [{ personId: SELF_ID, taste, notes: '' }] };
+          expect(changed(suggestNext([...brews.slice(0, cups), off], 1, presetSelected)!)).toBe('grind');
+        }
       }
     }
   });
@@ -263,15 +275,6 @@ describe('ちょうどよかったあとの探索', () => {
     expect(rest).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 });
     expect(Math.abs(waterTemp! - 90)).toBeLessThanOrEqual(6);
   });
-  it('ちょうどよかったあとに一度外れただけなら、挽き目より小さく、湯温を 1 ℃ 変える', () => {
-    const plain = { ...fiveCups, pours: [] };
-    const sour = brew(6, t(0, -1), plain);
-    expect(suggestNext([sour], 1)?.conditions).toMatchObject({ grind: 17, waterTemp: 90 });
-    const brews = [1, 2, 3, 4, 5].map((at) => brew(at, t(0, 0), plain));
-    expect(suggestNext([...brews, sour], 1)).toMatchObject({
-      conditions: { grind: 18, waterTemp: 91 }, change: { basis: '前回は酸っぱかった' },
-    });
-  });
   it('変えられる数字がなければ、同じ条件を続ける', () => {
     expect(suggestNext([brew(1, t(0, 0), empty)], 1)).toEqual({
       kind: 'keep', conditions: empty, change: { text: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] },
@@ -340,18 +343,11 @@ describe('本人の二軸に合わせた次の一杯', () => {
 
   it('同時調整の実績からも学ぶ。未評価の記録と他の豆は混ぜない', () => {
     const latest = brew(3, t(1, 0));
-    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 91 });
+    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 93 });
     const learned = suggestNext([latest, previous], 1);
     expect(learned?.conditions).toMatchObject({ beanWeight: 14.5, grind: 10, waterTemp: 92 });
-    expect(suggestNext([latest], 1)?.conditions).toMatchObject({ beanWeight: 15, grind: 10, waterTemp: 91 });
+    expect(suggestNext([latest], 1)?.conditions).toMatchObject({ beanWeight: 15, grind: 11, waterTemp: 92 });
     expect(suggestNext([latest, previous, brew(2, null), brew(4, t(1, 1), { beanId: 2 })], 1)).toEqual(learned);
-  });
-
-  it('累計がどちらも未入力でも、投数が違う 2 杯の差からは学ばない', () => {
-    const pours = Array.from({ length: 5 }, (_, i) => ({ start: i * 30, end: i * 30 + 15, water: null }));
-    const latest = brew(2, t(0, 1), { pours });
-    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 91, pours: pours.slice(0, 1) });
-    expect(suggestNext([latest, previous], 1)).toEqual(suggestNext([latest], 1));
   });
 
   it.each([
@@ -452,10 +448,22 @@ describe('モデル', () => {
     return z;
   }
   const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-  const sample = (tastes: [number, Taste][], over: Partial<typeof fiveCups> = {}): Sample => {
+  const sample = (tastes: [number, Taste][], over: Partial<Sample> = {}): Sample => {
     const recipe = { ...fiveCups, ...over };
     return { ...recipe, curve: pourCurve(recipe.pours, recipe.waterWeight), tastes: tastes.map(([personId, taste]) => ({ personId, taste, notes: '' })) };
   };
+
+  const unrecorded = fivePours.map((p) => ({ ...p, water: null }));
+
+  it.each([
+    ['投数が違う', { pours: unrecorded }, { pours: unrecorded.slice(0, 1) }],
+    ['挽き目の入力の有無が違う', {}, { grind: null }],
+    ['注ぎ方の入力の有無が違う', {}, { pours: unrecorded }],
+  ])('前回と%s抽出からは学ばない', (_, last, other) => {
+    const latest = sample([[SELF_ID, t(0, 1)]], last);
+    const previous = sample([[SELF_ID, t(0, -1)]], { waterTemp: 91, ...other });
+    expect(learn([previous, latest])(latest)).toEqual(learn([latest])(latest));
+  });
 
   it('一杯ずつの更新は、全員の評価をまとめて解く正規分布の条件付き分布と一致する', () => {
     const slow = fivePours.map((p, i) => ({ ...p, start: i * 36, end: i * 36 + 12, water: i ? p.water : 75 }));
@@ -479,7 +487,7 @@ describe('モデル', () => {
     const covariance = (a: Point, b: Point) =>
       dot(a.x, b.x) / 5 + 0.97 ** Math.abs(a.at - b.at) * (1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
     const k = ratings.map((a, i) => ratings.map((b, j) => covariance(a, b) + (i === j ? 1 / 3 : 0)));
-    const usual = { strength: [-0.45, 0.25, 0.38, 0.4, 0], bias: [-0.9, 0.2, -0.09, 0.2, -0.4] };
+    const usual = { strength: [-0.3, 0.25, 0.38, 0.4, 0], bias: [-0.4, 0.2, -0.09, 0.2, -0.4] };
 
     const predict = learn(history);
     for (const recipe of [last, history[0], sample([], { grind: 17 }), sample([], { waterTemp: 91 })]) {

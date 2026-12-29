@@ -212,7 +212,7 @@ describe('プリセット', () => {
 
   it('選んでいる間の提案は条件だけを変え、淹れる予定はプリセットの予定を湯量に合わせる', () => {
     const selected = preset(1, { selected: true });
-    const latest = brew(1, 1, { beanWeight: null, waterWeight: 250, grind: 30, tastes: own(1, 0), pours });
+    const latest = brew(1, 1, { beanWeight: null, waterWeight: 250, grind: null, waterTemp: null, tastes: own(1, 0), pours });
     expect(firstCup(ready({ brews: [], presets: [selected] }))).toBeNull();
     // 選んでいなければ、同じ抽出から注ぎ方の変更を提案する。
     expect(timerSuggestion(ready({ presets: [], brews: [latest] }))?.planText).not.toBe('');

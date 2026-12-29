@@ -28,7 +28,7 @@ export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly 
  * 淹れ方と味の関係は変わらないので β はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
  */
 const effect = (strength: number, bias: number) => ({ strength, bias, variance: 1 / 5, keep: 1 });
-const effects = [effect(-0.45, -0.9), effect(0.25, 0.2), effect(0.38, -0.09), effect(0.4, 0.2), effect(0, -0.4)]; // 並びは x と同じ
+const effects = [effect(-0.3, -0.4), effect(0.25, 0.2), effect(0.38, -0.09), effect(0.4, 0.2), effect(0, -0.4)]; // 並びは x と同じ
 const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d_p
 
 /** ε の分散。 */
