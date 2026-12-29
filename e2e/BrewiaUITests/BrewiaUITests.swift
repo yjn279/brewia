@@ -3425,7 +3425,9 @@ final class BrewiaUITests: AppTestCase {
             app.launch()
             openBeans()
             openFilter()
-            XCTAssertTrue(beans.allElementsBoundByIndex.contains { $0.frame.intersects(element("生産国").frame) }, "欄の後ろに豆の行がある")
+            // 淹れたことのない豆の読み上げは、国も焙煎度もなければ、ロースターで終わる。
+            let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店", "。サンプル焙煎所"))
+            XCTAssertTrue(rows.allElementsBoundByIndex.contains { $0.frame.intersects(element("生産国").frame) }, "欄の後ろに豆の行がある")
             capture("beans-barren", showing: button("並び順"))
         }
     }

@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { requireNativeView } from 'expo';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useTheme } from '../theme';
+import { Stand } from './Cell';
 import { Dial } from './Dial';
 import { FoldContext } from './Fade';
 import { GlassContext, GlassFade, useClear } from './Glass';
@@ -128,7 +129,7 @@ function useFolds() {
 const MAX_TEXT_HEIGHT = 100_000;
 
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
-// 主ボタンは、どの画面でも、下の安全な範囲から space.md 上の同じ位置に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。帯に地はなく、ボタンの後ろに本文が続いて見える。帯のすき間を押した指は、本文に渡さない。
+// 主ボタンは、どの画面でも、下の安全な範囲から space.md 上の同じ位置に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。ボタンの後ろに地はなく、本文が続いて見える。帯のすき間を押した指は、本文に渡さない。
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
@@ -304,10 +305,13 @@ export function Screen({ children, header, footer, footerIdle = false, focus }: 
             {turning && (
               // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。
               <View collapsable={false} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md }}>
-                <Tip id="dial" points="down" />
-                <View onTouchEnd={dial.keep}>
-                  <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
-                </View>
+                {/* 吹き出しの矢印を、ダイヤルの台の手前に出す。 */}
+                <Tip id="dial" points="down" style={{ zIndex: 1 }} />
+                <Stand>
+                  <View onTouchEnd={dial.keep}>
+                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
+                  </View>
+                </Stand>
               </View>
             )}
             {footer && (

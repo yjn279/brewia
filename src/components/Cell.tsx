@@ -91,6 +91,13 @@ export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolea
   );
 }
 
+// 本文の手前に浮かべる無地の面（絞り込みの欄とダイヤル）の台。後ろを通る本文と紛れないように、画面の背景色を敷く。
+// 中の面の四方へ space.sm 広がり、角の丸みの中心を中の面とそろえる。広がった分は場所を取らず、中の面の位置と幅は変わらない。
+export function Stand({ children }: { children: ReactNode }) {
+  const { colors, radius, space } = useTheme();
+  return <View style={{ margin: -space.sm, padding: space.sm, borderRadius: radius.surface + space.sm, backgroundColor: colors.background }}>{children}</View>;
+}
+
 // 押しているあいだだけ面の色が変わる、押せる範囲。look は変わり方で、cell は面（まとまりの面の中では行の塗り）の色を濃くし、none は変えない（選んでいる茶色の面と、読むだけのとき）。
 export function SurfacePressable({ look, children, ...props }: Omit<PressableProps, 'children'> & { look: 'cell' | 'none'; children?: ReactNode }) {
   return <Pressable {...props}>{({ pressed }) => <>{look === 'cell' && <PressedSurface pressed={pressed} />}{children}</>}</Pressable>;
