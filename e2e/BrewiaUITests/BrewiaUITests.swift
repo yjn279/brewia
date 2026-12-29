@@ -2752,7 +2752,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(times(), newest)
         let first = settled(records.firstMatch)
         openFilter()
-        scroll(app.frame.height * 0.4)
+        // 欄の台に触れない高さから送る。
+        scroll(app.frame.height * 0.3)
         XCTAssertLessThan(settled(records.element(boundBy: 2)).minY, first.maxY + first.height, "欄が開いている間も、終わりまで送れる")
         tap(button("絞り込み"))
         assertSameFrame(settled(records.firstMatch), first, "送ってから閉じても、一覧の下に空きが残らない")
