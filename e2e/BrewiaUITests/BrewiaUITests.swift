@@ -1866,7 +1866,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
     }
 
-    /// 持っていない道具の数字は、値がなければ出さず、残りが同じ幅で並ぶ。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。
+    /// 持っていない道具の数字は、値がなければ出さず、残りが同じ幅で並ぶ。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。タイマーでは、次の一杯の用意に移ると消える。
     /// マイページで道具をオンにすると、タイマーに出る。
     func testWithoutGear() throws {
         func assertShown(_ shown: [String], line: UInt = #line) {
@@ -1902,14 +1902,25 @@ final class BrewiaUITests: AppTestCase {
         assertShown(["豆量", "湯量", "湯温"])
         tap("戻る")
         openTimer()
+        clear("湯温")
         assertShown(["豆量", "湯量", "湯温"])
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        tap("終了して保存")
+        settled(button("確定"))
+        assertShown(["豆量", "湯量", "湯温"])
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap("確定")
+        settled(button("開始"))
+        assertShown(basic)
         openMyPage()
         reveal(toggle("ミル"))
         XCTAssertEqual(["ミル", "温度計か、温度を決められるケトル"].map { value(toggle($0)) }, ["0", "0"])
         toggle("ミル").tap()
         waitUntil("ミルがオンになる") { value(toggle("ミル")) == "1" }
         openTimer()
-        assertShown(conditionLabels)
+        assertShown(["豆量", "湯量", "挽き目"])
         app.terminate()
         app.launch()
         openMyPage()
