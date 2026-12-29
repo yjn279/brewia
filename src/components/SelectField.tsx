@@ -25,7 +25,7 @@ type ChoiceCellProps = {
   disabled?: boolean;
   // locked は、読むだけのとき（計測中）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
-  // barren は、選べる値が 1 つもない絞り込みの欄。後ろを一覧が通っても読めるように面を残し、うすい色と、山形のないことで、押せないことを示す。
+  // barren は、選べる値が 1 つもない絞り込みの欄。面と文字のうすい色と、山形のないことで、押せないことを示す。
   barren?: boolean;
   // clear があると、選んでいることを茶色の面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
   clear?: { label: string; onPress: () => void };
