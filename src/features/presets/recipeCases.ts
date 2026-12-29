@@ -53,11 +53,11 @@ export const recipeCases: Record<string, { ok: string[]; newer?: string[]; bad: 
     bad: [0, -1, 1.5, 2.5, '1', '2', null, true, [2]].map((v) => change({ v })),
   },
   name: {
-    ok: names('a', 'あ'.repeat(40), '😀'.repeat(40), '👩‍🍳 の一杯', '朝の☕️', '<img src=x onerror=alert(1)>', '"\\/&', 'V60　浅煎り', '1️⃣', '🧑🏽‍🍳', '🇯🇵', 'か\u3099', 'नमस्ते', '☕'),
+    ok: names('a', 'あ'.repeat(40), '😀'.repeat(40), '👩‍🍳 の一杯', '朝の☕️', '<img src=x onerror=alert(1)>', '"\\/&', 'V60　浅煎り', '1️⃣', '🧑🏽‍🍳', '🇯🇵', 'か\u3099', 'नमस्ते', '☕', 'a\u3164b', 'a\u0378b', 'a\uffffb', '\u0301'),
     bad: [
       ...names(
         '', ' ', ' a', 'a ', '　a', 'a\u00a0', 'あ'.repeat(41), '😀'.repeat(41), 'a\nb', 'a\rb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b',
-        'a\u061cb', 'a\u200eb', 'a\u202eb', 'a\u2066b', 'a\u00adb', 'a\u200bb', 'a\u200cb', 'a\u2060b', 'a\u3164b', 'a\ufeffb', 'a\u{e0061}b', 'a\ue000b', 'a\u{f0000}b', 'a\u0378b', 'a\uffffb', 'a\ufffeb', 'a\u{e0100}b', 'a\u2800b', '\u200d', '\ufe0f', '\u200d\ufe0f', '\u0301', '\u3099\u20e3', '\u0301 \u0301', 'a\ud800b', 'a\udc00',
+        'a\u061cb', 'a\u200eb', 'a\u202eb', 'a\u2066b', 'a\u00adb', 'a\u200bb', 'a\u200cb', 'a\u2060b', 'a\u202fb\u2029', 'a\ufeffb', 'a\u{e0061}b', 'a\ue000b', 'a\u{f0000}b', 'a\u{e0100}b', '\u200d', '\ufe0f', '\u200d \ufe0f', '\u2800', '\u3164', 'a\ud800b', 'a\udc00',
       ),
       ...[null, 1, ['a'], {}].map((name) => change({ name })),
     ],

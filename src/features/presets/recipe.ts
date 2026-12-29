@@ -15,10 +15,10 @@ const POURS_MAX = 30;
 const TIME_MAX = 5999;
 const CODE = /^[A-Za-z0-9_-]{1,4096}$/;
 const KEYS = 'bean,grind,name,pours,temp,v,water';
-// 名前に使えない文字。Unicode の「その他」（制御、書式、私用領域、未割り当て、対になっていないサロゲート）と、そこに入らない見えない文字、改行。絵文字をつなぐ U+200D と、絵文字の形を選ぶ U+FE0F は使える。
-const UNUSABLE = /(?!\u200d)[\p{C}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0100}-\u{e01ef}]/gu;
-// 名前に 1 つは要る、見える文字。空白、結合記号、つなぐ文字だけの名前は通さない。
-const VISIBLE = /[^\p{C}\p{M}\p{Z}]/u;
+// 名前に使えない、制御文字、改行と段落の区切り、向きを変える文字、幅のない文字、対になっていないサロゲート、私用領域。実行環境の Unicode の版で結果が変わらないように、範囲で書く。
+const UNUSABLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\ud800-\udfff\ue000-\uf8ff\ufe00-\ufe0e\ufeff\ufff9-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}\u{f0000}-\u{10ffff}]/gu;
+// 名前に 1 つは要る、空白と、絵文字をつなぐ U+200D と、絵文字の形を選ぶ U+FE0F のほかの文字。
+const VISIBLE = /[^\u0020\u00a0\u115f\u1160\u1680\u2000-\u200a\u200d\u202f\u205f\u2800\u3000\u3164\ufe0f\uffa0]/u;
 
 const isNumber = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && value >= min && value <= max && Math.round(value * 10) / 10 === value;

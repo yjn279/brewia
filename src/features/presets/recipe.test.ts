@@ -81,6 +81,15 @@ describe('レシピのリンクの決まり', () => {
   });
 });
 
+describe('名前の文字の決まり', () => {
+  const app = readFileSync(join(__dirname, 'recipe.ts'), 'utf8');
+  it.each(['UNUSABLE', 'VISIBLE'])('%s の正規表現が、アプリと公開ページで同じ', (name) => {
+    const [inApp, inPage] = [app, script].map((code) => code.match(new RegExp(`^const ${name} = /(?<source>.+)/(?<flags>[a-z]*);$`, 'm'))?.groups);
+    expect(inApp?.source).toBeTruthy();
+    expect({ ...inPage }).toEqual({ ...inApp });
+  });
+});
+
 describe('レシピのリンクを作る', () => {
   it('決まった並びの JSON を、公開ページの「#」のあとに入れる', () => {
     const url = recipeUrl(RECIPE)!;
@@ -114,7 +123,7 @@ describe('レシピのリンクを作る', () => {
 
   it('使えない文字を除いて、見える文字が残る名前だけを、共有できる名前とする', () => {
     for (const name of ['a', ' \u202e朝 ', '👩‍🍳', '1️⃣']) expect([name, isShareableName(name)]).toEqual([name, true]);
-    for (const name of ['', ' ', '\u200b', '\u200d\ufe0f', '\u0301', '\ue000']) expect([name, isShareableName(name)]).toEqual([name, false]);
+    for (const name of ['', ' ', '\u200b', '\u200d\ufe0f', '\u3164', '\ue000']) expect([name, isShareableName(name)]).toEqual([name, false]);
   });
 
   it('決まりから外れる中身では作らない', () => {

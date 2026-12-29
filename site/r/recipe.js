@@ -7,8 +7,8 @@ const POURS_MAX = 30;
 const TIME_MAX = 5999;
 const CODE = /^[A-Za-z0-9_-]{1,4096}$/;
 const KEYS = 'bean,grind,name,pours,temp,v,water';
-const UNUSABLE = /(?!\u200d)[\p{C}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0100}-\u{e01ef}]/gu;
-const VISIBLE = /[^\p{C}\p{M}\p{Z}]/u;
+const UNUSABLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\ud800-\udfff\ue000-\uf8ff\ufe00-\ufe0e\ufeff\ufff9-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}\u{f0000}-\u{10ffff}]/gu;
+const VISIBLE = /[^\u0020\u00a0\u115f\u1160\u1680\u2000-\u200a\u200d\u202f\u205f\u2800\u3000\u3164\ufe0f\uffa0]/u;
 
 const isNumber = (value, min, max) => typeof value === 'number' && value >= min && value <= max && Math.round(value * 10) / 10 === value;
 const isAmount = (value, min, max) => value === null || isNumber(value, min, max);
