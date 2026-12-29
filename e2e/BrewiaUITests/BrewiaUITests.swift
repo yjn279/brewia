@@ -2227,17 +2227,17 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("挽き目")), "20 クリック", "外すと、豆の前回の条件に戻る")
     }
 
-    /// プリセットを選ばず、前回を 5 投で淹れて濃ければ、注ぎ終わりを早める提案をする。反映するまで予定は出ず、湯量を手で変えると予定も合わせ、未入力なら何も反映しない。
+    /// プリセットを選ばず、挽き目と湯温が未入力の前回を 5 投で淹れて濃くて苦ければ、注ぎ終わりを早める提案をする。反映するまで予定は出ず、湯量を手で変えると予定も合わせ、未入力なら何も反映しない。
     /// 反映した予定は、注いでいる間も、アプリを開き直したあとも続き、注ぎ終えた投目には予定の累計湯量が入る。
     func testPourSuggestion() throws {
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
-        try Sample.update(Sample.fivePoured + Sample.rated(strength: 1, bias: 0))
+        try Sample.update(Sample.fivePoured + Sample.rated(strength: 1, bias: 1))
         app.launch()
         settled(button("提案を反映"))
-        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["15 グラム", "250 グラム", "18 クリック", "92 度"])
-        let suggested = "注ぎ終わりを 3 分 0 秒 に早めます、前回は濃かった"
+        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["15 グラム", "250 グラム", "未設定", "未設定"])
+        let suggested = "注ぎ終わりを 3 分 0 秒 に早めます、前回は濃くて苦かった"
         XCTAssertEqual(value(element("次の一杯")), suggested)
         XCTAssertFalse(element("1 投目の予定").exists, "反映するまで、予定は出ない")
         clear("湯量")
@@ -3024,7 +3024,7 @@ final class BrewiaUITests: AppTestCase {
                 Thread.sleep(forTimeInterval: 1)
                 shot("suggestion-\(name)-\(look)")
             }
-            /// 見本の前回を 5 投の実績にして味わいを変えた用意にする。
+            /// 見本の前回を、挽き目と湯温が未入力の 5 投の実績にして、味わいを変えた用意にする。
             func prepare(strength: Int, bias: Int) throws {
                 try launch(Sample.full)
                 settled(button("開始"))
@@ -3038,9 +3038,9 @@ final class BrewiaUITests: AppTestCase {
             capture("first-used", showing: button("湯温"))
             try launch(Sample.full)
             capture("conditions", showing: button("提案を反映"))
-            try prepare(strength: -1, bias: 1)
+            try prepare(strength: 0, bias: 1)
             capture("share", showing: button("提案を反映"))
-            try prepare(strength: 1, bias: 0)
+            try prepare(strength: 1, bias: 1)
             capture("pours", showing: button("提案を反映"))
             tap(button("提案を反映"))
             capture("applied", showing: element("5 投目の予定"))

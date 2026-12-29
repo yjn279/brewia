@@ -112,8 +112,8 @@ enum Sample {
     [{"start":0,"end":20,"water":50},{"start":45,"end":65,"water":100},{"start":90,"end":110,"water":150},{"start":135,"end":155,"water":200},{"start":180,"end":200,"water":250}]
     """
 
-    /// 見本のいちばん新しい記録（イルガチェフェ G1）を、250 g を 5 投で注いだ実績にする。
-    static let fivePoured = "UPDATE brews SET duration_sec = 210, pours = '\(pourList)' WHERE id = 1;"
+    /// 見本のいちばん新しい記録（イルガチェフェ G1）を、250 g を 5 投で注いだ実績にし、挽き目と湯温を未入力にする。この 2 つが入っていると、注ぎ方より先に提案される。
+    static let fivePoured = "UPDATE brews SET duration_sec = 210, grind = NULL, water_temp = NULL, pours = '\(pourList)' WHERE id = 1;"
 
     /// 5 投のプリセットを選んでいるデータ。いまの版に移したあとのデータに使う。
     static let fivePours = """
