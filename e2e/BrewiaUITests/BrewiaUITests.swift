@@ -3221,6 +3221,18 @@ final class BrewiaUITests: AppTestCase {
             tap("この抽出の記録を削除")
             tap("削除する")
             capture("records-empty", showing: button("豆"))
+            // 選べる値のない欄の後ろを、一覧の行が通っているところを撮る。
+            app.terminate()
+            try Sample.update("""
+                INSERT INTO beans (name, roaster, region, farm, variety, notes, created_at, updated_at)
+                SELECT name || ' ' || n, roaster, region, farm, variety, notes, created_at, updated_at FROM beans, (SELECT 1 AS n UNION SELECT 2 UNION SELECT 3);
+                UPDATE beans SET country = NULL, roast = NULL;
+                """)
+            app.launch()
+            openTab("豆")
+            openFilter()
+            XCTAssertTrue(beans.allElementsBoundByIndex.contains { $0.frame.intersects(element("生産国").frame) }, "欄の後ろに豆の行がある")
+            capture("beans-barren", showing: button("並び順"))
         }
     }
 

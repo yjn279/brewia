@@ -54,13 +54,13 @@ export function CellRow({ children }: { children: ReactNode }) {
 // 値が写真から入ったままの欄の、読み上げのヒント。
 export const FROM_PHOTO = '写真から読み取った内容です';
 
-// 欄の面の上に出す名前。missing は埋める必要のある空の欄で、本文の色で太く出す。selected は茶色の面の上のとき。fromPhoto は値が写真から入ったままの欄で、右にカメラの印を添える。
-export function FieldName({ label, missing = false, selected = false, fromPhoto = false }: { label: string; missing?: boolean; selected?: boolean; fromPhoto?: boolean }) {
+// 欄の面の上に出す名前。missing は埋める必要のある空の欄で、本文の色で太く出す。selected は茶色の面の上、disabled は押せない、うすい色の面の上のとき。fromPhoto は値が写真から入ったままの欄で、右にカメラの印を添える。
+export function FieldName({ label, missing = false, selected = false, disabled = false, fromPhoto = false }: { label: string; missing?: boolean; selected?: boolean; disabled?: boolean; fromPhoto?: boolean }) {
   const theme = useTheme();
   const scale = useTextScale('caption');
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-      <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : selected ? 'selectedMuted' : 'textMuted'}>{label}</AppText>
+      <AppText variant={missing ? 'overline' : 'caption'} tone={missing ? 'text' : selected ? 'selectedMuted' : disabled ? 'disabledText' : 'textMuted'}>{label}</AppText>
       {fromPhoto && <Icon name="photo" size="mark" scale={scale} />}
     </View>
   );
@@ -79,7 +79,7 @@ function useFill() {
 
 // 1 枚の面の地。文字の後ろに重ね、押せるとき（shown）だけ出す。押せなくなると、文字を残して地だけが薄れて消える。
 // まとまりの面の中の行は地を持たず、選択と誤りの色（tone）だけを塗る。
-export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolean; tone?: 'surface' | 'primary' | 'danger' }) {
+export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolean; tone?: 'surface' | 'primary' | 'danger' | 'disabledSurface' }) {
   const theme = useTheme();
   const appears = useContext(SurfaceAppears);
   const grouped = useContext(GroupContext) !== null;

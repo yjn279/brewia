@@ -29,7 +29,7 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
   it('文字と背景のコントラストが 4.5:1 以上ある', () => {
     const pairs = [
       [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
-      [colors.text, colors.surfacePressed], [colors.textMuted, colors.surfacePressed],
+      [colors.text, colors.surfacePressed], [colors.textMuted, colors.surfacePressed], [colors.danger, colors.surfacePressed], [colors.accent, colors.surfacePressed],
       [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
       [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent], [colors.text, colors.accentFaint], [colors.text, colors.faint],
       [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onDanger, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
