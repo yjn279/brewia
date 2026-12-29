@@ -624,7 +624,7 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1;")
         app.launch()
         let retry = button("もう一度読み込む")
-        for (entrance, message) in [(nil, "タイマーを読み込めませんでした。"), ("抽出の記録", "記録を読み込めませんでした。"), ("マイページ", "メニューを読み込めませんでした。")] {
+        for (entrance, message) in [(nil, "タイマーを読み込めませんでした。"), ("抽出の記録", "記録を読み込めませんでした。"), ("マイページ", "マイページを読み込めませんでした。")] {
             openTimer()
             if let entrance { tap(button(entrance)) }
             waitUntil("読み込めないと伝える") { element(message).exists }
@@ -1901,7 +1901,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// これまでの味わいも、ゲストも、消すデータもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとマイページのまま。右へスワイプすると、タイマーへ戻る。
-    func testMenu() throws {
+    func testMyPage() throws {
         try launch(Sample.empty)
         openMyPage()
         let account = settled(button("ログイン")), guide = settled(button("使い方")), contact = settled(button("お問い合わせ"))
@@ -3212,13 +3212,13 @@ final class BrewiaUITests: AppTestCase {
             try Sample.update(Sample.tasted)
             app.launch()
             openMyPage()
-            capture("menu", showing: field("自分の名前"))
+            capture("my-page", showing: field("自分の名前"))
             reveal(button("はるか"))
             tap(button("はるか"))
             capture("person", showing: button("はるかを削除"))
             tap("戻る")
             reveal(button("すべてのデータを消去"))
-            capture("menu-end", showing: button("すべてのデータを消去"))
+            capture("my-page-end", showing: button("すべてのデータを消去"))
             openRecords()
             let row = element(containing: "イルガチェフェ")
             reveal(row)

@@ -35,7 +35,7 @@ export default function MyPageScreen() {
       ].filter((item) => item !== false);
       setState({ status: 'ready', people, data });
     } catch (cause) {
-      console.error('メニューを読み込めませんでした。', cause);
+      console.error('マイページを読み込めませんでした。', cause);
       setState({ status: 'error' });
     }
   }, []);
@@ -44,7 +44,7 @@ export default function MyPageScreen() {
   const broken = state.status === 'error';
   return (
     <Screen header={<Header title="マイページ" onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
-      {state.status !== 'ready' ? <Blank message={broken ? 'メニューを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} data={state.data} reload={load} />}
+      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} data={state.data} reload={load} />}
     </Screen>
   );
 }

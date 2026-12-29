@@ -21,7 +21,7 @@ const keep = (next: typeof kept) => {
   changed.notify();
 };
 
-// メニューの、自分の名前の欄（children）とログインの欄を収めた、まとまりの面。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
+// マイページの、自分の名前の欄（children）とログインの欄を収めた、まとまりの面。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
 export function AccountPart({ disabled, children }: { disabled: boolean; children: ReactNode }) {
   const current = useAccount();
   const [open, setOpen] = useState(false);
