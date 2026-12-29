@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { beanRow, Blank, Button, CountryMark, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellGroup, CountryMark, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { usePageLoad } from '@/components/TabPager';
@@ -27,7 +27,7 @@ const ROWS = 20;
 // タブを押してからページが横に送られ終わるまでの時間より、少し長い時間（ミリ秒）。
 const PAGE_SETTLED = 350;
 
-// 一覧の行。記録が多くても、起動してすぐタイマーを使えるように、隣のページにいるあいだは先頭の行だけを描く。
+// 一覧の行を並べたまとまりの面。記録が多くても、起動してすぐタイマーを使えるように、隣のページにいるあいだは先頭の行だけを描く。
 // 残りは、このページに移り、横の動きが止まってから、少しずつ描き足す。
 function RecordRows({ entries }: { entries: readonly RecordEntry[] }) {
   const theme = useTheme();
@@ -38,12 +38,16 @@ function RecordRows({ entries }: { entries: readonly RecordEntry[] }) {
     const timer = setTimeout(() => setCount(count + ROWS), count === ROWS ? PAGE_SETTLED : 0);
     return () => clearTimeout(timer);
   }, [count, rest]));
-  return entries.slice(0, count).map((entry, index) => (
-    <Fragment key={entry.brew.id}>
-      <RecordRow entry={entry} />
-      {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.sm }} />}
-    </Fragment>
-  ));
+  return (
+    <CellGroup>
+      {entries.slice(0, count).map((entry, index) => (
+        <Fragment key={entry.brew.id}>
+          <RecordRow entry={entry} />
+          {index === 0 && <Tip id="record" points="up" style={{ marginBottom: theme.space.sm }} />}
+        </Fragment>
+      ))}
+    </CellGroup>
+  );
 }
 
 const RecordRow = memo(function RecordRow({ entry: { brew, bean, date, spoken } }: { entry: RecordEntry }) {

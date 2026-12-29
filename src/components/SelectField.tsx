@@ -1,8 +1,8 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
-import { CellSurface, FieldName, FROM_PHOTO, OutsideGroup, SurfacePressable } from './Cell';
+import { CellGroup, CellSurface, FieldName, FROM_PHOTO, OutsideGroup, SurfacePressable } from './Cell';
 import { Fade } from './Fade';
 import { Header } from './Header';
 import { Icon, IconButton } from './Icon';
@@ -92,7 +92,7 @@ type SelectOption<Value extends string> = {
   value: Value; title: string; section?: string | null; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
 };
 
-// 選択肢の面の中身。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）。
+// 選択肢の面の中身。まとまりごとに 1 枚の面に並べる。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）。
 export function OptionList<Value extends string>({ title, value, options, emptyTitle = '-', emptyLabel, footer, onChoose, onClose }: {
   title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyTitle?: string; emptyLabel: string; footer?: ReactNode;
   onChoose: (value: Value | null) => void; onClose: () => void;
@@ -100,19 +100,23 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
   const { space } = useTheme();
   const marked = options.some((option) => option.leading !== undefined);
+  const groups: { section?: string | null; rows: ReactNode[] }[] = [{
+    rows: [<ListRow key="" title={emptyTitle} leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />],
+  }];
+  for (const { value: optionValue, section, ...row } of options) {
+    if (section !== groups[groups.length - 1].section) groups.push({ section, rows: [] });
+    groups[groups.length - 1].rows.push(<ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />);
+  }
   return (
     <Screen footer={footer} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
-      <ListRow title={emptyTitle} leading={marked ? null : undefined} accessibilityLabel={emptyLabel} checked={value === null} onPress={() => onChoose(null)} />
-      {options.map(({ value: optionValue, section, ...row }, index) => (
-        <Fragment key={optionValue}>
-          {section !== options[index - 1]?.section && (
-            <View style={{ paddingTop: space.xl, paddingBottom: section ? space.sm : space.none }}>
-              {section && <AppText variant="caption" tone="textMuted" accessibilityRole="header">{section}</AppText>}
-            </View>
-          )}
-          <ListRow {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />
-        </Fragment>
-      ))}
+      <View style={{ gap: space.xl }}>
+        {groups.map(({ section, rows }, index) => (
+          <View key={index} style={{ gap: space.sm }}>
+            {section && <AppText variant="caption" tone="textMuted" accessibilityRole="header">{section}</AppText>}
+            <CellGroup>{rows}</CellGroup>
+          </View>
+        ))}
+      </View>
     </Screen>
   );
 }

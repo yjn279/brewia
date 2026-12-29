@@ -207,7 +207,7 @@ const shared = {
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
+    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },

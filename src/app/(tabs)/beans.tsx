@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, ListFooter, ListRow, Screen, SelectField, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellGroup, CellRow, CountryFlag, ListFooter, ListRow, Screen, SelectField, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { finishTip } from '@/components/tips';
 import { listBeans, listBrews } from '@/db';
@@ -68,9 +68,13 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     <Screen edges={['top', 'left', 'right']} footer={footer} focus={focus}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
-        : shown.map((bean) => (
-          <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
-        ))}
+        : (
+          <CellGroup>
+            {shown.map((bean) => (
+              <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+            ))}
+          </CellGroup>
+        )}
     </Screen>
   );
 }

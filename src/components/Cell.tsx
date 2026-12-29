@@ -20,9 +20,9 @@ export function CellGroup({ shown = true, children }: { shown?: boolean; childre
   );
 }
 
-// まとまりの面の中から開く面（Sheet）を包み、その中身を、まとまりの面の外として描く。
+// まとまりの面の中から開く面（Sheet）を包み、その中身を、まとまりの面の外として描く。中の面は、開いたときから出ている。
 export function OutsideGroup({ children }: { children: ReactNode }) {
-  return <GroupContext value={null}>{children}</GroupContext>;
+  return <GroupContext value={null}><SurfaceAppears value={false}>{children}</SurfaceAppears></GroupContext>;
 }
 
 // まとまりの面の行を分ける線。行の先頭に置くと、行の上端に、文字の左端から面の右端まで重ねて引く。場所は取らない。vertical は、左右に並べた行の左端に引く縦の線。
@@ -91,15 +91,14 @@ export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolea
   );
 }
 
-// 押しているあいだだけ面の色が変わる、押せる範囲。look は変わり方で、cell は面（まとまりの面の中では行の塗り）の色を濃くし、row は面のない一覧の行の後ろに左右へ少し広い面を出し、
-// none は変えない（選んでいる茶色の面と、読むだけのとき）。
-export function SurfacePressable({ look, children, ...props }: Omit<PressableProps, 'children'> & { look: 'cell' | 'row' | 'none'; children?: ReactNode }) {
-  return <Pressable {...props}>{({ pressed }) => <>{look !== 'none' && <PressedSurface pressed={pressed} look={look} />}{children}</>}</Pressable>;
+// 押しているあいだだけ面の色が変わる、押せる範囲。look は変わり方で、cell は面（まとまりの面の中では行の塗り）の色を濃くし、none は変えない（選んでいる茶色の面と、読むだけのとき）。
+export function SurfacePressable({ look, children, ...props }: Omit<PressableProps, 'children'> & { look: 'cell' | 'none'; children?: ReactNode }) {
+  return <Pressable {...props}>{({ pressed }) => <>{look === 'cell' && <PressedSurface pressed={pressed} />}{children}</>}</Pressable>;
 }
 
-// 文字の後ろに敷く面。押すとすぐに出て、離すと薄れて消える。
-function PressedSurface({ pressed, look }: { pressed: boolean; look: 'cell' | 'row' }) {
-  const { colors, motion, opacity, radius, space } = useTheme();
+// 文字の後ろに敷く塗り。押すとすぐに出て、離すと薄れて消える。
+function PressedSurface({ pressed }: { pressed: boolean }) {
+  const { colors, motion, opacity } = useTheme();
   const fill = useFill();
   const [shown] = useState(() => new Animated.Value(opacity.hidden));
   useLayoutEffect(() => {
@@ -108,7 +107,5 @@ function PressedSurface({ pressed, look }: { pressed: boolean; look: 'cell' | 'r
     animation.start();
     return () => animation.stop();
   }, [pressed, shown, motion, opacity]);
-  const surface = look === 'cell' ? [fill, { backgroundColor: colors.surfacePressed }]
-    : [StyleSheet.absoluteFill, { left: -space.md, right: -space.md, borderRadius: radius.surface, backgroundColor: colors.surface }];
-  return <Animated.View pointerEvents="none" style={[surface, { opacity: shown }]} />;
+  return <Animated.View pointerEvents="none" style={[fill, { backgroundColor: colors.surfacePressed, opacity: shown }]} />;
 }
