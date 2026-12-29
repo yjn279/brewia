@@ -2,89 +2,95 @@ import { SELF_ID } from '@/domain/people';
 import type { BrewConditions, PersonTaste, Pour } from '@/domain/types';
 import type { PourCurve } from './plan';
 
+/*
+ * 1 つの式で、だれの、どの一杯の評価も表す。濃さと、酸味から苦味の 2 つの軸に同じ式を使う。
+ *
+ *   r_p(t) = β·x(t) + c(t) + d_p(t) + ε
+ *
+ * r_p: 人 p の評価（−1、0、+1）
+ * x:   前回の淹れ方からの差（recipeDifference）
+ * β:   効き目。淹れ方を変えると味がどう動くか。全員に共通
+ * c:   カップの味。前回の淹れ方の味のうち、だれが飲んでも同じ部分
+ * d_p: 人ごとの差。人 p の好みによる感じ方の違い
+ * ε:   ゆらぎ。同じ味でも評価がぶれる分
+ *
+ * β、c、d_p を 1 つのベクトル θ = (β, c, d_1, d_2, …) にまとめると r = h·θ + ε（h は row）になる。
+ * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。
+ */
+
 type Recipe = BrewConditions & { curve: PourCurve | null }
 export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly Pour[] }
 
-// 1 クリック、1 ℃、豆/湯比の約 3%、注湯時間の約 10%、1 投目の 2.5 ポイントあたりの仮の効果。
-// 実測値ではなく、少ない記録から極端な推定をしないための事前平均。
-const prior = {
+/**
+ * β の初めの平均。並びは x と同じ。実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
+ */
+const usualEffects = {
   strength: [-0.45, 0.25, 0.38, 0.4, 0],
   bias: [-0.9, 0.2, -0.09, 0.2, -0.4],
 };
 
-function difference(a: number | null, b: number | null, unit?: number) {
-  if (a === b) return 0;
-  if (a === null || b === null) return NaN;
-  return unit ? Math.log(b / a) / unit : b - a;
+/** 初めの分散。effect は β の 5 つそれぞれ、cup は c、person は d_p、noise は ε。 */
+const variances = { effect: 1 / 4, cup: 1 / 2, person: 1 / 2, noise: 1 / 4 };
+
+/** 一杯ごとに、見積もりをこの割合だけ残して初めの状態へ戻す。評価は相対的で、好みも豆も少しずつ変わる。 */
+const KEEP = 0.99;
+
+function gap(from: number | null, to: number | null, unit?: number) {
+  if (from === to) return 0;
+  if (from === null || to === null) return NaN;
+  return unit ? Math.log(to / from) / unit : to - from;
 }
 
-/** from から to への違いを、5 つの影響の単位で表す。比べられない項目は NaN。 */
-function effects(from: Recipe, to: Recipe): number[] {
+/** x: 挽き目のクリック、湯温の ℃、豆/湯比の約 3%、注湯時間の約 10%、1 投目の 2.5 ポイントを単位にした差。比べられない項目は NaN。 */
+function recipeDifference(from: Recipe, to: Recipe): number[] {
   return [
-    difference(from.grind, to.grind),
-    difference(from.waterTemp, to.waterTemp),
-    difference(from.beanWeight, to.beanWeight, 0.03) - difference(from.waterWeight, to.waterWeight, 0.03),
-    difference(from.curve?.seconds ?? null, to.curve?.seconds ?? null, 0.1),
-    difference(from.curve?.segments[0].water ?? null, to.curve?.segments[0].water ?? null) / 0.025,
+    gap(from.grind, to.grind),
+    gap(from.waterTemp, to.waterTemp),
+    gap(from.beanWeight, to.beanWeight, 0.03) - gap(from.waterWeight, to.waterWeight, 0.03),
+    gap(from.curve?.seconds ?? null, to.curve?.seconds ?? null, 0.1),
+    gap(from.curve?.segments[0].water ?? null, to.curve?.segments[0].water ?? null) / 0.025,
   ];
 }
 
-const axes = ['strength', 'bias'] as const;
-type Axis = (typeof axes)[number];
-
-const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-
-/** 評価は 3 段階なので、「ちょうどいい」は中心から 0.5 までの幅、外れた評価は 1 以上のずれとみなす。予測がその中にあれば、予測のままでよい。 */
-const observed = (rating: number, predicted: number) =>
-  rating === 0 ? Math.min(Math.max(predicted, -0.5), 0.5) : rating * Math.max(1, rating * predicted);
+const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 /**
- * 味を「各条件の影響（全員に共通）× 前回の条件からの違い + その人が感じる前回の条件での味（人ごとに 1 つ）」で表す線形モデルを、全員の評価で逐次ベイズ更新する。
- * 評価の分散は 0.5、影響の事前分散は 1/4。前回の条件での味の事前分散は 4、人どうしの共分散はその半分。
- * 豆は日がたつと味が変わり、人の舌も変わるので、味の分散は味わいのある一杯ごとに 0.25、共分散はその半分を増やし、新しい評価を重く見る。
- * 1 つのカップの全員の評価は、そのカップを反映する前の予測をもとに読み取るので、並び順によらない。
- * 前回と入力の有無や投数が違う実績は使わない。
- * 評価のばらつきから、熱くすると薄く酸っぱくなるような逆の効果を見込まないよう、学んだ影響は初めの向きを越えたら 0 とみなす。初めが 0 の影響は両方の向きを学ぶ。
- * 返す関数は、前回（history の最後）の条件と注ぎ方を candidate に変えたときの、自分の好みからのずれの見込み。exploring なら、そこから予測の分散を引き、試して分かることが多い案ほど小さくする。
+ * history の全員の評価から θ を見積もる。前回（history の最後）と入力の有無や投数が違う抽出は、比べられないので使わない。
+ * 返す関数は、前回の淹れ方を recipe に変えた次の一杯の、本人の評価の見込み（strength、bias）と、その分散（ε を含まない）。
  */
-export function learn(history: Sample[], exploring: boolean) {
+export function learn(history: readonly Sample[]) {
   const latest = history[history.length - 1];
-  const people = [...new Set(history.flatMap((s) => s.tastes.map((t) => t.personId)))];
-  const size = prior.strength.length;
-  const withTaste = (x: number[], personId: number) => [...x, ...people.map((p) => +(p === personId))];
-  const tasteCovariance = (i: number, j: number, variance: number) =>
-    i < size || j < size ? 0 : i === j ? variance : variance / 2;
-  const mean = { strength: [...prior.strength, ...people.map(() => 0)], bias: [...prior.bias, ...people.map(() => 0)] };
-  let covariance: number[][] = mean.strength.map((_, i) =>
-    mean.strength.map((_, j) => i === j && i < size ? 0.25 : tasteCovariance(i, j, 4)));
-  for (const sample of history) {
-    covariance = covariance.map((row, i) => row.map((v, j) => v + tasteCovariance(i, j, 0.25)));
-    const x = effects(latest, sample);
-    if (sample.pours.length !== latest.pours.length || !x.every(Number.isFinite)) continue;
-    const ratings = sample.tastes.map(({ personId, taste }) => {
-      const row = withTaste(x, personId);
-      const read = (axis: Axis) => observed(taste[axis], dot(mean[axis], row));
-      return { row, target: { strength: read('strength'), bias: read('bias') } };
-    });
-    for (const { row, target } of ratings) {
-      const projected = covariance.map((r) => dot(r, row));
-      const variance = 0.5 + dot(row, projected);
-      const gain = projected.map((v) => v / variance);
+  const comparable = history.filter((sample) =>
+    sample.pours.length === latest.pours.length && recipeDifference(latest, sample).every(Number.isFinite));
+  const people = [...new Set(comparable.flatMap(({ tastes }) => tastes.map(({ personId }) => personId)))];
+  const row = (recipe: Recipe, personId: number) =>
+    [...recipeDifference(latest, recipe), 1, ...people.map((p) => +(p === personId))];
+
+  const initialMean = (effects: number[]) => [...effects, 0, ...people.map(() => 0)];
+  const initial = { strength: initialMean(usualEffects.strength), bias: initialMean(usualEffects.bias) };
+  const initialVariances = [...usualEffects.strength.map(() => variances.effect), variances.cup, ...people.map(() => variances.person)];
+  const initialCovariance = initialVariances.map((v, i) => initialVariances.map((_, j) => (i === j ? v : 0)));
+
+  const mean = { ...initial };
+  let covariance = initialCovariance;
+  const axes = ['strength', 'bias'] as const;
+  for (const sample of comparable) {
+    for (const { personId, taste } of sample.tastes) {
+      const h = row(sample, personId);
+      const projected = covariance.map((r) => dot(r, h));
+      const total = dot(h, projected) + variances.noise;
       for (const axis of axes) {
-        const error = target[axis] - dot(mean[axis], row);
-        mean[axis] = mean[axis].map((v, j) => v + gain[j] * error);
+        const error = taste[axis] - dot(h, mean[axis]);
+        mean[axis] = mean[axis].map((v, i) => v + projected[i] * error / total);
       }
-      covariance = covariance.map((r, j) => r.map((v, k) => v - gain[j] * projected[k]));
+      covariance = covariance.map((r, i) => r.map((v, j) => v - projected[i] * projected[j] / total));
     }
+    for (const axis of axes) mean[axis] = mean[axis].map((v, i) => initial[axis][i] + KEEP * (v - initial[axis][i]));
+    covariance = covariance.map((r, i) => r.map((v, j) => KEEP ** 2 * v + (1 - KEEP ** 2) * initialCovariance[i][j]));
   }
 
-  for (const axis of axes) {
-    mean[axis] = mean[axis].map((v, j) => j < size && v * prior[axis][j] < 0 ? 0 : v);
-  }
-
-  return (candidate: Recipe) => {
-    const x = withTaste(effects(latest, candidate), SELF_ID);
-    const loss = dot(mean.strength, x) ** 2 + dot(mean.bias, x) ** 2;
-    return exploring ? loss - dot(x, covariance.map((row) => dot(row, x))) : loss;
+  return (recipe: Recipe) => {
+    const h = row(recipe, SELF_ID);
+    return { strength: dot(h, mean.strength), bias: dot(h, mean.bias), variance: dot(h, covariance.map((r) => dot(r, h))) };
   };
 }

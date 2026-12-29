@@ -64,6 +64,9 @@ export function pastTaste({ strength, bias }: Taste): string {
 const steps = { grind: 1, waterTemp: 1, beanWeight: dialSpecs.beanWeight.step, waterWeight: POUR_WATER_STEP };
 const fields = Object.keys(steps) as MoveField[];
 
+/** w: 1 か所変える手間。小さいほど選ばれやすく、挽き目、湯温、そのほかの順になる。pour は注湯時間と配分。 */
+const efforts = { grind: 1 / 16, waterTemp: 1 / 8, beanWeight: 1 / 4, waterWeight: 1 / 4, pour: 1 / 4 };
+
 function describe(field: MoveField, delta: number): string {
   switch (field) {
     case 'grind': return `挽き目を 1 クリック${delta > 0 ? '粗くし' : '細かくし'}`;
@@ -72,11 +75,14 @@ function describe(field: MoveField, delta: number): string {
   }
 }
 
-/** 次に試す案。前回の条件と注ぎ方から、1 か所だけ変える。plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、予定がなければ前回の注ぎ方。 */
-type Candidate = { conditions: BrewConditions; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
+/**
+ * 次に試す案。前回の条件と注ぎ方から、1 か所だけ変える。effort はその手間。
+ * plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、予定がなければ前回の注ぎ方。
+ */
+type Candidate = { conditions: BrewConditions; effort: number; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
 
 /** 値のある項目を 1 つだけ、一段下か一段上にした条件。 */
-function neighbors(base: BrewConditions): BrewConditions[] {
+function neighbors(base: BrewConditions) {
   return fields.flatMap((field) => {
     const current = base[field];
     if (current === null) return [];
@@ -85,45 +91,51 @@ function neighbors(base: BrewConditions): BrewConditions[] {
     const values = field === 'beanWeight' || field === 'waterWeight'
       ? [(Math.ceil(current / step) - 1) * step, (Math.floor(current / step) + 1) * step]
       : [current - step, current + step];
-    return values.filter((v) => v >= min && v <= max).map((value) => ({ ...base, [field]: value }));
-  }).filter(({ beanWeight, waterWeight }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
+    return values.filter((v) => v >= min && v <= max).map((value) => ({ field, conditions: { ...base, [field]: value } }));
+  }).filter(({ conditions: { beanWeight, waterWeight } }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
 }
 
 function candidates(base: BrewConditions, curve: PourCurve | null, presetSelected: boolean): Candidate[] {
   // プリセットを選んでいれば注ぎ方はプリセットのとおりなので、条件だけを変える。注ぎ方がわからないときも同じ。
-  if (!curve || presetSelected) return neighbors(base).map((conditions) => ({ conditions, curve }));
-  const planned = (conditions: BrewConditions, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange): Candidate[] => {
+  if (!curve || presetSelected) return neighbors(base).map(({ field, conditions }) => ({ conditions, effort: efforts[field], curve }));
+  const planned = (
+    conditions: BrewConditions, effort: number, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange,
+  ): Candidate[] => {
     // 折れ線があるので、湯量は入力済み。
     const grams = conditions.waterWeight!;
     const plan = adjustPours(curve, seconds, grams, transfer);
-    return plan ? [{ conditions, curve: pourCurve(plan, grams), plan, pour: pour?.(plan) }] : [];
+    return plan ? [{ conditions, effort, curve: pourCurve(plan, grams), plan, pour: pour?.(plan) }] : [];
   };
   const step = Math.round(curve.seconds * 0.1 / POUR_STEP_SEC) * POUR_STEP_SEC;
   return [
-    ...neighbors(base).flatMap((conditions) =>
-      conditions.waterWeight === base.waterWeight ? [{ conditions, curve }] : planned(conditions, curve.seconds, 0)),
+    ...neighbors(base).flatMap(({ field, conditions }) =>
+      field === 'waterWeight' ? planned(conditions, efforts[field], curve.seconds, 0) : [{ conditions, effort: efforts[field], curve }]),
     ...(step === 0 ? [] : [-step, step]).flatMap((stretch) =>
-      planned(base, curve.seconds + stretch, 0, (plan) => ({ more: stretch > 0, end: plan[plan.length - 1].end! }))),
+      planned(base, efforts.pour, curve.seconds + stretch, 0, (plan) => ({ more: stretch > 0, end: plan[plan.length - 1].end! }))),
     ...[-POUR_WATER_STEP, POUR_WATER_STEP].flatMap((transfer) =>
-      planned(base, curve.seconds, transfer, () => ({ more: transfer > 0, to: transferEnd(curve) }))),
+      planned(base, efforts.pour, curve.seconds, transfer, () => ({ more: transfer > 0, to: transferEnd(curve) }))),
   ];
 }
 
 /**
- * 前回が外れていれば好みに近づく案、ちょうどよければ試して分かることが多い案。変える手間と、豆と湯の量を変える負担に見合わなければ null。
- * 見込みが同点なら、候補の並びで先の案にする。
+ * 手間あたりの改善 (J(0) − J(x)) / w(x) がいちばん大きい案。改善が手間に満たなければ null。同点なら、候補の並びで先の案にする。
+ * J(x) は、本人の好みからの見込みのずれの 2 乗から、見込みの分散を引いたもの。外れていれば近づく案が、ちょうどよければまだよく分からない案が小さくなる。
  */
-function bestCandidate(history: Sample[], taste: Taste, base: BrewConditions, presetSelected: boolean): Candidate | null {
-  const evaluate = learn(history, taste.strength === 0 && taste.bias === 0);
+function bestCandidate(history: Sample[], base: BrewConditions, presetSelected: boolean): Candidate | null {
+  const predict = learn(history);
+  const J = (recipe: Parameters<typeof predict>[0]) => {
+    const { strength, bias, variance } = predict(recipe);
+    return strength ** 2 + bias ** 2 - variance;
+  };
   const latest = history[history.length - 1];
+  const current = J(latest);
   let best: Candidate | null = null;
-  let score = evaluate(latest);
+  // 改善が手間を超える案だけを選ぶ。
+  let score = 1;
   for (const candidate of candidates(base, latest.curve, presetSelected)) {
-    const { conditions } = candidate;
-    const burden = 0.1 + (conditions.beanWeight !== base.beanWeight ? 0.4 : 0) + (conditions.waterWeight !== base.waterWeight ? 0.2 : 0);
-    const next = evaluate({ ...conditions, curve: candidate.curve }) + burden;
+    const next = (current - J({ ...candidate.conditions, curve: candidate.curve })) / candidate.effort;
     // 計算の丸め誤差ほどの差は、同点とする。
-    if (next < score - 1e-9) {
+    if (next > score + 1e-9) {
       best = candidate;
       score = next;
     }
@@ -148,7 +160,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, prese
   const base = { beanWeight, waterWeight, grind, waterTemp };
   const basis = `前回は${pastTaste(taste)}`;
   const history = own.filter((b) => b.tastes.length > 0).map((b) => ({ ...b, curve: pourCurve(b.pours, b.waterWeight) }));
-  const best = bestCandidate(history, taste, base, presetSelected);
+  const best = bestCandidate(history, base, presetSelected);
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
     const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;

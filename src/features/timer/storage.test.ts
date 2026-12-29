@@ -37,7 +37,7 @@ describe('計測の保存と復旧', () => {
   it('提案の予定は再開後も残り、実績には押した時刻と予定の累計湯量が入って、そのまま保存できる', async () => {
     const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
     const brew = await repository.createBrew({ ...completedBrew(session, 201_000), pours });
-    await repository.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: 0 } }] });
+    await repository.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: 1 } }] });
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
     const applied = applySuggestion(state);
