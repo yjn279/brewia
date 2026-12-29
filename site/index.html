@@ -3,28 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#FFFCF8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15100C" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F2F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F0E0D" media="(prefers-color-scheme: dark)">
 <title>サポート - Brewia</title>
-<style>
-:root{color-scheme:light dark;--bg:#FFFCF8;--text:#2B1A11;--muted:#746357}
-@media(prefers-color-scheme:dark){:root{--bg:#15100C;--text:#F6ECE1;--muted:#B7A698}}
-body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:17px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
-h1{font-size:2rem;line-height:1.4;margin:1.5rem 0 .25rem}
-h2{font-size:1.25rem;line-height:1.5;margin:2.5rem 0 .25rem}
-h3{font-size:1.0625rem;margin:1.5rem 0 .25rem}
-p,ul,ol{margin:.5rem 0}
-ul,ol{padding-left:1.5rem}
-li{margin:.375rem 0}
-nav,.meta{font-size:.8125rem;color:var(--muted)}
-a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <nav><a href="privacy/">プライバシーポリシー</a></nav>
 <h1>サポート</h1>
 <p class="meta">Brewia（運営者: yjn279）</p>
 
+<section>
 <h2>使い方</h2>
 <ol>
 <li>「タイマー」タブで「開始」を押します。豆の登録も、条件の入力もなしで始められます。「開始」を押した時点が 1 投目の注ぎ始めです。</li>
@@ -35,7 +24,9 @@ a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
 <li>次にタイマーを開くと、条件の数字の右上に、次の一杯で変えるとよい向きの矢印と新しい値が出ます。「反映」を押すと、その値になります。提案は、その豆の自分の味わいだけにもとづきます。</li>
 <li>豆は「豆」タブの「追加」で登録します。これまでの抽出は「記録」タブから開いて、あとから書き直せます。</li>
 </ol>
+</section>
 
+<section>
 <h2>よくある質問</h2>
 <h3>招待された人には何が必要ですか</h3>
 <p>スマートフォンのブラウザだけです。アプリもアカウントも要りません。開いたページで味わいとメモを書いて「送る」を押すと、その人の味わいとして、その一杯の記録に入ります。送ったあとは、ページを閉じて大丈夫です。同じ端末でもう一度開いて「書き直す」を押すと、送り直せます。</p>
@@ -59,7 +50,7 @@ a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
 <p>続きます。開始時刻を保存しているため、アプリを開き直すと経過時間が合った状態で再開します。</p>
 
 <h3>ほかの端末と同期できますか</h3>
-<p>ほかの iPhone と同期できます。それぞれの iPhone で、メニューにある「ログイン」を押し、同じ Apple か Google のアカウントでログインすると、同じ記録が出ます。ログインしたあとに、もう一度「ログイン」を押して Apple と Google の両方を紐付けておくと、どちらでログインしても同じ記録が出ます。ログインしなければ、記録はお使いの iPhone の中だけにあります。ログインしない場合も、機種変更のときは、バックアップから復元すると引き継げます。</p>
+<p>ほかの iPhone と同期できます。それぞれの iPhone で、人のアイコンのページを開き、同じ Apple か Google のアカウントでログインすると、同じ記録が出ます。ログインしたあとに、Apple と Google の両方を紐付けておくと、どちらでログインしても同じ記録が出ます。ログインしなければ、記録はお使いの iPhone の中だけにあります。ログインしない場合も、機種変更のときは、バックアップから復元すると引き継げます。</p>
 
 <h3>豆を削除するとどうなりますか</h3>
 <p>その豆の抽出の記録は、豆なしで残ります。</p>
@@ -69,9 +60,12 @@ a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
 
 <h3>アカウントは必要ですか</h3>
 <p>不要です。記録も提案も招待も、ログインなしで使えます。</p>
+</section>
 
+<section>
 <h2 id="contact">お問い合わせ</h2>
 <p>不具合やご要望は、<a href="https://github.com/yjn279/brewia/issues">https://github.com/yjn279/brewia/issues</a> へお寄せください。不具合は、機種と iOS のバージョンを添えていただくと助かります。Issues に書いた内容は GitHub 上で公開されるため、個人情報は書かないでください。</p>
 <p>ご自分の記録や個人情報についてのお問い合わせは、<a href="mailto:brewia@catenaria.dev">brewia@catenaria.dev</a> へメールでお寄せください。メールの内容は公開されません。</p>
+</section>
 </body>
 </html>

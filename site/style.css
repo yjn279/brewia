@@ -1,0 +1,14 @@
+/* 色と丸みは、アプリ（src/theme/tokens.ts）と同じ値。 */
+:root{color-scheme:light dark;--bg:#F4F2F1;--surface:#FFFFFF;--text:#231A16;--muted:#6B605A}
+@media(prefers-color-scheme:dark){:root{--bg:#0F0E0D;--surface:#1C1A19;--text:#F5F1EF;--muted:#ACA39E}}
+body{margin:0 auto;max-width:40rem;padding:1.5rem 1.25rem 4rem;font:17px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;color:var(--text);background:var(--bg);-webkit-text-size-adjust:100%}
+section{margin-top:1.5rem;padding:1rem;border-radius:20px;background:var(--surface)}
+h1{font-size:2rem;line-height:1.4;margin:1.5rem 0 .25rem}
+h2{font-size:1.25rem;line-height:1.5;margin:0 0 .25rem}
+h3{font-size:1.0625rem;margin:1.5rem 0 .25rem}
+p,ul,ol{margin:.5rem 0}
+section>:last-child{margin-bottom:0}
+ul,ol{padding-left:1.5rem}
+li{margin:.375rem 0}
+nav,.meta{font-size:.8125rem;color:var(--muted)}
+a{color:inherit;text-underline-offset:.15em;overflow-wrap:anywhere}
