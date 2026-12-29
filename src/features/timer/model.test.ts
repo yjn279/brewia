@@ -404,7 +404,7 @@ describe('提案の見せ方と反映', () => {
     expect(second).toMatchObject({ grind: null, waterTemp: null, pours: plan });
     const next = (brews: Brew[]) => timerSuggestion(read(brews))?.spoken;
     // 注ぎ終わりを戻すと濃かった前の一杯に近づくので、前の一杯も合わせると別の所を変える。
-    expect(next([second, ...applied.brews])).toBe('豆量を 15.5 g に上げる、前回は薄くて酸っぱかった');
+    expect(next([second, ...applied.brews])).toBe('1 投目を 45 g に減らし、2 投目を増やします、前回は薄くて酸っぱかった');
     expect(next([second])).toBe('注ぎ終わりを 3 分 20 秒 に遅らせます、前回は薄くて酸っぱかった');
   });
   it('豆量の提案は、手で変えた湯量が豆量以下なら出さない', () => {

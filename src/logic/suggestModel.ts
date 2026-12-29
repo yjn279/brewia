@@ -28,7 +28,7 @@ export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly 
  * 淹れ方と味の関係は変わらないので β はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
  */
 const effect = (strength: number, bias: number) => ({ strength, bias, variance: 1 / 5, keep: 1 });
-const effects = [effect(-0.3, -0.4), effect(0.25, 0.2), effect(0.38, -0.09), effect(0.4, 0.2), effect(0, -0.4)]; // 並びは x と同じ
+const effects = [effect(-0.3, -0.4), effect(0.25, 0.2), effect(0.4, 0.2), effect(0, -0.4), effect(0.38, -0.09)]; // 並びは x と同じ
 const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d_p
 
 /** ε の分散。 */
@@ -40,14 +40,14 @@ function gap(from: number | null, to: number | null, unit?: number) {
   return unit ? Math.log(to / from) / unit : to - from;
 }
 
-/** x: 挽き目のクリック、湯温の ℃、豆/湯比の約 3%、注湯時間の約 10%、1 投目の 2.5 ポイントを単位にした差。比べられない項目は NaN。 */
+/** x: 挽き目のクリック、湯温の ℃、注湯時間の約 10%、1 投目の 2.5 ポイント、豆/湯比の約 3% を単位にした差。比べられない項目は NaN。 */
 function recipeDifference(from: Recipe, to: Recipe): number[] {
   return [
     gap(from.grind, to.grind),
     gap(from.waterTemp, to.waterTemp),
-    gap(from.beanWeight, to.beanWeight, 0.03) - gap(from.waterWeight, to.waterWeight, 0.03),
     gap(from.curve?.seconds ?? null, to.curve?.seconds ?? null, 0.1),
     gap(from.curve?.segments[0].water ?? null, to.curve?.segments[0].water ?? null) / 0.025,
+    gap(from.beanWeight, to.beanWeight, 0.03) - gap(from.waterWeight, to.waterWeight, 0.03),
   ];
 }
 

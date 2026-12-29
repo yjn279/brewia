@@ -86,6 +86,22 @@ describe('ゲストの味わい', () => {
     }
   });
 
+  it('自分の評価 9 通りとゲストの有無・評価の 90 通りのどれでも、プリセットの有無によらず、豆量と湯量は変えない', () => {
+    for (const self of allTastes) {
+      for (const guest of [undefined, ...allTastes]) {
+        for (const presetSelected of [false, true]) {
+          expect(suggestNext(cup(self, guest), 1, presetSelected)!.conditions).toMatchObject({ beanWeight: 18, waterWeight: 300 });
+        }
+      }
+    }
+  });
+
+  it.each([[t(1, -1), 55], [t(-1, 1), 65]])('自分だけが %j と付ければ、注ぎ方を変えて 1 投目を %i g にする', (taste, water) => {
+    const s = suggestNext(cup(taste), 1)!;
+    expect(s.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 });
+    expect(s.plan?.[0].water).toBe(water);
+  });
+
   it('自分がちょうどよいとき、ゲストの評価で試す向きが変わる', () => {
     expect(suggestNext(cup(t(0, 0), t(0, -1)), 1)?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 91 });
     expect(suggestNext(cup(t(0, 0), t(0, 1)), 1)?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 89 });
@@ -302,12 +318,12 @@ describe('本人の二軸に合わせた次の一杯', () => {
   it('薄くて苦いときと、濃くて酸っぱいときは、豆と湯の比を変える', () => {
     expect(suggestNext([brew(1, t(-1, 1), { beanWeight: 12, waterWeight: 192 })], 1)?.conditions)
       .toEqual({ beanWeight: 12.5, waterWeight: 192, grind: 10, waterTemp: 92 });
-    expect(suggestNext([brew(1, t(1, -1), { beanWeight: 20, waterWeight: 200 })], 1)?.conditions)
-      .toEqual({ beanWeight: 19.5, waterWeight: 200, grind: 10, waterTemp: 92 });
+    expect(suggestNext([brew(1, t(1, -1), { beanWeight: 12, waterWeight: 192 })], 1)?.conditions)
+      .toEqual({ beanWeight: 11.5, waterWeight: 192, grind: 10, waterTemp: 92 });
   });
 
   it('目盛りの間からは動かす量だけ隣の目盛りに合わせる', () => {
-    const water = brew(1, t(1, 0), { beanWeight: null, waterWeight: 192, grind: null, waterTemp: null });
+    const water = brew(1, t(1, -1), { beanWeight: null, waterWeight: 192, grind: null, waterTemp: null });
     expect(suggestNext([water], 1)?.conditions).toEqual({ beanWeight: null, waterWeight: 195, grind: null, waterTemp: null });
     const beans = brew(1, t(1, -1), { beanWeight: 12.4, waterWeight: 192 });
     expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: 10, waterTemp: 92 });
@@ -346,7 +362,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
 
   it('同時調整の実績からも学ぶ。未評価の記録と他の豆は混ぜない', () => {
     const latest = brew(3, t(1, 0));
-    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 93 });
+    const previous = brew(1, t(1, -1), { grind: 11, waterTemp: 91 });
     const learned = suggestNext([latest, previous], 1);
     expect(learned?.conditions).toMatchObject({ beanWeight: 14.5, grind: 10, waterTemp: 92 });
     expect(suggestNext([latest], 1)?.conditions).toMatchObject({ beanWeight: 15, grind: 11, waterTemp: 92 });
@@ -481,9 +497,9 @@ describe('モデル', () => {
     const x = (s: Sample) => [
       s.grind! - last.grind!,
       s.waterTemp! - last.waterTemp!,
-      (Math.log(s.beanWeight! / last.beanWeight!) - Math.log(s.waterWeight! / last.waterWeight!)) / 0.03,
       Math.log(s.curve!.seconds / last.curve!.seconds) / 0.1,
       (s.curve!.segments[0].water - last.curve!.segments[0].water) / 0.025,
+      (Math.log(s.beanWeight! / last.beanWeight!) - Math.log(s.waterWeight! / last.waterWeight!)) / 0.03,
     ];
     const ratings = history.flatMap((s, at) => s.tastes.map(({ personId, taste }) => ({ at, personId, taste, x: x(s) })));
     type Point = { at: number; personId: number; x: number[] }
@@ -491,7 +507,7 @@ describe('モデル', () => {
     const covariance = (a: Point, b: Point) =>
       dot(a.x, b.x) / 5 + 0.97 ** Math.abs(a.at - b.at) * (1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
     const k = ratings.map((a, i) => ratings.map((b, j) => covariance(a, b) + (i === j ? 1 / 3 : 0)));
-    const usual = { strength: [-0.3, 0.25, 0.38, 0.4, 0], bias: [-0.4, 0.2, -0.09, 0.2, -0.4] };
+    const usual = { strength: [-0.3, 0.25, 0.4, 0, 0.38], bias: [-0.4, 0.2, 0.2, -0.4, -0.09] };
 
     const predict = learn(history);
     for (const recipe of [last, history[0], sample([], { grind: 17 }), sample([], { waterTemp: 91 })]) {

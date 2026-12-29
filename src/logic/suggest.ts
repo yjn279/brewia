@@ -64,8 +64,8 @@ export function pastTaste({ strength, bias }: Taste): string {
 const steps = { grind: 1, waterTemp: 1, beanWeight: dialSpecs.beanWeight.step, waterWeight: POUR_WATER_STEP };
 const fields = Object.keys(steps) as MoveField[];
 
-/** w: 1 か所変える手間。小さいほど選ばれやすく、挽き目、湯温、そのほかの順になる。pour は注湯時間と配分。 */
-const efforts = { grind: 1 / 25, waterTemp: 2 / 25, beanWeight: 3 / 25, waterWeight: 3 / 25, pour: 3 / 25 };
+/** w: 1 か所変える手間。小さいほど選ばれやすく、挽き目、湯温、注ぎ方、豆量と湯量の順になる。pour は注湯時間と配分。 */
+const efforts = { grind: 1 / 25, waterTemp: 2 / 25, beanWeight: 7.5 / 25, waterWeight: 7.5 / 25, pour: 3 / 25 };
 
 function describe(field: MoveField, delta: number): string {
   switch (field) {
