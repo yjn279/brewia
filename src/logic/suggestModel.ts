@@ -18,7 +18,7 @@ import type { PourCurve } from './plan';
  * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。
  */
 
-type Recipe = BrewConditions & { curve: PourCurve | null }
+export type Recipe = BrewConditions & { curve: PourCurve | null }
 export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly Pour[] }
 
 /**

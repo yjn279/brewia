@@ -4,7 +4,7 @@ import { brewsOfBean } from './defaults';
 import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
-import { learn, type Sample } from './suggestModel';
+import { learn, type Recipe, type Sample } from './suggestModel';
 
 export type Suggestion = {
   /** adjust: 1 か所だけ変える案 / keep: この条件を続ける */
@@ -123,7 +123,7 @@ function candidates(base: BrewConditions, curve: PourCurve | null, presetSelecte
  */
 function bestCandidate(history: Sample[], base: BrewConditions, presetSelected: boolean): Candidate | null {
   const predict = learn(history);
-  const J = (recipe: Parameters<typeof predict>[0]) => {
+  const J = (recipe: Recipe) => {
     const { strength, bias, variance } = predict(recipe);
     return strength ** 2 + bias ** 2 - variance;
   };

@@ -34,8 +34,9 @@ const t = (strength: number, bias: number): Taste => ({ strength, bias });
 const fivePours = [60, 120, 180, 240, 300].map((water, i) => ({ start: i * 30, end: i * 30 + 10, water }));
 const fiveCups = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, pours: fivePours };
 const empty = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
+const allTastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(strength, bias)));
 /** 外れた評価の 8 通り。 */
-const offTastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(strength, bias))).filter(({ strength, bias }) => strength || bias);
+const offTastes = allTastes.filter(({ strength, bias }) => strength || bias);
 
 /**
  * 提案の条件と注ぎ方を次に反映しながら cups 杯淹れ、各杯のあとの提案を返す。
@@ -205,12 +206,11 @@ describe('どんな条件と評価でも', () => {
     fivePours.map((p) => ({ ...p, water: null })),
   ];
   const recipes = [{}, empty, lowest, highest].flatMap((over) => pourSets.map((pours) => ({ ...fiveCups, ...over, pours })));
-  const tastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(strength, bias)));
   const keys = ['beanWeight', 'waterWeight', 'grind', 'waterTemp'] as const;
 
   it('変える所は多くて 1 か所で、値はダイヤルの範囲と目盛りに収まる', () => {
     for (const recipe of recipes) {
-      for (const taste of tastes) {
+      for (const taste of allTastes) {
         // 投数の違う抽出と、ゲストが 2 人いる抽出を前に置く。
         const brews = [
           brew(1, t(1, 1), { ...fiveCups, pours: pourSets[1] }),
@@ -294,7 +294,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([brew(3, t(0, 0)), latest, brew(1, t(-1, -1), { grind: 11 })], null)).toEqual(expected);
   });
 
-  it.each([1, -1])('濃さが好みで偏り %i なら、注ぎ方の記録があっても、挽き目を 1 クリックだけ変える', (bias) => {
+  it.each([1, -1])('濃さがちょうどよく偏り %i なら、注ぎ方の記録があっても、挽き目を 1 クリックだけ変える', (bias) => {
     const s = suggestNext([brew(1, t(0, bias), fiveCups)], 1);
     expect(s?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 + bias, waterTemp: 90 });
     expect(s?.plan).toBeUndefined();
