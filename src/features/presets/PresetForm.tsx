@@ -27,9 +27,9 @@ export function usePresetForm() {
 }
 
 // 登録と直す面の中身。名前、条件、投目（あれば）を並べ、「確定」で onSave に渡す。数字は記録の画面と同じ部品。
-// adding は登録で、「確定」を初めから出す。others はほかのプリセットで、同じ名前は付けられない。
-export function PresetForm({ form, others, adding = false, busy, header, onSave }: {
-  form: ReturnType<typeof usePresetForm>; others: readonly Preset[]; adding?: boolean; busy: boolean; header: ReactNode; onSave: (input: PresetInput) => void;
+// adding は登録で、「確定」を初めから出す。others はほかのプリセットで、同じ名前は付けられない。onDelete があれば、欄の下に削除のボタンを置く。
+export function PresetForm({ form, others, adding = false, busy, header, onSave, onDelete }: {
+  form: ReturnType<typeof usePresetForm>; others: readonly Preset[]; adding?: boolean; busy: boolean; header: ReactNode; onSave: (input: PresetInput) => void; onDelete?: () => void;
 }) {
   const theme = useTheme();
   const { values, setValues, changed } = form;
@@ -40,13 +40,16 @@ export function PresetForm({ form, others, adding = false, busy, header, onSave 
     <Screen header={header} footerIdle={idle} footer={
       <Button label="確定" busy={busy} disabled={idle || !valid} onPress={() => { Keyboard.dismiss(); onSave(values); }} />
     }>
-      <View style={{ gap: theme.space.sm }}>
-        <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(name) => change({ name })} returnKeyType="done" error={nameIssue ?? undefined} editable={!busy} />
-        <ConditionCells conditions={values} onChange={(field, value) => change({ [field]: value })} disabled={busy} />
-        {values.pours.length > 0 && (
-          <PourTable pours={values.pours} waterWeight={values.waterWeight} issue={issue} disabled={busy}
-            onChange={(index, field, value) => setValues((current) => ({ ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)) }))} />
-        )}
+      <View style={{ gap: theme.space.xl }}>
+        <View style={{ gap: theme.space.sm }}>
+          <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(name) => change({ name })} returnKeyType="done" error={nameIssue ?? undefined} editable={!busy} />
+          <ConditionCells conditions={values} onChange={(field, value) => change({ [field]: value })} disabled={busy} />
+          {values.pours.length > 0 && (
+            <PourTable pours={values.pours} waterWeight={values.waterWeight} issue={issue} disabled={busy}
+              onChange={(index, field, value) => setValues((current) => ({ ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)) }))} />
+          )}
+        </View>
+        {onDelete && <Button label="このプリセットを削除" tone="danger" size="small" busy={busy} onPress={onDelete} style={{ alignSelf: 'center' }} />}
       </View>
     </Screen>
   );

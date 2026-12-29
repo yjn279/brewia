@@ -267,6 +267,9 @@ final class BrewiaUITests: AppTestCase {
         check(title: "プリセット", back: nil, first: button("なし"), sheet: true)
         tap("イルガチェフェ G1を編集")
         check(title: "プリセット", back: "プリセットの一覧に戻る", first: field("名前"), sheet: true)
+        let share = settled(button("イルガチェフェ G1を共有")), close = settled(frontButton("閉じる"))
+        XCTAssertEqual(share.minY, close.minY, accuracy: 1, "共有が × と同じ高さ")
+        XCTAssertEqual(close.minX - share.maxX, 8, accuracy: 1, "共有が × のすぐ左")
     }
 
     /// 時計と、本文で見せたい要素（最新の投目、味わいの図）が、上の安全な範囲（計測中の本文なら時計の下端 clock）と下の帯の間に収まっている。
@@ -1591,7 +1594,7 @@ final class BrewiaUITests: AppTestCase {
         tap("破棄して戻る")
         registerPreset(from: "サンタ・ロサ", as: "いつもの")
         tap(button("プリセット"))
-        func openPreset() { tap("いつものを編集"); settled(button("いつものを削除")) }
+        func openPreset() { tap("いつものを編集"); settled(button("いつものを共有")) }
         openPreset()
         swipe("プリセットの直す欄", from: field("名前"), to: button("いつものを編集"), redo: openPreset)
         tap("閉じる")
@@ -2786,7 +2789,7 @@ final class BrewiaUITests: AppTestCase {
         tap(button("湯温"))
         tap(button("プリセット"))
         tap("いつものを編集")
-        settled(button("いつものを削除"))
+        settled(button("いつものを共有"))
         XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない")
         turn("2 投目の累計湯量", by: 5)
         rename(to: "")
@@ -2794,7 +2797,7 @@ final class BrewiaUITests: AppTestCase {
         rename(to: "アイス")
         tap("プリセットの一覧に戻る")
         tap("続ける")
-        settled(button("いつものを削除"))
+        settled(button("いつものを共有"))
         tap("確定")
         settled(button("アイスを編集"))
         XCTAssertTrue(element(containing: "アイス。コロンビア。豆 20 g、湯 320 g、3 投").isSelected)
@@ -2805,7 +2808,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯温")), "92 度", "用意の条件は変わらない")
         tap(button("プリセット"))
         tap("アイスを編集")
-        tap("アイスを削除")
+        settled(button("アイスを共有"))
+        reveal(button("このプリセットを削除"))
+        tap("このプリセットを削除")
         settled(element(containing: "「アイス」を削除します。"))
         shot("preset-delete")
         tap("削除する")
@@ -2969,6 +2974,34 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
         XCTAssertEqual(presetNames(), ["はじめの一杯 2", "はじめの一杯"])
+    }
+
+    /// 直す面の「共有」で、iPhone の共有の画面が開き、閉じると書きかけが残っている。名前が空のあいだは押せない。サーバーとは通信しない。
+    func testSharePreset() throws {
+        try launch(Sample.full)
+        registerPreset(from: "サンタ・ロサ", as: "いつもの")
+        tap(button("プリセット"))
+        tap("いつものを編集")
+        let share = button("いつものを共有")
+        settled(share)
+        XCTAssertTrue(share.isEnabled, "書き換えがなくても押せる")
+        rename(to: "")
+        waitUntil("名前が空なら「共有」を押せない") { share.exists && !share.isEnabled }
+        rename(to: "アイス")
+        waitUntil("「共有」を押せる") { share.isEnabled }
+        turn("2 投目の累計湯量", by: 5)
+        tap(share)
+        let sheet = app.otherElements["ActivityListView"]
+        waitUntil("共有の画面が出る") { sheet.exists }
+        shot("share-preset")
+        // 共有の画面の外を押すと閉じる。
+        tap(x: app.frame.midX, y: app.frame.height * 0.1)
+        waitUntil("共有の画面が閉じる") { !sheet.exists }
+        settled(share)
+        XCTAssertEqual(value(field("名前")), "アイス", "書きかけが残る")
+        XCTAssertEqual(value(button("2 投目の累計湯量")), "125 グラム", "書きかけが残る")
+        XCTAssertTrue(button("確定").isEnabled, "共有しても保存しない")
+        XCTAssertEqual(server.calls, [])
     }
 
     // MARK: 一覧の絞り込み
@@ -3357,7 +3390,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
         tap(button("プリセット"))
         tap("はじめの一杯を編集")
-        tap("はじめの一杯を削除")
+        settled(button("はじめの一杯を共有"))
+        reveal(button("このプリセットを削除"))
+        tap("このプリセットを削除")
         settled(element(containing: "「はじめの一杯」を削除します。"))
         tap("削除する")
         for _ in 0..<2 {
@@ -3850,7 +3885,9 @@ final class BrewiaUITests: AppTestCase {
             tap(button("プリセット"))
             capture("list", showing: button("いつものを編集"))
             tap("サンタ・ロサを編集")
-            capture("edit", showing: button("サンタ・ロサを削除"))
+            capture("edit", showing: button("サンタ・ロサを共有"))
+            reveal(button("このプリセットを削除"))
+            capture("edit-end", showing: button("このプリセットを削除"))
             tap("閉じる")
             tap("開始")
             tap("1 投目の注ぎ終わり")
@@ -4071,6 +4108,39 @@ final class BrewiaUITests: AppTestCase {
             scroll(app.frame.height * 0.4)
             Thread.sleep(forTimeInterval: 1)
             shot("welcome-end-\(look)")
+        }
+    }
+
+    /// レシピの画面と、開けないリンクと、足したプリセットを直す面を、明るい表示と暗い表示で撮る。
+    func testRecipeScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.full)
+            settled(button("開始"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("recipe-\(name)-\(look)")
+            }
+            openRecipe("")
+            capture("bad", showing: element("このレシピは開けません。"))
+            tap("戻る")
+            settled(button("開始"))
+            openRecipe(recipeCode())
+            capture("received", showing: addRecipe)
+            openRecipe(recipeCode(["name": String(repeating: "長い名前", count: 10)]))
+            waitUntil("中身が替わる") { !element(recipeName).exists }
+            capture("long-name", showing: addRecipe)
+            openRecipe(recipeCode())
+            waitUntil("中身が替わる") { element(recipeName).exists }
+            tap(addRecipe)
+            settled(button("開始"))
+            tap(button("プリセット"))
+            tap("\(recipeName)を編集")
+            capture("share", showing: button("\(recipeName)を共有"))
+            reveal(button("このプリセットを削除"))
+            capture("share-end", showing: button("このプリセットを削除"))
         }
     }
 

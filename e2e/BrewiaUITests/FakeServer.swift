@@ -9,6 +9,7 @@ final class FakeServer {
     private var listener: NWListener?
     private var up = true
     private var count = 0
+    private var paths: [String] = []
     // ログインした鍵と、記録の写し。写しは続き番号の順に並ぶ。
     private var keys: [String] = []
     private var issuedKeys = 0
@@ -23,6 +24,9 @@ final class FakeServer {
         get { queue.sync { up } }
         set { queue.sync { up = newValue } }
     }
+
+    /// これまでにアプリが受け渡し口へ送った求めの道筋。公開ページは、共有の画面を出す iOS も読むので数えない。
+    var calls: [String] { queue.sync { paths.filter { $0.hasPrefix("/api/") } } }
 
     /// これまでに発行した招待の数。
     var issued: Int { queue.sync { count } }
@@ -125,6 +129,7 @@ final class FakeServer {
             guard let self, error == nil else { return connection.cancel() }
             let all = received + (data ?? Data())
             guard let request = Request(all) else { return isComplete ? connection.cancel() : self.receive(connection, all) }
+            self.paths.append(request.url.path)
             let response = self.up ? self.respond(to: request) : Response(status: "503 Service Unavailable")
             let head = "HTTP/1.1 \(response.status)\r\nContent-Type: \(response.type)\r\nContent-Length: \(response.body.utf8.count)\r\nConnection: close\r\n\r\n"
             connection.send(content: Data((head + response.body).utf8), completion: .contentProcessed { _ in connection.cancel() })
