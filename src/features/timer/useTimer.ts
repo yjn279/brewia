@@ -3,6 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
 import type { Bean } from '@/domain/types';
+import { selectedPreset } from '@/logic/defaults';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
@@ -11,7 +12,7 @@ import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
 import { usePageLoad } from '@/components/usePageLoad';
-import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 // タイマーが読み書きする、端末の中のデータ。
@@ -68,7 +69,7 @@ export function useTimer() {
     const next = editCondition(current.current, field, value);
     if (next === current.current) return;
     update(next);
-    finishTip('number');
+    finishTip('number', 'ownWay');
   };
   // bean が null なら豆なし。beans は、選ぶ面で登録した豆も含む一覧。読み直しの途中に選んでも、読み直したあとの状態で選ぶ。
   // 抽出の確定では、選んだ豆を下書きに書く（write）。
@@ -88,8 +89,10 @@ export function useTimer() {
   const selectPreset = (id: number | null) => {
     enqueue(async () => {
       await db.selectPreset(id);
-      update(choosePreset(current.current, id));
+      const before = current.current;
+      update(choosePreset(before, id));
       if (id !== null) finishTip('preset');
+      if (before.status === 'ready' && id !== (selectedPreset(before.presets)?.id ?? null)) finishTip('ownWay');
     }, (cause) => failed('プリセットを選べませんでした', 'もう一度選んでください。', cause));
   };
   // プリセットを書き換え（write。直すか消す）、用意の一覧と予定をその内容にして done を行う。条件は変えない。
@@ -105,13 +108,12 @@ export function useTimer() {
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const starter = firstCup(value);
-    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value);
+    const next = applySuggestion(value);
     if (next === value) return;
     update(next);
-    finishTip(starter ? 'number' : 'apply');
+    finishTip('apply');
     haptic(Haptics.selectionAsync());
-    AccessibilityInfo.announceForAccessibility(starter ? '目安を反映しました' : '提案を反映しました');
+    AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
   const start = () => {
     const value = current.current;
@@ -120,7 +122,7 @@ export function useTimer() {
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', presets: value.presets, bean: value.bean, session, endedAt: null, saveFailed: false });
-      finishTip('start');
+      finishTip('start', 'follow', 'ownWay');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));
   };

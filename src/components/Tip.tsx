@@ -10,6 +10,8 @@ import { BASICS, finishTip, useTip, type TipId } from './tips';
 
 // 文。幅 375 pt の画面で、標準の文字なら 1 行に収まる長さ（全角 16 字まで）にする。apply は、前回の味わい（「酸っぱかった」）の後ろに続ける。
 const texts: Record<TipId, string> = {
+  follow: 'これに沿って淹れてみてください',
+  ownWay: '自分の淹れ方でも始められます',
   number: 'タップして量を決めます',
   dial: '左右に回すと数字が変わります',
   start: '注ぎ始めるときにタップします',

@@ -1,10 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { SELF_ID, tasteOf } from '../domain/people';
 import type { BeanInput, Brew, PresetInput, Taste } from '../domain/types';
+import { shownFields } from '../components/conditions';
+import { prepareTimer } from '../features/timer/model';
 import { createQueue, type SqlParam } from './db';
-import { createRepository } from './repository';
+import { createRepository, FIRST_PRESET } from './repository';
 import { createSync, EVERYTHING, runSync, type Change, type SyncRequest, type SyncResponse } from './sync';
-import { initSchema } from './schema';
+import { FIRST_PRESET_UID, initSchema } from './schema';
 import { createTestDb, createTestSettings } from './testing';
 
 // 全端末で共通の時計。呼ぶたびに 1 ミリ秒進み、どの 2 つの操作も同じ時刻にならない。
@@ -178,7 +180,9 @@ async function operate({ db, repo }: Device, random: () => number, log = createL
     async () => {
       const [kind, target] = pick([['beans', bean], ['presets', preset], ['brews', brew], ['people', person]] as const);
       if (!target || chance > 0.5 || (kind === 'people' && target.id === SELF_ID)) return;
-      log.deleted.add(await uidOf(kind, target.id));
+      // 触れずに消した最初のプリセットは、ほかの端末で直した内容で戻ることがある
+      const uid = await uidOf(kind, target.id);
+      if (uid !== FIRST_PRESET_UID) log.deleted.add(uid);
       await { beans: repo.deleteBean, presets: repo.deletePreset, brews: repo.deleteBrew, people: repo.deletePerson }[kind](target.id);
     },
   ];
@@ -235,6 +239,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     const devices = [await createDevice(), await createDevice(), await createDevice()];
     for (let turn = 0; turn < 60; turn += 1) {
       const device = devices[Math.floor(random() * 3)];
+      if (random() < 0.1) await device.repo.addFirstPreset();
       await operate(device, random, log);
       if ((await device.countUnsent()) === null && random() < 0.1) await device.login();
       if (random() < 0.2) await device.sync(flaky(server, device, random, log)).catch(offline);
@@ -262,6 +267,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     for (let turn = 0; turn < 60; turn += 1) {
       const index = Math.floor(random() * 3);
       const device = devices[index];
+      if (random() < 0.1) await device.repo.addFirstPreset();
       await operate(device, random);
       const chance = random();
       if (chance < 0.05) {
@@ -308,6 +314,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     for (let turn = 0; turn < 60; turn += 1) {
       const index = Math.floor(random() * 3);
       const device = devices[index];
+      if (random() < 0.1) await device.repo.addFirstPreset();
       await operate(device, random, log);
       if (random() < 0.05 || (await device.countUnsent()) === null) {
         using[index] = random() < 0.5 ? server : other;
@@ -450,6 +457,203 @@ describe('ログインしたとき', () => {
       expect(presets.map(({ name }) => name).sort()).toEqual(['いつもの', 'いつもの 2']);
       expect(presets.filter(({ selected }) => selected).map(({ grind }) => grind)).toEqual([index]);
     }
+  });
+});
+
+describe('最初のプリセット', () => {
+  const listed = async ({ repo }: Device) => (await repo.listPresets()).map(({ id: _, selected: __, ...preset }) => preset);
+  const firstOf = async ({ repo }: Device) => (await repo.listPresets()).find(({ name }) => name === FIRST_PRESET.name)!;
+  /** 最初のページから始めた端末。 */
+  async function started(): Promise<Device> {
+    const device = await createDevice();
+    await device.repo.addFirstPreset();
+    return device;
+  }
+  /** 最初のページを見ずに使ってきた、豆と抽出のあるアカウント。 */
+  async function used() {
+    const [server, device] = [createServer(), await loggedIn()];
+    await device.repo.createBrew(brewOf((await device.repo.createBean(beanOf('ケニア'))).id));
+    await device.sync(server.handle);
+    return { server, device };
+  }
+
+  it('2 台で入れてからログインしても 1 つで、どちらも選んだまま', async () => {
+    const [server, devices] = [createServer(), [await started(), await started()]];
+    await settleAll(server, devices);
+    for (const device of devices) expect(await device.repo.listPresets()).toMatchObject([{ ...FIRST_PRESET, selected: true }]);
+  });
+
+  it('温度計のある端末と同期しても、温度計のない端末に湯温の欄は出ない', async () => {
+    const [server, devices] = [createServer(), [await started(), await started()]];
+    await settleAll(server, devices);
+    const [owned, without] = await Promise.all(devices.map(async ({ repo }, index) => {
+      const gear = { grinder: false, thermometer: index === 0 };
+      const state = prepareTimer({ beans: [], brews: [], presets: await repo.listPresets(), gear }, null);
+      return shownFields(state.conditions, gear, []).map(({ name }) => name);
+    }));
+    expect([owned, without]).toEqual([['豆量', '湯量', '湯温'], ['豆量', '湯量']]);
+  });
+
+  it('先に直した内容が、あとから入れた端末に届く', async () => {
+    const [server, a] = [createServer(), await started()];
+    await a.repo.updatePreset((await firstOf(a)).id, { ...FIRST_PRESET, grind: 20 });
+    await a.login();
+    await a.sync(server.handle);
+    const b = await started();
+    await settleAll(server, [b, a]);
+    for (const device of [a, b]) expect(await listed(device)).toEqual([{ ...FIRST_PRESET, grind: 20 }]);
+  });
+
+  it('1 台で消すと、もう 1 台でも、あとから入れた端末でも消え、ログアウトとログインを繰り返しても戻らない', async () => {
+    const [server, a, b] = [createServer(), await started(), await started()];
+    await settleAll(server, [a, b]);
+    await a.repo.deletePreset((await firstOf(a)).id);
+    const c = await started();
+    await settleAll(server, [a, b, c]);
+    for (let turn = 0; turn < 2; turn += 1) {
+      for (const device of [a, b, c]) {
+        expect(await listed(device)).toEqual([]);
+        await device.logout();
+        await device.repo.addFirstPreset();
+      }
+      await settleAll(server, [c, a, b]);
+    }
+    for (const device of [a, b, c]) expect(await listed(device)).toEqual([]);
+  });
+
+  it('ログインする前に消していても、ほかの端末の触れていないものが届いて戻ることはない', async () => {
+    const [server, a, b] = [createServer(), await started(), await started()];
+    await b.login();
+    await b.sync(server.handle);
+    await a.repo.deletePreset((await firstOf(a)).id);
+    await settleAll(server, [a, b]);
+    for (const device of [a, b]) expect(await listed(device)).toEqual([]);
+  });
+
+  it.each([[0, 1], [1, 0]])('触れずに消した端末があっても、ほかの端末で直した内容は消えない（%s 台目から同期）', async (...order) => {
+    const [server, devices] = [createServer(), [await started(), await started()]];
+    const [a, b] = devices;
+    await a.repo.deletePreset((await firstOf(a)).id);
+    await b.repo.updatePreset((await firstOf(b)).id, { ...FIRST_PRESET, name: 'いつもの', grind: 20 });
+    await settleAll(server, order.map((index) => devices[index]));
+    for (const device of devices) expect(await listed(device)).toEqual([{ ...FIRST_PRESET, name: 'いつもの', grind: 20 }]);
+  });
+
+  it('触れずに消したことがサーバーに届いたあとでも、ほかの端末で直した内容は残り、消した端末にも届く。そのあとで消せば、どの端末でも消える', async () => {
+    const [server, a, b] = [createServer(), await started(), await started()];
+    await a.login();
+    await a.sync(server.handle);
+    await a.repo.deletePreset((await firstOf(a)).id);
+    await a.sync(server.handle);
+    expect(server.records.get(FIRST_PRESET_UID)?.data).toBeNull();
+    await b.repo.updatePreset((await firstOf(b)).id, { ...FIRST_PRESET, grind: 20 });
+    await settleAll(server, [b, a]);
+    for (const device of [a, b]) expect(await listed(device)).toEqual([{ ...FIRST_PRESET, grind: 20 }]);
+    await a.repo.deletePreset((await firstOf(a)).id);
+    await settleAll(server, [a, b]);
+    for (const device of [a, b]) expect(await listed(device)).toEqual([]);
+  });
+
+  it('豆か抽出のあるアカウントへログインすると、触れていないものは端末からなくなり、消した印も含めて何も送らない', async () => {
+    for (const kind of ['beans', 'brews'] as const) {
+      const [server, old, device] = [createServer(), await loggedIn(), await started()];
+      await (kind === 'beans' ? old.repo.createBean(beanOf('ケニア')) : old.repo.createBrew(brewOf(null)));
+      await old.sync(server.handle);
+      await settleAll(server, [device, old]);
+      expect(await listed(device)).toEqual([]);
+      expect(server.records.has(FIRST_PRESET_UID)).toBe(false);
+      expect(await device.db.all('SELECT * FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID])).toEqual([]);
+    }
+  });
+
+  it('端末からなくなっても、ほかの端末の「はじめの一杯」は消えず、あとから届けば取り込む', async () => {
+    const { server, device: old } = await used();
+    const [device, other] = [await started(), await started()];
+    await settleAll(server, [device, old]);
+    expect(await listed(device)).toEqual([]);
+    // 記録のある端末のものは、触れていなくても残す
+    await other.repo.createBrew(brewOf(null));
+    await settleAll(server, [other, device, old]);
+    for (const each of [other, device, old]) expect(await listed(each)).toEqual([FIRST_PRESET]);
+    expect((await firstOf(other)).selected).toBe(true);
+    expect((await firstOf(device)).selected).toBe(false);
+  });
+
+  it('アカウントに「はじめの一杯」があれば、触れていない端末の内容で上書きせず、取り除きもしない', async () => {
+    const { server, device: old } = await used();
+    await old.repo.addFirstPreset();
+    await old.repo.updatePreset((await firstOf(old)).id, { ...FIRST_PRESET, grind: 20 });
+    await old.sync(server.handle);
+    const device = await started();
+    await settleAll(server, [device, old]);
+    for (const each of [device, old]) expect(await listed(each)).toEqual([{ ...FIRST_PRESET, grind: 20 }]);
+    expect((await firstOf(device)).selected).toBe(true);
+  });
+
+  it('直したもの、豆か抽出のある端末のもの、もうサーバーにあるものは、記録が届いても残る', async () => {
+    const { server, device: old } = await used();
+    const edited = await started();
+    await edited.repo.updatePreset((await firstOf(edited)).id, { ...FIRST_PRESET, grind: 20 });
+    await settleAll(server, [edited, old]);
+    expect(await listed(edited)).toEqual([{ ...FIRST_PRESET, grind: 20 }]);
+
+    const second = await used();
+    const withBean = await started();
+    await withBean.repo.createBean(beanOf('ブラジル'));
+    await settleAll(second.server, [withBean, second.device]);
+    expect(await listed(withBean)).toEqual([FIRST_PRESET]);
+
+    const [empty, first, later] = [createServer(), await started(), await loggedIn()];
+    await first.login();
+    await first.sync(empty.handle);
+    await later.repo.createBrew(brewOf(null));
+    await settleAll(empty, [later, first]);
+    expect(await listed(first)).toEqual([FIRST_PRESET]);
+  });
+
+  it('アカウントにあるのが名前だけか、消した記録の印だけなら、残る', async () => {
+    const [server, old, device] = [createServer(), await loggedIn(), await started()];
+    await old.repo.renamePerson(SELF_ID, 'ゆう');
+    const brew = await old.repo.createBrew(brewOf(null));
+    await old.sync(server.handle);
+    await old.repo.deleteBrew(brew.id);
+    await old.sync(server.handle);
+    await settleAll(server, [device, old]);
+    for (const each of [device, old]) expect(await listed(each)).toEqual([FIRST_PRESET]);
+  });
+
+  it('届いた返事を取り込む前に通信が落ちて、送り直しても消えない', async () => {
+    const [server, a, b] = [createServer(), await started(), await loggedIn()];
+    await a.login();
+    await expect(a.sync((request) => { server.handle(request); throw new Error('返事がない'); })).rejects.toThrow('返事がない');
+    await b.repo.createBrew(brewOf(null));
+    await settleAll(server, [b, a]);
+    for (const device of [a, b]) expect(await listed(device)).toEqual([FIRST_PRESET]);
+  });
+
+  it('別のアカウントの記録を取り込むとき、豆か抽出のある端末のものと、もういまのアカウントにあるものは消さない', async () => {
+    for (const brewed of [true, false]) {
+      const { server: other } = await used();
+      const [server, device, mate] = [createServer(), await started(), await loggedIn()];
+      await device.login();
+      if (brewed) await device.repo.createBrew(brewOf(null));
+      await device.sync(server.handle);
+      await mate.sync(server.handle);
+      await device.absorb(other.handle(EVERYTHING).news);
+      await settleAll(server, [device, mate]);
+      for (const each of [device, mate]) expect(await listed(each)).toEqual([FIRST_PRESET]);
+      expect((await firstOf(device)).selected).toBe(true);
+    }
+  });
+
+  it('別のアカウントの記録を取り込むとき、豆も抽出もない端末の、まだ送っていないものは取り除き、何も送らない', async () => {
+    const { server: other } = await used();
+    const [server, device] = [createServer(), await started()];
+    await device.login();
+    await device.absorb(other.handle(EVERYTHING).news);
+    await settleAll(server, [device]);
+    expect(await listed(device)).toEqual([]);
+    expect(server.records.has(FIRST_PRESET_UID)).toBe(false);
   });
 });
 

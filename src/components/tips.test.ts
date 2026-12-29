@@ -65,6 +65,8 @@ describe('もう出さない吹き出し', () => {
     first.finishTip('taste');
     expect(leftOf(first)).toEqual(['dial', 'photo', 'filter']);
     expect(stored('doneTips')).toEqual(['number', 'taste']);
+    first.finishTip('taste', 'follow', 'ownWay');
+    expect(stored('doneTips')).toEqual(['number', 'taste', 'follow', 'ownWay']);
     const second = launch();
     await second.loadTips([]);
     expect(leftOf(second)).toEqual(['dial', 'photo', 'filter']);

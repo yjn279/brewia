@@ -42,6 +42,7 @@ export const receiveAnswer = (...a: Parameters<Repository['receiveAnswer']>) => 
 
 export const listPresets = () => run((r) => r.listPresets());
 export const createPreset = (...a: Parameters<Repository['createPreset']>) => edit((r) => r.createPreset(...a));
+export const addFirstPreset = () => edit((r) => r.addFirstPreset());
 export const updatePreset = (...a: Parameters<Repository['updatePreset']>) => edit((r) => r.updatePreset(...a));
 export const deletePreset = (id: number) => edit((r) => r.deletePreset(id));
 export const selectPreset = (id: number | null) => run((r) => r.selectPreset(id));

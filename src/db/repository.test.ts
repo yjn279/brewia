@@ -1,6 +1,6 @@
 import { createTestDb } from './testing';
 import { createQueue, type Db } from './db';
-import { createRepository, type Repository } from './repository';
+import { createRepository, FIRST_PRESET, type Repository } from './repository';
 import { SELF_ID, tasteOf } from '../domain/people';
 import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, PresetInput, Taste } from '../domain/types';
 
@@ -559,6 +559,25 @@ describe('プリセット', () => {
     await repo.selectPreset(a.id);
     await repo.selectPreset(null);
     expect(await selected()).toEqual([]);
+  });
+
+  it('最初のプリセットは、足すと選ばれる。何度足しても 1 つで、選び直しも変えず、消したあとも戻らない', async () => {
+    const usual = await repo.createPreset(presetOf('いつもの'));
+    await repo.selectPreset(usual.id);
+    await repo.addFirstPreset();
+    expect(await repo.listPresets()).toEqual([usual, { ...FIRST_PRESET, id: 2, selected: true }]);
+    await repo.selectPreset(null);
+    await repo.addFirstPreset();
+    expect([await names(), await selected()]).toEqual([['いつもの', 'はじめの一杯'], []]);
+    await repo.deletePreset(2);
+    await repo.addFirstPreset();
+    expect(await names()).toEqual(['いつもの']);
+  });
+
+  it('最初のプリセットと同じ名前のプリセットがあれば、後ろに番号を付ける', async () => {
+    await repo.createPreset(presetOf('はじめの一杯'));
+    await repo.addFirstPreset();
+    expect([await names(), await selected()]).toEqual([['はじめの一杯', 'はじめの一杯 2'], ['はじめの一杯 2']]);
   });
 
   it('直しても消しても、抽出の記録は変わらない', async () => {

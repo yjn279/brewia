@@ -1,11 +1,11 @@
 import { Fragment, useRef, type RefObject } from 'react';
 import { Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router, type Href } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
+import { Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
 import { GlassFade } from '@/components/Glass';
 import { useScreenDial } from '@/components/Screen';
-import { finishTip, useTip } from '@/components/tips';
+import { finishTip, useTip, type TipId } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
 import { PresetChooser } from '@/features/presets/PresetChooser';
 import { previousTaste, selectedPreset } from '@/logic/defaults';
@@ -14,10 +14,13 @@ import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { firstCup, plannedPours, sessionPlan, timerSuggestion, timerTips, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
+import { plannedPours, sessionPlan, timerSuggestion, timerTips, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
 import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
+
+// 使う豆とプリセットの面を指す吹き出し。
+const aboveConditions: readonly TipId[] = ['bean', 'preset', 'follow', 'ownWay'];
 
 const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
@@ -34,7 +37,6 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
   const suggestion = ready && timerSuggestion(ready);
-  const starter = ready && firstCup(ready);
   const spoken = flying ? '' : suggestion?.spoken ?? '';
   const plan = state.status === 'ready' ? plannedPours(state) : sessionPlan(state.session);
   const planned = plan.length > 0;
@@ -67,7 +69,8 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           </View>
         </CellGroup>
         {presets.length === 0 && beanTip}
-        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" />
+        <Tip id={flying ? null : tips.find((id) => id === 'preset' || id === 'follow') ?? null} points="up" />
+        <Tip id={!flying && tips.includes('ownWay') ? 'ownWay' : null} points="up" />
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <View>
@@ -83,12 +86,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           )}
           {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
           <Fold style={!ready && !planned && overlaid}>
-            {starter ? (
-              <View style={{ gap: theme.space.sm }}>
-                <AppText accessible={false} variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
-                <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
-              </View>
-            ) : suggestion && (applicable || !planned) && (
+            {suggestion && (applicable || !planned) && (
               <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
                 <NextCup applicable={applicable && !flying} planText={suggestion.planText} onApply={timer.apply} tip={{ ref: tip, last: last ? pastTaste(last) : undefined }} />
               </View>
@@ -179,7 +177,7 @@ export default function TimerScreen() {
   const focus = watched ? {
     key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
-  } : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  } : currentTip && aboveConditions.includes(currentTip) ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。総抽出時間の面は、場所が詰まる動きを付けずに消す。丸の着地の位置を、詰まる途中で測らないためである。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;

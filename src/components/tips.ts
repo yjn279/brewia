@@ -5,13 +5,13 @@ import TipStorage from 'expo-sqlite/kv-store';
 // 下から出る面の中のもの（photo、invite、addBean）を先に置き、後ろの画面の吹き出しより優先する。
 const TIPS = [
   'photo', 'invite', 'addBean',
-  'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'record', 'addRecord', 'filter',
+  'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'record', 'addRecord', 'filter',
 ] as const;
 export type TipId = (typeof TIPS)[number];
 
 // 最初の一杯を淹れて記録するまでの吹き出し。できるか閉じるまで、同じ場面が来るたびに出す。
 // ほかの吹き出しは、使わなくても一杯を終えられる機能のもので、読めるだけの間（tip.read）出せば、使わなくても二度と出さない。
-export const BASICS: readonly TipId[] = ['number', 'dial', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'apply', 'record'];
+export const BASICS: readonly TipId[] = ['follow', 'ownWay', 'number', 'dial', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'apply', 'record'];
 
 // もう出さない吹き出しの名前を、端末の中に JSON の配列で置く。
 const KEY = 'doneTips';
@@ -56,8 +56,10 @@ export async function loadTips(known: readonly TipId[]): Promise<void> {
 export const isTipLeft = (id: TipId) => done !== null && !done.includes(id);
 
 // 指した操作ができたか、吹き出しを閉じた。その吹き出しは二度と出ない。
-export function finishTip(id: TipId) {
-  if (done !== null && !done.includes(id)) save([...done, id]);
+export function finishTip(...ids: TipId[]) {
+  if (done === null) return;
+  const added = ids.filter((id) => !done?.includes(id));
+  if (added.length > 0) save([...done, ...added]);
 }
 
 // 「使い方」。すべての吹き出しを、もう一度出す。

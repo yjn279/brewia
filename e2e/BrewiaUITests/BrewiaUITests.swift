@@ -1796,19 +1796,6 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
     }
 
-    /// 記録がなければ、「目安を使う」で未入力の数字だけが入る。手で入れた数字は残り、挽き目は決めず、ボタンが消える。
-    func testFirstCup() throws {
-        try launch(Sample.empty)
-        settled(button("開始"))
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
-        tap(button("豆量"))
-        tap(button("目安を使う"))
-        waitUntil("手入力を残し、挽き目は決めない") {
-            conditionLabels.map { value(button($0)) } == ["15 グラム", "240 グラム", "未設定", "90 度"]
-        }
-        XCTAssertFalse(button("目安を使う").exists)
-    }
-
     /// 持っていない道具の数字は、値がなければ出さず、残りが同じ幅で並ぶ。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。
     /// マイページで道具をオンにすると、タイマーに出る。
     func testWithoutGear() throws {
@@ -1825,7 +1812,6 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.empty, gear: Sample.Gear(grinder: false, thermometer: false))
         settled(button("開始"))
         assertShown(basic)
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
         assertShown(basic)
@@ -3060,10 +3046,79 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// 最初のページから始めると、用意されたプリセットが選ばれ、条件と 3 投の予定が入り、それに沿うことと、自分の淹れ方でもよいことを、順に教える。
+    /// 温度計がなければ湯温は出ず、マイページでオンにすると出る。閉じずに開始しても、次の用意には出ない。消すと、開き直しても戻らない。
+    func testFirstPreset() throws {
+        try launch(Sample.empty, tips: true, gear: nil)
+        settled(button("はじめる"))
+        toggle("温度計か、温度を決められるケトル").tap()
+        waitUntil("温度計だけがオンになる") { toggles == ["0", "1"] }
+        tap("はじめる")
+        waitForTip("follow")
+        XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
+        XCTAssertEqual(shownConditions, ["豆量", "湯量", "湯温"])
+        XCTAssertEqual(shownConditions.map { value(button($0)) }, ["10 グラム", "160 グラム", "90 度"])
+        XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, ["0:00 から 0:10、累計 30 g", "0:40 から 0:50、累計 60 g", "1:10 から 1:40、累計 160 g"])
+        XCTAssertFalse(element("4 投目の予定").exists)
+        XCTAssertEqual(settled(tip("follow")).minY - button("プリセット").frame.maxY, 12, accuracy: 1, "プリセットの面のすぐ下に出る")
+        tap(tip("follow"))
+        waitForTip("ownWay")
+        XCTAssertEqual(settled(tip("ownWay")).minY - button("プリセット").frame.maxY, 12, accuracy: 1, "同じ所に出る")
+        tap(tip("ownWay"))
+        waitForTip("start")
+        try launch(Sample.empty, tips: true, gear: nil)
+        tap("はじめる")
+        waitForTip("follow")
+        XCTAssertEqual(shownConditions, ["豆量", "湯量"])
+        openMyPage()
+        toggle("温度計か、温度を決められるケトル").tap()
+        waitUntil("温度計がオンになる") { toggles == ["0", "1"] }
+        openTimer()
+        waitUntil("湯温が入る") { value(button("湯温")) == "90 度" }
+        waitForTip("follow")
+        tap("開始")
+        tap("1 投目の注ぎ終わり")
+        tap("終了して保存")
+        settled(button("確定"))
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap("確定")
+        settled(button("開始"))
+        Thread.sleep(forTimeInterval: 0.7)
+        for id in ["follow", "ownWay", "number", "start"] { XCTAssertFalse(tip(id).exists, "「\(id)」が出ない") }
+        XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
+        tap(button("プリセット"))
+        tap("はじめの一杯を編集")
+        tap("はじめの一杯を削除")
+        settled(element(containing: "「はじめの一杯」を削除します。"))
+        tap("削除する")
+        for _ in 0..<2 {
+            settled(button("開始"))
+            waitUntil("プリセットの面がない") { !element("プリセット").exists }
+            app.terminate()
+            app.launch()
+        }
+    }
+
+    /// 最初のページから始め、淹れずに、記録のあるアカウントへログインすると、用意されたプリセットがなくなり、サーバーにも送らない。
+    func testFirstPresetLogin() throws {
+        addFromOtherPhone("ルワンダ", number: 1)
+        try launch(Sample.empty, gear: nil)
+        tap("はじめる")
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
+        openMyPage()
+        logIn()
+        openTimer()
+        waitUntil("記録の豆が選ばれ、プリセットがなくなる") { value(element("使う豆")).hasPrefix("ルワンダ") && !element("プリセット").exists }
+        XCTAssertNil(server.stored["presets"])
+    }
+
     // MARK: 吹き出し
 
     /// 吹き出しの印と文。
     let tips = [
+        "follow": "これに沿って淹れてみてください", "ownWay": "自分の淹れ方でも始められます",
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
         "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので調整します", "record": "タップするとあとから直せます",
         "people": "ゲストにも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
@@ -3553,9 +3608,6 @@ final class BrewiaUITests: AppTestCase {
                 app.launch()
                 settled(button("開始"))
             }
-            capture("first", showing: button("目安を使う"))
-            tap(button("目安を使う"))
-            capture("first-used", showing: button("湯温"))
             try launch(Sample.full)
             capture("conditions", showing: button("提案を反映"))
             try prepare(strength: -1, bias: 1)
