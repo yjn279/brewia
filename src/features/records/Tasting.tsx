@@ -202,7 +202,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   };
 }
 
-// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて面が濃いか。
+// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて茶色の面の上か。
 function WaitingDots({ selected }: { selected: boolean }) {
   const { colors, opacity, radius, waiting: { size, gap, low, period, lag } } = useTheme();
   const loop = useLoop(period, true);
