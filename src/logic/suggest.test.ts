@@ -110,7 +110,8 @@ describe('ゲストの味わい', () => {
     const between = brew(2, null, fiveCups);
     expect(suggestNext([latest, between, first], 1)).toEqual(own);
     expect(suggestNext([latest, brew(2, t(-1, 0), { ...fiveCups, beanId: 2 }), first], 1)).toEqual(own);
-    expect(suggestNext([latest, withFriend(between, t(-1, 0)), first], 1)).not.toEqual(own);
+    expect(suggestNext([latest, withFriend(between, t(1, 0)), first], 1)).toEqual(own);
+    expect(suggestNext([latest, withFriend(between, t(-1, 0)), first], 1)?.conditions).toMatchObject({ grind: 17, waterTemp: 90 });
   });
 
   it('上げ下げの見込みが同点になる抽出でも、評価の並び順で提案は変わらない', () => {
