@@ -338,8 +338,8 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(clock.frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
             for label in ["使う豆"] + conditionLabels + (1...number).map({ "\($0) 投目" }) {
                 let frame = element(label).frame
-                // 面の上下の余白を除いた、文字のある範囲。使う豆は、名前と値の 2 行。
-                XCTAssertTrue(frame.midY - (label == "使う豆" ? 22 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
+                // 面の上下の余白を除いた、文字のある範囲。使う豆は名前と値の 2 行、条件は名前と単位と値の 3 行。
+                XCTAssertTrue(frame.midY - (label == "使う豆" ? 22 : conditionLabels.contains(label) ? 36 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
             }
             tap("\(number) 投目の注ぎ終わり")
         }
@@ -1754,7 +1754,8 @@ final class BrewiaUITests: AppTestCase {
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "確定") }
     }
 
-    /// 提案は、変わる項目の面の右上に、いまの値から見た向きと変わったあとの値を出す。値が提案と同じか未入力なら出さない。
+    /// 条件の 4 つは、同じ高さと幅で 1 段に並び、選んでも、提案が出ても消えても動かない。
+    /// 提案は、変わる項目の単位の行の右端に、いまの値から見た向きと変わったあとの値を出す。値が提案と同じか未入力なら出さない。
     /// 反映できる項目がすべて提案と同じなら、反映のボタンを出さない。反映すると値がその値になって、反映のボタンと値の予告が消える。
     func testTimerSuggestion() throws {
         try launch(Sample.full)
@@ -1763,7 +1764,17 @@ final class BrewiaUITests: AppTestCase {
             let mark = element("\(label)の提案")
             XCTAssertEqual(value(mark), after, label)
             let cell = settled(button(label))
-            XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "\(label) の面の右上に出る")
+            XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "\(label) の数字の上の、右半分に出る")
+            XCTAssertEqual(cell.maxX - mark.frame.maxX, 8, accuracy: 1, "\(label) の面の右端に寄せる")
+        }
+        let cells = conditionLabels.map { settled(button($0)) }
+        for (index, cell) in cells.enumerated() {
+            XCTAssertEqual(cell.minY, cells[0].minY, accuracy: 0.1, "\(conditionLabels[index]) の上端がそろう")
+            XCTAssertEqual(cell.height, 80, accuracy: 0.5, "\(conditionLabels[index]) の高さ")
+            XCTAssertEqual(cell.width, cells[0].width, accuracy: 1, "\(conditionLabels[index]) の幅がそろう")
+        }
+        func assertSteady(_ moment: String, line: UInt = #line) {
+            for (label, cell) in zip(conditionLabels, cells) { assertSameFrame(settled(button(label), line: line), cell, "\(moment)、\(label) の面が動かない", line: line) }
         }
         XCTAssertFalse(element("豆量の提案").exists)
         XCTAssertFalse(element("湯量の提案").exists)
@@ -1774,6 +1785,7 @@ final class BrewiaUITests: AppTestCase {
         turn("湯温", by: -3)
         waitUntil("湯温 89 では上げる向き") { value(element("湯温の提案")) == "91 ℃ に上げる" }
         XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 91 ℃ に上げる、前回は酸っぱかった")
+        assertSteady("湯温を選んでも")
         turn("湯温", by: 2)
         waitUntil("湯温の提案だけが消え、挽き目の提案と反映のボタンは残る") {
             !element("湯温の提案").exists && element("挽き目の提案").exists && button("提案を反映").exists
@@ -1783,6 +1795,7 @@ final class BrewiaUITests: AppTestCase {
         turn("挽き目", by: -1)
         waitUntil("挽き目の提案と反映のボタンが消える") { !element("挽き目の提案").exists && !button("提案を反映").exists }
         assertSameFrame(button("開始").frame, start, "提案が消えても「開始」の位置と大きさが変わらない")
+        assertSteady("提案が消えても")
         turn("挽き目", by: 1)
         // 未入力の湯温は、選んだときに始まりの値（90 ℃）になる。
         select("湯温")
@@ -1792,6 +1805,7 @@ final class BrewiaUITests: AppTestCase {
             value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "91 度" && !dial("湯温").exists
                 && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
         }
+        assertSteady("反映しても")
         XCTAssertEqual(value(last), "酸味", "前回の味わいの印は、豆の面に残る")
         tap(x: last.frame.midX, y: last.frame.midY)
         waitUntil("印の上を押しても、豆の一覧が開く") { button("なし").isHittable }
