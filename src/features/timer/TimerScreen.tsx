@@ -52,7 +52,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
         <CellGroup shown={ready !== null || tasting !== null}>
           {/* 豆との間の線を、プリセットの行と一緒に出し入れする。 */}
           <View>
-            <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
+            <BeanChooser inline bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
               landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
             {presets.length > 0 && beanTip}
             <Fold>
@@ -79,7 +79,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           {/* ボタンの中では読まれないので、「反映」の場所に重ねる。 */}
           {spoken !== '' && (
             <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.button }} />
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.touch }} />
           )}
           {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
           <Fold style={!ready && !planned && overlaid}>
@@ -90,11 +90,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
               </View>
             ) : suggestion && (applicable || !planned) && (
               <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
-                {!flying && !!suggestion.planText && (
-                  <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
-                )}
-                <NextCup applicable={applicable && !flying} onApply={timer.apply} />
-                <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
+                <NextCup applicable={applicable && !flying} planText={suggestion.planText} onApply={timer.apply} tip={{ ref: tip, last: last ? pastTaste(last) : undefined }} />
               </View>
             )}
           </Fold>
