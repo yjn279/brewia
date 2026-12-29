@@ -178,14 +178,13 @@ export function timerSuggestion(state: ReadyState) {
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
   // 予定を合わせられないあいだは、提案を出さない。
   if (suggestion.plan && !plan.length) return null;
-  const planned = pour && plan.length > 0;
-  const planText = planned ? describePour(pour, plan, dialText) : '';
+  const planText = pour ? describePour(pour, plan, dialText) : '';
   const shown = conditionFields.flatMap(({ field, name, unit }) => {
     const delta = deltas[field];
     return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
   });
   if (suggestion.kind === 'keep' || !applied) shown.push(text);
-  if (planned) shown.push(describePour(pour, plan, spokenDial));
+  if (pour) shown.push(describePour(pour, plan, spokenDial));
   const spoken = shown.length ? `${shown.join('、')}、${basis}` : '';
   const applicable = Object.keys(pending).length > 0 || !!planText;
   return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };
