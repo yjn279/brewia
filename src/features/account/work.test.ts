@@ -8,7 +8,7 @@ jest.mock('@/components/haptic', () => ({ succeeded: jest.fn() }));
 jest.mock('./account', () => ({ currentAccount: jest.fn(), useAccount: jest.fn() }));
 
 const failure: [string, string] = ['ログアウトできませんでした', 'もう一度押してください。'];
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => { jest.resetAllMocks(); });
 
 describe('画面から始めた処理', () => {
   it('終えるまで、始めたときのアカウントを持ち、次の操作を受けない。終えると知らせ、また受ける', async () => {
