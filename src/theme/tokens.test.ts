@@ -23,9 +23,10 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
   it('文字と背景のコントラストが 4.5:1 以上ある', () => {
     const pairs = [
       [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
+      [colors.text, colors.surfacePressed], [colors.textMuted, colors.surfacePressed],
       [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
       [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent], [colors.text, colors.accentFaint], [colors.text, colors.faint],
-      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
+      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onDanger, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
@@ -49,7 +50,11 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
 
   it('押せる面と選んだ面を、色の差で見分けられる', () => {
     expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.1);
-    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(10);
+    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('投目のボタンの、注ぎ始めと注ぎ終わりを、色の差で見分けられる', () => {
+    expect(contrast(colors.primary, colors.accent)).toBeGreaterThanOrEqual(1.8);
   });
 });
 

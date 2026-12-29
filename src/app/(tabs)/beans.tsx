@@ -54,7 +54,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
             <CellRow>
               <SelectField label="生産国" empty="すべて" filters maxScale={maxScale} value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
                 options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
-              {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
+              {/* 深煎りの色は茶色の面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
               <SelectField label="焙煎度" empty="すべて" filters maxScale={maxScale} value={filter.roast}
                 options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
             </CellRow>

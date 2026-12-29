@@ -55,7 +55,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
   );
 }
 
-// 1 つの数字の面。押すと選ばれて濃い面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
+// 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
@@ -104,8 +104,8 @@ export function NumberCell({
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
-  const tone: TextTone = active ? 'onPrimary' : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
-  const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onPrimary' : 'selectedMuted';
+  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
+  const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const clock = variant === 'clock';
   const target = variant === 'target';
   const inTable = target || variant === 'number';
@@ -148,7 +148,7 @@ export function NumberCell({
               accessibilityLabel={label}
               allowFontScaling
               maxFontSizeMultiplier={theme.maxFontScale.figure}
-              selectionColor={theme.colors.onPrimary}
+              selectionColor={theme.colors[tone]}
               keyboardAppearance={theme.scheme}
               style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
             />

@@ -25,7 +25,7 @@ type ChoiceCellProps = {
   disabled?: boolean;
   // locked は選べないとき（計測中と、選べる値が 1 つもない絞り込みの欄）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
-  // clear があると、選んでいることを濃い面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
+  // clear があると、選んでいることを茶色の面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
   clear?: { label: string; onPress: () => void };
   // maxScale は、値の文字と印の拡大の上限を、本文の上限に代えて決めるとき。
   maxScale?: number;
@@ -118,7 +118,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
 }
 
 // 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
-// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は濃い面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、押せない「-」になる。
+// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は茶色の面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、押せない「-」になる。
 export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, maxScale, onChange, disabled }: {
   label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean; maxScale?: number;
   onChange: (value: Value | null) => void; disabled?: boolean;

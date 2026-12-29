@@ -26,7 +26,7 @@ export function CellRow({ children }: { children: ReactNode }) {
 // 値が写真から入ったままの欄の、読み上げのヒント。
 export const FROM_PHOTO = '写真から読み取った内容です';
 
-// 欄の面の上に出す名前。missing は埋める必要のある空の欄で、本文の色で太く出す。selected は濃い面の上のとき。fromPhoto は値が写真から入ったままの欄で、右にカメラの印を添える。
+// 欄の面の上に出す名前。missing は埋める必要のある空の欄で、本文の色で太く出す。selected は茶色の面の上のとき。fromPhoto は値が写真から入ったままの欄で、右にカメラの印を添える。
 export function FieldName({ label, missing = false, selected = false, fromPhoto = false }: { label: string; missing?: boolean; selected?: boolean; fromPhoto?: boolean }) {
   const theme = useTheme();
   const scale = useTextScale('caption');
@@ -53,7 +53,7 @@ export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolea
 }
 
 // 押しているあいだだけ面の色が変わる、押せる範囲。look は変わり方で、cell は面の色を濃くし、row は面のない一覧の行の後ろに左右へ少し広い面を出し、
-// none は変えない（選んでいる濃い面と、読むだけのとき）。
+// none は変えない（選んでいる茶色の面と、読むだけのとき）。
 export function SurfacePressable({ look, children, ...props }: Omit<PressableProps, 'children'> & { look: 'cell' | 'row' | 'none'; children?: ReactNode }) {
   return <Pressable {...props}>{({ pressed }) => <>{look !== 'none' && <PressedSurface pressed={pressed} look={look} />}{children}</>}</Pressable>;
 }

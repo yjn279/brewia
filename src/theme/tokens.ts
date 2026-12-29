@@ -1,36 +1,40 @@
 import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
-// 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
-// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 地はごくわずかに温かみのある灰色、面は白。暗い表示では、どちらも黒に近い灰色。
+// 面（surface）は押せるものだけが持つ。茶色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
-  background: '#FFFCF8',
+  background: '#F4F2F1',
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
-  surface: '#F4EDE3',
-  surfacePressed: '#E9DFD1',
-  text: '#2B1A11',
+  surface: '#FFFFFF',
+  surfacePressed: '#E6E1DE',
+  // separator は面の中の行を分ける線。
+  separator: '#E3DEDB',
+  text: '#231A16',
   // textMuted は名前と単位。
-  textMuted: '#746357',
-  primary: '#2B1A11',
-  onPrimary: '#FFF8F0',
-  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印。
-  selectedMuted: '#CDBCAE',
-  accent: '#AD4C18',
-  onAccent: '#FFF8F0',
+  textMuted: '#6B605A',
+  primary: '#4F2F1F',
+  onPrimary: '#FFFFFF',
+  // selectedMuted は、茶色の面（primary）の上の名前・単位・取り消しの印。
+  selectedMuted: '#D8C8BE',
+  accent: '#A5430E',
+  onAccent: '#FFFFFF',
   // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、これまでの味わいの、いちばんうすいます。
-  accentSurface: '#FAE8DB',
-  accentFaint: '#E5BFA4',
-  disabledSurface: '#EFE6DB',
-  disabledText: '#746357',
+  accentSurface: '#FBE9DF',
+  accentFaint: '#E3BCA4',
+  disabledSurface: '#E7E2DF',
+  disabledText: '#675C56',
   // tab は選んでいないタブ。
-  tab: '#968577',
+  tab: '#8A7F79',
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
-  tick: '#CCBDAE',
-  tickMajor: '#8D7B6D',
+  tick: '#C9C1BC',
+  tickMajor: '#857A74',
   // faint は、味わいの図の未記録の丸。
-  faint: '#DCCFC1',
-  danger: '#A3352B',
+  faint: '#D6CFCB',
+  danger: '#B3261E',
+  // onDanger は危険色の面の上の文字と印。
+  onDanger: '#FFFFFF',
   // onTip は吹き出しの文と閉じる印。
   tip: '#FFD25E',
   onTip: '#2B1A11',
@@ -42,25 +46,27 @@ const lightColors = {
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
 
 const darkColors: ThemeColors = {
-  background: '#15100C',
-  surface: '#2A2019',
-  surfacePressed: '#3A2D23',
-  text: '#F6ECE1',
-  textMuted: '#B7A698',
-  primary: '#F2E4D4',
-  onPrimary: '#24160E',
-  selectedMuted: '#6E5B4E',
-  accent: '#EC9A5E',
+  background: '#0F0E0D',
+  surface: '#1C1A19',
+  surfacePressed: '#322F2D',
+  separator: '#393533',
+  text: '#F5F1EF',
+  textMuted: '#ACA39E',
+  primary: '#8C5B3C',
+  onPrimary: '#FFFFFF',
+  selectedMuted: '#F5EEE9',
+  accent: '#F09A5C',
   onAccent: '#24130A',
-  accentSurface: '#3B2517',
+  accentSurface: '#3A2417',
   accentFaint: '#74503A',
-  disabledSurface: '#241B15',
-  disabledText: '#A89789',
-  tab: '#85766A',
-  tick: '#58493E',
-  tickMajor: '#9A897B',
-  faint: '#4B3D33',
-  danger: '#F0A08F',
+  disabledSurface: '#2A2726',
+  disabledText: '#A89F9A',
+  tab: '#857C77',
+  tick: '#554E4A',
+  tickMajor: '#968C87',
+  faint: '#4A4441',
+  danger: '#FF9A8B',
+  onDanger: '#2A0B07',
   tip: '#FFD25E',
   onTip: '#24160E',
   google: '#F2F2F2',
@@ -184,7 +190,7 @@ const shared = {
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
-  qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
+  qr: { side: 248, inset: 20, radius: 28, plate: '#FFFFFF', module: '#231A16' },
   // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸みと、根元を本体に沈める長さ、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
   // corner は、矢印の真ん中から本体の端までの、いちばん短い長さ。read は、文を読めるだけの長さ（ミリ秒）。
   tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2, root: 1 }, inset: 10, between: 10, from: 0.8, corner: 23, read: 3000 },
@@ -232,7 +238,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },
