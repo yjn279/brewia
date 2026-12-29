@@ -19,10 +19,10 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。
-    func launch(_ sample: String, tips: Bool = false) throws {
+    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。gear は、持っている道具の答えで、nil なら答えていない。
+    func launch(_ sample: String, tips: Bool = false, gear: Sample.Gear? = Sample.Gear()) throws {
         app.terminate()
-        try Sample.install(sample, tips: tips)
+        try Sample.install(sample, tips: tips, gear: gear)
         app.launch()
         waitUntil("起動の画像が消える") { app.buttons.firstMatch.exists }
     }
@@ -51,6 +51,9 @@ class AppTestCase: XCTestCase {
     func dial(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType != %d", label, XCUIElement.ElementType.button.rawValue)).firstMatch
     }
+
+    /// 持っている道具の切り替え。値は、オンなら 1、オフなら 0。
+    func toggle(_ label: String) -> XCUIElement { app.switches[label].firstMatch }
 
     func value(_ element: XCUIElement) -> String { element.value as? String ?? "" }
 

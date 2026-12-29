@@ -136,21 +136,34 @@ enum Sample {
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 
-    /// 吹き出しをすべて済んだことにする、データベースの外の置き場所（kv-store）の中身。
-    private static let noTips = """
+    /// 持っている道具の答え。
+    struct Gear {
+        var grinder = true
+        var thermometer = true
+    }
+
+    /// データベースの外の置き場所（kv-store）の表。
+    private static let storage = """
     CREATE TABLE storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);
-    INSERT INTO storage VALUES ('doneTips', json_array(
-      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
     PRAGMA user_version = 1;
     """
 
-    /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。アプリは止めておく。
-    static func install(_ sql: String, tips: Bool) throws {
+    /// 吹き出しをすべて済んだことにする、kv-store の中身。
+    private static let noTips = """
+    INSERT INTO storage VALUES ('doneTips', json_array(
+      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
+    """
+
+    /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか、gear は、持っている道具の答えで、nil なら答えていない。アプリは止めておく。
+    static func install(_ sql: String, tips: Bool, gear: Gear?) throws {
         let folder = file.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if !sql.isEmpty { try update(sql) }
-        if !tips { try update(noTips, in: folder.appendingPathComponent("ExpoSQLiteStorage")) }
+        var settings = storage
+        if !tips { settings += noTips }
+        if let gear { settings += #"INSERT INTO storage VALUES ('gear', '{"grinder":\#(gear.grinder),"thermometer":\#(gear.thermometer)}');"# }
+        try update(settings, in: folder.appendingPathComponent("ExpoSQLiteStorage"))
     }
 
     /// いまのデータベースに sql を流す。アプリは止めておく。

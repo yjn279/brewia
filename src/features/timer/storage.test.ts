@@ -1,16 +1,17 @@
 import { createRepository, type Repository } from '@/db/repository';
 import { createTestDb } from '@/db/testing';
 import { SELF_ID } from '@/domain/people';
-import type { TimerSession } from '@/domain/types';
+import type { Gear, TimerSession } from '@/domain/types';
+import { ALL_GEAR } from '@/logic/defaults';
 import { FIRST_POUR } from '@/logic/pours';
 import { advanceSession, applySuggestion, completedBrew, plannedPours, restoreTimer, sessionPlan, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
-let repository: Repository;
+let repository: Repository & { loadGear: () => Promise<Gear> };
 let session: TimerSession;
 beforeEach(async () => {
-  repository = createRepository(await createTestDb());
+  repository = Object.assign(createRepository(await createTestDb()), { loadGear: async () => ALL_GEAR });
   const bean = await repository.createBean({ name: '豆', roaster: '焙煎所', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '' });
   session = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, beanId: bean.id, startedAt: 1000, pours: [FIRST_POUR], preset: null };
 });

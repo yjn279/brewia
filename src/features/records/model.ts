@@ -1,8 +1,8 @@
 import { countryOf } from '@/domain/choices';
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewEdit, NewBrew, Pour, Preset } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, Gear, NewBrew, Pour, Preset } from '@/domain/types';
 import { datesOf } from '@/logic/dates';
-import { defaultBeanId, defaultConditions, selectedPreset } from '@/logic/defaults';
+import { defaultBeanId, defaultConditions, presetConditions } from '@/logic/defaults';
 import { pourIssue, type PourField, type PourIssue } from '@/logic/pours';
 import { conditionFields, spokenWeights } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
@@ -14,9 +14,9 @@ import { isWaiting, liveInvites } from './invite';
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
 // 記録の一覧の「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
-export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], presets: readonly Preset[], startedAt: number): NewBrew {
+export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], presets: readonly Preset[], gear: Gear, startedAt: number): NewBrew {
   const beanId = defaultBeanId(beans, brews);
-  return { ...defaultConditions(brews, beanId, selectedPreset(presets)), beanId, startedAt, durationSec: null, pours: [], notes: '' };
+  return { ...defaultConditions(brews, beanId, presetConditions(presets, gear)), beanId, startedAt, durationSec: null, pours: [], notes: '' };
 }
 
 // 総抽出時間の表示「m:ss」と読み上げ。計っていない（null）ときは表示「-」、読み上げ「未計測」。

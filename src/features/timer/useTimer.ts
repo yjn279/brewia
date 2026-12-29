@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
@@ -6,12 +6,16 @@ import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
+import { loadGear, useGear } from '@/components/gear';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
 import { usePageLoad } from '@/components/usePageLoad';
 import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
+
+// タイマーが読み書きする、端末の中のデータ。
+const storage = { ...db, loadGear };
 
 export function useTimer() {
   const [state, setState] = useState<TimerState>({ status: 'loading' });
@@ -47,12 +51,15 @@ export function useTimer() {
     });
   }, [enqueue, update]);
   const refresh = useCallback(() => load(async () => {
-    const snapshot = await readTimer(db);
+    const snapshot = await readTimer(storage);
     await loadTips(knownTips(snapshot));
     return restoreTimer(snapshot, current.current);
   }), [load]);
 
   usePageLoad(refresh);
+  // 道具の答えが、用意のもとにした答えから替わったら読み直す。
+  const gear = useGear();
+  useEffect(() => { if (current.current.status === 'ready' && current.current.gear !== gear) refresh(); }, [gear, refresh]);
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 
@@ -136,9 +143,9 @@ export function useTimer() {
     catch (cause) { failed('終了時刻が開始時刻より前です', '端末の日時を確認してください。', cause); return; }
     update(ended);
     enqueue(async () => {
-      const brew = await finishTimer(db, ended.session, ended.endedAt);
+      const brew = await finishTimer(storage, ended.session, ended.endedAt);
       // 同じ画面のまま、保存した抽出の内容を直す抽出の確定にする。読み込めなければ「保存を再試行」で読み直す（抽出は開始時刻で見つかり、二重に保存しない）。
-      const { beans, brews, people } = await readTimer(db);
+      const { beans, brews, people } = await readTimer(storage);
       update({ status: 'finished', beans, brews, bean: ended.bean, brew, people, session: ended.session });
       finishTip('finish');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
@@ -152,18 +159,18 @@ export function useTimer() {
   const abandon = () => enqueue(async () => {
     const value = current.current;
     if (value.status !== 'running') return;
-    update(await abandonTimer(db, value));
+    update(await abandonTimer(storage, value));
     AccessibilityInfo.announceForAccessibility('計測をやめました');
   }, (cause) => failed('計測をやめられませんでした', 'もう一度押してください。', cause));
   // 終了を取り消して、「終了」を押す直前の計測中に戻す。
   const resume = () => enqueue(async () => {
     const value = current.current;
     if (value.status !== 'running' && value.status !== 'finished') return;
-    update(await resumeTimer(db, value));
+    update(await resumeTimer(storage, value));
   }, (cause) => failed('計測に戻れませんでした', 'もう一度押してください。', cause));
   // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
-    if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
+    if (current.current.status === 'finished') load(() => nextTimer(storage, current.current));
   };
   return { state, busy, loadFailed, refresh, edit, selectBean, reloadBeans, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
 }

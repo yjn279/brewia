@@ -1,4 +1,5 @@
-import type { BrewConditions } from '@/domain/types';
+import type { BrewConditions, Gear } from '@/domain/types';
+import { isUsable } from '@/logic/defaults';
 
 export type ConditionField = keyof BrewConditions;
 
@@ -9,6 +10,10 @@ export const conditionFields: readonly { field: ConditionField; name: string; un
   { field: 'grind', name: '挽き目', unit: 'クリック', hint: '数が小さいほど細かい' },
   { field: 'waterTemp', name: '湯温', unit: '℃' },
 ];
+
+// 画面に出す項目。持っていない道具の項目は、値があるときと、その画面で値を消したとき（cleared）だけ出す。
+export const shownFields = (conditions: BrewConditions, gear: Gear, cleared: readonly ConditionField[]) =>
+  conditionFields.filter(({ field }) => isUsable(field, gear) || conditions[field] !== null || cleared.includes(field));
 
 // 重さ（g）を、一覧の行と読み上げで示す文字。未入力は「-」と「未設定」。
 export const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);

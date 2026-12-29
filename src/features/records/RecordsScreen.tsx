@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { beanRow, Blank, Button, CellGroup, CountryMark, Header, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter, usePageLoad } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
+import { currentGear } from '@/components/gear';
 import { finishTip } from '@/components/tips';
 import { createBrew, listBeans, listBrews, listPresets } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
@@ -81,7 +82,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     setAdding(true);
     try {
       const [beans, brews, presets] = await Promise.all([listBeans(), listBrews(), listPresets()]);
-      const brew = await createBrew(laterBrew(beans, brews, presets, Date.now()));
+      const brew = await createBrew(laterBrew(beans, brews, presets, currentGear(), Date.now()));
       markAdded(brew.id);
       reset();
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });

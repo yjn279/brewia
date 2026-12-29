@@ -1809,6 +1809,57 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("目安を使う").exists)
     }
 
+    /// 持っていない道具の数字は、値がなければ出さず、残りが同じ幅で並ぶ。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。
+    /// マイページで道具をオンにすると、タイマーに出る。
+    func testWithoutGear() throws {
+        func assertShown(_ shown: [String], line: UInt = #line) {
+            waitUntil("条件が \(shown) だけになる", line: line) { conditionLabels.filter { element($0).exists } == shown }
+            let frames = shown.map { settled(element($0), line: line) }
+            for frame in frames {
+                XCTAssertEqual(frame.width, frames[0].width, accuracy: 1, "同じ幅", line: line)
+                XCTAssertEqual(frame.minY, frames[0].minY, accuracy: 1, "同じ段", line: line)
+            }
+            XCTAssertEqual(frames.map(\.width).reduce(0, +), app.frame.width - 40, accuracy: 1, "面の幅を分け合う", line: line)
+        }
+        let basic = ["豆量", "湯量"]
+        try launch(Sample.empty, gear: Sample.Gear(grinder: false, thermometer: false))
+        settled(button("開始"))
+        assertShown(basic)
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        assertShown(basic)
+        tap("終了して保存")
+        settled(button("確定"))
+        assertShown(basic)
+        try launch(Sample.full, gear: Sample.Gear(grinder: false, thermometer: false))
+        settled(button("開始"))
+        assertShown(conditionLabels)
+        openRecord("イルガチェフェ")
+        clear("挽き目")
+        assertShown(conditionLabels)
+        XCTAssertEqual(value(button("挽き目")), "未設定")
+        tap("確定")
+        settled(button("記録を追加"))
+        openRecord("イルガチェフェ")
+        reveal(button("湯温"))
+        assertShown(["豆量", "湯量", "湯温"])
+        tap("戻る")
+        openTimer()
+        assertShown(["豆量", "湯量", "湯温"])
+        openMyPage()
+        reveal(toggle("ミル"))
+        XCTAssertEqual(["ミル", "温度計か、温度を決められるケトル"].map { value(toggle($0)) }, ["0", "0"])
+        toggle("ミル").tap()
+        waitUntil("ミルがオンになる") { value(toggle("ミル")) == "1" }
+        openTimer()
+        assertShown(conditionLabels)
+        app.terminate()
+        app.launch()
+        openMyPage()
+        XCTAssertEqual(value(toggle("ミル")), "1", "開き直しても残る")
+    }
+
     /// 未入力の数字を順に押すと、ダイヤルを出したまま、それぞれ始まりの値が入る。未入力に戻すと「-」になり、ダイヤルが閉じる。
     func testConditionsInSequence() throws {
         try launch(Sample.empty)
@@ -1896,13 +1947,14 @@ final class BrewiaUITests: AppTestCase {
         }
         let support = [heading("サポート"), button("使い方"), button("お問い合わせ")]
         let about = [heading("このアプリについて"), button("プライバシーポリシー"), button("ライセンス"), element(containing: "バージョン ")]
+        let gear = [heading("道具"), toggle("ミル"), toggle("温度計か、温度を決められるケトル")]
         let signIn = [heading("アカウント"), button("Appleで続ける"), button("Google で続ける")]
         try launch(Sample.full)
         openMyPage()
-        assertOrder([heading("自分"), field("自分の名前"), element("これまでの味わい")] + signIn + [heading("ゲスト"), button("はるか")] + support + about)
+        assertOrder([heading("自分"), field("自分の名前"), element("これまでの味わい")] + gear + signIn + [heading("ゲスト"), button("はるか")] + support + about)
         try launch(Sample.empty)
         openMyPage()
-        assertOrder([heading("自分"), field("自分の名前")] + signIn + support + about)
+        assertOrder([heading("自分"), field("自分の名前")] + gear + signIn + support + about)
         XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'バージョン'")).firstMatch.exists, "版の番号は押せない")
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -2128,6 +2180,7 @@ final class BrewiaUITests: AppTestCase {
         openMyPage()
         waitForSignedOut()
         XCTAssertEqual(server.synced, 0)
+        reveal(heading("アカウント"))
         let title = settled(heading("アカウント"))
         logIn()
         XCTAssertEqual(account.frame.minY - heading("アカウント").frame.minY, title.height + 8, accuracy: 1, "見出しのすぐ下で、ボタンが行に替わる")
@@ -3501,6 +3554,7 @@ final class BrewiaUITests: AppTestCase {
                 shot("account-\(name)-\(look)")
             }
             openMyPage()
+            reveal(button("Google で続ける"))
             capture("out", showing: button("Google で続ける"))
             let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
             XCTAssertEqual(apple.width, google.width, "2 つのボタンは同じ幅")

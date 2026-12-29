@@ -7,6 +7,7 @@ export { Icon, IconButton, Spinner } from './Icon';
 export { CellGroup, CellRow, Divider, SurfaceAppears } from './Cell';
 export { NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
+export { GearSwitches } from './GearSwitches';
 export { PourTable } from './PourTable';
 export { TextField } from './TextField';
 export { ChoiceCell, OptionList, SelectField } from './SelectField';

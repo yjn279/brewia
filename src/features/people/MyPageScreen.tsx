@@ -2,13 +2,14 @@ import { useCallback, useState } from 'react';
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
+import { AppText, Blank, Button, CellGroup, GearSwitches, Header, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
 import { failed } from '@/components/dialog';
+import { saveGear, useGearAnswer } from '@/components/gear';
 import { describeHistory } from '@/components/taste';
 import { resetTips } from '@/components/tips';
 import { listPeople } from '@/db';
 import { personOf, SELF_ID } from '@/domain/people';
-import type { Person } from '@/domain/types';
+import type { Gear, Person } from '@/domain/types';
 import { AccountPart } from '@/features/account/AccountPart';
 import { SITE_URL } from '@/server';
 import { useTheme } from '@/theme';
@@ -19,7 +20,7 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// マイページ。自分の名前とこれまでの味わい、アカウント、ゲスト、サポート、このアプリについてを、見出しで分けた一覧にする。
+// マイページ。自分の名前とこれまでの味わい、道具、アカウント、ゲスト、サポート、このアプリについてを、見出しで分けた一覧にする。
 export default function MyPageScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -57,6 +58,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
         <PersonName id={SELF_ID} people={people} reload={reload} />
         <PersonTastes counts={personOf(people, SELF_ID).counts} />
       </Section>
+      <GearPart />
       <AccountPart />
       {guests.length > 0 && (
         <Section title="ゲスト">
@@ -83,6 +85,25 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
       </Section>
     </View>
   );
+}
+
+// 持っている道具。切り替えると、すぐに残す。残せなければ元に戻る。端末の答えを読めるまでは出さない。
+function GearPart() {
+  const gear = useGearAnswer();
+  // 残し終えるまで出しておく、切り替えたあとの答え。
+  const [pending, setPending] = useState<Gear | null>(null);
+  if (!gear) return null;
+  const change = async (next: Gear) => {
+    setPending(next);
+    try {
+      await saveGear(next);
+    } catch (cause) {
+      failed('道具を変えられませんでした', 'もう一度切り替えてください。', cause);
+    } finally {
+      setPending((current) => (current === next ? null : current));
+    }
+  };
+  return <Section title="道具"><GearSwitches gear={pending ?? gear} onChange={(next) => { void change(next); }} /></Section>;
 }
 
 // 公開ページの path を、ブラウザで開く行。
