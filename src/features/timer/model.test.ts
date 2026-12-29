@@ -210,39 +210,31 @@ describe('プリセット', () => {
   };
   const picked = (state: ReadyState) => state.presets.filter(({ selected }) => selected).map(({ id }) => id);
 
-  it('選び続けている予定を基準にする。反映してもプリセットは変わらず、同じものを選ぶと元に戻る', () => {
+  it('選んでいる間の提案は条件だけを変え、淹れる予定はプリセットの予定を湯量に合わせる', () => {
     const selected = preset(1, { selected: true });
-    const state = ready({ presets: [selected], brews: [brew(1, 1, { tastes: own(0, 1) })] });
+    const latest = brew(1, 1, { waterWeight: 250, grind: 30, tastes: own(1, 0), pours });
     expect(firstCup(ready({ brews: [], presets: [selected] }))).toBeNull();
-    expect(timerSuggestion(state)?.planText).toBe('1 投目を 65 g に増やし、3 投目を減らします');
-    const applied = applySuggestion(state);
-    expect(plannedPours(applied).map((p) => p.water)).toEqual([65, 155, 250]);
-    expect(selected.pours).toEqual(pours);
-    const running = startSession(applied, 0);
-    expect(running.preset?.pours).toEqual(pours);
-    expect(sessionPlan(running)).toEqual(plannedPours(applied));
-    expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: 65 }]);
-    const reread = (presets: Preset[]) => prepareTimer({ ...applied, presets }, applied.bean, applied);
-    expect(plannedPours(reread([{ ...selected, name: '新しい名前' }]))).toEqual(plannedPours(applied));
-    expect(plannedPours(reread([{ ...selected, pours: pours.slice(0, 2) }]))).toEqual(pours.slice(0, 2));
-    expect(plannedPours(reread([]))).toEqual([]);
-    expect(plannedPours(choose(applied, 1))).toEqual(pours);
-    expect(plannedPours(choose(applied, null))).toEqual([]);
-  });
-  it('丸めで最後の累計が総湯量と一致しても、元のプリセットが不完全なら注湯を提案しない', () => {
-    const selected = preset(1, { selected: true, pours: [{ start: 0, end: 100, water: 249 }] });
-    const latest = brew(1, 1, { waterWeight: 200, tastes: own(1, 0), pours: [{ start: 0, end: 100, water: 200 }] });
+    // 選んでいなければ、同じ抽出から注ぎ方の変更を提案する。
+    expect(timerSuggestion(ready({ presets: [], brews: [latest] }))?.planText).not.toBe('');
     const state = ready({ presets: [selected], brews: [latest] });
-    expect(plannedPours(state)).toEqual([{ start: 0, end: 100, water: 200 }]);
-    expect(state.suggestion?.kind).toBe('adjust');
-    expect(state.suggestion?.plan).toBeUndefined();
-    expect(applySuggestion(state).suggestedPours).toBeUndefined();
+    expect(timerSuggestion(state)).toMatchObject({ planText: '', plan: undefined, spoken: '湯量を 255 g に上げる、前回は濃かった' });
+    const applied = applySuggestion(state);
+    expect(applied.conditions.waterWeight).toBe(255);
+    expect(applied.suggestedPours).toBeUndefined();
+    expect(plannedPours(applied).map((p) => p.water)).toEqual([60, 155, 255]);
+    const running = startSession(applied, 0);
+    expect(sessionPlan(running)).toEqual(plannedPours(applied));
+    expect(completedBrew(running, 10_000).pours).toEqual([{ start: 0, end: 10, water: 60 }]);
+    expect(selected.pours).toEqual(pours);
   });
-  it('選択中の 4:6 を前回の 192 g に合わせても、前 2 投の中で調整する', () => {
-    const five = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
-    const state = ready({ presets: [preset(1, { selected: true, pours: five })], brews: [brew(1, 1, { waterWeight: 192, tastes: own(0, 1) })] });
-    expect(plannedPours(state).map((p) => p.water)).toEqual([38, 77, 115, 154, 192]);
-    expect(plannedPours(applySuggestion(state)).map((p) => p.water)).toEqual([43, 77, 115, 154, 192]);
+  it('反映した予定は、プリセットが選ばれた状態を読み直すと外れる', () => {
+    const free = ready({ presets: [], brews: [brew(1, 1, { waterWeight: 250, tastes: own(1, 0), pours })] });
+    const applied = applySuggestion(free);
+    expect(applied.suggestedPours).toBeDefined();
+    expect(prepareTimer({ ...applied, presets: [] }, applied.bean, applied).suggestedPours).toEqual(applied.suggestedPours);
+    const chosen = prepareTimer({ ...applied, presets: [preset(1, { selected: true })] }, applied.bean, applied);
+    expect(chosen.suggestedPours).toBeUndefined();
+    expect(plannedPours(chosen)).toEqual(pours);
   });
   it('選ぶと、条件がプリセットの値になり、出ていた提案は済んだことになる。未入力の数字はいまの値を残す', () => {
     const state = ready();

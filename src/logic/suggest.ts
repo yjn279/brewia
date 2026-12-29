@@ -4,7 +4,7 @@ import { brewsOfBean } from './defaults';
 import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
-import { effects, learn, type Sample } from './suggestModel';
+import { learn, type Sample } from './suggestModel';
 
 export type Suggestion = {
   /** adjust: 1 か所だけ変える案 / keep: この条件を続ける */
@@ -72,7 +72,7 @@ function describe(field: MoveField, delta: number): string {
   }
 }
 
-/** 次に試す案。前回の条件と次の注ぎ方の予定から、1 か所だけ変える。plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、変えなければもとの注ぎ方。 */
+/** 次に試す案。前回の条件と注ぎ方から、1 か所だけ変える。plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、予定がなければ前回の注ぎ方。 */
 type Candidate = { conditions: BrewConditions; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
 
 /** 値のある項目を 1 つだけ、一段下か一段上にした条件。 */
@@ -89,8 +89,9 @@ function neighbors(base: BrewConditions): BrewConditions[] {
   }).filter(({ beanWeight, waterWeight }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
 }
 
-function candidates(base: BrewConditions, curve: PourCurve | null): Candidate[] {
-  if (!curve) return neighbors(base).map((conditions) => ({ conditions, curve }));
+function candidates(base: BrewConditions, curve: PourCurve | null, presetSelected: boolean): Candidate[] {
+  // プリセットを選んでいれば注ぎ方はプリセットのとおりなので、条件だけを変える。注ぎ方がわからないときも同じ。
+  if (!curve || presetSelected) return neighbors(base).map((conditions) => ({ conditions, curve }));
   const planned = (conditions: BrewConditions, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange): Candidate[] => {
     // 折れ線があるので、湯量は入力済み。
     const grams = conditions.waterWeight!;
@@ -110,27 +111,19 @@ function candidates(base: BrewConditions, curve: PourCurve | null): Candidate[] 
 
 /**
  * 前回が外れていれば好みに近づく案、ちょうどよければ試して分かることが多い案。変える手間と、豆と湯の量を変える負担に見合わなければ null。
- * 見込みは、前回に実際に淹れた条件と注ぎ方からの差で計算する。注ぎ方を比べられなければ、差はないものとする。
- * 前回が外れていたら、前回の淹れ方をほぼ繰り返す案（前回との差が、次の予定と前回の差の半分に満たない案）は選ばない。
+ * 見込みが同点なら、候補の並びで先の案にする。
  */
-function bestCandidate(history: Sample[], taste: Taste, base: BrewConditions, curve: PourCurve | null): Candidate | null {
-  const missed = taste.strength !== 0 || taste.bias !== 0;
-  const evaluate = learn(history, !missed);
+function bestCandidate(history: Sample[], taste: Taste, base: BrewConditions, presetSelected: boolean): Candidate | null {
+  const evaluate = learn(history, taste.strength === 0 && taste.bias === 0);
   const latest = history[history.length - 1];
-  const start = { ...base, curve };
-  const comparable = curve && latest.curve?.segments.length === curve.segments.length;
-  const from = comparable ? { ...base, curve: latest.curve } : start;
-  const distance = (recipe: typeof start) => Math.max(...effects(from, recipe).map(Math.abs));
-  const repeatLimit = missed ? distance(start) / 2 : 0;
   let best: Candidate | null = null;
-  let score = evaluate(start, from);
-  for (const candidate of candidates(base, curve)) {
+  let score = evaluate(latest);
+  for (const candidate of candidates(base, latest.curve, presetSelected)) {
     const { conditions } = candidate;
-    const recipe = { ...conditions, curve: candidate.curve };
-    if (distance(recipe) < repeatLimit) continue;
     const burden = 0.1 + (conditions.beanWeight !== base.beanWeight ? 0.4 : 0) + (conditions.waterWeight !== base.waterWeight ? 0.2 : 0);
-    const next = evaluate(recipe, from) + burden;
-    if (next < score) {
+    const next = evaluate({ ...conditions, curve: candidate.curve }) + burden;
+    // 計算の丸め誤差ほどの差は、同点とする。
+    if (next < score - 1e-9) {
       best = candidate;
       score = next;
     }
@@ -144,8 +137,8 @@ export function describePour(pour: PourChange, plan: readonly Pour[], time: type
   return `1 投目を ${plan[0].water} g に${pour.more ? '増やし' : '減らし'}、${pour.to} 投目を${pour.more ? '減らします' : '増やします'}`;
 }
 
-/** 同じ豆の全員の評価から学び、本人の好みに近づける。本人の前回の評価がなければ null。指定の予定があれば次回の注湯の基準に使う。 */
-export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
+/** 同じ豆の全員の評価から学び、本人の好みに近づける。本人の前回の評価がなければ null。プリセットを選んでいれば、注ぎ方は変えない。 */
+export function suggestNext(brews: readonly Brew[], beanId: number | null, presetSelected = false): Suggestion | null {
   // 同じ時刻の抽出が並んでいても、前回の抽出（latestBrew と同じく、一覧で先のもの）が最後に来る。
   const own = brewsOfBean(brews, beanId).reverse().sort((a, b) => a.startedAt - b.startedAt);
   const latest = own.at(-1);
@@ -155,7 +148,7 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
   const base = { beanWeight, waterWeight, grind, waterTemp };
   const basis = `前回は${pastTaste(taste)}`;
   const history = own.filter((b) => b.tastes.length > 0).map((b) => ({ ...b, curve: pourCurve(b.pours, b.waterWeight) }));
-  const best = bestCandidate(history, taste, base, pourCurve(pours ?? latest.pours, waterWeight));
+  const best = bestCandidate(history, taste, base, presetSelected);
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
     const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;

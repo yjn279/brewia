@@ -45,7 +45,7 @@ const observed = (rating: number, predicted: number) =>
  * 1 つのカップの全員の評価は、そのカップを反映する前の予測をもとに読み取るので、並び順によらない。
  * 前回と入力の有無や投数が違う実績は使わない。
  * 評価のばらつきから、熱くすると薄く酸っぱくなるような逆の効果を見込まないよう、学んだ影響は初めの向きを越えたら 0 とみなす。初めが 0 の影響は両方の向きを学ぶ。
- * 返す関数は、前回の条件 from から candidate に変えたときの、自分の好みからのずれの見込み。exploring なら、そこから予測の分散を引き、試して分かることが多い案ほど小さくする。
+ * 返す関数は、前回（history の最後）の条件と注ぎ方を candidate に変えたときの、自分の好みからのずれの見込み。exploring なら、そこから予測の分散を引き、試して分かることが多い案ほど小さくする。
  */
 export function learn(history: Sample[], exploring: boolean) {
   const latest = history[history.length - 1];
@@ -82,8 +82,8 @@ export function learn(history: Sample[], exploring: boolean) {
     mean[axis] = mean[axis].map((v, j) => j < size && v * prior[axis][j] < 0 ? 0 : v);
   }
 
-  return (candidate: Recipe, from: Recipe) => {
-    const x = withTaste(effects(from, candidate), SELF_ID);
+  return (candidate: Recipe) => {
+    const x = withTaste(effects(latest, candidate), SELF_ID);
     const loss = dot(mean.strength, x) ** 2 + dot(mean.bias, x) ** 2;
     return exploring ? loss - dot(x, covariance.map((row) => dot(row, x))) : loss;
   };

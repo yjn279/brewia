@@ -42,22 +42,11 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
 }
 
-// 反映済みの予定は、もとにしたプリセットの配分・時刻や前回の実績が変わったら外す。
-const planKey = (preset: Preset | null, source?: Brew) =>
-  JSON.stringify([preset?.id, preset?.waterWeight, preset?.pours ?? source?.pours]);
-
-// 丸めで不完全な予定が総湯量に届いても、注湯の提案には使わない。前回の実績を使うのは未選択のときだけ。
-function suggestionPours(preset: Preset | null, source?: Brew) {
-  if (!preset || !source) return undefined;
-  if (!pourCurve(preset.pours, preset.waterWeight)) return [];
-  return planPours(preset.pours, preset.waterWeight, source.waterWeight);
-}
-
 // 条件が、選んだ豆の初期値から書き換わっているか。
 const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => JSON.stringify(conditions) !== JSON.stringify(defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
 
 // 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
-// 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらに予定のもとが同じあいだだけ残す。
+// 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
 export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const beanId = beanIdOf(bean);
   const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
@@ -67,11 +56,11 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   const kept = same && (unchanged || isEdited(same)) ? same : null;
   const preset = selectedPreset(presets);
   const dismissed = unchanged && same.dismissed && JSON.stringify(previousTaste(same.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
-  const keepPlan = dismissed && planKey(preset, source) === planKey(selectedPreset(same.presets), previousBrew(same));
+  const keepPlan = dismissed && !preset && JSON.stringify(source?.pours) === JSON.stringify(previousBrew(same)?.pours);
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
-    suggestion: dismissed ? null : suggestNext(brews, beanId, suggestionPours(preset, source)), dismissed,
+    suggestion: dismissed ? null : suggestNext(brews, beanId, preset !== null), dismissed,
     suggestedPours: keepPlan ? same.suggestedPours : undefined,
   };
 }
