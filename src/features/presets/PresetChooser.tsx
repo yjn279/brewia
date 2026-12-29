@@ -21,7 +21,7 @@ type ChoosePreset = {
 // プリセットの面。生産国の国旗と、選んでいるプリセット preset の名前（なければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。locked は選び直せない間。
 export function PresetChooser({ preset, locked, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country'> | null; locked: boolean }) {
   return (
-    <ChoiceCell label="プリセット" name="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
+    <ChoiceCell inline label="プリセット" name="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
       disabled={choice.busy} locked={locked} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       {preset?.country && <CountryFlag country={preset.country} />}
       <AppText variant="label" oneLine name maxLines={2}>{preset?.name ?? '-'}</AppText>

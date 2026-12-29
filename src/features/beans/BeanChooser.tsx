@@ -18,14 +18,14 @@ type ChooseBean = {
 };
 
 // 使う豆の面。生産国の国旗と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
-// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
-export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
-  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean;
+// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。inline は名前と値を 1 行に並べる低い面で、locked は選び直せない間。
+export function BeanChooser({ previous, landing, inline, disabled, locked, ...choice }: ChooseBean & {
+  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; inline?: boolean; disabled?: boolean; locked?: boolean;
 }) {
   const theme = useTheme();
   const { bean } = choice;
   return (
-    <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+    <ChoiceCell inline={inline} label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
       trailing={previous !== undefined && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
           style={{ marginLeft: theme.space.sm }}>

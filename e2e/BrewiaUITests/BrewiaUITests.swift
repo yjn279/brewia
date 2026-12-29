@@ -338,8 +338,8 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(clock.frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
             for label in ["使う豆"] + conditionLabels + (1...number).map({ "\($0) 投目" }) {
                 let frame = element(label).frame
-                // 面の上下の余白を除いた、文字のある範囲。使う豆は名前と値の 2 行、条件は名前と単位と値の 3 行。
-                XCTAssertTrue(frame.midY - (label == "使う豆" ? 22 : conditionLabels.contains(label) ? 36 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
+                // 面の上下の余白を除いた、文字のある範囲。条件は名前と単位と値の 3 行。
+                XCTAssertTrue(frame.midY - (conditionLabels.contains(label) ? 36 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
             }
             tap("\(number) 投目の注ぎ終わり")
         }
@@ -2557,16 +2557,36 @@ final class BrewiaUITests: AppTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["\(number) 投目", "\(number) 投目の予定"])).firstMatch
     }
 
-    /// 5 投のプリセットで計測し、最後の投目を注ぎ終えるまで、どの操作のあとも、5 行の位置と大きさが変わらない。
+    /// 5 投のプリセットは、注ぎ方の提案と「反映」が出ている用意でも、反映したあとの用意でも、計測中でも、本文を送らずに 5 行の全体が見える。幅 375 pt・高さ 667 pt の画面でも同じ。
+    /// 最後の投目を注ぎ終えるまで、どの操作のあとも、5 行の位置と大きさが変わらない。
     func testFivePours() throws {
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
-        try Sample.update(Sample.fivePours)
+        try Sample.update(Sample.fivePours + Sample.rated(strength: 0, bias: 1))
         app.launch()
-        settled(element("5 投目の予定"))
+        /// 本文が送られておらず、5 行が上端の行と下の帯の間にある。時計の枠は、安全な範囲の上端から始まる、上端の行と同じ高さ。
+        func assertFits(_ moment: String, above footer: XCUIElement, line: UInt = #line) {
+            let band = settled(footer, line: line).minY - 12
+            let clock = settled(element(containing: "経過時間"), line: line)
+            XCTAssertEqual(clock.height, 60, accuracy: 1, "\(moment)、時計が上端の行と同じ高さ", line: line)
+            XCTAssertEqual(settled(element("使う豆"), line: line).minY, clock.maxY + 12, accuracy: 1, "\(moment)、本文が送られていない", line: line)
+            for number in 1...5 {
+                let row = settled(pourRow(number), line: line)
+                XCTAssertTrue(row.minY >= clock.maxY && row.maxY <= band, "\(moment)、\(number) 投目の全体が見える: \(row)", line: line)
+            }
+            XCTAssertLessThanOrEqual(pourRow(5).frame.maxY - clock.minY, 567, "\(moment)、高さ 667 pt の画面に収まる", line: line)
+        }
+        settled(button("提案を反映"))
+        XCTAssertTrue(value(element("次の一杯")).contains("注ぎ終わりを 3 分 40 秒 に遅らせます"), value(element("次の一杯")))
+        assertFits("提案の出ている用意で", above: button("開始"))
+        shot("five-pours-suggested")
+        tap(button("提案を反映"))
+        waitUntil("反映のボタンが消える") { !button("提案を反映").exists }
+        assertFits("反映した用意で", above: button("開始"))
         tap("開始")
-        settled(button("1 投目の注ぎ終わり"))
+        assertFits("計測を始めても", above: button("1 投目の注ぎ終わり"))
+        shot("five-pours-running")
         let rows = (1...5).map { settled(pourRow($0)) }
         func assertSteady(_ moment: String, line: UInt = #line) {
             for (index, row) in rows.enumerated() {
@@ -2578,10 +2598,12 @@ final class BrewiaUITests: AppTestCase {
                 tap("\(number) 投目の注ぎ始め")
                 settled(button("\(number) 投目の注ぎ終わり"))
                 assertSteady("\(number) 投目を注ぎ始めても")
+                assertFits("\(number) 投目を注ぎ始めても", above: button("\(number) 投目の注ぎ終わり"))
             }
             tap("\(number) 投目の注ぎ終わり")
             settled(button("\(number + 1) 投目の注ぎ始め"))
             assertSteady("\(number) 投目を注ぎ終えても")
+            assertFits("\(number) 投目を注ぎ終えても", above: button("\(number + 1) 投目の注ぎ始め"))
         }
     }
 
