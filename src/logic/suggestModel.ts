@@ -19,7 +19,7 @@ function difference(a: number | null, b: number | null, unit?: number) {
 }
 
 /** from から to への違いを、5 つの影響の単位で表す。比べられない項目は NaN。 */
-export function effects(from: Recipe, to: Recipe): number[] {
+function effects(from: Recipe, to: Recipe): number[] {
   return [
     difference(from.grind, to.grind),
     difference(from.waterTemp, to.waterTemp),
@@ -41,7 +41,7 @@ const observed = (rating: number, predicted: number) =>
 /**
  * 味を「各条件の影響（全員に共通）× 前回の条件からの違い + その人が感じる前回の条件での味（人ごとに 1 つ）」で表す線形モデルを、全員の評価で逐次ベイズ更新する。
  * 評価の分散は 0.5、影響の事前分散は 1/4。前回の条件での味の事前分散は 4、人どうしの共分散はその半分。
- * 豆は日がたつと味が変わり、人の舌も変わるので、味の分散は一杯ごとに 0.25、共分散はその半分を増やし、新しい評価を重く見る。
+ * 豆は日がたつと味が変わり、人の舌も変わるので、味の分散は味わいのある一杯ごとに 0.25、共分散はその半分を増やし、新しい評価を重く見る。
  * 1 つのカップの全員の評価は、そのカップを反映する前の予測をもとに読み取るので、並び順によらない。
  * 前回と入力の有無や投数が違う実績は使わない。
  * 評価のばらつきから、熱くすると薄く酸っぱくなるような逆の効果を見込まないよう、学んだ影響は初めの向きを越えたら 0 とみなす。初めが 0 の影響は両方の向きを学ぶ。
