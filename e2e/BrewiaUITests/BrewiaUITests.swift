@@ -11,7 +11,7 @@ final class BrewiaUITests: AppTestCase {
     var selectedTastes: [String] { tastes.joined().filter { button($0).isSelected } }
 
     func openRecord(_ bean: String, file: StaticString = #filePath, line: UInt = #line) {
-        openTab("記録", file: file, line: line)
+        openRecords(file: file, line: line)
         tap(element(containing: bean), file: file, line: line)
         settledRecord(file: file, line: line)
     }
@@ -23,14 +23,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない", file: file, line: line)
     }
 
-    func openMenu(file: StaticString = #filePath, line: UInt = #line) {
-        openTab("メニュー", file: file, line: line)
-        settled(field("自分の名前"), file: file, line: line)
-    }
-
-    /// メニューを開き、「使い方」を押す。
+    /// マイページで「使い方」を押す。
     func replayTips(file: StaticString = #filePath, line: UInt = #line) {
-        openMenu(file: file, line: line)
         reveal(button("使い方"))
         tap("使い方", file: file, line: line)
     }
@@ -76,10 +70,10 @@ final class BrewiaUITests: AppTestCase {
         drag(from: from, to: CGPoint(x: from.x + length, y: from.y + length * slant), seconds: seconds)
     }
 
-    // MARK: タブと計測
+    // MARK: 画面の行き来と計測
 
-    /// タブを移れて、「開始」と、書き換えると出る豆と記録の「確定」が同じ位置と大きさに並ぶ。2 つの「追加」は、右に 12 pt 空けて並ぶ丸い絞り込みのボタンと合わせて、「開始」と同じ範囲に並ぶ。
-    func testTabs() throws {
+    /// 「開始」と、書き換えると出る豆と記録の「確定」が同じ位置と大きさに並ぶ。2 つの「追加」は、右に 12 pt 空けて並ぶ丸い絞り込みのボタンと合わせて、「開始」と同じ範囲に並ぶ。
+    func testMainButtons() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
         func checkAdd(_ label: String, line: UInt = #line) {
@@ -102,7 +96,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("豆を追加"))
         tap("閉じる")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         checkAdd("記録を追加")
         openRecord("イルガチェフェ")
         tap(button("濃い"))
@@ -120,11 +114,69 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("ダイヤルを閉じると「確定」も消える") { !button("確定").exists && !dial("総抽出時間").exists }
         swipeBack(from: button("総抽出時間"))
         settled(button("記録を追加"))
-        openTab("タイマー")
+        openTimer()
         settled(button("開始"))
     }
 
-    /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。記録の一覧とメニューには上端の行がなく、本文がその上端の高さから始まる。
+    /// タイマーの用意では、時計の左右のアイコンが、記録の画面の山形とごみ箱と同じ位置にある。記録、マイページ、豆のどれも 1 回の操作で開き、山形でもスワイプでも、書き換えた条件の残ったタイマーへ戻る。
+    /// 計測中は、開き直しても、アイコンが出ない。
+    func testEntrances() throws {
+        try launch(Sample.full)
+        let start = settled(button("開始"))
+        turn("湯量", by: 1)
+        tap(element(containing: "経過時間"))
+        waitUntil("ダイヤルが閉じる") { !dial("湯量").exists }
+        let left = settled(button("マイページ")), right = settled(button("抽出の記録")), clock = settled(element(containing: "経過時間"))
+        XCTAssertEqual(clock.midY, left.midY, accuracy: 1, "時計とアイコンの中央がそろう")
+        XCTAssertTrue(left.maxX < clock.minX && clock.maxX < right.minX, "時計がアイコンの間にある")
+        func assertTimer(_ place: String, line: UInt = #line) {
+            assertSameFrame(settled(button("開始"), line: line), start, "\(place) から、タイマーへ戻る", line: line)
+            XCTAssertFalse(button("戻る").exists, "\(place) から、タイマーへ戻る", line: line)
+            XCTAssertEqual(value(button("湯量")), "255 グラム", "書き換えた条件が残る", line: line)
+        }
+        for swipes in [false, true] {
+            tap(button("抽出の記録"))
+            settled(button("記録を追加"))
+            if swipes { swipeBack(from: records.firstMatch) } else { tap("戻る") }
+            assertTimer("抽出の記録")
+            tap(button("マイページ"))
+            settled(field("自分の名前"))
+            if swipes { swipeBack(from: button("ログイン")) } else { tap("戻る") }
+            assertTimer("マイページ")
+            tap(button("使う豆"))
+            settled(button("豆を追加"))
+            if swipes { swipeSheetDown() } else { tap("閉じる") }
+            assertTimer("豆を選ぶ面")
+        }
+        openRecord("イルガチェフェ")
+        assertSameFrame(settled(button("戻る")), left, "左のアイコンが、記録の画面の山形と同じ位置と大きさ")
+        assertSameFrame(settled(button("この抽出の記録を削除")), right, "右のアイコンが、記録の画面のごみ箱と同じ位置と大きさ")
+        openTimer()
+        for (from, to) in [(0.2, 0.8), (0.8, 0.2)] as [(CGFloat, CGFloat)] {
+            let y = start.minY - 40
+            drag(from: CGPoint(x: app.frame.width * from, y: y), to: CGPoint(x: app.frame.width * to, y: y), seconds: 0.3)
+            Thread.sleep(forTimeInterval: 1)
+            assertTimer("左右に引いたあと")
+        }
+
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        waitUntil("計測中はアイコンが消える") { !button("マイページ").exists && !button("抽出の記録").exists }
+        func seconds() -> Int { Int(element(containing: "経過時間 ").label.filter(\.isNumber))! }
+        let before = seconds()
+        app.terminate()
+        app.launch()
+        settled(button("1 投目の注ぎ終わり"))
+        XCTAssertFalse(button("マイページ").exists || button("抽出の記録").exists, "開き直しても、アイコンは出ない")
+        XCTAssertGreaterThan(seconds(), before, "閉じていた間も計測が続く")
+        tap("計測をやめる")
+        tap("やめる")
+        assertTimer("計測をやめたあと")
+        assertSameFrame(settled(button("マイページ")), left, "計測をやめると、アイコンが戻る")
+        assertSameFrame(settled(button("抽出の記録")), right, "計測をやめると、アイコンが戻る")
+    }
+
+    /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。
     /// 計測中の山形も同じ位置にあり、時計は、上端の行の中央の、山形と同じ高さにある。
     func testHeaders() throws {
         try launch(Sample.full + Sample.running)
@@ -168,12 +220,10 @@ final class BrewiaUITests: AppTestCase {
         settled(button("生産国"))
         tap("閉じる")
         settled(button("開始"))
-        for (tab, first) in [("記録", records.firstMatch), ("メニュー", field("自分の名前"))] {
-            openTab(tab)
-            XCTAssertEqual(settled(first).minY, back.minY, accuracy: 1, "\(tab) の本文の始まり")
-        }
-        openTab("記録")
-        settled(button("記録を追加"))
+        openMyPage()
+        check(title: "マイページ", back: "戻る", first: field("自分の名前"))
+        openRecords()
+        check(title: "抽出の記録", back: "戻る", first: records.firstMatch)
         tap(records.firstMatch)
         settledRecord()
         check(title: nil, back: "戻る", first: button("使う豆"))
@@ -182,7 +232,7 @@ final class BrewiaUITests: AppTestCase {
         scroll(app.frame.height * 0.4)
         assertSameFrame(settled(button("戻る")), back, "送っても戻るの位置が変わらない")
         tap("戻る")
-        openMenu()
+        openMyPage()
         tap(button("はるか"))
         settled(button("はるかを削除"))
         check(title: "ゲスト", back: "戻る", first: field("名前"))
@@ -193,7 +243,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settledRecord()
         tap("戻る")
-        openTab("タイマー")
+        openTimer()
         tap(button("プリセット"))
         check(title: "プリセット", back: nil, first: button("なし"), sheet: true)
         tap("イルガチェフェ G1を編集")
@@ -269,7 +319,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(element("使う豆"))
         XCTAssertEqual(element("使う豆").frame.minY, before[0].minY, accuracy: 1, "次の一杯の用意が本文の上端から見える")
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 1)
         XCTAssertTrue(records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい"), records.firstMatch.label)
@@ -317,7 +367,7 @@ final class BrewiaUITests: AppTestCase {
         shot("long-finished")
     }
 
-    /// 終了して抽出を確定したら、味わいの画面で飲んだ人を足せる。図の上を左へ引いても、味わいもタブも変わらない。
+    /// 終了して抽出を確定したら、味わいの画面で飲んだ人を足せる。図の上を左へ引いても、丸のほかは動かない。
     /// 何も書かずに「確定」すると次の一杯の用意に戻り、味わいはあとから記録の画面で書ける。
     func testTasteAfterFinish() throws {
         try launch(Sample.full + Sample.running)
@@ -349,7 +399,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
         XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は、押すと豆を選ぶ面の一部")
         XCTAssertEqual(value(element("前回の味わい")), "未記録")
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
         tap(records.firstMatch)
@@ -360,9 +410,9 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 味わいの画面で味わいを選んで「確定」すると、次の一杯の用意に、その味わいの印と提案が出る。
-    /// 移る途中で「開始」を押しても、別のタブへ移っても、アプリが裏に回っても、用意か計測中の正しい画面で終わり、抽出は 1 件だけ増える。
+    /// 移る途中で「開始」を押しても、抽出の記録を開いて戻っても、アプリが裏に回っても、用意か計測中の正しい画面で終わり、抽出は 1 件だけ増える。
     func testNextCupAfterTaste() throws {
-        for interruption in ["", "開始", "タブ", "裏"] {
+        for interruption in ["", "開始", "記録", "裏"] {
             try launch(Sample.full + Sample.running)
             finishBrew()
             tap("確定")
@@ -376,9 +426,11 @@ final class BrewiaUITests: AppTestCase {
                 settled(button("1 投目の注ぎ終わり"))
                 XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"))
                 XCTAssertFalse(element("前回の味わい").exists || button("提案を反映").exists, "計測中は、印と反映を出さない")
-            case "タブ":
-                openTab("記録")
-                openTab("タイマー")
+            case "記録":
+                waitUntil("入口が出る") { button("抽出の記録").exists }
+                button("抽出の記録").tap()
+                settled(button("記録を追加"))
+                tap("戻る")
             case "裏":
                 XCUIDevice.shared.press(.home)
                 app.activate()
@@ -389,15 +441,15 @@ final class BrewiaUITests: AppTestCase {
                 waitUntil("前回の味わいの印と提案が出る") { value(element("前回の味わい")) == "濃い" && button("提案を反映").isHittable }
                 XCTAssertTrue(value(element("次の一杯")).contains("前回は濃かった"), value(element("次の一杯")))
             }
-            openTab("記録")
+            if interruption == "開始" { openRecordsByLink() } else { openRecords() }
             settled(records.firstMatch)
             XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
             XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
         }
     }
 
-    /// 味わいの画面で書いている間に記録のタブで同じ抽出を確定すると、味わいの画面のままその内容が見え、タイマーの「確定」で消えない。
-    func testTasteEditedInBothTabs() throws {
+    /// 味わいの画面で書いている間に、記録の画面で同じ抽出を確定すると、味わいの画面のままその内容が見え、タイマーの「確定」で消えない。
+    func testTasteEditedOnBothScreens() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
         tap("確定")
@@ -405,19 +457,19 @@ final class BrewiaUITests: AppTestCase {
         type("タイマーで書いた", into: "メモ")
         tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
-        openTab("記録")
+        openRecordsByLink()
         settled(records.firstMatch)
         tap(records.firstMatch)
         tap(button("濃い"))
         tap("確定")
         settled(button("記録を追加"))
-        openTab("タイマー")
-        waitUntil("記録のタブで書いた味わいがタイマーにも見える") { selectedTastes == ["濃い"] }
+        openTimer()
+        waitUntil("記録の画面で書いた味わいがタイマーにも見える") { selectedTastes == ["濃い"] }
         XCTAssertTrue(button("抽出に戻る").exists, "味わいの画面のまま")
         XCTAssertEqual(value(field("メモ")), "タイマーで書いた")
         tap("確定")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         waitUntil("両方で書いた記録が一覧に出る") { records.firstMatch.label.hasSuffix("濃い") }
         tap(records.firstMatch)
         settledRecord()
@@ -425,21 +477,21 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 抽出の確定で豆を選び直すか登録すると、ほかの書き換えと一緒に「確定」で保存され、次の一杯の初めの豆と条件と提案がその豆のものになる。
-    /// 確定する前に記録のタブで同じ抽出を書き換えても、選んだ豆は残り、記録のタブで書いた内容も消えない。
+    /// 確定する前に記録の画面で同じ抽出を書き換えても、選んだ豆は残り、記録の画面で書いた内容も消えない。
     func testChangeBeanAfterFinish() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
         tap("使う豆")
         tap(element(containing: "サンタ・ロサ"))
         waitUntil("選び直した豆が出る") { button("確定").isHittable && value(element("使う豆")).hasPrefix("サンタ・ロサ") }
-        openTab("記録")
+        openRecordsByLink()
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1"), "確定するまで保存されない")
         tap(records.firstMatch)
         turn("湯温", by: -3)
         tap("確定")
         settled(button("記録を追加"))
-        openTab("タイマー")
+        openTimer()
         settled(button("確定"))
         XCTAssertTrue(value(element("使う豆")).hasPrefix("サンタ・ロサ"))
         XCTAssertEqual(value(button("湯温")), "89 度")
@@ -458,25 +510,25 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         waitUntil("次の一杯が、登録した豆から始まる") { value(element("使う豆")) == "登録した豆" && value(element("前回の味わい")) == "濃い" }
         XCTAssertEqual(value(button("湯温")), "89 度")
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
         XCTAssertTrue(records.firstMatch.label.contains("登録した豆") && records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
     }
 
-    /// 味わいを書いている抽出を記録のタブで削除すると、タイマーは次の一杯の用意に戻っている。
+    /// 味わいを書いている抽出を記録の画面で削除すると、タイマーは次の一杯の用意に戻っている。
     func testDeleteWhileTasting() throws {
         try launch(Sample.full + Sample.running)
         finishBrew()
         tap("確定")
         settled(button("抽出に戻る"))
-        openTab("記録")
+        openRecordsByLink()
         settled(records.firstMatch)
         tap(records.firstMatch)
         tap("この抽出の記録を削除")
         tap("削除する")
         settled(button("記録を追加"))
-        openTab("タイマー")
+        openTimer()
         settled(button("開始"))
         XCTAssertFalse(button("抽出に戻る").exists || button("計測に戻る").exists)
     }
@@ -559,7 +611,7 @@ final class BrewiaUITests: AppTestCase {
         tap("1 投目の注ぎ終わり")
         tap("終了して保存")
         settled(button("総抽出時間"))
-        openTab("記録")
+        openRecordsByLink()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
     }
@@ -572,22 +624,24 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1;")
         app.launch()
         let retry = button("もう一度読み込む")
-        for (tab, message) in [("タイマー", "タイマーを読み込めませんでした。"), ("記録", "記録を読み込めませんでした。"), ("メニュー", "メニューを読み込めませんでした。")] {
-            openTab(tab)
-            assertSameFrame(settled(retry), start, "\(tab) の「もう一度読み込む」が「開始」と同じ位置と大きさ")
+        for (entrance, message) in [(nil, "タイマーを読み込めませんでした。"), ("抽出の記録", "記録を読み込めませんでした。"), ("マイページ", "メニューを読み込めませんでした。")] {
+            openTimer()
+            if let entrance { tap(button(entrance)) }
+            waitUntil("読み込めないと伝える") { element(message).exists }
+            assertSameFrame(settled(retry), start, "\(entrance ?? "タイマー") の「もう一度読み込む」が「開始」と同じ位置と大きさ")
             XCTAssertEqual(element(message).frame.midX, app.frame.midX, accuracy: 1)
             shot("failure-\(message)")
         }
         try Sample.update("UPDATE beans SET country = 'ethiopia' WHERE id = 1;")
         tap(retry)
         settled(field("自分の名前"))
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         app.open(URL(string: "brewia://records/99")!)
         waitUntil("見つからないと伝える") { element("この記録は見つかりません。").exists }
         XCTAssertFalse(retry.exists)
         tap("戻る")
-        openTab("タイマー")
+        openTimer()
         settled(button("開始"))
     }
 
@@ -618,7 +672,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("豆量")), weight)
         assertSameFrame(settled(button("提案を反映")), apply, "「反映」が開始する前と同じ位置と大きさ")
         XCTAssertTrue(element(containing: "経過時間").label.hasSuffix("0:00"), element(containing: "経過時間").label)
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 8)
         app.terminate()
@@ -649,17 +703,17 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("湯温")), "92 度", "抽出の確定で書いたものは消える")
         let clock = element(containing: "経過時間 ").label
         XCTAssertGreaterThan(Int(clock.filter(\.isNumber))!, finished, "時計は止まらずに続いている")
-        openTab("記録")
+        openRecordsByLink()
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, 8, "保存した抽出が消えている")
-        openTab("タイマー")
+        openTimer()
         finishBrew()
         tap("確定")
         settled(button("抽出に戻る"))
         XCTAssertEqual(selectedTastes, [], "前に書いた味わいは消えている")
         tap("確定")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
     }
@@ -694,7 +748,7 @@ final class BrewiaUITests: AppTestCase {
         app.terminate()
         app.launch()
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
@@ -714,7 +768,7 @@ final class BrewiaUITests: AppTestCase {
         app.terminate()
         app.launch()
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
@@ -1052,7 +1106,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("抽出に戻る"))
         tap("確定")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
         XCTAssertTrue(records.firstMatch.label.contains("豆なし"), records.firstMatch.label)
@@ -1179,7 +1233,7 @@ final class BrewiaUITests: AppTestCase {
 
     func testAddRecordAfterwards() throws {
         try launch(Sample.full)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         let count = records.count
         tap("記録を追加")
@@ -1198,7 +1252,7 @@ final class BrewiaUITests: AppTestCase {
     /// 「追加」で開いた記録は、「確定」を押さずに戻ると残らない。書き換えがあれば、破棄を確かめてから消える。何も書かずに「確定」すれば残る。
     func testLeaveAddedRecord() throws {
         try launch(Sample.full)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         let count = records.count
         // 開いてすぐ、読み込みを待たずに戻る。
@@ -1228,14 +1282,14 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
         app.terminate()
         app.launch()
-        openTab("記録")
+        openRecords()
         waitUntil("記録が 1 件だけ増えている") { records.count == count + 1 }
     }
 
-    /// アプリの外からのリンクで開いた記録は、足したばかりを装っていても、戻って消えない。アプリが動いていなくても、戻る先がある。
+    /// アプリの外からのリンクで開いた記録は、足したばかりを装っていても、戻って消えない。アプリが動いていなくても、戻るとタイマーで、すぐに計り始められる。
     func testRecordFromLink() throws {
         try launch(Sample.full)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         let count = records.count
         for running in [true, false] {
@@ -1243,7 +1297,14 @@ final class BrewiaUITests: AppTestCase {
             app.open(URL(string: "brewia://records/1?new=1")!)
             settledRecord()
             tap("戻る")
-            openTab("記録")
+            if !running {
+                tap("開始")
+                settled(button("1 投目の注ぎ終わり"))
+                tap("計測をやめる")
+                tap("やめる")
+                settled(button("開始"))
+                openRecords()
+            }
             settled(button("記録を追加"))
             waitUntil("記録が残っている") { records.count == count }
         }
@@ -1252,19 +1313,20 @@ final class BrewiaUITests: AppTestCase {
     func testClearAllData() throws {
         try launch(Sample.full + Sample.running)
         settled(button("終了して保存"))
-        openTab("記録")
+        openRecordsByLink()
         settled(button("記録を追加"))
         let count = records.count
-        openMenu()
+        openMyPageByLink()
         let clear = button("すべてのデータを消去")
         reveal(clear)
         tap(clear)
         tap("キャンセル")
         settled(clear)
-        openTab("記録")
+        openTimer()
+        openRecordsByLink()
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, count)
-        openTab("メニュー")
+        openMyPageByLink()
         reveal(clear)
         tap(clear)
         tap("消去する")
@@ -1275,9 +1337,9 @@ final class BrewiaUITests: AppTestCase {
                 app.launch()
                 settled(button("開始"))
             }
-            openTab("記録")
+            openRecords()
             waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
-            openTab("タイマー")
+            openTimer()
             settled(button("開始"))
             openBeans()
             XCTAssertFalse(element(containing: "珈琲店").exists || button("絞り込み").exists)
@@ -1456,12 +1518,14 @@ final class BrewiaUITests: AppTestCase {
         settled(button("豆を追加"))
         tap("閉じる")
         settled(button("開始"))
-        openMenu()
+        openMyPage()
+        swipe("マイページ", from: button("ログイン"), to: button("開始")) { openMyPage() }
         func openPerson() { tap(button("はるか")); settled(button("はるかを削除")) }
         openPerson()
         swipe("ゲスト", from: element("これまでの味わい"), to: field("自分の名前"), redo: openPerson)
         tap("戻る")
-        openTab("記録")
+        openRecords()
+        swipe("抽出の記録", from: records.firstMatch, to: button("開始")) { openRecords() }
         func openNieri() { tap(element(containing: "ニエリ")); settled(button("この抽出の記録を削除")) }
         settled(button("記録を追加"))
         openNieri()
@@ -1542,7 +1606,7 @@ final class BrewiaUITests: AppTestCase {
     // MARK: ダイヤルとキーボード
 
     /// 数字を押すと選ばれ、主ボタンの位置を変えずにその上にダイヤルが出る。左右の端で 1 目盛りずつ、払うとまとめて動く。
-    /// 別の数字を押すと、ダイヤルは出たまま対象だけが替わる。同じ数字か何もない所を押すか、タブを移ると閉じる。
+    /// 別の数字を押すと、ダイヤルは出たまま対象だけが替わる。同じ数字か何もない所を押すか、画面を移ると閉じる。
     func testNumberDial() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
@@ -1575,9 +1639,9 @@ final class BrewiaUITests: AppTestCase {
         tap(x: app.frame.midX, y: start.minY - 120)
         waitUntil("何もない所を押すと閉じる") { !dial("湯温").exists }
         select("湯温")
-        openTab("記録")
-        openTab("タイマー")
-        waitUntil("タブを移ると閉じる") { button("湯温").isHittable && !dial("湯温").exists }
+        openRecords()
+        openTimer()
+        waitUntil("ほかの画面を開いて戻ると閉じている") { button("湯温").isHittable && !dial("湯温").exists }
         XCTAssertEqual(value(button("湯温")), "92 度")
     }
 
@@ -1836,10 +1900,10 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("はるか")), "苦味")
     }
 
-    /// これまでの味わいも、ゲストも、消すデータもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとメニューのまま。右へスワイプすると、隣の記録の一覧へ移る。
+    /// これまでの味わいも、ゲストも、消すデータもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとマイページのまま。右へスワイプすると、タイマーへ戻る。
     func testMenu() throws {
         try launch(Sample.empty)
-        openMenu()
+        openMyPage()
         let account = settled(button("ログイン")), guide = settled(button("使い方")), contact = settled(button("お問い合わせ"))
         let policy = settled(button("プライバシーポリシー")), licenses = settled(button("ライセンス")), version = settled(element(containing: "バージョン "))
         XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
@@ -1854,13 +1918,13 @@ final class BrewiaUITests: AppTestCase {
             settled(button("使い方"))
         }
         swipeBack(from: button("ログイン"), start: 0.2, length: 240)
-        settled(button("記録を追加"))
+        settled(button("開始"))
     }
 
-    /// 名前は、キーボードを閉じると保存され、一覧とすべての記録に及ぶ。キーボードを出したまま戻っても、隣のタブへ移っても同じ。同じ名前と空の名前は、保存せずに元の名前に戻る。
+    /// 名前は、キーボードを閉じると保存され、一覧とすべての記録に及ぶ。キーボードを出したまま、山形で戻っても、スワイプで戻っても同じ。同じ名前と空の名前は、保存せずに元の名前に戻る。
     func testRenamePeople() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         XCTAssertEqual(value(element("これまでの味わい")).components(separatedBy: "が 1 回").count - 1, 6)
         tap(button("はるか"))
         settled(button("はるかを削除"))
@@ -1877,7 +1941,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("はるか").exists)
         type("けんと", into: "自分の名前")
         swipeBack(from: button("ログイン"), start: 0.2, length: 240)
-        settled(button("記録を追加"))
+        settled(button("開始"))
         waitForKeyboard(false)
         openRecord("イルガチェフェ")
         XCTAssertEqual(value(button("けんと")), "酸味")
@@ -1888,10 +1952,10 @@ final class BrewiaUITests: AppTestCase {
     /// 人を消すと、その人の名前と味わいが消え、抽出の記録は残る。
     func testDeletePerson() throws {
         try launch(Sample.full)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         let labels = records.allElementsBoundByIndex.map(\.label)
-        openMenu()
+        openMyPage()
         tap(button("そうた"))
         tap("そうたを削除")
         tap("キャンセル")
@@ -1899,7 +1963,7 @@ final class BrewiaUITests: AppTestCase {
         tap("削除する")
         settled(button("みなみ"))
         waitUntil("一覧から消える") { !button("そうた").exists }
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         XCTAssertEqual(records.allElementsBoundByIndex.map(\.label), labels)
         openRecord("サンプルブレンド")
@@ -1983,7 +2047,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: ログインと同期
 
-    /// メニューの「ログイン」の欄。値は、紐付いている相手と、同期のようす。
+    /// マイページの「ログイン」の欄。値は、紐付いている相手と、同期のようす。
     var account: XCUIElement { button("ログイン") }
     /// ログインしていないときの、「ログイン」の欄の値。
     let signedOut = "ログインしていません、iPhone を替えても、同じ記録が出る"
@@ -2018,7 +2082,7 @@ final class BrewiaUITests: AppTestCase {
         link.tap()
     }
 
-    /// メニューからログインし、初めての同期が終わって、開いた所が閉じるのを待つ。
+    /// マイページからログインし、初めての同期が終わって、開いた所が閉じるのを待つ。
     func logIn(file: StaticString = #filePath, line: UInt = #line) {
         openAccount(showing: "Google で続ける", file: file, line: line)
         openGoogle(file: file, line: line)
@@ -2056,7 +2120,7 @@ final class BrewiaUITests: AppTestCase {
     /// ログインすると端末の記録が送られ、すべてのデータを消去しても、ログインし直すと戻る。ログインするまでは通信しない。
     func testLogin() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         XCTAssertEqual(value(account), signedOut)
         XCTAssertEqual(server.synced, 0)
         let cell = settled(account)
@@ -2077,7 +2141,7 @@ final class BrewiaUITests: AppTestCase {
         logIn()
         settled(button("はるか"))
         XCTAssertEqual(server.stored, stored)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         waitUntil("記録が戻る") { records.count == 8 }
         openRecord("イルガチェフェ")
@@ -2087,51 +2151,54 @@ final class BrewiaUITests: AppTestCase {
     /// ほかの iPhone が足した記録は、アプリを開き直すか前面に戻ると、開いている一覧に出る。計測中は取り込まず、やめると出る。
     func testSyncFromOtherPhone() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         logIn()
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         addFromOtherPhone("ルワンダ", number: 1)
         reopen()
         waitUntil("開いている一覧に出る") { element(containing: "ルワンダ").exists }
-        openTab("タイマー")
+        openTimer()
+        openBeans()
+        XCTAssertTrue(element(containing: "ルワンダ").exists, "戻ったタイマーにも入っている")
+        tap("閉じる")
         tap("開始")
         settled(button("終了して保存"))
         addFromOtherPhone("ペルー", number: 2)
         let synced = server.synced
         reopen()
         waitUntil("受け取りに行く") { server.synced > synced }
-        openTab("記録")
+        openRecordsByLink()
         XCTAssertFalse(element(containing: "ペルー").exists, "計測中は取り込まない")
-        openTab("タイマー")
+        openTimer()
         tap("計測をやめる")
         tap("やめる")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         waitUntil("計測をやめると出る") { element(containing: "ペルー").exists }
         addFromOtherPhone("パナマ", number: 3)
         app.terminate()
         let before = server.synced
         app.launch()
-        openTab("記録")
+        openRecords()
         waitUntil("開き直すと出る") { element(containing: "パナマ").exists }
-        openMenu()
+        openMyPage()
         XCTAssertEqual(server.logins, 1, "ログインが続いている")
         waitForSync()
         XCTAssertEqual(server.synced, before + 1, "開いたときの通信は 1 回")
     }
 
-    /// メニューを開いているだけなら、届いた人がその場で並ぶ。名前を打っているあいだは取り込まず、キーボードを閉じると、名前を保存してから取り込む。
+    /// マイページを開いているだけなら、届いた人がその場で並ぶ。名前を打っているあいだは取り込まず、キーボードを閉じると、名前を保存してから取り込む。
     func testSyncWhileTypingName() throws {
         func addPerson(_ name: String, number: Int) {
             server.add("people", String(format: "%032x", 0xa000 + number), ["name": name, "created_at": Int(Date().timeIntervalSince1970 * 1000)])
         }
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         logIn()
         addPerson("みか", number: 1)
         reopen()
-        waitUntil("開いているメニューに出る") { button("みか").exists }
+        waitUntil("開いているマイページに出る") { button("みか").exists }
         type("けんと", into: "自分の名前")
         addPerson("さき", number: 2)
         let synced = server.synced
@@ -2153,14 +2220,14 @@ final class BrewiaUITests: AppTestCase {
     /// 送れなければ、知らせを出さずに「未送信」の件数を出し、つながると送る。電波がなくても、ログアウトはできる。
     func testUnsent() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         logIn()
         server.isUp = false
         openRecord("ニエリ")
         tap(button("濃い"))
         tap("確定")
         settled(button("記録を追加"))
-        openMenu()
+        openMyPage()
         waitUntil("味わいと合わせて 1 件が未送信") { value(account) == "Google、未送信 1 件" }
         XCTAssertFalse(app.alerts.firstMatch.exists)
         server.isUp = true
@@ -2178,7 +2245,7 @@ final class BrewiaUITests: AppTestCase {
     /// アカウントを削除すると、サーバーの記録だけが消える。確認でやめるか、サーバーが受け付けなければ、何も変わらない。ほかの iPhone で削除していれば、次に開いたときに知らせる。
     func testDeleteAccount() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         logIn()
         openAccount(showing: "アカウントを削除")
         tap("アカウントを削除")
@@ -2206,7 +2273,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(deleted.waitForExistence(timeout: 15))
         deleted.buttons["閉じる"].tap()
         XCTAssertEqual(value(account), signedOut)
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, 8)
     }
@@ -2214,7 +2281,7 @@ final class BrewiaUITests: AppTestCase {
     /// ログインをやめても何も出ず、失敗したときだけ知らせる。どちらも、開いたままで、もう一度押せる。「ログイン」の欄をもう一度押すと閉じる。
     func testCancelLogin() throws {
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         let closed = settled(element("これまでの味わい"))
         openAccount(showing: "Google で続ける")
         XCTAssertGreaterThan(settled(element("これまでの味わい")).minY, closed.minY, "下のものは、一緒に下がる")
@@ -2250,7 +2317,7 @@ final class BrewiaUITests: AppTestCase {
             notice.buttons["閉じる"].tap()
         }
         try launch(Sample.full)
-        openMenu()
+        openMyPage()
         logIn()
         openAccount(showing: "ログアウト")
         assertRow("Google", "紐付いています", pressable: false)
@@ -2309,7 +2376,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("登録の面が閉じる", file: file, line: line) { !field("名前").exists }
         settledRecord(file: file, line: line)
         tap("戻る", file: file, line: line)
-        openTab("タイマー", file: file, line: line)
+        openTimer(file: file, line: line)
         settled(button("開始"), file: file, line: line)
         settled(button("プリセット"), file: file, line: line)
     }
@@ -2517,12 +2584,12 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "アイス、コロンビア")
         XCTAssertEqual(value(element("2 投目の予定")), "0:40 から 0:55、累計 125 g")
         XCTAssertEqual(value(button("湯温")), "92 度", "用意の条件は変わらない")
-        openMenu()
+        openMyPage()
         reveal(button("すべてのデータを消去"))
         tap("すべてのデータを消去")
         settled(element(containing: "プリセット 1 件"))
         tap("キャンセル")
-        openTab("タイマー")
+        openTimer()
         tap(button("プリセット"))
         tap("アイスを編集")
         tap("アイスを削除")
@@ -2557,11 +2624,11 @@ final class BrewiaUITests: AppTestCase {
         settled(button(field), file: file, line: line)
     }
 
-    /// 記録を 1 つの豆に絞り込める。欄は「追加」のすぐ上に開き、選ぶと一覧が先頭に戻る。記録を開いて戻っても、タブを移っても残り、⊗ か、絞り込みのボタンか、「追加」で元に戻る。
+    /// 記録を 1 つの豆に絞り込める。欄は「追加」のすぐ上に開き、選ぶと一覧が先頭に戻る。記録を開いて戻っても残り、⊗ か、絞り込みのボタンか、「追加」か、タイマーへ戻ることで元に戻る。
     func testFilterRecords() throws {
         // 初めに描く 20 件に収まらないよう、古い記録を足す。
         try launch(Sample.full + "INSERT INTO brews (bean_id, started_at, duration_sec, pours) SELECT 2, started_at - 1000000000 * n, duration_sec, '[]' FROM brews, (SELECT 1 AS n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4);")
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         waitUntil("すべての記録が並ぶ") { records.count == 40 }
         let first = settled(records.firstMatch)
@@ -2589,10 +2656,8 @@ final class BrewiaUITests: AppTestCase {
         settledRecord()
         tap("戻る")
         settled(button("記録を追加"))
-        openMenu()
-        openTab("記録")
         settled(button("豆"))
-        XCTAssertEqual(records.count, 2, "記録を開いて戻っても、タブを移っても、絞り込みは残る")
+        XCTAssertEqual(records.count, 2, "記録を開いて戻っても、絞り込みは残る")
         tap("豆の絞り込みを解除")
         waitUntil("すべてに戻る") { records.count == 40 && value(button("豆")) == "すべて" }
 
@@ -2609,6 +2674,12 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("記録を追加"))
         waitUntil("「追加」で元に戻る") { !button("豆").exists && records.count == 40 }
+
+        openFilter()
+        filter("豆", by: "サンタ・ロサ。")
+        waitUntil("選んだ豆の記録だけになる") { records.count == 2 }
+        openRecords()
+        waitUntil("タイマーへ戻ると元に戻る") { records.count == 40 && value(button("絞り込み")) == "閉じています" }
     }
 
     /// 記録を、古い順と、自分の味わいがちょうどいい順に並べられる。豆での絞り込みと一緒に使え、絞り込みのボタンを 1 回押すと新しい順に戻る。
@@ -2617,7 +2688,7 @@ final class BrewiaUITests: AppTestCase {
         // 見本の記録は、総抽出時間で見分けられる。
         func times() -> [String] { records.allElementsBoundByIndex.map { String($0.label.components(separatedBy: "。味わい")[0].suffix(4)) } }
         let newest = ["3:05", "3:30", "2:50", "3:20", "2:30", "3:10", "3:40", "3:25"]
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         XCTAssertEqual(times(), newest)
         let first = settled(records.firstMatch)
@@ -2651,7 +2722,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(element(containing: "サンプルブレンド。架空珈琲店").exists)
         tap("閉じる")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         openFilter()
         filter("豆", by: "豆なし")
         XCTAssertEqual(records.count, 1)
@@ -2660,7 +2731,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("絞り込み").exists, "空の一覧には出ない")
         tap("閉じる")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         XCTAssertFalse(button("絞り込み").exists, "空の一覧には出ない")
     }
@@ -2713,7 +2784,16 @@ final class BrewiaUITests: AppTestCase {
     /// 絞り込み中に最後の 1 件を消すと、欄を残した空の画面になり、⊗ で元に戻せる。選んでいた豆や国が一覧からなくなると、その欄だけが「すべて」に戻る。
     func testFilterAfterDelete() throws {
         try launch(Sample.full)
-        openTab("記録")
+        openBeans()
+        openFilter()
+        filter("生産国", by: "コロンビア")
+        waitUntil("選んだ国の豆だけになる") { beans.count == 1 }
+        deleteBean("サンタ・ロサ")
+        waitUntil("国がすべてに戻る") { beans.count == 4 && value(button("生産国")) == "すべて" }
+        tap("閉じる")
+        settled(button("開始"))
+
+        openRecords()
         openFilter()
         filter("豆", by: "ニエリ AA。")
         waitUntil("選んだ豆の記録だけになる") { records.count == 1 }
@@ -2727,18 +2807,15 @@ final class BrewiaUITests: AppTestCase {
         tap("豆の絞り込みを解除")
         waitUntil("ほかの記録が出る") { records.count == 7 }
 
-        filter("豆", by: "サンタ・ロサ。")
+        filter("豆", by: "イルガチェフェ G1。")
         waitUntil("選んだ豆の記録だけになる") { records.count == 2 }
-        openTab("タイマー")
-        openBeans()
-        openFilter()
-        filter("生産国", by: "コロンビア")
-        waitUntil("選んだ国の豆だけになる") { beans.count == 1 }
-        deleteBean("サンタ・ロサ")
-        waitUntil("国がすべてに戻る") { beans.count == 4 && value(button("生産国")) == "すべて" }
+        tap(records.firstMatch)
+        settledRecord()
+        tap("使う豆")
+        deleteBean("イルガチェフェ G1")
         tap("閉じる")
-        settled(button("開始"))
-        openTab("記録")
+        settledRecord()
+        tap("戻る")
         waitUntil("豆がすべてに戻る") { records.count == 7 && value(button("豆")) == "すべて" }
     }
 
@@ -2750,7 +2827,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("終了して保存"))
         XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         XCTAssertGreaterThan(try Sample.version(), 1)
-        openTab("記録")
+        openRecordsByLink()
         settled(button("記録を追加"))
         let expected = [
             "イルガチェフェ G1。架空珈琲店。エチオピア。豆 15 g、湯 250 g、3:05。味わい、酸味",
@@ -2764,24 +2841,26 @@ final class BrewiaUITests: AppTestCase {
         ]
         // 行の読み上げは「日時。」のあとに内容が続く。
         XCTAssertEqual(records.allElementsBoundByIndex.map { $0.label.drop { $0 != "。" }.dropFirst() }.map(String.init), expected)
-        openMenu()
+        openMyPageByLink()
         XCTAssertEqual(["はるか", "りく", "そうた", "みなみ"].map { value(button($0)) }, ["濃いが 2 回", "未記録", "苦味が 1 回", "薄い、酸味が 1 回"])
-        openRecord("イルガチェフェ")
+        openRecordsByLink()
+        tap(element(containing: "イルガチェフェ"))
+        settledRecord()
         XCTAssertEqual(value(button("はるか")), "濃い")
         XCTAssertFalse(button("りく").exists)
         XCTAssertFalse(element("はるかのメモ").exists)
         tap(button("はるか"))
         waitUntil("はるかのメモが出る") { value(element("はるかのメモ")) == "もう少し甘いと好き" }
         tap("戻る")
-        openRecord("サンプルブレンド")
+        tap(element(containing: "サンプルブレンド"))
+        settledRecord()
         XCTAssertEqual(value(button("そうた")), "苦味")
         XCTAssertEqual(value(button("みなみ")), "薄い、酸味")
         for (label, shown) in [("2 投目の注ぎ始めの時刻", "45 秒"), ("2 投目の注ぎ終わりの時刻", "1 分 0 秒"), ("2 投目の累計湯量", "150 グラム")] {
             XCTAssertEqual(value(button(label)), shown, label)
         }
         // 計測中は豆を選ぶ面を開けないので、計測をやめてから確かめる。
-        tap("戻る")
-        openTab("タイマー")
+        openTimer()
         tap("計測をやめる")
         tap("やめる")
         settled(button("開始"))
@@ -2955,7 +3034,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("開始"))
         waitForTip(nil)
-        openTab("記録")
+        openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 2)
     }
@@ -2965,21 +3044,20 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full, tips: true)
         settled(button("開始"))
         waitForTip(nil)
-        openTab("記録")
+        openRecords()
         read("addRecord")
         assertPoints("addRecord", at: button("記録を追加"), above: true)
-        openMenu()
-        openTab("記録")
+        openRecords()
         waitForTip("filter")
         // 読む間もなく移ったものは、また出る。
-        openTab("メニュー")
-        openTab("記録")
+        tap("戻る")
+        openRecords()
         waitForTip("filter")
         assertPoints("filter", at: button("絞り込み"), above: true)
         tap(button("絞り込み"))
         waitForTip(nil)
         tap(button("絞り込み"))
-        openTab("タイマー")
+        openTimer()
         openBeans()
         waitForTip(nil)
         tap("豆を追加")
@@ -2998,7 +3076,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("プリセットに登録"))
         waitForTip(nil)
         tap("戻る")
-        openTab("タイマー")
+        openTimer()
         waitForTip("preset")
         XCTAssertEqual(settled(tip("preset")).minY - button("プリセット").frame.maxY, 12, accuracy: 1, "プリセットの面のすぐ下に出る")
         choosePreset("ニエリ AA")
@@ -3023,7 +3101,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip("addBean")
         tap("閉じる")
         settled(button("開始"))
-        openTab("記録")
+        openRecords()
         settled(button("記録を追加"))
         waitForTip(nil)
         try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;", tips: true)
@@ -3057,6 +3135,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;")
         settled(button("提案を反映"))
         waitForTip(nil)
+        openMyPage()
         replayTips()
         settled(button("開始"))
         waitForTip("apply")
@@ -3069,6 +3148,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip("taste")
         tap(button("濃い"))
         waitForTip("people")
+        openMyPageByLink()
         replayTips()
         settled(button("総抽出時間"))
         waitForTip("review")
@@ -3125,13 +3205,13 @@ final class BrewiaUITests: AppTestCase {
             tap("閉じる")
             tap("破棄して戻る")
             settled(button("開始"))
-            openTab("記録")
+            openRecords()
             capture("records", showing: button("記録を追加"))
             // これまでの味わいに、どの濃さの段も出したところを撮る。
             app.terminate()
             try Sample.update(Sample.tasted)
             app.launch()
-            openMenu()
+            openMyPage()
             capture("menu", showing: field("自分の名前"))
             reveal(button("はるか"))
             tap(button("はるか"))
@@ -3139,7 +3219,7 @@ final class BrewiaUITests: AppTestCase {
             tap("戻る")
             reveal(button("すべてのデータを消去"))
             capture("menu-end", showing: button("すべてのデータを消去"))
-            openTab("記録")
+            openRecords()
             let row = element(containing: "イルガチェフェ")
             reveal(row)
             tap(row)
@@ -3322,7 +3402,7 @@ final class BrewiaUITests: AppTestCase {
             capture("beans-chosen", showing: button("並び順"))
             tap("閉じる")
             settled(button("開始"))
-            openTab("記録")
+            openRecords()
             openFilter()
             capture("records", showing: button("豆"))
             tap(button("豆"))
@@ -3350,7 +3430,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// メニューのログインの欄と、ログインの前と後に開いた所、処理が長引いたとき、外す確認と削除の確認、送れていないときを、明るい表示と暗い表示で撮る。
+    /// マイページのログインの欄と、ログインの前と後に開いた所、処理が長引いたとき、外す確認と削除の確認、送れていないときを、明るい表示と暗い表示で撮る。
     func testAccountScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
@@ -3363,7 +3443,7 @@ final class BrewiaUITests: AppTestCase {
                 Thread.sleep(forTimeInterval: 1)
                 shot("account-\(name)-\(look)")
             }
-            openMenu()
+            openMyPage()
             capture("out", showing: account)
             openAccount(showing: "Google で続ける")
             capture("out-open", showing: button("Google で続ける"))
@@ -3403,7 +3483,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// ライセンスの画面を、メニューから（暗い表示）と、アプリの外からのリンクで（明るい表示）開き、はじめと、同じ文の部品をまとめた所を撮る。開いたもとのタブへ、スワイプと山形で戻る。
+    /// ライセンスの画面を、マイページから（暗い表示）と、アプリの外からのリンクで（明るい表示）開き、はじめと、同じ文の部品をまとめた所を撮る。開いたもとの画面へ、スワイプと山形で戻る。
     /// JavaScript の部品、iOS の部品、React Native とほかの部品に組み込み済みの部品の、どれの名前もある。
     func testLicenses() throws {
         func capture(_ name: String) {
@@ -3416,7 +3496,7 @@ final class BrewiaUITests: AppTestCase {
             settled(button("開始"))
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
             if look == "dark" {
-                openMenu()
+                openMyPage()
                 reveal(button("ライセンス"))
                 tap("ライセンス")
             } else {
@@ -3495,7 +3575,7 @@ final class BrewiaUITests: AppTestCase {
             capture("photo")
             tap("閉じる")
             settled(button("使う豆"))
-            openTab("記録")
+            openRecords()
             capture("record")
             tap(records.firstMatch)
             capture("savePreset")
@@ -3504,7 +3584,7 @@ final class BrewiaUITests: AppTestCase {
             settled(button("プリセットに登録"))
             tap("戻る")
             capture("addRecord")
-            openTab("タイマー")
+            openTimer()
             capture("preset")
             try launch(Sample.full, tips: true)
             openBeans()

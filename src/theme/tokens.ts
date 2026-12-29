@@ -27,8 +27,8 @@ const lightColors = {
   accentFaint: '#E3BCA4',
   disabledSurface: '#E7E2DF',
   disabledText: '#675C56',
-  // tab は選んでいないタブ。
-  tab: '#8A7F79',
+  // faintIcon は、一覧の、国旗のない行のうすい豆のアイコン。
+  faintIcon: '#8A7F79',
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#C9C1BC',
   tickMajor: '#857A74',
@@ -64,7 +64,7 @@ const darkColors: ThemeColors = {
   accentFaint: '#74503A',
   disabledSurface: '#2A2726',
   disabledText: '#A89F9A',
-  tab: '#857C77',
+  faintIcon: '#857C77',
   tick: '#554E4A',
   tickMajor: '#968C87',
   faint: '#4A4441',
@@ -133,7 +133,6 @@ const maxFontScale: Record<TypographyName, number> = {
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
 const icons = {
-  timer: 'timer',
   records: 'cup.and.saucer',
   beans: 'coffeeBean',
   pourStart: 'play.fill',
@@ -156,7 +155,7 @@ const icons = {
   filter: 'line.3.horizontal.decrease',
   preset: 'bookmark',
   edit: 'pencil',
-  menu: 'person',
+  myPage: 'person',
   photo: 'camera',
   apple: 'apple.logo',
 } as const;
@@ -202,16 +201,16 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
+  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
   // condition・field・clock は、条件とメニューとゲストの名前・文字と選択の欄・総抽出時間の面の高さ。clockInset は、総抽出時間の数字の左右に空ける幅で、未入力に戻す印に数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 72, clockInset: 48, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
-    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
@@ -243,7 +242,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'faintIcon' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },

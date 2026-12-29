@@ -64,7 +64,7 @@ class AppTestCase: XCTestCase {
         }
     }
 
-    /// 要素が押せる状態で止まるまで待ち、その枠を返す。画面やページが動いている間は、押した点が外れるため。
+    /// 要素が押せる状態で止まるまで待ち、その枠を返す。画面が動いている間は、押した点が外れるため。
     /// 画面の外へ動いていく要素に isHittable を聞くと、待たずにテストが落ちるので、画面の中で止まってから聞く。
     @discardableResult
     func settled(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
@@ -108,13 +108,40 @@ class AppTestCase: XCTestCase {
         tap(element(label), file: file, line: line)
     }
 
-    /// 下のタブを押す。同じ名前の部品があっても、いちばん下の要素を選ぶ。
-    func openTab(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
-        waitUntil("タブ「\(label)」がある", file: file, line: line) { named.count > 0 }
-        let tab = named.allElementsBoundByIndex.max { $0.frame.maxY < $1.frame.maxY }!
-        tap(tab, file: file, line: line)
-        waitUntil("タブ「\(label)」が選ばれている", file: file, line: line) { tab.isSelected }
+    /// ほかの画面にいれば、「戻る」がなくなるまで押して、タイマーへ戻る。計測中、抽出の確定、味わいなら、その画面で終える（それぞれの山形は「戻る」ではない）。
+    func openTimer(file: StaticString = #filePath, line: UInt = #line) {
+        while true {
+            // 画面が出入りする動きの途中では、去る画面の「戻る」も見つかるので、終わるまで待つ。
+            Thread.sleep(forTimeInterval: 0.8)
+            guard button("戻る").exists else { return }
+            tap(button("戻る"), file: file, line: line)
+        }
+    }
+
+    /// タイマーへ戻り、上端の右のアイコンから、抽出の記録を開く。
+    func openRecords(file: StaticString = #filePath, line: UInt = #line) {
+        openTimer(file: file, line: line)
+        tap(button("抽出の記録"), file: file, line: line)
+        settled(button("記録を追加"), file: file, line: line)
+    }
+
+    /// タイマーへ戻り、上端の左のアイコンから、マイページを開く。
+    func openMyPage(file: StaticString = #filePath, line: UInt = #line) {
+        openTimer(file: file, line: line)
+        tap(button("マイページ"), file: file, line: line)
+        settled(field("自分の名前"), file: file, line: line)
+    }
+
+    /// 入口のアイコンがない計測中、抽出の確定、味わいの上に、アプリの外からのリンクで抽出の記録を開く。
+    func openRecordsByLink(file: StaticString = #filePath, line: UInt = #line) {
+        app.open(URL(string: "brewia://records")!)
+        settled(button("記録を追加"), file: file, line: line)
+    }
+
+    /// 入口のアイコンがない計測中、抽出の確定、味わいの上に、アプリの外からのリンクでマイページを開く。
+    func openMyPageByLink(file: StaticString = #filePath, line: UInt = #line) {
+        app.open(URL(string: "brewia://my-page")!)
+        settled(field("自分の名前"), file: file, line: line)
     }
 
     /// from から to へ、seconds 秒で引く。
@@ -134,7 +161,7 @@ class AppTestCase: XCTestCase {
 
     /// 本文を、要素の全体が押せるところまで送る。要素が画面の上半分にあれば上へ、そうでなければ下へ送る。
     /// 本文が送られている途中で判定しないよう、要素の位置が止まるのを待ってから見る。
-    /// 上端が上端の行（画面の高さの 13% ほど）に隠れている要素は、真ん中が押せても全体は見えないので、上へ送る。上端の行のない画面の先頭の要素は、送っても動かないので、そこで終える。
+    /// 上端が上端の行（画面の高さの 13% ほど）に隠れている要素は、真ん中が押せても全体は見えないので、上へ送る。本文の先頭の要素は、送っても動かないので、そこで終える。
     func reveal(_ element: XCUIElement) {
         var last = CGRect.null
         for _ in 0..<20 {

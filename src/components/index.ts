@@ -18,6 +18,7 @@ export { TasteHistory, TasteHistoryMark } from './TasteHistory';
 export { TasteMap, TasteMark } from './TasteMap';
 export { QrCode } from './QrCode';
 export { beanRow, CountryFlag, CountryMark, RoastSwatch } from './ChoiceMark';
+export { usePageLoad } from './usePageLoad';
 export { confirmDiscard, useConfirmDiscard } from './useConfirmDiscard';
 export { Fade, Fold } from './Fade';
 export { HeaderTip, Tip } from './Tip';

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { AppText, Button, CellGroup, CellRow, Divider, Fold, GoogleMark, Icon, Spinner, useTextScale } from '@/components';
@@ -6,26 +6,35 @@ import { FieldName, SurfacePressable } from '@/components/Cell';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
+import { createSignal } from '@/logic/signal';
 import { useTheme } from '@/theme';
 import { currentAccount, deleteAccount, link, signIn, signOut, unlink, useAccount } from './account';
 import { deletionText, linkedText, PROVIDER_NAMES, PROVIDERS, syncNote } from './model';
 
 const CHECK_CONNECTION = '通信の状態を確かめて、もう一度押してください。';
 
+// 進めている処理の、始めたときのアカウント。処理は画面を離れても進むので、画面の外に持ち、開き直しても、終えるまで次の操作を受けない。
+let kept: { account: SyncStatus | null } | null = null;
+const changed = createSignal();
+const keep = (next: typeof kept) => {
+  kept = next;
+  changed.notify();
+};
+
 // メニューの、自分の名前の欄（children）とログインの欄を収めた、まとまりの面。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
 export function AccountPart({ disabled, children }: { disabled: boolean; children: ReactNode }) {
   const current = useAccount();
   const [open, setOpen] = useState(false);
-  // 処理中は、始めたときのアカウントを持ち、終えるまで、欄も開いた所も替えない。
-  const [kept, setKept] = useState<{ account: SyncStatus | null } | null>(null);
-  const account = kept ? kept.account : current;
-  const busy = disabled || kept !== null;
+  // 処理中は、終えるまで、欄も開いた所も替えない。
+  const working = useSyncExternalStore(changed.subscribe, () => kept);
+  const account = working ? working.account : current;
+  const busy = disabled || working !== null;
 
   // work が false を返したら、利用者がやめたか、結果を知らせてあるので、ここでは知らせない。stays は、終えても開いたままにする操作。
   async function run(work: () => Promise<boolean | void>, done: string, failure: [title: string, message: string], stays = false) {
     // 名前を打っているあいだは、届いた記録を取り込めない。
     Keyboard.dismiss();
-    setKept({ account: currentAccount() });
+    keep({ account: currentAccount() });
     try {
       if (await work() === false) return;
       succeeded(done);
@@ -33,7 +42,7 @@ export function AccountPart({ disabled, children }: { disabled: boolean; childre
     } catch (cause) {
       failed(...failure, cause);
     } finally {
-      setKept(null);
+      keep(null);
     }
   }
 
@@ -42,7 +51,7 @@ export function AccountPart({ disabled, children }: { disabled: boolean; childre
       <CellGroup>
         {children}
         <View>
-          <AccountCell account={account} open={open} disabled={disabled} working={kept !== null} onPress={() => { Keyboard.dismiss(); setOpen(!open); }} />
+          <AccountCell account={account} open={open} disabled={disabled} working={working !== null} onPress={() => { Keyboard.dismiss(); setOpen(!open); }} />
           <Fold style={{ overflow: 'hidden' }}>{open && account && <AccountActions account={account} busy={busy} run={run} />}</Fold>
         </View>
       </CellGroup>

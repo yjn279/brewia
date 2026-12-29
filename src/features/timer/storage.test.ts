@@ -62,7 +62,7 @@ describe('計測の保存と復旧', () => {
     expect(ready).toMatchObject({ status: 'ready', bean: finished.bean, conditions: { waterWeight: 250 } });
     expect(await nextTimer(repository, ready)).toBe(ready);
   });
-  it('「確定」は、タイマーで書き換えた項目だけを保存し、記録のタブで先に確定した内容を消さない', async () => {
+  it('「確定」は、タイマーで書き換えた項目だけを保存し、記録の画面で先に確定した内容を消さない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
     const draft = { ...recordDraft(brew), notes: 'タイマーで書いた' };
@@ -72,7 +72,7 @@ describe('計測の保存と復旧', () => {
     await saveTasting(repository, brew, draft);
     expect(await repository.getBrew(brew.id)).toMatchObject({ notes: 'タイマーで書いた', tastes, grind: 5 });
   });
-  it('「確定」は、タイマーで直した総抽出時間・条件・投目を保存し、記録のタブで先に確定した投目の数字を消さない', async () => {
+  it('「確定」は、タイマーで直した総抽出時間・条件・投目を保存し、記録の画面で先に確定した投目の数字を消さない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
     const initial = recordDraft(brew);
@@ -87,7 +87,7 @@ describe('計測の保存と復旧', () => {
   it('「確定」は、同じ項目を両方で書き換えたらタイマーの内容にし、タイマーで書き換えがなければ保存しない', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
-    const edited = await repository.updateBrew(brew.id, { ...brew, notes: '記録のタブで書いた' });
+    const edited = await repository.updateBrew(brew.id, { ...brew, notes: '記録の画面で書いた' });
     const update = jest.spyOn(repository, 'updateBrew');
     await saveTasting(repository, brew, recordDraft(brew));
     expect(update).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('計測の保存と復旧', () => {
     expect(await saveTasting(repository, saved, next)).toEqual(saved);
     expect(update).not.toHaveBeenCalled();
   });
-  it('抽出の確定で選び直した豆は、記録のタブで先に確定した項目を消さずに保存され、次の一杯の初めの豆と条件と提案のもとになる', async () => {
+  it('抽出の確定で選び直した豆は、記録の画面で先に確定した項目を消さずに保存され、次の一杯の初めの豆と条件と提案のもとになる', async () => {
     await repository.saveTimerSession(session);
     const brew = await finishTimer(repository, session, 151000);
     const other = await repository.createBean({ name: '選び直した豆', roaster: '', country: null, region: '', farm: '', variety: '', process: null, roast: null, priceJpy: null, notes: '' });

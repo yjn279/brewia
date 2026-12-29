@@ -1,8 +1,9 @@
 import { Fragment, useRef, type RefObject } from 'react';
-import { View, useWindowDimensions, type HostInstance } from 'react-native';
-import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
+import { Keyboard, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
 import { confirm as ask } from '@/components/dialog';
+import { GlassFade } from '@/components/Glass';
 import { useScreenDial } from '@/components/Screen';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
@@ -150,9 +151,10 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   );
 }
 
-// タイマーのタブの根の画面。用意・計測中・抽出の確定が、その場で入れ替わる。
+// タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 時計は、用意と計測中では上端の行の中央に留まる。抽出の確定では薄れて消え、行のすぐ下に、本文と一緒に送られる総抽出時間の面が開く。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
+// 用意では、時計の左右に、マイページと抽出の記録の入口を置く。計ることと書くことに集中できるように、計測中と抽出の確定では消す。タイマーを読み込めなくても、ほかの画面は開ける。
 export default function TimerScreen() {
   const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
@@ -163,10 +165,15 @@ export default function TimerScreen() {
   const back = running && !running.saveFailed ? {
     backLabel: '計測をやめる',
     onBack: () => ask({ title: '計測をやめますか？', message: 'この計測は記録に残りません。', cancel: '続ける', action: 'やめる', onConfirm: timer.abandon }),
-  } : running ? { backLabel: '計測に戻る', onBack: timer.resume } : finished ? {
+  } : running ? { backLabel: '計測に戻る', onBack: timer.resume } : finished && !leaving ? {
     backLabel: '計測に戻る',
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
+  const entrance = ready !== null || (state.status === 'loading' && loadFailed);
+  const open = (screen: Href) => {
+    Keyboard.dismiss();
+    router.navigate(screen);
+  };
   // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆かプリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆とプリセットと条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
@@ -181,11 +188,16 @@ export default function TimerScreen() {
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
   return (
-    <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<View key={round}>
-        <Clock shown={!finished} appears={appears} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />
-        <View style={overlaid}><Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} /></View>
-      </View>}
+    <Screen focus={focus}
+      header={<>
+        <Clock key={round} shown={!finished} appears={appears} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />
+        <View pointerEvents="box-none" style={overlaid}>
+          <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
+            leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={() => open('/my-page')} />}>
+            <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={() => open('/records')} />}</GlassFade>
+          </Header>
+        </View>
+      </>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
       <Fold key={round}>
         {finished && (
