@@ -23,8 +23,10 @@ type ChoiceCellProps = {
   // trailing は山形の左に添える印。読み上げの要素を持てる。
   trailing?: ReactNode;
   disabled?: boolean;
-  // locked は選べないとき（計測中と、選べる値が 1 つもない絞り込みの欄）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
+  // locked は、読むだけのとき（計測中）。文字は同じ位置のまま、面と印と山形だけが薄れて消える。
   locked?: boolean;
+  // barren は、選べる値が 1 つもない絞り込みの欄。後ろを一覧が通っても読めるように面を残し、うすい色と、山形のないことで、押せないことを示す。
+  barren?: boolean;
   // clear があると、選んでいることを茶色の面で示し、山形の代わりに、押すと onPress を呼ぶ ⊗ を出す。label はその読み上げ。
   clear?: { label: string; onPress: () => void };
   // maxScale は、値の文字と印の拡大の上限を、本文の上限に代えて決めるとき。
@@ -36,13 +38,14 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。上に名前、下に選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked = false, clear, maxScale, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked: reading = false, barren = false, clear, maxScale, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body', maxScale);
   const [open, setOpen] = useState(false);
+  const locked = reading || barren;
   return (
     <View style={{ flexGrow: 1 }}>
-      <CellSurface shown={!locked} tone={clear ? 'primary' : 'surface'} />
+      <CellSurface shown={!reading} tone={barren ? 'disabledSurface' : clear ? 'primary' : 'surface'} />
       <SurfacePressable
         look={locked || clear ? 'none' : 'cell'}
         accessibilityRole={locked ? 'text' : 'button'}
@@ -60,7 +63,7 @@ export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きま�
         minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.lg,
       }}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, gap: theme.space.hair }}>
-          <FieldName label={name} selected={clear !== undefined} fromPhoto={fromPhoto} />
+          <FieldName label={name} selected={clear !== undefined} disabled={barren} fromPhoto={fromPhoto} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
         </View>
         <Fade>
@@ -122,7 +125,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
 }
 
 // 名前と、選んだ値（目印と名前）の面。mark は選んだ値の前の目印。
-// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は茶色の面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、押せない「-」になる。
+// empty は選んでいないときの語で、省略すると「-」（読み上げは「未選択」）。filters は一覧を絞り込む欄で、選んでいる間は茶色の面になり、右端の ⊗ で選んでいない状態に戻せる。選べる値が 1 つもなければ、うすい色の、押せない「-」になる。
 export function SelectField<Value extends string>({ label, value, options, empty, mark, filters = false, fromPhoto, maxScale, onChange, disabled }: {
   label: string; value: Value | null; options: readonly SelectOption<Value>[]; empty?: string; mark?: ReactNode; filters?: boolean; fromPhoto?: boolean; maxScale?: number;
   onChange: (value: Value | null) => void; disabled?: boolean;
@@ -133,13 +136,13 @@ export function SelectField<Value extends string>({ label, value, options, empty
   const barren = filters && options.length === 0;
   const clear = filters && selected ? { label: `${label}の絞り込みを解除`, onPress: () => onChange(null) } : undefined;
   return (
-    <ChoiceCell label={label} name={label} spoken={selected?.title ?? (barren ? 'なし' : emptyLabel)} fromPhoto={fromPhoto} disabled={disabled} locked={barren} clear={clear} maxScale={maxScale} sheet={({ open, onClose }) => (
+    <ChoiceCell label={label} name={label} spoken={selected?.title ?? (barren ? 'なし' : emptyLabel)} fromPhoto={fromPhoto} disabled={disabled} barren={barren} clear={clear} maxScale={maxScale} sheet={({ open, onClose }) => (
       <Sheet open={open} onClose={onClose}>
         <OptionList title={label} value={value} options={options} emptyTitle={empty} emptyLabel={emptyLabel} onClose={onClose} onChoose={(chosen) => { onChange(chosen); onClose(); }} />
       </Sheet>
     )}>
       {mark}
-      <AppText name maxScale={maxScale} tone={clear ? 'onPrimary' : 'text'}>{selected?.title ?? (barren ? undefined : empty) ?? '-'}</AppText>
+      <AppText name maxScale={maxScale} tone={barren ? 'disabledText' : clear ? 'onPrimary' : 'text'}>{selected?.title ?? (barren ? undefined : empty) ?? '-'}</AppText>
     </ChoiceCell>
   );
 }
