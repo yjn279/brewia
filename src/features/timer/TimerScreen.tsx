@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { Fragment, useRef, useState, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
@@ -25,6 +25,7 @@ const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 // 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは場所を詰めて消える。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
 // プリセットや提案による予定があれば、投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
+// 条件から下は、選んでいる豆が替わると作り直し、動きなしで入れ替える。豆の面は作り直さないので、選んでいる豆を消しても、開いている豆を選ぶ面は残る。
 // pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
 function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
   const theme = useTheme();
@@ -51,7 +52,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           {/* 豆との間の線を、プリセットの行と一緒に出し入れする。 */}
           <View>
             <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
-              landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
+              landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
             {presets.length > 0 && beanTip}
             <Fold>
               {presets.length > 0 && (
@@ -67,41 +68,43 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
         {presets.length === 0 && beanTip}
         <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" />
       </View>
-      <View>
-        <ConditionCells conditions={brew} deltas={flying ? undefined : suggestion?.deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
-        <Tip ref={tip} id={!flying && tips.includes('number') ? 'number' : null} points="up" />
-      </View>
-      {/* 予定がなければ、投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。予定があれば、反映の下に続ける。 */}
-      <View>
-        {/* ボタンの中では読まれないので、「反映」の場所に重ねる。 */}
-        {spoken !== '' && (
-          <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
-            style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.button }} />
-        )}
-        {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
-        <Fold style={!ready && !planned && overlaid}>
-          {starter ? (
-            <View style={{ gap: theme.space.sm }}>
-              <AppText accessible={false} variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
-              <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
-            </View>
-          ) : suggestion && (applicable || !planned) && (
-            <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
-              {!flying && !!suggestion.planText && (
-                <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
-              )}
-              <NextCup applicable={applicable && !flying} onApply={timer.apply} />
-              <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
-            </View>
+      <Fragment key={state.bean?.id ?? 'none'}>
+        <View>
+          <ConditionCells conditions={brew} deltas={flying ? undefined : suggestion?.deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
+          <Tip ref={tip} id={!flying && tips.includes('number') ? 'number' : null} points="up" />
+        </View>
+        {/* 予定がなければ、投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。予定があれば、反映の下に続ける。 */}
+        <View>
+          {/* ボタンの中では読まれないので、「反映」の場所に重ねる。 */}
+          {spoken !== '' && (
+            <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.button }} />
           )}
-        </Fold>
-        <Fade key={planned ? 'planned' : 'free'} style={ready && !planned && overlaid}>
-          {(planned || brew.pours !== null) && (
-            <PourTable ref={pours} pours={brew.pours ?? []} plan={tasting ? undefined : plan} waterWeight={brew.waterWeight} live={live}
-              issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
-          )}
-        </Fade>
-      </View>
+          {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
+          <Fold style={!ready && !planned && overlaid}>
+            {starter ? (
+              <View style={{ gap: theme.space.sm }}>
+                <AppText accessible={false} variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
+                <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
+              </View>
+            ) : suggestion && (applicable || !planned) && (
+              <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
+                {!flying && !!suggestion.planText && (
+                  <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
+                )}
+                <NextCup applicable={applicable && !flying} onApply={timer.apply} />
+                <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
+              </View>
+            )}
+          </Fold>
+          <Fade key={planned ? 'planned' : 'free'} style={ready && !planned && overlaid}>
+            {(planned || brew.pours !== null) && (
+              <PourTable ref={pours} pours={brew.pours ?? []} plan={tasting ? undefined : plan} waterWeight={brew.waterWeight} live={live}
+                issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
+            )}
+          </Fade>
+        </View>
+      </Fragment>
     </View>
   );
 }
@@ -204,7 +207,7 @@ export default function TimerScreen() {
           </View>
         )}
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
-          : <Fade key={round} appears={appears}><TimerBody key={state.bean?.id ?? 'none'} state={state} pours={pours} tip={tip} /></Fade>}
+          : <Fade key={round} appears={appears}><TimerBody state={state} pours={pours} tip={tip} /></Fade>}
       </SurfaceAppears>
     </Screen>
   );

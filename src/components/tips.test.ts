@@ -117,6 +117,10 @@ describe('1 度に出す 1 つ', () => {
     expect(seen.at(-1)).toBe('photo');
     cover();
     expect(seen.at(-1)).toBe('number');
+    const list = tips.wantTip('addBean', () => {});
+    expect(seen.at(-1)).toBe('addBean');
+    list();
+    expect(seen.at(-1)).toBe('number');
     tips.finishTip('number');
     expect(seen.at(-1)).toBe('start');
     releases[1]();

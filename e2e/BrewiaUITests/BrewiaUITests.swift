@@ -135,6 +135,9 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         tap("使う豆")
         check(title: "豆", back: nil, first: button("なし"), sheet: true)
+        tap("イルガチェフェ G1を編集")
+        check(title: "豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true)
+        tap("豆の一覧に戻る")
         tap("豆を追加")
         check(title: "新しい豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true)
         tap("閉じる")
@@ -806,7 +809,10 @@ final class BrewiaUITests: AppTestCase {
         let bean = value(element("使う豆"))
         turn("湯量", by: 1)
         tap("使う豆")
-        assertSameFrame(settled(button("豆を追加")), start, "「追加」が「開始」と同じ位置と大きさ")
+        let add = settled(button("豆を追加")), filter = settled(button("絞り込み"))
+        XCTAssertEqual(filter.width, start.height, accuracy: 0.1, "絞り込みのボタンが丸い")
+        XCTAssertEqual(filter.minX - add.maxX, 12, accuracy: 0.1, "絞り込みのボタンが「追加」の右に並ぶ")
+        assertSameFrame(add.union(filter), start, "「追加」と絞り込みのボタンを合わせた範囲が「開始」と同じ")
         tap("豆を追加")
         assertSameFrame(settled(button("確定")), start, "「確定」が「開始」と同じ位置と大きさ")
         tap("豆の一覧に戻る")
@@ -884,6 +890,102 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         XCTAssertTrue(element(containing: "新しい豆").label.hasSuffix("味わい、薄い"), element(containing: "新しい豆").label)
+    }
+
+    // MARK: 豆を選ぶ面での編集と削除
+
+    /// 開いている豆を選ぶ面で、鉛筆から豆を消し、一覧に戻って、その豆がなくなるのを待つ。
+    func deleteBean(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap("\(name)を編集", file: file, line: line)
+        settled(field("名前"), file: file, line: line)
+        reveal(button("この豆を削除"))
+        tap("この豆を削除", file: file, line: line)
+        settled(element(containing: "「\(name)」を削除します。"), file: file, line: line)
+        tap("削除する", file: file, line: line)
+        waitUntil("面の中の一覧に戻り、「\(name)」が消える", file: file, line: line) { button("豆を追加").isHittable && !button("\(name)を編集").exists }
+    }
+
+    /// タイマーから開いた面で豆を直すと、一覧と使う豆に出て、書き換えた条件が残る。ほかの豆を消しても、選んでいる豆は変わらない。選んでいる豆を消すと、面は一覧のまま、別の豆が選ばれる。
+    func testEditBeanFromTimer() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        tap("使う豆")
+        tap(element(containing: "サンタ・ロサ"))
+        waitUntil("サンタ・ロサが選ばれる") { button("開始").isHittable && value(element("使う豆")).hasPrefix("サンタ・ロサ") }
+        turn("湯温", by: 1)
+        tap(button("湯温"))
+        XCTAssertEqual(value(button("湯温")), "91 度")
+
+        tap("使う豆")
+        tap("サンタ・ロサを編集")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "サンタ・ロサ")
+        XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない")
+        type("2", into: "名前")
+        closeKeyboard(besides: "名前")
+        tap("豆の一覧に戻る")
+        tap("続ける")
+        tap("確定")
+        settled(button("サンタ・ロサ2を編集"))
+        XCTAssertTrue(element(containing: "サンタ・ロサ2。サンプル焙煎所").isSelected, "直した豆が、一覧で選ばれたまま")
+        deleteBean("ニエリ AA")
+        XCTAssertTrue(element(containing: "サンタ・ロサ2。サンプル焙煎所").isSelected, "ほかの豆を消しても、選んでいる豆が残る")
+        tap("閉じる")
+        settled(button("開始"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("サンタ・ロサ2"))
+        XCTAssertEqual(value(button("湯温")), "91 度", "書き換えた条件が残る")
+
+        tap("使う豆")
+        deleteBean("サンタ・ロサ2")
+        XCTAssertEqual(beans.count, 3)
+        tap("閉じる")
+        settled(button("開始"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), "直近の抽出の豆が選ばれる")
+    }
+
+    /// 記録から開いた面で豆を直しても消しても、味わいの書きかけは残り、「確定」で保存できる。
+    /// 選び直しただけの豆を消すと保存済みの豆に戻り、保存済みの豆を消すと「なし」になる。どちらも書き換えには数えず、「確定」も確認も出ない。
+    func testEditBeanFromRecord() throws {
+        try launch(Sample.full)
+        openRecord("ニエリ")
+        tap(button("薄い"))
+        tap("使う豆")
+        tap("ニエリ AAを編集")
+        type("2", into: "名前")
+        closeKeyboard(besides: "名前")
+        tap("確定")
+        settled(button("ニエリ AA2を編集"))
+        tap("閉じる")
+        settled(button("確定"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("ニエリ AA2"))
+        XCTAssertEqual(selectedTastes, ["薄い"])
+        tap("使う豆")
+        deleteBean("ニエリ AA2")
+        tap("閉じる")
+        settled(button("確定"))
+        XCTAssertEqual(value(element("使う豆")), "なし")
+        XCTAssertEqual(selectedTastes, ["薄い"])
+        tap("確定")
+        settled(button("記録を追加"))
+        let saved = element(containing: "豆なし。豆 16 g")
+        XCTAssertTrue(saved.label.hasSuffix("味わい、薄い"), saved.label)
+
+        openRecord("サンプルブレンド")
+        tap("使う豆")
+        tap(element(containing: "ブラジル ショコラ"))
+        waitUntil("選び直した豆が出る") { button("確定").isHittable && value(element("使う豆")).hasPrefix("ブラジル ショコラ") }
+        tap("使う豆")
+        deleteBean("ブラジル ショコラ")
+        tap("閉じる")
+        settledRecord()
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("サンプルブレンド"))
+        tap("使う豆")
+        deleteBean("サンプルブレンド")
+        tap("閉じる")
+        settledRecord()
+        XCTAssertEqual(value(element("使う豆")), "なし")
+        tap("戻る")
+        settled(button("記録を追加"))
     }
 
     /// 豆が 1 つもなくても、豆を選ぶ面に「-」の行と「追加」が出て、最初の豆を登録して選べる。
@@ -2798,7 +2900,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
     }
 
-    /// 豆が 1 つもなければ、豆の一覧とタイマーの使う豆の面で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
+    /// 豆が 1 つもなければ、豆の一覧、タイマーの使う豆の面、豆を選ぶ面で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
     func testBeanTips() throws {
         try launch(Sample.empty, tips: true)
         for id in ["number", "start"] {
@@ -2814,7 +2916,10 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
         try launch(Sample.full + "UPDATE brews SET bean_id = NULL; DELETE FROM beans;", tips: true)
         waitForTip("bean")
-        openNewBean()
+        tap("使う豆")
+        waitForTip("addBean")
+        assertPoints("addBean", at: button("豆を追加"), above: true)
+        tap("豆を追加")
         waitForTip("photo")
         type("最初の豆", into: "名前")
         closeKeyboard(besides: "名前")

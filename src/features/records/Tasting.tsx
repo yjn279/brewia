@@ -35,6 +35,8 @@ export type Tasting = {
   applySaved: (after: Brew, people?: readonly Person[]) => void;
   draft: RecordDraft;
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
+  // 一覧 beans にない（消した）豆を外す。選び直しただけの豆は保存済みの豆に戻し、保存済みの豆なら、比べの基準ごと豆なしにする。
+  dropMissingBean: (beans: readonly Bean[]) => void;
   // 総抽出時間か条件、投目の 1 つの数字を書き換える。
   setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
   setPour: (index: number, field: PourField, value: number | null) => void;
@@ -57,7 +59,7 @@ export type Tasting = {
   receive: () => Promise<void>;
 };
 
-// beans は、下書きで選んだ豆がほかの画面で消されうるときに渡す、いまの豆の一覧。消されていれば、保存済みの豆に戻す。
+// beans は、使う側が豆を読み直すときに渡す、いまの豆の一覧。下書きで選んだ豆が消されていれば、保存済みの豆に戻す。
 export function useTasting(initial: Brew, initialPeople: readonly Person[], beans?: readonly Bean[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
@@ -101,6 +103,13 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
       return { ...next, tastes: next.tastes.filter((item) => nextPeople.some((person) => person.id === item.personId)) };
     });
   }, []);
+
+  const dropMissingBean = (left: readonly Bean[]) => {
+    const missing = (id: number | null) => id !== null && !left.some((bean) => bean.id === id);
+    const saved = brewRef.current;
+    setDraft((current) => (missing(current.beanId) ? { ...current, beanId: saved.beanId } : current));
+    if (missing(saved.beanId)) applySaved({ ...saved, beanId: null });
+  };
 
   const given = useRef({ initial, initialPeople });
   useEffect(() => {
@@ -197,7 +206,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   }
 
   return {
-    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
+    brew, people, applySaved, draft, setDraft, dropMissingBean, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
     personId, setPersonId, addPerson, invites, createInvite, cancelInvite, receive,
   };
 }

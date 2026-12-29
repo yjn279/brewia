@@ -22,9 +22,10 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
   const theme = useTheme();
   const [beans, setBeans] = useState(initialBeans);
   const tasting = useTasting(entry.brew, people);
-  const { brew, draft, setDraft, setNumber, setPour, check, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, dropMissingBean, setNumber, setPour, check, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
+  const savedBean = beans.find(({ id }) => id === brew.beanId);
   const allowLeave = useConfirmDiscard(check.changed);
   const leave = () => { onSettled(); allowLeave(); router.back(); };
 
@@ -56,7 +57,7 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
 
   const confirmDelete = () => ask({
     title: 'この抽出の記録を削除しますか？',
-    message: `${entry.spokenDate}の${entry.bean ? `「${entry.bean.name}」の` : ''}記録を削除します。元に戻すことはできません。`,
+    message: `${entry.spokenDate}の${savedBean ? `「${savedBean.name}」の` : ''}記録を削除します。元に戻すことはできません。`,
     action: '削除する',
     onConfirm: () => { void remove(); },
   });
@@ -75,6 +76,10 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
         <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
           setBeans(all);
           setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
+        }} onChange={(all, done) => {
+          setBeans(all);
+          dropMissingBean(all);
+          done();
         }} />
         <TastingPart tasting={tasting} bean={bean} />
         <View style={{ gap: theme.space.sm }}>

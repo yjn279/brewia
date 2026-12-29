@@ -74,6 +74,11 @@ export function useTimer() {
       if (bean) finishTip('bean');
     }, (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
   };
+  // 選ぶ面で豆を直したか消したあとに、用意か抽出の確定をいまの豆の内容にして、done を行う。
+  const reloadBeans = (done: () => void) => {
+    refresh();
+    void queue.current.then(done);
+  };
   // id が null なら、プリセットを外す。
   const selectPreset = (id: number | null) => {
     enqueue(async () => {
@@ -163,5 +168,5 @@ export function useTimer() {
   const next = () => {
     if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
   };
-  return { state, busy, loadFailed, refresh, edit, selectBean, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
+  return { state, busy, loadFailed, refresh, edit, selectBean, reloadBeans, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
 }

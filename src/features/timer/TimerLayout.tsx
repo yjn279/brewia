@@ -54,7 +54,7 @@ export default function TimerLayout() {
   const finished = state.status === 'finished' ? state : null;
   const latest = useTasting(finished?.brew ?? NO_BREW, finished?.people ?? NO_PEOPLE, finished?.beans);
   const tasting = latest.brew.id === finished?.brew.id ? latest : null;
-  // 選んだ豆がほかの画面で消されていれば、下書きが保存済みの豆に戻るまでの間も、保存済みの豆を出す。
+  // 選んだ豆が消されていれば、下書きが保存済みの豆に戻るまでの間も、保存済みの豆を出す。
   const chosen = finished && tasting ? findBean(finished.beans, tasting.draft.beanId) : undefined;
   const bean = chosen !== undefined ? chosen : state.status === 'loading' ? null : state.bean;
   const chooseBean = (chosen: Bean | null, beans: Bean[]) => timer.selectBean(chosen, beans, (beanId) => latest.setDraft((current) => ({ ...current, beanId })));
