@@ -110,7 +110,7 @@ final class BrewiaUITests: AppTestCase {
         let back = settled(button("計測をやめる"))
         let clock = settled(element(containing: "経過時間"))
         XCTAssertEqual(clock.midY, back.minY + 70, accuracy: 1, "時計の位置")
-        XCTAssertGreaterThan(clock.minX, back.maxX - 11, "時計の数字が山形に掛からない")
+        XCTAssertGreaterThan(clock.minX, back.maxX, "時計の数字が山形の円に掛からない")
         /// title は中央の見出し、label は戻るの山形、first は本文の最初の部品。
         func check(title: String?, back label: String?, first: XCUIElement, sheet: Bool = false, line: UInt = #line) {
             let start = settled(first, line: line).minY
@@ -3192,7 +3192,7 @@ final class BrewiaUITests: AppTestCase {
             }
         }
         // 終わりまで送るのは、最大の文字では 5 分ほどかかるので、明るい表示だけにする。
-        for name in ["hermes-engine", "boost", "dtoa", "LLVH", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
+        for name in ["expo-glass-effect", "hermes-engine", "boost", "dtoa", "LLVH", "React Navigation", "react-native-gesture-handler", "whatwg-url-minimum"] {
             let title = element(containing: name)
             for _ in 0..<60 where !title.exists { app.swipeUp(velocity: .fast) }
             XCTAssertTrue(title.exists, "\(name) がある")

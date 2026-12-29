@@ -182,16 +182,18 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<Fade key={round} appears={appears} style={{ paddingTop: theme.space.sm }}>
-        <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
-        {!finished && (
-          <View style={{ paddingHorizontal: theme.space.edge }}>
-            <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
-              uncovers={running !== null && seen.from === 'finished'} />
-          </View>
-        )}
+      header={<View key={round} style={{ paddingTop: theme.space.sm }}>
+        <Fade appears={appears}>
+          <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
+          {!finished && (
+            <View style={{ paddingHorizontal: theme.space.edge }}>
+              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
+                uncovers={running !== null && seen.from === 'finished'} />
+            </View>
+          )}
+        </Fade>
         <View style={overlaid}><Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} /></View>
-      </Fade>}
+      </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
       <SurfaceAppears value={finished !== null}>
         {finished && (

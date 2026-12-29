@@ -9,6 +9,8 @@ const lightColors = {
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
   surface: '#FFFFFF',
   surfacePressed: '#E6E1DE',
+  // surfaceTint は、茶色を付けないガラスのボタン（「終了」と絞り込み）に付ける色。surface を不透明度 0.6 にしたもの。
+  surfaceTint: '#FFFFFF99',
   // separator は面の中の行を分ける線。
   separator: '#E3DEDB',
   text: '#231A16',
@@ -49,6 +51,7 @@ const darkColors: ThemeColors = {
   background: '#0F0E0D',
   surface: '#1C1A19',
   surfacePressed: '#322F2D',
+  surfaceTint: '#1C1A1999',
   separator: '#393533',
   text: '#F5F1EF',
   textMuted: '#ACA39E',
@@ -86,7 +89,7 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// 本文は 2 つの間で並べる。sm は同じ話の面どうしと、見出し語と中身の間、xl は話が変わる所。sm は上端の行の上下にも使う。
+// 本文は 2 つの間で並べる。sm は同じ話の面どうしと、見出し語と中身の間、xl は話が変わる所。sm は上端の行の上下と、右に並ぶボタンの間にも使う。
 // hair は名前と値のような文字の行間、xs は面の端から、行の中の塗りまで、md は下の帯の中と、本文の始まりと、行の中の印と文字の間、lg は面の内側、edge は画面の左右。
 const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24 } as const;
 // どの面も、四隅を同じ丸みにする。surface は面、fill は面の中の行の塗りと、これまでの味わいのます、full はボタンと印。
@@ -200,13 +203,13 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件とメニューとゲストの名前・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // condition・field・clock は、条件とメニューとゲストの名前・文字と選択の欄・時計の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の行の丸いボタンに数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
+    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, clockInset: 48, row: 66,
     pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
@@ -214,13 +217,13 @@ const shared = {
   borderWidth: { regular: 1 },
   // appleButtonFill は、標準の Apple のボタンが、枠の高さのうち面を描く割合。残りは、上下に同じだけ空く。割合は大きいボタンほど小さい（0.94〜0.955）ので、文字が標準でも最大でも、見える面と Google のボタンの高さの差が 0.5pt に収まる値にする。
   appleButtonFill: 0.94,
-  // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
+  // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。ガラスのボタンには使わない。
   opacity: { pressed: 0.6, resting: 1, hidden: 0 },
   // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
   // flight は、味わいを確定して選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
   // tone は、味わいの丸と、その中の名前と、軸の言葉の色が変わる長さ（ミリ秒）。
-  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
-  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
+  // press は、無地の端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
+  // fade は、面や文字やガラスがその場で消えたり現れたりする長さと、下から出る面の中身が横に替わる長さ（ミリ秒）。
   // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {

@@ -67,7 +67,7 @@ export function Tip({ id, points, at, last, held = false, style, ref }: TipProps
 export function HeaderTip({ id, place }: { id: TipId | null; place: 0 | 1 }) {
   const { size, space } = useTheme();
   // 上端の行の下の余白を、吹き出しの下へ移す。
-  return <Tip id={id} points="up" at={{ right: size.icon / 2 + place * size.touch }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
+  return <Tip id={id} points="up" at={{ right: size.touch / 2 + place * (size.touch + space.sm) }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
 }
 
 // 吹き出しの形。矢印の先を中心にして現れ、どこを押しても閉じる。
