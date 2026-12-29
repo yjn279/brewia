@@ -171,8 +171,8 @@ export function NumberCell({
           accessibilityLabel={`${label}を${unset}に戻す`}
           onPress={() => { dial.leave(id); onChange(null); }}
           style={({ pressed }) => ({
-            position: 'absolute', right: 0, top: clock ? 0 : undefined, bottom: clock ? undefined : 0,
-            width: theme.size.touch, height: inTable ? theme.size.touch : theme.size.button, alignItems: 'center', justifyContent: 'center',
+            position: 'absolute', right: 0, bottom: 0,
+            width: theme.size.touch, height: inTable ? theme.size.touch : clock ? theme.size.clock : theme.size.button, alignItems: 'center', justifyContent: 'center',
             opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           })}
         >

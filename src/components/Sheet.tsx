@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode } from 'react';
 import { Animated, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { concealed, useKept, useProgress } from './Fade';
@@ -15,6 +15,9 @@ export function Sheet({ open, onClose, onClosed, children }: { open: boolean; on
   );
 }
 
+// 下から出る面の 2 枚の中身のうち、いま見せているほうか。見せていないほうの吹き出しを出さないために使う。
+export const FrontContext = createContext(true);
+
 // 面はそのままで、中身だけが横に替わる 2 枚。next があるあいだは、それが右からすべって入り、children は同時に左へ出る。next がなくなると逆に戻る。「視差効果を減らす」では動かさない。
 export function SheetPages({ children, next }: { children: ReactNode; next: ReactNode }) {
   const { width } = useWindowDimensions();
@@ -23,8 +26,8 @@ export function SheetPages({ children, next }: { children: ReactNode; next: Reac
   const from = (start: number) => ({ transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [start, start - width] }) }] });
   return (
     <View style={{ flex: 1, overflow: 'hidden' }}>
-      <Animated.View {...concealed(forward)} style={[{ flex: 1 }, from(0)]}>{children}</Animated.View>
-      <Animated.View {...concealed(!forward)} style={[StyleSheet.absoluteFill, from(width)]}>{content}</Animated.View>
+      <Animated.View {...concealed(forward)} style={[{ flex: 1 }, from(0)]}><FrontContext value={!forward}>{children}</FrontContext></Animated.View>
+      <Animated.View {...concealed(!forward)} style={[StyleSheet.absoluteFill, from(width)]}><FrontContext value={forward}>{content}</FrontContext></Animated.View>
     </View>
   );
 }
