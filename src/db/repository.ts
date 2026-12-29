@@ -20,7 +20,7 @@ import {
 import { availableName, isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
-import { FIRST_PRESET_UID, UNTOUCHED, UNTOUCHED_DELETED } from './schema';
+import { UNTOUCHED } from './schema';
 
 type BeanRow = {
   id: number
@@ -65,7 +65,7 @@ type InviteRow = { id: string; brew_id: number; person_id: number; url: string; 
 // 表のロースターの列は空文字を拒む（CHECK (length(roaster) > 0)）ため。書き込む値は前後の空白を除くので、入力と重ならない。
 const NO_ROASTER = ' ';
 
-/** 初めての人に用意するプリセット。どの端末でも同じ中身にする。 */
+/** 初めての人に用意するプリセット。 */
 export const FIRST_PRESET: PresetInput = {
   name: 'はじめの一杯', country: null, beanWeight: 10, waterWeight: 160, grind: null, waterTemp: 90,
   pours: [{ start: 0, end: 10, water: 30 }, { start: 40, end: 50, water: 60 }, { start: 70, end: 100, water: 160 }],
@@ -238,8 +238,8 @@ export function createRepository(db: Db) {
   };
 
   /** プリセットを足し、その番号を返す。 */
-  async function insertPreset(input: PresetInput, createdAt: number): Promise<number> {
-    const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), createdAt]);
+  async function insertPreset(input: PresetInput): Promise<number> {
+    const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
     return lastInsertId;
   }
 
@@ -472,17 +472,17 @@ export function createRepository(db: Db) {
 
     /** 選んでいないプリセットを足す。名前が空か、ほかのプリセットと同じなら例外。 */
     async createPreset(input: PresetInput): Promise<Preset> {
-      return { ...input, name: input.name.trim(), id: await insertPreset(input, Date.now()), selected: false };
+      return { ...input, name: input.name.trim(), id: await insertPreset(input), selected: false };
     },
 
-    /** 最初のプリセットを足して選ぶ。この端末に 1 度でもあれば（消したあとを含む）、何もしない。同じ名前のプリセットがあれば、後ろに番号を付ける。 */
+    /** 最初のプリセットを足して選ぶ。足したまま直していないものがあれば、何もしない。同じ名前のプリセットがあれば、後ろに番号を付ける。 */
     async addFirstPreset(): Promise<void> {
       await inTransaction(db, async () => {
-        if ((await db.all('SELECT uid FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID])).length > 0) return;
+        if ((await db.all(`SELECT uid FROM sync_records AS record WHERE ${UNTOUCHED}`)).length > 0) return;
         const presets = await db.all<{ name: string }>('SELECT name FROM presets');
         const name = availableName(FIRST_PRESET.name, (candidate) => presets.some((preset) => preset.name === candidate));
-        const id = await insertPreset({ ...FIRST_PRESET, name }, 0);
-        await db.run(`UPDATE sync_records SET uid = ?, edited_at = ? WHERE kind = 'presets' AND row_id = ?`, [FIRST_PRESET_UID, UNTOUCHED, id]);
+        const id = await insertPreset({ ...FIRST_PRESET, name });
+        await db.run(`UPDATE sync_records SET edited_at = 0 WHERE kind = 'presets' AND row_id = ?`, [id]);
         await changeSelected(id);
       });
     },
@@ -494,10 +494,10 @@ export function createRepository(db: Db) {
     },
 
     async deletePreset(id: number): Promise<void> {
-      const untouched = await db.all('SELECT uid FROM sync_records WHERE uid = ? AND row_id = ? AND edited_at = ?', [FIRST_PRESET_UID, id, UNTOUCHED]);
+      // 直していない最初のプリセットは送ったことがないので、消した印を残さないように、先に控えの行を消す
+      await db.run(`DELETE FROM sync_records AS record WHERE ${UNTOUCHED} AND row_id = ?`, [id]);
       const { changes } = await db.run('DELETE FROM presets WHERE id = ?', [id]);
       assertChanged(changes, 'Preset', id);
-      if (untouched.length > 0) await db.run('UPDATE sync_records SET edited_at = ? WHERE uid = ?', [UNTOUCHED_DELETED, FIRST_PRESET_UID]);
     },
 
     /** 選ぶプリセットを替える。null なら、どれも選ばない。 */

@@ -1,7 +1,7 @@
 import { availableName, isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { inTransaction, type Db, type SqlParam } from './db';
 import { createRepository } from './repository';
-import { FIRST_PRESET_UID, SELF_UID, SIGN_OUT, SYNCED, UNTOUCHED, UNTOUCHED_DELETED } from './schema';
+import { SELF_UID, SIGN_OUT, SYNCED, UNTOUCHED } from './schema';
 
 type Kind = keyof typeof SYNCED;
 type Data = Record<string, SqlParam>;
@@ -35,8 +35,8 @@ const MAX_BYTES = 1_000_000;
 
 const KINDS = Object.keys(SYNCED) as Kind[];
 
-/** まだ送っていない記録の条件。サーバーにない記録を消したことは、送らなくてよい。 */
-const UNSENT = 'record.sent = 0 AND (record.on_server = 1 OR record.deleted = 0)';
+/** まだ送っていない記録の条件。サーバーにない記録を消したことと、直していない最初のプリセットは、送らなくてよい。 */
+const UNSENT = `record.sent = 0 AND (record.on_server = 1 OR record.deleted = 0) AND NOT (${UNTOUCHED})`;
 
 /** 味わいの uid「<抽出の uid>.<人の uid>」を分ける。抽出の uid は 32 文字。 */
 const tasteOwners = (uid: string) => [uid.slice(0, 32), uid.slice(33)];
@@ -75,7 +75,6 @@ export function createSync(db: Db) {
   /**
    * 届いた記録を取り込むか。この端末に、まだ送っていない直しがなければ取り込む。あれば、消した方を、どちらも消していなければ直した時刻の新しい方を残す。
    * 味わいだけは、未記録に戻したあとでも選び直せるので、消したことも時刻で比べる。抽出か人が消えていれば、もう選び直せないので、消したほうに合わせる。
-   * 最初のプリセットは、入れたまま触れずに消した端末があっても、別の端末で直した内容を残す。
    */
   async function wins({ uid, kind, editedAt, data }: Change): Promise<boolean> {
     const [mine] = await db.all<{ edited_at: number; sent: number; deleted: number }>('SELECT edited_at, sent, deleted FROM sync_records WHERE uid = ?', [uid]);
@@ -84,8 +83,7 @@ export function createSync(db: Db) {
     if (mine.sent === 1) return true;
     const [brew, person] = tasteOwners(uid);
     if (kind === 'tastes' && await rowOf(brew) !== null && await rowOf(person) !== null) return mine.edited_at <= editedAt;
-    if (data === null) return mine.deleted === 1 || editedAt !== UNTOUCHED_DELETED || mine.edited_at <= editedAt;
-    return mine.deleted === 1 ? mine.edited_at === UNTOUCHED_DELETED && editedAt > UNTOUCHED_DELETED : mine.edited_at <= editedAt;
+    return data === null || (mine.deleted === 0 && mine.edited_at <= editedAt);
   }
 
   /** 控えを届いた記録に合わせ、取り込みでトリガーが付けた「まだ送っていない」の印を外す。 */
@@ -112,8 +110,6 @@ export function createSync(db: Db) {
     for (const column of columns) values.push(column !== 'bean_id' ? data[column] : data.bean === null ? null : await rowOf(data.bean as string));
     const row = await rowOf(uid);
     if (row === null) {
-      // 触れずに消した最初のプリセットが、ほかの端末で直した内容で戻るときは、消した印を外す
-      await db.run('DELETE FROM sync_records WHERE uid = ?', [uid]);
       const { lastInsertId } = await db.run(`INSERT INTO ${kind} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values);
       await db.run('UPDATE sync_records SET uid = ? WHERE kind = ? AND row_id = ?', [uid, kind, lastInsertId]);
     } else await db.run(`UPDATE ${kind} SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`, [...values, row]);
@@ -151,11 +147,11 @@ export function createSync(db: Db) {
 
   /**
    * 人かプリセットを取り込む。この端末に同じ名前の別の記録があるとき、まだサーバーにない人なら、届いた人と同じ人とみなして 1 人にまとめる。
-   * ほかは両方を残し、もとからあった方の名前の後ろに番号を付ける。自分の名前は変えず、届いた方に番号を付ける。
+   * もとからあった方が、直していない最初のプリセットなら消す。ほかは両方を残し、もとからあった方の名前の後ろに番号を付ける。自分の名前は変えず、届いた方に番号を付ける。
    */
   async function writeNamed(kind: 'people' | 'presets', changes: readonly Written[]): Promise<void> {
-    const listOthers = async (uid: string) => (await db.all<{ uid: string; name: string; on_server: number }>(
-      `SELECT record.uid, record.on_server, item.name FROM ${kind} AS item JOIN sync_records AS record ON record.kind = '${kind}' AND record.row_id = item.id`,
+    const listOthers = async (uid: string) => (await db.all<{ uid: string; id: number; name: string; on_server: number; untouched: number }>(
+      `SELECT record.uid, record.on_server, ${UNTOUCHED} AS untouched, item.id, item.name FROM ${kind} AS item JOIN sync_records AS record ON record.kind = '${kind}' AND record.row_id = item.id`,
     )).filter((other) => other.uid !== uid);
     const rename = async (uid: string, name: string) => db.run(`UPDATE ${kind} SET name = ? WHERE id = ?`, [name, await rowOf(uid)]);
     // 番号を付ける記録の uid と、もとの名前。付けるまでは、どの名前とも重ならないように、空白で始まる名前にしておく
@@ -173,7 +169,8 @@ export function createSync(db: Db) {
       if (same && kind === 'people' && same.on_server === 0 && (await rowOf(uid)) === null) {
         await db.run('UPDATE sync_records SET uid = ? WHERE uid = ?', [uid, same.uid]);
         await db.run(`UPDATE sync_records SET uid = substr(uid, 1, 33) || ? WHERE kind = 'tastes' AND substr(uid, 34) = ?`, [uid, same.uid]);
-      } else if (same) {
+      } else if (same?.untouched) await deletePreset(same.id);
+      else if (same) {
         waiting.set(same.uid, same.name);
         await rename(same.uid, ` ${same.uid}`);
       }
@@ -185,8 +182,16 @@ export function createSync(db: Db) {
     }
   }
 
+  /** 豆も抽出もない端末に、初めて豆か抽出が届いたら、直していない最初のプリセットを消す。もう淹れ方のある人には要らないためである。 */
+  async function dropUntouched(news: readonly Change[]): Promise<void> {
+    if (!news.some(({ kind, data }) => (kind === 'beans' || kind === 'brews') && data !== null)) return;
+    if ((await db.all('SELECT id FROM beans UNION ALL SELECT id FROM brews LIMIT 1')).length > 0) return;
+    for (const { row_id } of await db.all<{ row_id: number }>(`SELECT row_id FROM sync_records AS record WHERE ${UNTOUCHED}`)) await deletePreset(row_id);
+  }
+
   /** 届いた記録を取り込む。指される種類から順に、消した記録、残っている記録の順に行う。 */
   async function apply(news: readonly Change[]): Promise<void> {
+    await dropUntouched(news);
     for (const kind of KINDS) {
       const written: Written[] = [];
       for (const change of news) {
@@ -197,21 +202,6 @@ export function createSync(db: Db) {
       if (kind === 'people' || kind === 'presets') await writeNamed(kind, written);
       else for (const change of written) await (kind === 'tastes' ? writeTaste(change) : write(change));
     }
-  }
-
-  /**
-   * 初めて届いた記録 news を取り込む前に、触れていない最初のプリセットを取り除く。すでに記録のあるアカウントへ、使わないものを足さないためである。
-   * この端末に豆か抽出があるか、もうサーバーにあるか、news に最初のプリセット（消したものを含む）があれば、何もしない。
-   * 消したことがほかの端末に届くと、そこで使っている最初のプリセットまで消えるので、控えの行も残さない。
-   */
-  async function dropFirstPreset(news: readonly Change[]): Promise<void> {
-    if (news.some(({ uid }) => uid === FIRST_PRESET_UID)) return;
-    if (!news.some(({ kind, data }) => (kind === 'beans' || kind === 'brews') && data !== null)) return;
-    if ((await db.all('SELECT id FROM beans UNION ALL SELECT id FROM brews LIMIT 1')).length > 0) return;
-    const [untouched] = await db.all<{ row_id: number }>('SELECT row_id FROM sync_records WHERE uid = ? AND edited_at = ? AND deleted = 0 AND on_server = 0', [FIRST_PRESET_UID, UNTOUCHED]);
-    if (!untouched) return;
-    await deletePreset(untouched.row_id);
-    await db.run('DELETE FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID]);
   }
 
   /**
@@ -240,7 +230,6 @@ export function createSync(db: Db) {
     async absorb(news: readonly Change[]): Promise<void> {
       await inTransaction(db, async () => {
         if ((await readState()).cursor === null) throw new Error('ログインしていません。');
-        await dropFirstPreset(news);
         await restart();
         await apply(news.filter(({ data }) => data !== null));
         await restart();
@@ -292,10 +281,7 @@ export function createSync(db: Db) {
         if ((await readState()).cursor !== request.cursor) return;
         if (accepted) {
           for (const { uid, editedAt } of request.changes) await db.run('UPDATE sync_records SET on_server = 1, sent = (edited_at = ?) WHERE uid = ?', [editedAt, uid]);
-        } else {
-          await dropFirstPreset(news);
-          await apply(news);
-        }
+        } else await apply(news);
         await db.run('UPDATE sync_state SET cursor = ?, provider = ?', [cursor, links.join(',')]);
         finished = (await readState()).unsent === 0;
         if (finished) await db.run('UPDATE sync_state SET synced_at = ?', [Date.now()]);
