@@ -20,7 +20,7 @@ import {
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
-import { SELF_UID, SIGN_OUT } from './schema';
+import { FIRST_PRESET_UID, SELF_UID, SIGN_OUT } from './schema';
 
 type BeanRow = {
   id: number
@@ -454,6 +454,23 @@ export function createRepository(db: Db) {
     async createPreset(input: PresetInput): Promise<Preset> {
       const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
       return { ...input, name: input.name.trim(), id: lastInsertId, selected: false };
+    },
+
+    /**
+     * 初回の案内の最初のプリセットを足し、選ぶプリセットにする。一度入れていれば（消したあとも）何もしない。
+     * 直した時刻は 0 にして、ほかの端末での直しや削除が、同期で必ず勝つようにする。
+     */
+    async createFirstPreset(input: PresetInput): Promise<void> {
+      await inTransaction(db, async () => {
+        const [recorded] = await db.all('SELECT 1 FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID]);
+        if (recorded) return;
+        await db.run('UPDATE presets SET selected = 0 WHERE selected = 1');
+        const { lastInsertId } = await db.run(
+          'INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at, selected) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+          [...presetParams(input), Date.now()],
+        );
+        await db.run(`UPDATE sync_records SET uid = ?, edited_at = 0 WHERE kind = 'presets' AND row_id = ?`, [FIRST_PRESET_UID, lastInsertId]);
+      });
     },
 
     /** 名前が空か、ほかのプリセットと同じなら例外。選んでいるかどうかは変わらない。 */

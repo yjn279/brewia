@@ -56,6 +56,22 @@ final class BrewiaUITests: AppTestCase {
         drag(from: from, to: CGPoint(x: from.x + length, y: from.y + length * slant), seconds: seconds)
     }
 
+    /// 初回の案内で、2 つの問いに答えて「はじめる」を押す。
+    func answerWelcome(grinder: Bool, thermometer: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        for label in [grinder ? "ある" : "ない", thermometer ? "測れる" : "測れない"] {
+            reveal(button(label))
+            tap(button(label), file: file, line: line)
+        }
+        tap(button("はじめる"), file: file, line: line)
+        settled(button("開始"), file: file, line: line)
+    }
+
+    /// 豆を指定せずに淹れた味わいの「確定」を押し、出た「使った豆」の面で「指定しない」を選ぶ。
+    func confirmWithoutBean(file: StaticString = #filePath, line: UInt = #line) {
+        tap("確定", file: file, line: line)
+        tap(button("指定しない"), file: file, line: line)
+    }
+
     // MARK: タブと計測
 
     /// タブを移れて、「開始」と、書き換えると出る記録と豆の画面の「確定」が同じ位置と大きさに並ぶ。2 つの「追加」は、右に 12 pt 空けて並ぶ丸い絞り込みのボタンと合わせて、「開始」と同じ範囲に並ぶ。
@@ -248,7 +264,13 @@ final class BrewiaUITests: AppTestCase {
         assertShown([button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
         tap(button("どちらもちょうどいい"))
         assertShown([button("薄い")], above: button("確定"))
+        // 豆を指定していないので、使った豆を聞く。閉じると味わいに残り、書きかけも残る。
         tap("確定")
+        settled(element("使った豆"))
+        tap("閉じる")
+        settled(button("抽出に戻る"))
+        XCTAssertTrue(button("どちらもちょうどいい").isSelected)
+        confirmWithoutBean()
         settled(element("使う豆"))
         XCTAssertEqual(element("使う豆").frame.minY, before[0].minY, accuracy: 1, "次の一杯の用意が本文の上端から見える")
         openTab("記録")
@@ -1091,22 +1113,20 @@ final class BrewiaUITests: AppTestCase {
         reveal(clear)
         tap(clear)
         tap("消去する")
-        waitUntil("ゲストがいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
-        for relaunched in [false, true] {
-            if relaunched {
-                app.terminate()
-                app.launch()
-                settled(button("開始"))
-            }
-            openTab("記録")
-            waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
-            openTab("豆")
-            settled(button("豆を追加"))
-            XCTAssertFalse(element(containing: "珈琲店").exists)
-            openTab("タイマー")
-            settled(button("開始"))
-            waitForTip("number")
-        }
+        waitUntil("初回の案内に戻る") { button("はじめる").exists }
+        app.terminate()
+        app.launch()
+        settled(button("はじめる"))
+        answerWelcome(grinder: true, thermometer: true)
+        XCTAssertTrue(value(button("プリセット")).hasPrefix("はじめの一杯"))
+        waitForTip("start")
+        openTab("記録")
+        waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
+        openTab("豆")
+        settled(button("豆を追加"))
+        XCTAssertFalse(element(containing: "珈琲店").exists)
+        openMenu()
+        XCTAssertFalse(button("はるか").exists)
     }
 
     /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をダイヤルで書き換えて確定すると、開き直したときにその値が出る。
@@ -1566,17 +1586,45 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
     }
 
-    /// 記録がなければ、「目安を使う」で未入力の数字だけが入る。手で入れた数字は残り、挽き目は決めず、ボタンが消える。
-    func testFirstCup() throws {
-        try launch(Sample.empty)
-        settled(button("開始"))
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
-        tap(button("豆量"))
-        tap(button("目安を使う"))
-        waitUntil("手入力を残し、挽き目は決めない") {
-            conditionLabels.map { value(button($0)) } == ["15 グラム", "240 グラム", "未設定", "90 度"]
+    /// 器具を答えていなければ初回の案内が出る。2 つとも答えると始められ、最初のプリセットが選ばれて予定が出る。器具がなく値もない条件の面は出ず、開き直しても案内は出ない。
+    /// メニューの「器具」で答えを直すと、タイマーに反映される。
+    func testOnboarding() throws {
+        for has in [true, false] {
+            try launch(Sample.empty, answered: false)
+            settled(button("はじめる"))
+            XCTAssertFalse(button("開始").exists || button("はじめる").isEnabled)
+            reveal(button(has ? "ある" : "ない"))
+            tap(button(has ? "ある" : "ない"))
+            XCTAssertFalse(button("はじめる").isEnabled, "2 つとも答えるまで押せない")
+            reveal(button(has ? "測れる" : "測れない"))
+            tap(button(has ? "測れる" : "測れない"))
+            XCTAssertEqual(element(containing: "ペーパードリップ用の中挽き").exists, !has)
+            XCTAssertEqual(element(containing: "沸騰したら火を止め").exists, !has)
+            tap(button("はじめる"))
+            settled(button("開始"))
+            XCTAssertTrue(value(button("プリセット")).hasPrefix("はじめの一杯"))
+            XCTAssertEqual(value(button("豆量")), "10 グラム")
+            XCTAssertEqual(value(button("湯量")), "160 グラム")
+            XCTAssertEqual(button("挽き目").exists, has)
+            XCTAssertEqual(button("湯温").exists, has)
+            XCTAssertEqual(value(element("3 投目の予定")), "1:10 から 1:30、累計 160 g")
+            app.terminate()
+            app.launch()
+            settled(button("開始"))
+            XCTAssertFalse(button("はじめる").exists)
         }
-        XCTAssertFalse(button("目安を使う").exists)
+        openMenu()
+        reveal(button("器具"))
+        tap(button("器具"))
+        settled(button("ある"))
+        XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない")
+        tap(button("ある"))
+        tap(button("確定"))
+        settled(button("使い方"))
+        openTab("タイマー")
+        settled(button("開始"))
+        XCTAssertEqual(value(button("挽き目")), "未設定")
+        XCTAssertFalse(button("湯温").exists)
     }
 
     /// 未入力の数字を順に押すと、ダイヤルを出したまま、それぞれ始まりの値が入る。未入力に戻すと「-」になり、ダイヤルが閉じる。
@@ -1660,11 +1708,12 @@ final class BrewiaUITests: AppTestCase {
     func testMenu() throws {
         try launch(Sample.empty)
         openMenu()
-        let account = settled(button("ログイン")), guide = settled(button("使い方")), contact = settled(button("お問い合わせ"))
+        let account = settled(button("ログイン")), guide = settled(button("使い方")), gear = settled(button("器具")), contact = settled(button("お問い合わせ"))
         let policy = settled(button("プライバシーポリシー")), licenses = settled(button("ライセンス")), version = settled(element(containing: "バージョン "))
-        XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
-        assertSameFrame(contact, guide.offsetBy(dx: guide.width, dy: 0), "お問い合わせは、使い方の右")
-        assertSameFrame(licenses, policy.offsetBy(dx: policy.width, dy: 0), "ライセンスは、プライバシーポリシーの右")
+        XCTAssertTrue(account.maxY < guide.minY && guide.midY < contact.midY && contact.midY < licenses.midY, "ログイン、使い方、お問い合わせ、ライセンスの順に並ぶ")
+        assertSameFrame(gear, guide.offsetBy(dx: guide.width, dy: 0), "器具は、使い方の右")
+        assertSameFrame(policy, contact.offsetBy(dx: contact.width, dy: 0), "プライバシーポリシーは、お問い合わせの右")
+        XCTAssertEqual(version.midY, licenses.midY, accuracy: 1, "版の番号は、ライセンスの右")
         XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists || button("すべてのデータを消去").exists)
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         for page in ["お問い合わせ", "プライバシーポリシー"] {
@@ -1890,13 +1939,16 @@ final class BrewiaUITests: AppTestCase {
         tap(clear)
         XCTAssertTrue(element(containing: "サーバーの記録は残り、ログインすると戻ります。").exists)
         tap("消去する")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut && !clear.exists && !button("はるか").exists }
-        XCTAssertFalse(button("ログアウト").exists || button("Google で続ける").exists, "開いた所は閉じる")
+        settled(button("はじめる"))
         waitUntil("サーバーでも鍵が無効になる") { server.logins == 0 }
         XCTAssertEqual(server.stored, stored)
+        answerWelcome(grinder: true, thermometer: true)
+        openMenu()
+        XCTAssertEqual(value(account), signedOut)
+        XCTAssertFalse(button("ログアウト").exists || button("Google で続ける").exists, "開いた所は閉じる")
         logIn()
         settled(button("はるか"))
-        XCTAssertEqual(server.stored, stored)
+        XCTAssertEqual(server.stored, stored.merging(["presets": 1]) { $1 }, "入れ直した最初のプリセットが加わる")
         openTab("記録")
         settled(button("記録を追加"))
         waitUntil("記録が戻る") { records.count == 8 }
@@ -2674,7 +2726,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip("people")
         assertPoints("people", at: button("飲んだ人を追加"))
         Thread.sleep(forTimeInterval: 3)
-        tap("確定")
+        confirmWithoutBean()
         let apply = settled(button("提案を反映"))
         waitForTip("apply")
         XCTAssertEqual(settled(tip("apply")).minY - apply.maxY, 12, accuracy: 1, "「反映」のすぐ下に出る")
@@ -2690,7 +2742,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("抽出に戻る"))
         waitForTip(nil)
         tap(button("酸味"))
-        tap("確定")
+        confirmWithoutBean()
         settled(button("提案を反映"))
         waitForTip(nil)
         app.terminate()
@@ -2718,7 +2770,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("抽出に戻る"))
         waitForTip("taste")
-        tap("確定")
+        confirmWithoutBean()
         for relaunched in [false, true] {
             if relaunched {
                 app.terminate()
@@ -2743,7 +2795,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("抽出に戻る"))
         waitForTip("taste")
-        tap("確定")
+        confirmWithoutBean()
         settled(button("開始"))
         waitForTip(nil)
         openTab("記録")
@@ -2839,7 +2891,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         waitForTip("apply")
         tap(button("提案を反映"))
-        waitForTip("number")
+        waitForTip("start")
         tap("開始")
         tap("1 投目の注ぎ終わり")
         tap("終了して保存")
@@ -3035,11 +3087,38 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 記録がないときの目安と、条件と注ぎ方の提案、反映したあとの予定を、明るい表示と暗い表示で撮る。
+    /// 初回の案内（器具がないと答えて、理由が出たところ）と、最初の一杯の用意と、メニューの「器具」を、明るい表示と暗い表示で撮る。
+    func testOnboardingScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.empty, answered: false)
+            settled(button("はじめる"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            func capture(_ name: String, showing element: XCUIElement) {
+                reveal(element)
+                settled(element)
+                Thread.sleep(forTimeInterval: 1)
+                shot("welcome-\(name)-\(look)")
+            }
+            capture("start", showing: button("ある"))
+            tap(button("ない"))
+            reveal(button("測れない"))
+            tap(button("測れない"))
+            capture("answered", showing: element(containing: "沸騰したら火を止め"))
+            tap(button("はじめる"))
+            capture("timer", showing: button("開始"))
+            openMenu()
+            reveal(button("器具"))
+            tap(button("器具"))
+            capture("gear", showing: button("測れない"))
+        }
+    }
+
+    /// 条件と注ぎ方の提案、反映したあとの予定を、明るい表示と暗い表示で撮る。
     func testSuggestionScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
-            try launch(Sample.empty)
+            try launch(Sample.full)
             settled(button("開始"))
             waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
             func capture(_ name: String, showing element: XCUIElement) {
@@ -3057,10 +3136,6 @@ final class BrewiaUITests: AppTestCase {
                 app.launch()
                 settled(button("開始"))
             }
-            capture("first", showing: button("目安を使う"))
-            tap(button("目安を使う"))
-            capture("first-used", showing: button("湯温"))
-            try launch(Sample.full)
             capture("conditions", showing: button("提案を反映"))
             try prepare(strength: -1, bias: 1)
             capture("share", showing: button("提案を反映"))
@@ -3243,7 +3318,7 @@ final class BrewiaUITests: AppTestCase {
             tap("飲んだ人を追加")
             capture("invite")
             tap("閉じる")
-            tap("確定")
+            confirmWithoutBean()
             capture("apply")
             tap(button("提案を反映"))
             capture("bean")

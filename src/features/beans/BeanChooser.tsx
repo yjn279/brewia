@@ -34,9 +34,9 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
   );
 }
 
-// 豆を選ぶ面。行と並びは豆の一覧と同じで、先頭の「-」で豆なしを選べる。
+// 豆を選ぶ面。行と並びは豆の一覧と同じで、先頭の「-」で豆なしを選べる。title は見出し、emptyTitle は「-」の代わりに出す語、onClosed は面が閉じきったとき。
 // 「追加」を押すと、面はそのままで中身が豆の登録に替わり、確定するとその豆を選んで閉じる。登録から戻るときも閉じるときも、書きかけがあれば確かめ、保存中は動かない。
-function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean & { open: boolean; onClose: () => void }) {
+export function BeanSheet({ open, onClose, onClosed, title = '豆', emptyTitle, bean, beans, brews, onChoose }: ChooseBean & { open: boolean; onClose: () => void; onClosed?: () => void; title?: string; emptyTitle?: string }) {
   const form = useBeanForm();
   const [adding, setAdding] = useState(false);
   const showList = () => { form.reset(); setAdding(false); };
@@ -58,9 +58,9 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose }: ChooseBean &
     </>
   );
   return (
-    <Sheet open={open} onClose={close} onClosed={showList}>
+    <Sheet open={open} onClose={close} onClosed={() => { showList(); onClosed?.(); }}>
       <SheetPages next={adding && <BeanForm form={form} header={header} onSaved={(added) => choose(added, [added, ...beans])} />}>
-        <OptionList title="豆" value={bean && String(bean.id)} options={beans.map((candidate) => ({ value: String(candidate.id), ...beanRow(candidate, brews) }))} emptyLabel="なし"
+        <OptionList title={title} value={bean && String(bean.id)} options={beans.map((candidate) => ({ value: String(candidate.id), ...beanRow(candidate, brews) }))} emptyTitle={emptyTitle} emptyLabel={emptyTitle ?? 'なし'}
           footer={<Button label="追加" accessibilityLabel="豆を追加" onPress={() => setAdding(true)} />}
           onClose={onClose}
           onChoose={(id) => {

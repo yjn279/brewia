@@ -20,9 +20,10 @@ class AppTestCase: XCTestCase {
     }
 
     /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。
-    func launch(_ sample: String, tips: Bool = false) throws {
+    /// answered は、器具を答えたことにするか。false なら、データがなければ初回の案内が出る。
+    func launch(_ sample: String, tips: Bool = false, answered: Bool = true) throws {
         app.terminate()
-        try Sample.install(sample, tips: tips)
+        try Sample.install(sample, tips: tips, answered: answered)
         app.launch()
         waitUntil("起動の画像が消える") { app.buttons.firstMatch.exists }
     }

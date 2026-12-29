@@ -452,6 +452,51 @@ describe('ログインしたとき', () => {
   });
 });
 
+describe('最初のプリセット', () => {
+  const first = presetOf('はじめの一杯');
+  const presets = async ({ repo }: Device) => (await repo.listPresets()).map(({ name, grind, selected }) => [name, grind, selected]);
+  const onboarded = async () => {
+    const device = await createDevice();
+    await device.repo.createFirstPreset(first);
+    return device;
+  };
+
+  it('2 台で入れてからログインしても、重複しない', async () => {
+    const server = createServer();
+    const devices = [await onboarded(), await onboarded()];
+    for (const device of devices) await device.login();
+    await settleAll(server, devices);
+    for (const device of devices) expect(await presets(device)).toEqual([['はじめの一杯', null, true]]);
+  });
+
+  it('先に直した内容が、あとから入れた端末の初めの内容に勝つ', async () => {
+    const server = createServer();
+    const a = await onboarded();
+    const [{ id }] = await a.repo.listPresets();
+    await a.repo.updatePreset(id, { ...first, grind: 20 });
+    await a.login();
+    await a.sync(server.handle);
+    const b = await onboarded();
+    await b.login();
+    await settleAll(server, [b, a]);
+    for (const device of [a, b]) expect(await presets(device)).toEqual([['はじめの一杯', 20, true]]);
+  });
+
+  it('消したことが伝わり、あとから入れた端末でも消える', async () => {
+    const server = createServer();
+    const a = await onboarded();
+    await a.login();
+    await a.sync(server.handle);
+    const [{ id }] = await a.repo.listPresets();
+    await a.repo.deletePreset(id);
+    await a.sync(server.handle);
+    const b = await onboarded();
+    await b.login();
+    await settleAll(server, [b, a]);
+    for (const device of [a, b]) expect(await presets(device)).toEqual([]);
+  });
+});
+
 describe('別のアカウントの記録を取り込むとき', () => {
   const allOf = (server: Server) => server.handle(EVERYTHING).news;
 

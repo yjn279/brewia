@@ -133,21 +133,28 @@ enum Sample {
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
 
-    /// 吹き出しをすべて済んだことにする、データベースの外の置き場所（kv-store）の中身。
-    private static let noTips = """
+    /// データベースの外の置き場所（kv-store）の表。
+    private static let storage = """
     CREATE TABLE storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);
-    INSERT INTO storage VALUES ('doneTips', json_array(
-      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
     PRAGMA user_version = 1;
     """
 
+    /// 吹き出しをすべて済んだことにする。
+    private static let noTips = """
+    INSERT INTO storage VALUES ('doneTips', json_array(
+      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
+    """
+
+    /// 器具をどちらも持っていると答えたことにする。
+    private static let gear = "INSERT INTO storage VALUES ('gear', json_object('grinder', json('true'), 'thermometer', json('true')));"
+
     /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。アプリは止めておく。
-    static func install(_ sql: String, tips: Bool) throws {
+    static func install(_ sql: String, tips: Bool, answered: Bool) throws {
         let folder = file.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if !sql.isEmpty { try update(sql) }
-        if !tips { try update(noTips, in: folder.appendingPathComponent("ExpoSQLiteStorage")) }
+        try update(storage + (tips ? "" : noTips) + (answered ? gear : ""), in: folder.appendingPathComponent("ExpoSQLiteStorage"))
     }
 
     /// いまのデータベースに sql を流す。アプリは止めておく。

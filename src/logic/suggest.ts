@@ -72,12 +72,12 @@ function describe(field: MoveField, delta: number): string {
   }
 }
 
-/** 値のある項目の「そのまま・一段下・一段上」の組み合わせ。 */
-function combinations(base: BrewConditions, avoidGrind: number | null) {
+/** 値のある項目の「そのまま・一段下・一段上」の組み合わせ。noGrinder なら挽き目は動かさない。 */
+function combinations(base: BrewConditions, avoidGrind: number | null, noGrinder: boolean) {
   let candidates = [base];
   for (const field of fields) {
     const current = base[field];
-    if (current === null) continue;
+    if (current === null || (noGrinder && field === 'grind')) continue;
     const { min, max } = dialSpecs[field];
     const step = steps[field];
     const neighbors = field === 'beanWeight' || field === 'waterWeight'
@@ -111,7 +111,7 @@ function schedules(curve: PourCurve | null, grams: number | null): Schedule[] {
 
 const key = (r: Recipe) => JSON.stringify([r.grind, r.waterTemp, r.beanWeight, r.waterWeight, r.curve]);
 
-function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | null) {
+function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | null, noGrinder: boolean) {
   const latest = history[history.length - 1];
   const previous = history.at(-2);
   // 隣り合うクリックで酸味と苦味をまたいだら、そのクリックにすぐ戻さない。
@@ -123,7 +123,7 @@ function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | 
   let best: { conditions: BrewConditions; schedule: Schedule } | undefined;
   let score = distance;
   const plans = new Map<number | null, Schedule[]>();
-  for (const conditions of combinations(base, avoidGrind)) {
+  for (const conditions of combinations(base, avoidGrind, noGrinder)) {
     const grams = conditions.waterWeight;
     const options = plans.get(grams) ?? schedules(curve, grams);
     plans.set(grams, options);
@@ -150,8 +150,8 @@ export function describePour(pour: PourChange, plan: readonly Pour[], time: type
   return `1 投目を ${plan[0].water} g に${pour.more ? '増やし' : '減らし'}、${pour.to} 投目を${pour.more ? '減らします' : '増やします'}`;
 }
 
-/** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。 */
-export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
+/** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。noGrinder（ミルがない）なら、挽き目を動かす案は出さない。 */
+export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[], noGrinder = false): Suggestion | null {
   // 同じ時刻の抽出が並んでいても、前回の抽出（latestBrew と同じく、一覧で先のもの）が最後に来る。
   const own = brewsOfBean(brews, beanId).reverse().sort((a, b) => a.startedAt - b.startedAt);
   const latest = own.at(-1);
@@ -168,10 +168,10 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
     return rating ? [{ ...b, taste: rating, curve: pourCurve(b.pours, b.waterWeight) }] : [];
   });
   const source = pourCurve(pours ?? latest.pours, waterWeight);
-  const best = bestRecipe(history, base, source);
+  const best = bestRecipe(history, base, source, noGrinder);
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
-    const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
+    const field = taste.bias && grind === null && !noGrinder ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
     if (!field) return null;
     const delta = field === 'grind' ? taste.bias : taste.strength * steps.waterWeight;
     const change = `${describe(field, delta)}てください`;

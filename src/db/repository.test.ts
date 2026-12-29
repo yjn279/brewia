@@ -1,7 +1,7 @@
 import { createTestDb } from './testing';
 import { createQueue, type Db } from './db';
 import { createRepository, type Repository } from './repository';
-import { SCHEMA_VERSION } from './schema';
+import { FIRST_PRESET_UID, SCHEMA_VERSION } from './schema';
 import { SELF_ID, tasteOf } from '../domain/people';
 import type { BeanInput, Brew, BrewEdit, Invite, InviteAnswer, NewBrew, PresetInput, Taste } from '../domain/types';
 
@@ -568,6 +568,39 @@ describe('プリセット', () => {
     await repo.updatePreset(id, { ...presetOf('いつもの'), waterWeight: 300 });
     await repo.deletePreset(id);
     expect(await repo.listBrews()).toEqual([brew]);
+  });
+});
+
+describe('最初のプリセット', () => {
+  const record = async (db: Db) => (await db.all('SELECT uid, edited_at, deleted FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID]))[0];
+
+  it('選んだ状態で入り、同期の控えは固定の番号で、直した時刻は 0。直すと今の時刻になる', async () => {
+    const db = await createTestDb();
+    const target = createRepository(db);
+    const { id: other } = await target.createPreset(presetOf('いつもの'));
+    await target.selectPreset(other);
+    await target.createFirstPreset(presetOf('はじめの一杯'));
+    const presets = await target.listPresets();
+    expect(presets.map(({ name, selected }) => [name, selected])).toEqual([['はじめの一杯', true], ['いつもの', false]]);
+    expect(await record(db)).toEqual({ uid: FIRST_PRESET_UID, edited_at: 0, deleted: 0 });
+    const before = Date.now() - 1000;
+    await target.updatePreset(presets[0].id, { ...presetOf('はじめの一杯'), waterWeight: 300 });
+    expect((await record(db) as { edited_at: number }).edited_at).toBeGreaterThan(before);
+  });
+
+  it('一度入れていれば、直したあとも消したあとも何もしない。すべて消去すると、また入る', async () => {
+    const db = await createTestDb();
+    const target = createRepository(db);
+    await target.createFirstPreset(presetOf('はじめの一杯'));
+    await target.createFirstPreset(presetOf('はじめの一杯'));
+    const [first] = await target.listPresets();
+    expect(await target.listPresets()).toHaveLength(1);
+    await target.deletePreset(first.id);
+    await target.createFirstPreset(presetOf('はじめの一杯'));
+    expect(await target.listPresets()).toEqual([]);
+    await target.clearAll();
+    await target.createFirstPreset(presetOf('はじめの一杯'));
+    expect(await target.listPresets()).toHaveLength(1);
   });
 });
 

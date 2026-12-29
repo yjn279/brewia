@@ -110,6 +110,9 @@ export const SYNCED = {
 /** 自分の、同期で使う番号。どの端末でも同じ。 */
 export const SELF_UID = 'self';
 
+/** 初回の案内で入れる最初のプリセットの、同期で使う番号。どの端末でも同じにして、2 台で入れても重複しないようにする。 */
+export const FIRST_PRESET_UID = '89279bb48cca5c81f40f508181ed0ed3';
+
 /** ログインしていない状態にする SQL。 */
 export const SIGN_OUT = 'UPDATE sync_state SET cursor = NULL, provider = NULL, synced_at = NULL';
 

@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { AppText, Blank, Button, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
 import { confirm, failed } from '@/components/dialog';
+import { askGear, forgetGear } from '@/components/gear';
 import { notifyImported } from '@/components/imports';
 import { usePageLoad } from '@/components/TabPager';
 import { describeHistory } from '@/components/taste';
@@ -22,7 +23,7 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// メニュー。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号、すべてのデータの消去。
+// メニュー。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、器具、お問い合わせ、プライバシーポリシー、ライセンス、版の番号、すべてのデータの消去。
 export default function MenuScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -70,12 +71,15 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
     if (busy) return;
     setBusy(true);
     try {
-      // 吹き出しの印を先に消す。印だけが消えても、次の読み込みで決め直すだけで、データは失わない。
+      // 吹き出しの印と器具の答えを先に消す。これらだけが消えても、次の読み込みで決め直すだけで、データは失わない。
       await forgetTips();
+      await forgetGear();
       await clearAll();
       await signOut();
       setClears((count) => count + 1);
       notifyImported();
+      // ほかの消去がすべて済んでから、初回の案内の画面に戻る。
+      askGear();
     } catch (cause) {
       failed('消去できませんでした', 'データはそのままです。もう一度消去してください。', cause);
     } finally {
@@ -110,6 +114,7 @@ function Menu({ people, data, reload }: { people: Person[]; data: string[]; relo
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {[
           <TextButton key="tips" label="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />,
+          <TextButton key="gear" label="器具" onPress={() => router.push('/gear')} />,
           <WebLink key="contact" title="お問い合わせ" path="#contact" />,
           <WebLink key="privacy" title="プライバシーポリシー" path="privacy/" />,
           <TextButton key="licenses" label="ライセンス" onPress={() => router.push('/licenses')} />,

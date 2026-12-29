@@ -7,10 +7,11 @@ import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
+import { hasHistory, lacksGrinder, loadGear } from '@/components/gear';
 import { useHoldImport } from '@/components/imports';
 import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
-import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -48,8 +49,10 @@ export function useTimer() {
   }, [enqueue, update]);
   const refresh = useCallback(() => load(async () => {
     const snapshot = await readTimer(db);
+    // 開いたときに読めなかった器具の答えは、ここで読む。
+    await loadGear(() => hasHistory(snapshot));
     await loadTips(knownTips(snapshot));
-    return restoreTimer(snapshot, current.current);
+    return restoreTimer({ ...snapshot, noGrinder: lacksGrinder() }, current.current);
   }), [load]);
 
   usePageLoad(refresh);
@@ -95,13 +98,12 @@ export function useTimer() {
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const starter = firstCup(value);
-    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value);
+    const next = applySuggestion(value);
     if (next === value) return;
     update(next);
-    finishTip(starter ? 'number' : 'apply');
+    finishTip('apply');
     haptic(Haptics.selectionAsync());
-    AccessibilityInfo.announceForAccessibility(starter ? '目安を反映しました' : '提案を反映しました');
+    AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
   const start = () => {
     const value = current.current;
@@ -150,18 +152,18 @@ export function useTimer() {
   const abandon = () => enqueue(async () => {
     const value = current.current;
     if (value.status !== 'running') return;
-    update(await abandonTimer(db, value));
+    update(await abandonTimer(db, value, lacksGrinder()));
     AccessibilityInfo.announceForAccessibility('計測をやめました');
   }, (cause) => failed('計測をやめられませんでした', 'もう一度押してください。', cause));
   // 終了を取り消して、「終了」を押す直前の計測中に戻す。
   const resume = () => enqueue(async () => {
     const value = current.current;
     if (value.status !== 'running' && value.status !== 'finished') return;
-    update(await resumeTimer(db, value));
+    update(await resumeTimer(db, value, lacksGrinder()));
   }, (cause) => failed('計測に戻れませんでした', 'もう一度押してください。', cause));
   // 終了後の状態から、次の一杯の用意に戻す。先に積まれた読み直しを待ってから、そのときの状態で決める。
   const next = () => {
-    if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
+    if (current.current.status === 'finished') load(() => nextTimer(db, current.current, lacksGrinder()));
   };
   return { state, busy, loadFailed, refresh, edit, selectBean, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
 }

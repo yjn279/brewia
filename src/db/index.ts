@@ -42,6 +42,7 @@ export const deleteInvite = (...a: Parameters<Repository['deleteInvite']>) => ru
 export const receiveAnswer = (...a: Parameters<Repository['receiveAnswer']>) => edit((r) => r.receiveAnswer(...a));
 
 export const listPresets = () => run((r) => r.listPresets());
+export const createFirstPreset = (...a: Parameters<Repository['createFirstPreset']>) => edit((r) => r.createFirstPreset(...a));
 export const createPreset = (...a: Parameters<Repository['createPreset']>) => edit((r) => r.createPreset(...a));
 export const updatePreset = (...a: Parameters<Repository['updatePreset']>) => edit((r) => r.updatePreset(...a));
 export const deletePreset = (id: number) => edit((r) => r.deletePreset(id));

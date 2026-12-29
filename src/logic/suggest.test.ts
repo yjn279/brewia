@@ -187,12 +187,27 @@ describe('本人の二軸に合わせた次の一杯', () => {
     }
   });
 
+  it('ミルがなければ、挽き目の値がある抽出でも挽き目を動かさず、ほかの条件で提案する', () => {
+    for (const strength of [-1, 0, 1]) {
+      for (const bias of [-1, 1]) {
+        const s = suggestNext([brew(1, t(strength, bias))], 1, undefined, true)!;
+        expect(s.conditions.grind).toBe(10);
+        expect(s.changes.flatMap(({ moves }) => moves.map(({ field }) => field))).not.toContain('grind');
+        expect(s.changes.length).toBeGreaterThan(0);
+      }
+    }
+    expect(suggestNext([brew(1, t(0, -1))], 1)?.conditions.grind).not.toBe(10);
+  });
+
   it('未入力は埋めない。反映できる値がなければ手元の操作を示す', () => {
     const empty = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
     expect(suggestNext([brew(1, t(0, -1), empty)], 1)).toMatchObject({
       conditions: empty, changes: [{ applied: false, change: '挽き目を 1 クリック細かくしてください' }],
     });
     expect(suggestNext([brew(1, t(1, 0), empty)], 1)?.changes[0].change).toBe('湯量を 5 g 増やしてください');
+    // ミルがなければ、挽き目は示さない
+    expect(suggestNext([brew(1, t(0, -1), empty)], 1, undefined, true)).toBeNull();
+    expect(suggestNext([brew(1, t(1, -1), empty)], 1, undefined, true)?.changes[0].change).toBe('湯量を 5 g 増やしてください');
   });
 
   it('上下限を越えず、豆量以下の湯量にしない', () => {

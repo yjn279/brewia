@@ -31,9 +31,9 @@ export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
 
 // 「確定」のあとの次の一杯の用意。前の用意を引き継がずに作り直す。
 // current は処理を始める時点の状態で、先に積まれた読み直しで終了後の状態でなくなっていれば、そのまま返す。
-export async function nextTimer(storage: TimerStorage, current: TimerState): Promise<TimerState> {
+export async function nextTimer(storage: TimerStorage, current: TimerState, noGrinder?: boolean): Promise<TimerState> {
   if (current.status !== 'finished') return current;
-  return restoreTimer(await readTimer(storage));
+  return restoreTimer({ ...await readTimer(storage), noGrinder });
 }
 
 export async function finishTimer(storage: TimerStorage, session: TimerSession, endedAt: number): Promise<Brew> {
@@ -44,18 +44,18 @@ export async function finishTimer(storage: TimerStorage, session: TimerSession, 
 }
 
 // 計測をやめて、用意に戻す。計測中の状態は、ほかの読み込みがすべて済んでから消す。
-export async function abandonTimer(storage: TimerStorage, running: RunningState): Promise<ReadyState> {
-  const ready = abandonedTimer({ beans: await storage.listBeans(), brews: await storage.listBrews(), presets: await storage.listPresets() }, running);
+export async function abandonTimer(storage: TimerStorage, running: RunningState, noGrinder?: boolean): Promise<ReadyState> {
+  const ready = abandonedTimer({ beans: await storage.listBeans(), brews: await storage.listBrews(), presets: await storage.listPresets(), noGrinder }, running);
   await storage.clearTimerSession();
   return ready;
 }
 
 // 終了を取り消して、「終了」を押す直前の計測中に戻す。保存した抽出は消える。
 // 終了の保存に失敗したときは、抽出が保存されていなければ、計測中の状態がそのまま残っている。終了したあとに抽出が消されていれば、戻る計測もないので用意にする。
-export async function resumeTimer(storage: TimerStorage, state: RunningState | FinishedState): Promise<TimerState> {
+export async function resumeTimer(storage: TimerStorage, state: RunningState | FinishedState, noGrinder?: boolean): Promise<TimerState> {
   const running = { status: 'running', presets: await storage.listPresets(), endedAt: null, saveFailed: false } as const;
   const brew = savedSessionBrew(await storage.listBrews(), state.session);
-  if (!brew) return state.status === 'finished' ? nextTimer(storage, state) : { ...running, bean: state.bean, session: state.session };
+  if (!brew) return state.status === 'finished' ? nextTimer(storage, state, noGrinder) : { ...running, bean: state.bean, session: state.session };
   const beans = await storage.listBeans();
   const session = await storage.reopenBrew(brew.id, state.session);
   const bean = findBean(beans, session.beanId);
