@@ -150,7 +150,7 @@ async function launch() {
   stop = account.keepSynced();
   await settle();
 }
-const signedIn = () => app.account.currentAccount() !== null;
+const signedIn = () => Boolean(app.account.currentAccount());
 const beans = async () => (await app.db.listBeans()).map(({ name }) => name).sort();
 
 let errors: jest.SpyInstance;
@@ -748,7 +748,7 @@ describe('鍵とデータベースの食い違い', () => {
     phone.keychain.clear();
     const { length } = server.paths;
     await launch();
-    expect(signedIn()).toBe(false);
+    expect(app.account.currentAccount()).toBeNull();
     expect(await app.db.syncStatus()).toBeNull();
     expect(await beans()).toEqual(['ケニア']);
     expect(server.paths).toHaveLength(length);
@@ -759,7 +759,7 @@ describe('鍵とデータベースの食い違い', () => {
     const { get } = phone.keychain;
     phone.keychain.get = () => { throw new Error('locked'); };
     await launch();
-    expect(signedIn()).toBe(false);
+    expect(app.account.currentAccount()).toBeUndefined();
     phone.keychain.get = get;
     app.activate();
     await settle();

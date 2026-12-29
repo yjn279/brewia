@@ -20,6 +20,7 @@ export default function RootLayout() {
         <Stack.Screen name="records/index" options={{ title: '抽出の記録' }} />
         <Stack.Screen name="records/[id]" options={{ title: '抽出の記録' }} />
         <Stack.Screen name="my-page" options={{ title: 'マイページ' }} />
+        <Stack.Screen name="account" options={{ title: 'アカウント' }} />
         <Stack.Screen name="people/[id]" options={{ title: 'ゲスト' }} />
         <Stack.Screen name="licenses" options={{ title: 'ライセンス' }} />
       </Stack>

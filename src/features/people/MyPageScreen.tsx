@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, ListRow, Screen, TasteHistoryMark, TextButton, usePageLoad, WebLink } from '@/components';
+import { AppText, Blank, Button, CellGroup, Header, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
+import { failed } from '@/components/dialog';
 import { describeHistory } from '@/components/taste';
 import { resetTips } from '@/components/tips';
 import { listPeople } from '@/db';
 import { personOf, SELF_ID } from '@/domain/people';
 import type { Person } from '@/domain/types';
 import { AccountPart } from '@/features/account/AccountPart';
+import { SITE_URL } from '@/server';
 import { useTheme } from '@/theme';
 import { PersonName, PersonTastes } from './PersonPart';
 
@@ -17,7 +19,7 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// マイページ。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号。
+// マイページ。自分の名前とこれまでの味わい、アカウント、ゲスト、サポート、このアプリについてを、見出しで分けた一覧にする。
 export default function MyPageScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -42,7 +44,6 @@ export default function MyPageScreen() {
 
 function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<void> }) {
   const theme = useTheme();
-  const stacked = useWindowDimensions().fontScale >= theme.layout.stackFontScale;
   const guests = people.filter(({ id }) => id !== SELF_ID);
   // 吹き出しをもう一度すべて出し、タイマーへ戻る。味わいを書いている途中なら、抽出の確定へ移る。
   const showTips = () => {
@@ -52,31 +53,40 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
 
   return (
     <View style={{ gap: theme.space.xl }}>
-      <AccountPart><PersonName id={SELF_ID} people={people} reload={reload} /></AccountPart>
-      <PersonTastes counts={personOf(people, SELF_ID).counts} />
+      <Section title="自分">
+        <PersonName id={SELF_ID} people={people} reload={reload} />
+        <PersonTastes counts={personOf(people, SELF_ID).counts} />
+      </Section>
+      <AccountPart />
       {guests.length > 0 && (
-        <View style={{ gap: theme.space.sm }}>
-          <AppText variant="caption" tone="textMuted" accessibilityRole="header">ゲスト</AppText>
+        <Section title="ゲスト">
           <CellGroup>
             {guests.map((guest) => (
-              <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />}
+              <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />} mark="next"
                 accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
             ))}
           </CellGroup>
-        </View>
+        </Section>
       )}
-      {/* いちばん軽い段。2 列に並べ、大きな文字では 1 列に積む。 */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {[
-          <TextButton key="tips" label="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />,
-          <WebLink key="contact" title="お問い合わせ" path="#contact" />,
-          <WebLink key="privacy" title="プライバシーポリシー" path="privacy/" />,
-          <TextButton key="licenses" label="ライセンス" onPress={() => router.push('/licenses')} />,
-          <View key="version" style={{ minHeight: theme.size.touch, justifyContent: 'center' }}>
-            <AppText variant="caption" tone="textMuted" accessibilityLabel={`バージョン ${version}`}>{version}</AppText>
-          </View>,
-        ].map((item) => <View key={item.key} style={{ width: stacked ? '100%' : '50%' }}>{item}</View>)}
-      </View>
+      <Section title="サポート">
+        <CellGroup>
+          <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
+          <WebRow title="お問い合わせ" path="#contact" />
+        </CellGroup>
+      </Section>
+      <Section title="このアプリについて">
+        <CellGroup>
+          <WebRow title="プライバシーポリシー" path="privacy/" />
+          <ListRow title="ライセンス" mark="next" onPress={() => router.push('/licenses')} />
+          <ListRow title="バージョン" accessibilityLabel={`バージョン ${version}`} trailing={<AppText variant="caption" tone="textMuted">{version}</AppText>} />
+        </CellGroup>
+      </Section>
     </View>
   );
+}
+
+// 公開ページの path を、ブラウザで開く行。
+function WebRow({ title, path }: { title: string; path: string }) {
+  const open = () => { Linking.openURL(`${SITE_URL}${path}`).catch((cause: unknown) => failed(`${title}を開けませんでした`, 'もう一度押してください。', cause)); };
+  return <ListRow title={title} mark="outside" accessibilityHint="ブラウザで開きます" onPress={open} />;
 }

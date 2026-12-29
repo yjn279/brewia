@@ -45,8 +45,8 @@ let receiving = false;
 let postponed = false;
 const inTurn = createQueue();
 
-// 画面に出す、同期のようす。ログインしていなければ null。
-let account: SyncStatus | null = null;
+// 画面に出す、アカウントと同期のようす。ログインしていなければ null、ログインしているかどうかが決まるまでは undefined。
+let account: SyncStatus | null | undefined;
 const changed = createSignal();
 export const currentAccount = () => account;
 export const useAccount = () => useSyncExternalStore(changed.subscribe, currentAccount);
@@ -62,6 +62,7 @@ async function open() {
     key = await SecureStore.getItemAsync(KEY_NAME);
     if (key === null) await stopSync();
   }
+  await refresh();
   opened = true;
 }
 
@@ -141,7 +142,7 @@ async function checkApple(): Promise<void> {
 
 /**
  * ログインしていれば同期する。通信は 1 つずつ行い、始まるのを待っている同期があれば、それに任せる。
- * 通信できなければ、知らせずに「未送信」のまま残し、次のきっかけで送る。
+ * 通信できなければ、知らせずに、まだ送っていないまま残し、次のきっかけで送る。
  */
 async function requestSync(): Promise<void> {
   receiving = true;
@@ -156,7 +157,7 @@ async function sendUnsent(): Promise<void> {
     queued = false;
     await refresh();
     if (receiving) await checkApple();
-    const wanted = receiving || (account !== null && account.unsent > 0);
+    const wanted = receiving || (account?.unsent ?? 0) > 0;
     receiving = false;
     if (key === null || stopped || !wanted) return;
     await syncWith(key);

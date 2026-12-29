@@ -23,6 +23,16 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない", file: file, line: line)
     }
 
+    /// 本文の中の見出し。同じ名前のボタンとは分ける。
+    func heading(_ label: String) -> XCUIElement { app.staticTexts[label].firstMatch }
+
+    /// マイページで、ゲストの行を押す。
+    func openGuest(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        reveal(button(name))
+        tap(button(name), file: file, line: line)
+        settled(button("\(name)を削除"), file: file, line: line)
+    }
+
     /// マイページで「使い方」を押す。
     func replayTips(file: StaticString = #filePath, line: UInt = #line) {
         reveal(button("使い方"))
@@ -141,7 +151,7 @@ final class BrewiaUITests: AppTestCase {
             assertTimer("抽出の記録")
             tap(button("マイページ"))
             settled(field("自分の名前"))
-            if swipes { swipeBack(from: button("ログイン")) } else { tap("戻る") }
+            if swipes { swipeBack(from: element("これまでの味わい")) } else { tap("戻る") }
             assertTimer("マイページ")
             tap(button("使う豆"))
             settled(button("豆を追加"))
@@ -221,7 +231,7 @@ final class BrewiaUITests: AppTestCase {
         tap("閉じる")
         settled(button("開始"))
         openMyPage()
-        check(title: "マイページ", back: "戻る", first: field("自分の名前"))
+        check(title: "マイページ", back: "戻る", first: heading("自分"))
         openRecords()
         check(title: "抽出の記録", back: "戻る", first: records.firstMatch)
         tap(records.firstMatch)
@@ -233,8 +243,7 @@ final class BrewiaUITests: AppTestCase {
         assertSameFrame(settled(button("戻る")), back, "送っても戻るの位置が変わらない")
         tap("戻る")
         openMyPage()
-        tap(button("はるか"))
-        settled(button("はるかを削除"))
+        openGuest("はるか")
         check(title: "ゲスト", back: "戻る", first: field("名前"))
         tap("戻る")
         openRecord("イルガチェフェ")
@@ -1481,10 +1490,10 @@ final class BrewiaUITests: AppTestCase {
         tap("閉じる")
         settled(button("開始"))
         openMyPage()
-        swipe("マイページ", from: button("ログイン"), to: button("開始")) { openMyPage() }
-        func openPerson() { tap(button("はるか")); settled(button("はるかを削除")) }
+        swipe("マイページ", from: button("使い方"), to: button("開始")) { openMyPage() }
+        func openPerson() { openGuest("はるか") }
         openPerson()
-        swipe("ゲスト", from: element("これまでの味わい"), to: field("自分の名前"), redo: openPerson)
+        swipe("ゲスト", from: element("これまでの味わい"), to: button("はるか"), redo: openPerson)
         tap("戻る")
         openRecords()
         swipe("抽出の記録", from: records.firstMatch, to: button("開始")) { openRecords() }
@@ -1862,24 +1871,40 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("はるか")), "苦味")
     }
 
-    /// これまでの味わいも、ゲストもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとマイページのまま。右へスワイプすると、タイマーへ戻る。
+    /// 見出しで分けた一覧が、決まった順に並ぶ。これまでの味わいも、ゲストもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで、ライセンスはアプリの中で開き、戻るとマイページのまま。版の番号は押せない。右へスワイプすると、タイマーへ戻る。
+    /// 行の右端の印は読み上げに出ないので、押した先で確かめ、見た目は画像 my-page と my-page-end に残す。
     func testMyPage() throws {
+        func assertOrder(_ parts: [XCUIElement], line: UInt = #line) {
+            for part in parts { XCTAssertTrue(part.exists, "\(part) がある", line: line) }
+            for (upper, lower) in zip(parts, parts.dropFirst()) {
+                XCTAssertLessThanOrEqual(upper.frame.maxY, lower.frame.minY + 0.1, "\(upper.label) の下に \(lower.label)", line: line)
+            }
+        }
+        let support = [heading("サポート"), button("使い方"), button("お問い合わせ")]
+        let about = [heading("このアプリについて"), button("プライバシーポリシー"), button("ライセンス"), element(containing: "バージョン ")]
+        let signIn = [heading("アカウント"), button("Appleで続ける"), button("Google で続ける")]
+        try launch(Sample.full)
+        openMyPage()
+        assertOrder([heading("自分"), field("自分の名前"), element("これまでの味わい")] + signIn + [heading("ゲスト"), button("はるか")] + support + about)
         try launch(Sample.empty)
         openMyPage()
-        let account = settled(button("ログイン")), guide = settled(button("使い方")), contact = settled(button("お問い合わせ"))
-        let policy = settled(button("プライバシーポリシー")), licenses = settled(button("ライセンス")), version = settled(element(containing: "バージョン "))
-        XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
-        assertSameFrame(contact, guide.offsetBy(dx: guide.width, dy: 0), "お問い合わせは、使い方の右")
-        assertSameFrame(licenses, policy.offsetBy(dx: policy.width, dy: 0), "ライセンスは、プライバシーポリシーの右")
+        assertOrder([heading("自分"), field("自分の名前")] + signIn + support + about)
         XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'バージョン'")).firstMatch.exists, "版の番号は押せない")
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         for page in ["お問い合わせ", "プライバシーポリシー"] {
+            reveal(button(page))
             tap(page)
             XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 20), "\(page)は、ブラウザで開く")
             app.activate()
             settled(button("使い方"))
         }
-        swipeBack(from: button("ログイン"), start: 0.2, length: 240)
+        reveal(button("ライセンス"))
+        tap(button("ライセンス"))
+        settled(element("@babel/runtime"))
+        tap("戻る")
+        settled(button("ライセンス"))
+        swipeBack(from: button("使い方"), start: 0.2, length: 240)
         settled(button("開始"))
     }
 
@@ -1888,8 +1913,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         openMyPage()
         XCTAssertEqual(value(element("これまでの味わい")).components(separatedBy: "が 1 回").count - 1, 6)
-        tap(button("はるか"))
-        settled(button("はるかを削除"))
+        openGuest("はるか")
         XCTAssertEqual(value(element("これまでの味わい")), "濃いが 2 回")
         for name in ["そうた", ""] {
             rename(to: name)
@@ -1902,7 +1926,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("遥香"))
         XCTAssertFalse(button("はるか").exists)
         type("けんと", into: "自分の名前")
-        swipeBack(from: button("ログイン"), start: 0.2, length: 240)
+        swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
         settled(button("開始"))
         waitForKeyboard(false)
         openRecord("イルガチェフェ")
@@ -1918,11 +1942,12 @@ final class BrewiaUITests: AppTestCase {
         settled(button("記録を追加"))
         let labels = records.allElementsBoundByIndex.map(\.label)
         openMyPage()
-        tap(button("そうた"))
+        openGuest("そうた")
         tap("そうたを削除")
         tap("キャンセル")
         tap("そうたを削除")
         tap("削除する")
+        reveal(button("みなみ"))
         settled(button("みなみ"))
         waitUntil("一覧から消える") { !button("そうた").exists }
         openRecords()
@@ -2009,22 +2034,23 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: ログインと同期
 
-    /// マイページの「ログイン」の欄。値は、紐付いている相手と、同期のようす。
-    var account: XCUIElement { button("ログイン") }
-    /// ログインしていないときの、「ログイン」の欄の値。
-    let signedOut = "ログインしていません、iPhone を替えても、同じ記録が出る"
+    /// マイページの、アカウントの画面へ進む行。値は、紐付いている相手。ログインしていなければ、代わりにログインのボタンが並ぶ。
+    var account: XCUIElement { button("アカウント") }
+    /// アカウントの画面の、まだ送っていない記録の件数。
+    var unsent: XCUIElement { element(containing: "まだ送っていない記録") }
 
-    /// 「ログイン」の欄を押して、すぐ下に開いた所に、label のボタンが出るのを待つ。
-    func openAccount(showing label: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// マイページから、アカウントの画面を開く。
+    func openAccount(file: StaticString = #filePath, line: UInt = #line) {
         reveal(account)
         tap(account, file: file, line: line)
-        waitUntil("「\(label)」が開く", file: file, line: line) { button(label).exists }
-        reveal(button(label))
+        settled(button("ログアウト"), file: file, line: line)
     }
 
-    /// 開いた所が閉じて、label のボタンがなくなるのを待つ。
-    func waitForClose(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        waitUntil("「\(label)」が閉じる", file: file, line: line) { !button(label).exists }
+    /// ログインしていない状態のマイページが出るのを待つ。
+    func waitForSignedOut(file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil("ログインしていないマイページになる", file: file, line: line) {
+            button("Google で続ける").exists && !account.exists && !button("ログアウト").exists
+        }
     }
 
     /// 「Google で続ける」か、Google の行を押し、標準のログイン用ブラウザを開くかを聞かれたら、続ける（やめるなら cancel）。asked は、聞かれているあいだにすること。
@@ -2044,19 +2070,22 @@ final class BrewiaUITests: AppTestCase {
         link.tap()
     }
 
-    /// マイページからログインし、初めての同期が終わって、開いた所が閉じるのを待つ。
+    /// マイページからログインし、初めての同期が終わるのを待つ。終わると、ログインのボタンが、アカウントの画面へ進む行に替わる。
     func logIn(file: StaticString = #filePath, line: UInt = #line) {
-        openAccount(showing: "Google で続ける", file: file, line: line)
+        let synced = server.synced
         openGoogle(file: file, line: line)
         answerGoogle("許可する", file: file, line: line)
-        waitForSync(file: file, line: line)
-        waitForClose("Google で続ける", file: file, line: line)
-        settled(field("自分の名前"), file: file, line: line)
+        waitForSync(after: synced, file: file, line: line)
+        XCTAssertFalse(button("Google で続ける").exists, "ログインのボタンがなくなる", file: file, line: line)
     }
 
-    /// 紐付いている相手が links だけになり、送るものもなくなるのを待つ。欄のすぐ下が開いていても、閉じていてもよい。
-    func waitForSync(_ links: String = "Google", file: StaticString = #filePath, line: UInt = #line) {
-        waitUntil("\(links) で同期が終わる", file: file, line: line) { value(account).range(of: "^\(links)、[0-9:]+ に同期(、開いています)?$", options: .regularExpression) != nil }
+    /// マイページで、サーバーが受けた同期が synced より増え、行の値が Google だけになるのを待ち、アカウントの画面に、まだ送っていない記録がなくなるのを待って戻る。
+    func waitForSync(after synced: Int, file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil("同期が終わる", file: file, line: line) { server.synced > synced && account.exists && value(account) == "Google" }
+        openAccount(file: file, line: line)
+        waitUntil("すべて送り終える", file: file, line: line) { !unsent.exists }
+        tap(button("戻る"), file: file, line: line)
+        settled(account, file: file, line: line)
     }
 
     /// アプリを裏に回して、前面に戻す。
@@ -2083,21 +2112,21 @@ final class BrewiaUITests: AppTestCase {
     func testLogin() throws {
         try launch(Sample.full)
         openMyPage()
-        XCTAssertEqual(value(account), signedOut)
+        waitForSignedOut()
         XCTAssertEqual(server.synced, 0)
-        let cell = settled(account)
+        let title = settled(heading("アカウント"))
         logIn()
-        assertSameFrame(settled(account), cell, "ログインの前と後で、欄の位置と大きさは変わらない")
+        XCTAssertEqual(account.frame.minY - heading("アカウント").frame.minY, title.height + 8, accuracy: 1, "見出しのすぐ下で、ボタンが行に替わる")
         let stored = ["people": 4, "beans": 5, "brews": 8, "tastes": 10]
         XCTAssertEqual(server.stored, stored)
         // 端末の記録だけが空になった、入れ直した直後の形にする。前のログインの鍵は、端末にもサーバーにも残っている。
         try launch(Sample.empty)
         openMyPage()
-        XCTAssertEqual(value(account), signedOut)
+        waitForSignedOut()
         XCTAssertFalse(button("はるか").exists)
         XCTAssertEqual(server.stored, stored)
         logIn()
-        settled(button("はるか"))
+        waitUntil("ゲストが戻る") { button("はるか").exists }
         XCTAssertEqual(server.stored, stored)
         openRecords()
         settled(button("記録を追加"))
@@ -2106,10 +2135,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("はるか")), "濃い")
         openMyPage()
         let logins = server.logins
-        openAccount(showing: "ログアウト")
+        openAccount()
         tap("ログアウト")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut }
-        waitForClose("ログアウト")
+        waitForSignedOut()
         waitUntil("サーバーでも鍵が無効になる") { server.logins == logins - 1 }
         XCTAssertEqual(server.stored, stored)
     }
@@ -2150,7 +2178,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("開き直すと出る") { element(containing: "パナマ").exists }
         openMyPage()
         XCTAssertEqual(server.logins, 1, "ログインが続いている")
-        waitForSync()
+        waitForSync(after: before)
         XCTAssertEqual(server.synced, before + 1, "開いたときの通信は 1 回")
     }
 
@@ -2175,15 +2203,14 @@ final class BrewiaUITests: AppTestCase {
         field("自分の名前").typeText("\n")
         waitUntil("閉じると出る") { button("さき").exists }
         XCTAssertEqual(value(field("自分の名前")), "けんと")
-        tap(button("さき"))
-        settled(button("さきを削除"))
+        openGuest("さき")
         addPerson("みお", number: 3)
         reopen()
         tap("戻る")
         waitUntil("ゲストの画面を開いていても取り込む") { button("みお").exists }
     }
 
-    /// 送れなければ、知らせを出さずに「未送信」の件数を出し、つながると送る。電波がなくても、ログアウトはできる。
+    /// 送れなければ、知らせを出さずに、アカウントの画面だけに、まだ送っていない記録の件数を出し、つながると送って消す。電波がなくても、ログアウトはでき、マイページへ戻る。
     func testUnsent() throws {
         try launch(Sample.full)
         openMyPage()
@@ -2194,26 +2221,26 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         openMyPage()
-        waitUntil("味わいと合わせて 1 件が未送信") { value(account) == "Google、未送信 1 件" }
+        XCTAssertEqual(value(account), "Google")
+        XCTAssertFalse(unsent.exists, "マイページには件数を出さない")
+        openAccount()
+        waitUntil("味わいと合わせて 1 件が残っている") { element("まだ送っていない記録 1 件").exists }
         XCTAssertFalse(app.alerts.firstMatch.exists)
         server.isUp = true
         reopen()
-        waitForSync()
-        XCTAssertEqual(server.stored["tastes"], 11)
+        waitUntil("送り終えると、件数が消える") { server.stored["tastes"] == 11 && !unsent.exists }
         server.isUp = false
-        openAccount(showing: "ログアウト")
         tap("ログアウト")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut }
-        waitForClose("ログアウト")
-        settled(button("はるか"))
+        waitForSignedOut()
+        XCTAssertTrue(button("はるか").exists)
     }
 
-    /// アカウントを削除すると、サーバーの記録だけが消える。確認でやめるか、サーバーが受け付けなければ、何も変わらない。ほかの iPhone で削除していれば、次に開いたときに知らせる。
+    /// アカウントを削除すると、サーバーの記録だけが消える。確認でやめるか、サーバーが受け付けなければ、何も変わらない。ほかの iPhone で削除していれば、次に開いたときに知らせる。どちらも、マイページへ戻る。ログインせずに、アカウントの画面をリンクで開いても、マイページになる。
     func testDeleteAccount() throws {
         try launch(Sample.full)
         openMyPage()
         logIn()
-        openAccount(showing: "アカウントを削除")
+        openAccount()
         tap("アカウントを削除")
         XCTAssertTrue(element(containing: "サーバーから、豆 5 件、記録 8 件と、人の名前をすべて消します。").exists)
         tap("キャンセル")
@@ -2227,30 +2254,31 @@ final class BrewiaUITests: AppTestCase {
         server.isUp = true
         tap("アカウントを削除")
         tap("削除する")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut }
-        waitForClose("アカウントを削除")
+        waitForSignedOut()
         XCTAssertEqual(server.stored, [:])
-        settled(button("はるか"))
+        XCTAssertTrue(button("はるか").exists)
         logIn()
         XCTAssertEqual(server.stored["brews"], 8)
+        openAccount()
         server.removeAccount()
         reopen()
         let deleted = app.alerts["ログアウトしました"]
         XCTAssertTrue(deleted.waitForExistence(timeout: 15))
         deleted.buttons["閉じる"].tap()
-        XCTAssertEqual(value(account), signedOut)
+        waitForSignedOut()
+        openTimer()
+        app.open(URL(string: "brewia://account")!)
+        settled(field("自分の名前"))
+        waitForSignedOut()
         openRecords()
         settled(button("記録を追加"))
         XCTAssertEqual(records.count, 8)
     }
 
-    /// ログインをやめても何も出ず、失敗したときだけ知らせる。どちらも、開いたままで、もう一度押せる。「ログイン」の欄をもう一度押すと閉じる。
+    /// ログインをやめても何も出ず、失敗したときだけ知らせる。どちらも、ボタンは残り、もう一度押せる。
     func testCancelLogin() throws {
         try launch(Sample.full)
         openMyPage()
-        let closed = settled(element("これまでの味わい"))
-        openAccount(showing: "Google で続ける")
-        XCTAssertGreaterThan(settled(element("これまでの味わい")).minY, closed.minY, "下のものは、一緒に下がる")
         openGoogle(cancel: true)
         settled(button("Google で続ける"))
         openGoogle()
@@ -2265,14 +2293,11 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(notice.waitForExistence(timeout: 15))
         notice.buttons["閉じる"].tap()
         settled(button("Google で続ける"))
-        tap(account)
-        waitForClose("Google で続ける")
-        assertSameFrame(settled(element("これまでの味わい")), closed, "閉じると、元の位置に戻る")
-        XCTAssertEqual(value(account), signedOut)
+        waitForSignedOut()
         XCTAssertEqual(server.synced, 0)
     }
 
-    /// 紐付けていない相手の行を押すと紐付き、両方が紐付いていれば、確認のあとに外せる。最後の 1 つは押せない。やめても何も出ず、失敗すると知らせる。どれも、開いたまま行が変わる。
+    /// 紐付けていない相手の行を押すと紐付き、両方が紐付いていれば、確認のあとに外せる。最後の 1 つは押せない。やめても何も出ず、失敗すると知らせる。どれも、アカウントの画面のまま行が変わり、右へスワイプすると、マイページへ戻る。
     func testLinkAndUnlink() throws {
         func assertRow(_ name: String, _ state: String, pressable: Bool, line: UInt = #line) {
             waitUntil("\(name) の行が「\(state)」", line: line) { value(element(name)) == state && button(name).exists == pressable }
@@ -2285,13 +2310,12 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         openMyPage()
         logIn()
-        openAccount(showing: "ログアウト")
+        openAccount()
         assertRow("Google", "紐付いています", pressable: false)
         assertRow("Apple", "紐付いていません", pressable: true)
         // ほかの iPhone で、Apple を紐付けて Google を外したことは、次の同期で分かる。
         server.links = ["apple"]
         reopen()
-        waitForSync("Apple")
         assertRow("Apple", "紐付いています", pressable: false)
         assertRow("Google", "紐付いていません", pressable: true)
         openGoogle(from: "Google", cancel: true)
@@ -2305,8 +2329,8 @@ final class BrewiaUITests: AppTestCase {
         server.isUp = true
         openGoogle(from: "Google")
         answerGoogle("許可する")
-        waitForSync("Apple、Google")
         for name in ["Apple", "Google"] { assertRow(name, "紐付いています", pressable: true) }
+        waitUntil("すべて送り終える") { !unsent.exists }
         XCTAssertEqual(server.logins, 1, "紐付けるために使った鍵は残らない")
         tap(button("Google"))
         let question = app.alerts["Google を外しますか？"]
@@ -2321,12 +2345,14 @@ final class BrewiaUITests: AppTestCase {
         server.isUp = true
         tap(button("Google"))
         tap("外す")
-        waitForSync("Apple")
         assertRow("Google", "紐付いていません", pressable: true)
         assertRow("Apple", "紐付いています", pressable: false)
         XCTAssertEqual(server.links, ["apple"])
         XCTAssertEqual(server.stored["brews"], 8)
-        settled(button("ログアウト"))
+        waitUntil("すべて送り終える") { !unsent.exists }
+        swipeBack(from: button("ログアウト"))
+        settled(account)
+        XCTAssertEqual(value(account), "Apple")
     }
 
     // MARK: プリセット
@@ -3392,7 +3418,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// マイページのログインの欄と、ログインの前と後に開いた所、処理が長引いたとき、外す確認と削除の確認、送れていないときを、明るい表示と暗い表示で撮る。
+    /// マイページの、ログインの前と、処理が長引いたとき、ログインの後と、アカウントの画面、外す確認と削除の確認、まだ送っていない記録があるときを、明るい表示と暗い表示で撮る。
     func testAccountScreens() throws {
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
@@ -3406,28 +3432,25 @@ final class BrewiaUITests: AppTestCase {
                 shot("account-\(name)-\(look)")
             }
             openMyPage()
-            capture("out", showing: account)
-            openAccount(showing: "Google で続ける")
-            capture("out-open", showing: button("Google で続ける"))
+            capture("out", showing: button("Google で続ける"))
             let (apple, google) = (settled(button("Appleで続ける")), settled(button("Google で続ける")))
             XCTAssertEqual(apple.width, google.width, "2 つのボタンは同じ幅")
             XCTAssertEqual(apple.height, google.height, accuracy: 6, "標準の Apple のボタンは枠の中に上下の余白を取るので、枠だけが少し高い")
             XCTAssertEqual(apple.minX, google.minX)
             XCTAssertLessThan(apple.maxY, google.minY, "Apple が上")
+            let synced = server.synced
             openGoogle(asked: {
                 Thread.sleep(forTimeInterval: 1)
                 shot("account-busy-\(look)")
             })
             answerGoogle("許可する")
-            waitForSync()
-            waitForClose("Google で続ける")
-            reveal(account)
+            waitForSync(after: synced)
             capture("in", showing: account)
-            openAccount(showing: "ログアウト")
+            openAccount()
             capture("in-one", showing: button("ログアウト"))
             server.links = ["google", "apple"]
             reopen()
-            waitForSync("Apple、Google")
+            waitUntil("両方が紐付く") { button("Apple").exists && button("Google").exists }
             capture("in-both", showing: button("ログアウト"))
             reveal(button("Google"))
             tap(button("Google"))
@@ -3438,9 +3461,11 @@ final class BrewiaUITests: AppTestCase {
             capture("delete", showing: button("削除する"))
             tap("キャンセル")
             server.isUp = false
+            tap("戻る")
             type("けんと\n", into: "自分の名前")
-            waitUntil("未送信になる") { value(account).contains("未送信") }
-            capture("unsent", showing: account)
+            openAccount()
+            waitUntil("件数が出る") { unsent.exists }
+            capture("unsent", showing: unsent)
             server.isUp = true
         }
     }
