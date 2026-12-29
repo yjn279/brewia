@@ -24,17 +24,23 @@ class FakeNode {
   all(tag: string): FakeNode[] { return this.children.flatMap((child) => (typeof child === 'string' ? [] : [...(child.tag === tag ? [child] : []), ...child.all(tag)])); }
 }
 
-/** 公開ページを開く。go は、開いたまま別のリンクへ移ること。 */
+/** 公開ページの実行環境。スクリプトは 1 度だけ動かし、2 つ目からのリンクは「#」のあとの変化で渡す。 */
+const page = { main: new FakeNode('main'), location: { hash: '' }, changed: () => {} };
+runInContext(script, createContext({
+  atob, btoa, TextEncoder, location: page.location,
+  document: { querySelector: () => page.main, createElement: (tag: string) => new FakeNode(tag), createElementNS: (_: string, tag: string) => new FakeNode(tag) },
+  addEventListener: (_: 'hashchange', listener: () => void) => { page.changed = listener; },
+}));
+/** スクリプトを読み込んだだけで出たもの。 */
+const loaded = page.main.text;
+
+/** 公開ページを、空の状態から開く。go は、開いたまま別のリンクへ移ること。 */
 function open(code: string) {
   const main = new FakeNode('main');
-  const location = { hash: code && `#${code}` };
-  let changed = () => {};
-  runInContext(script, createContext({
-    atob, btoa, TextEncoder, location,
-    document: { querySelector: () => main, createElement: (tag: string) => new FakeNode(tag), createElementNS: (_: string, tag: string) => new FakeNode(tag) },
-    addEventListener: (_: 'hashchange', listener: () => void) => { changed = listener; },
-  }));
-  return { main, go: (next: string) => { location.hash = `#${next}`; changed(); } };
+  const go = (next: string) => { page.location.hash = next && `#${next}`; page.changed(); };
+  page.main = main;
+  go(code);
+  return { main, go };
 }
 
 const appLink = (main: FakeNode) => main.all('a').find(({ className }) => className === 'button')?.href;
@@ -131,6 +137,10 @@ describe('公開ページ /r/', () => {
       expect(main.all('svg')).toEqual([]);
       expect(cells(main)).toHaveLength(1);
     }
+  });
+
+  it('読み込んだときに、すぐに中身を確かめて出す', () => {
+    expect(loaded).toBe('このレシピは開けません。');
   });
 
   it('開いたまま別のリンクへ移ると、中身が替わる', () => {
