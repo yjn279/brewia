@@ -1,6 +1,6 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
-import { brewsOfBean, defaultBeanId, defaultConditions, isUsable, latestBrew, onlyUsable, presetConditions, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
+import { ALL_GEAR, brewsOfBean, defaultBeanId, defaultConditions, isUsable, latestBrew, onlyUsable, presetConditions, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
 import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
 import { adjustPours, planPours, pourCurve } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
@@ -235,6 +235,16 @@ export function timerTips(state: TimerState): readonly TipId[] {
   if (state.status !== 'running' || state.endedAt !== null) return [];
   const tip = pourTip(state.session.pours);
   return tip === 'pourStart' ? [tip, 'finish'] : [tip];
+}
+
+// 持っている道具の答え。saved は端末に残っている答え。答えていなければ、豆か記録か計測があれば両方を持っているとみなし、どれもなければ null（最初のページで聞く）。
+// 豆も記録もない用意に、同期で初めて記録が届いたら、値のある項目の道具をオンにする。値を記録していた人は、その道具を持っているため。オフにはしない。
+export function answeredGear(saved: Gear | null, { beans, brews, session }: Pick<TimerSnapshot, 'beans' | 'brews' | 'session'>, previous: TimerState): Gear | null {
+  if (saved === null) return beans.length > 0 || brews.length > 0 || session ? ALL_GEAR : null;
+  if (previous.status !== 'ready' || previous.beans.length > 0 || previous.brews.length > 0) return saved;
+  const grinder = saved.grinder || brews.some(({ grind }) => grind !== null);
+  const thermometer = saved.thermometer || brews.some(({ waterTemp }) => waterTemp !== null);
+  return grinder === saved.grinder && thermometer === saved.thermometer ? saved : { grinder, thermometer };
 }
 
 // 吹き出しの印がまだない人が、もう知っているはずの操作。豆も記録もない人は、何も知らない。ほかの人は、最初の一杯までのことと、使ったことのある機能を知っている。

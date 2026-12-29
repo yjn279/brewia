@@ -87,7 +87,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
   );
 }
 
-// 持っている道具。切り替えると、すぐに残す。残せなければ元に戻る。端末の答えを読めるまでは出さない。
+// 持っている道具。切り替えると、すぐに残す。残せなければ元に戻る。答えが決まるまでは出さない。
 function GearPart() {
   const gear = useGearAnswer();
   // 残し終えるまで出しておく、切り替えたあとの答え。

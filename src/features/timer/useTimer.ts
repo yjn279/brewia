@@ -6,7 +6,7 @@ import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
-import { loadGear, useGear } from '@/components/gear';
+import { decideGear, gearAnswer, useGearAnswer } from '@/components/gear';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
@@ -15,7 +15,7 @@ import { advanceSession, applySuggestion, chooseBean, choosePreset, editConditio
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 // タイマーが読み書きする、端末の中のデータ。
-const storage = { ...db, loadGear };
+const storage = { ...db, decideGear };
 
 export function useTimer() {
   const [state, setState] = useState<TimerState>({ status: 'loading' });
@@ -51,15 +51,16 @@ export function useTimer() {
     });
   }, [enqueue, update]);
   const refresh = useCallback(() => load(async () => {
-    const snapshot = await readTimer(storage);
-    await loadTips(knownTips(snapshot));
+    const snapshot = await readTimer(storage, current.current);
+    // 最初のページが重なっているあいだは、下の吹き出しを出さない。
+    if (gearAnswer() !== null) await loadTips(knownTips(snapshot));
     return restoreTimer(snapshot, current.current);
   }), [load]);
 
   usePageLoad(refresh);
-  // 道具の答えが、用意のもとにした答えから替わったら読み直す。
-  const gear = useGear();
-  useEffect(() => { if (current.current.status === 'ready' && current.current.gear !== gear) refresh(); }, [gear, refresh]);
+  // 用意のあいだに、道具の答えが替わったら読み直す。
+  const gear = useGearAnswer();
+  useEffect(() => { if (current.current.status === 'ready') refresh(); }, [gear, refresh]);
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 

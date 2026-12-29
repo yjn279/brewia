@@ -2161,8 +2161,8 @@ final class BrewiaUITests: AppTestCase {
         app.activate()
     }
 
-    /// ほかの iPhone が、豆と、その豆の抽出を 1 件ずつ足す。
-    func addFromOtherPhone(_ bean: String, number: Int) {
+    /// ほかの iPhone が、豆と、その豆の抽出を 1 件ずつ足す。grind と temperature は、抽出の挽き目と湯温。
+    func addFromOtherPhone(_ bean: String, number: Int, grind: Any = NSNull(), temperature: Any = NSNull()) {
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let uid = String(format: "%032x", number)
         server.add("beans", uid, [
@@ -2170,7 +2170,7 @@ final class BrewiaUITests: AppTestCase {
             "created_at": now, "updated_at": now,
         ])
         server.add("brews", String(format: "%032x", 0xb000 + number), [
-            "bean": uid, "started_at": now, "duration_sec": 180, "bean_weight": 15, "water_weight": 250, "grind": NSNull(), "water_temp": NSNull(), "pours": "[]", "notes": "",
+            "bean": uid, "started_at": now, "duration_sec": 180, "bean_weight": 15, "water_weight": 250, "grind": grind, "water_temp": temperature, "pours": "[]", "notes": "",
         ])
     }
 
@@ -2978,6 +2978,83 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    // MARK: 最初のページ
+
+    /// 最初のページの題。
+    var welcome: XCUIElement { element("スケールとこのアプリがあれば、おいしいコーヒーを淹れられます") }
+    /// 持っている道具の 2 つの切り替えの値。ミル、温度計の順。
+    var toggles: [String] { ["ミル", "温度計か、温度を決められるケトル"].map { value(toggle($0)) } }
+    /// 出ている条件の数字。
+    var shownConditions: [String] { conditionLabels.filter { element($0).exists } }
+
+    /// 答えも記録もなければ、最初のページが出る。答えた道具の数字だけがタイマーに出て、開き直してもページは出ない。標準の文字なら、送らずに全部見える。
+    func testWelcome() throws {
+        try launch(Sample.empty, gear: nil)
+        settled(button("はじめる"))
+        assertShown([welcome, toggle("温度計か、温度を決められるケトル")], above: button("はじめる"))
+        XCTAssertFalse(button("開始").exists || button("マイページ").exists, "下のタイマーは読み上げない")
+        XCTAssertEqual(toggles, ["0", "0"])
+        toggle("ミル").tap()
+        waitUntil("ミルだけがオンになる") { toggles == ["1", "0"] }
+        tap("はじめる")
+        settled(button("開始"))
+        for _ in 0..<2 {
+            XCTAssertFalse(welcome.exists || button("はじめる").exists)
+            XCTAssertEqual(shownConditions, ["豆量", "湯量", "挽き目"])
+            app.terminate()
+            app.launch()
+            settled(button("開始"))
+        }
+    }
+
+    /// 答えがなくても、記録か計測があれば、最初のページを出さず、両方を持っているとみなす。
+    func testWelcomeSkipped() throws {
+        for (sample, ready) in [(Sample.full, "開始"), (Sample.full + Sample.running, "1 投目の注ぎ終わり")] {
+            try launch(sample, gear: nil)
+            settled(button(ready))
+            XCTAssertFalse(welcome.exists || button("はじめる").exists)
+            XCTAssertEqual(shownConditions, conditionLabels)
+        }
+        openMyPageByLink()
+        XCTAssertEqual(toggles, ["1", "1"])
+    }
+
+    /// アプリの外からのリンクで初めて開いても、先に最初のページが出て、答えると、リンクの画面が出る。戻るとタイマー。
+    func testWelcomeFromLink() throws {
+        app.terminate()
+        try Sample.install(Sample.empty, tips: false, gear: nil)
+        app.open(URL(string: "brewia://licenses")!)
+        settled(button("はじめる"))
+        XCTAssertTrue(welcome.exists)
+        XCTAssertFalse(element("@babel/runtime").exists || button("戻る").exists, "下の画面は読み上げない")
+        tap("はじめる")
+        settled(element("@babel/runtime"))
+        XCTAssertFalse(welcome.exists)
+        tap("戻る")
+        settled(button("開始"))
+        XCTAssertEqual(shownConditions, ["豆量", "湯量"])
+    }
+
+    /// 何も持っていないと答えた空の端末に、ログインで初めて記録が届くと、値のある項目の道具がオンになる。値がなければ、オフのまま。
+    func testWelcomeSync() throws {
+        for valued in [true, false] {
+            server.removeAccount()
+            if valued { addFromOtherPhone("ルワンダ", number: 1, grind: 20, temperature: 92) } else { addFromOtherPhone("ルワンダ", number: 1) }
+            try launch(Sample.empty, gear: nil)
+            tap("はじめる")
+            openMyPage()
+            XCTAssertEqual(toggles, ["0", "0"])
+            logIn()
+            openRecords()
+            waitUntil("記録が届く") { records.count == 1 }
+            openMyPage()
+            waitUntil("道具が記録に合う") { toggles == (valued ? ["1", "1"] : ["0", "0"]) }
+            openTimer()
+            settled(button("開始"))
+            XCTAssertEqual(shownConditions, valued ? conditionLabels : ["豆量", "湯量"])
+        }
+    }
+
     // MARK: 吹き出し
 
     /// 吹き出しの印と文。
@@ -3637,6 +3714,25 @@ final class BrewiaUITests: AppTestCase {
         capture("end-light")
         tap("戻る")
         settled(button("開始"))
+    }
+
+    /// 最初のページの、はじめと、両方をオンにした終わりを、明るい表示と暗い表示で撮る。
+    func testWelcomeScreens() throws {
+        for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            try launch(Sample.empty, gear: nil)
+            settled(button("はじめる"))
+            waitUntil("\(look) の表示") { (brightness() < 0.5) == (look == "dark") }
+            shot("welcome-\(look)")
+            for tool in ["ミル", "温度計か、温度を決められるケトル"] {
+                reveal(toggle(tool))
+                toggle(tool).tap()
+            }
+            waitUntil("両方がオンになる") { toggles == ["1", "1"] }
+            scroll(app.frame.height * 0.4)
+            Thread.sleep(forTimeInterval: 1)
+            shot("welcome-end-\(look)")
+        }
     }
 
     /// すべての吹き出しを、明るい表示と暗い表示で撮る。
