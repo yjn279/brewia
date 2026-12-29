@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 222" role="img" aria-label="1 杯目が酸味で、挽き目を 1 クリック細かくした 2 杯目の評価ごとの β1。苦味なら 0.40 から 0.72、普通なら 0.55 に伸び、酸味のままなら 0.37 に縮む" font-family="'Hiragino Sans','Noto Sans JP',sans-serif" fill="#2B1A11">
+<rect width="680" height="222" rx="24" fill="#FFFCF8"/>
+<g font-size="14" fill="#6B5A4E">
+<text x="28" y="38">2 杯目の評価</text>
+<text x="164" y="38">評価の動き</text>
+<text x="370" y="38">β<tspan font-size="10" dy="3">1</tspan>
+<tspan dy="-3">（点線は、はじめの 0.40）</tspan>
+</text>
+</g>
+<text x="28" y="82" font-size="15" font-weight="700">「苦味」</text>
+<g transform="translate(156 54)">
+<path d="M24 23H136" stroke="#DCCFC1" stroke-width="2">
+</path>
+<circle cx="24" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="80" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="136" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="24" cy="23" r="13" fill="#FFFCF8" stroke="#A39383" stroke-width="4">
+</circle>
+<path d="M41 23L113 23" stroke="#A39383" stroke-width="4">
+</path>
+<path d="M124 23L113 29.82L113 16.18z" fill="#A39383">
+</path>
+<circle cx="136" cy="23" r="8" fill="#2B1A11">
+</circle>
+</g>
+<g transform="translate(368 54)">
+<path d="M2 23L185.6 23" stroke="#AD4C18" stroke-width="8">
+</path>
+<path d="M203.6 23L185.6 34.16L185.6 11.84z" fill="#AD4C18">
+</path>
+<path d="M114 2V44" stroke="#2B1A11" stroke-width="2" stroke-dasharray="4 4">
+</path>
+<text x="213.6" y="30" font-size="19" font-weight="700">0.72</text>
+</g>
+<text x="28" y="136" font-size="15" font-weight="700">「普通」</text>
+<g transform="translate(156 108)">
+<path d="M24 23H136" stroke="#DCCFC1" stroke-width="2">
+</path>
+<circle cx="24" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="80" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="136" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="24" cy="23" r="13" fill="#FFFCF8" stroke="#A39383" stroke-width="4">
+</circle>
+<path d="M41 23L57 23" stroke="#A39383" stroke-width="4">
+</path>
+<path d="M68 23L57 29.82L57 16.18z" fill="#A39383">
+</path>
+<circle cx="80" cy="23" r="8" fill="#2B1A11">
+</circle>
+</g>
+<g transform="translate(368 108)">
+<path d="M2 23L138 23" stroke="#AD4C18" stroke-width="8">
+</path>
+<path d="M156 23L138 34.16L138 11.84z" fill="#AD4C18">
+</path>
+<path d="M114 2V44" stroke="#2B1A11" stroke-width="2" stroke-dasharray="4 4">
+</path>
+<text x="166" y="30" font-size="19" font-weight="700">0.55</text>
+</g>
+<text x="28" y="190" font-size="15" font-weight="700">「酸味」のまま</text>
+<g transform="translate(156 162)">
+<path d="M24 23H136" stroke="#DCCFC1" stroke-width="2">
+</path>
+<circle cx="24" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="80" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="136" cy="23" r="4" fill="#A39383">
+</circle>
+<circle cx="24" cy="23" r="13" fill="#FFFCF8" stroke="#A39383" stroke-width="4">
+</circle>
+<circle cx="24" cy="23" r="8" fill="#2B1A11">
+</circle>
+</g>
+<g transform="translate(368 162)">
+<path d="M2 23L87.6 23" stroke="#AD4C18" stroke-width="8">
+</path>
+<path d="M105.6 23L87.6 34.16L87.6 11.84z" fill="#AD4C18">
+</path>
+<path d="M114 2V44" stroke="#2B1A11" stroke-width="2" stroke-dasharray="4 4">
+</path>
+<text x="126" y="30" font-size="19" font-weight="700">0.37</text>
+</g>
+</svg>

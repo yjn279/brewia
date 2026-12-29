@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" role="img" aria-label="左は、湯 300 g を粉 18 g に注ぎ、成分 3.6 g が溶け出て 275 g のコーヒーになる図。右は味わいの図で、横の軸は左が酸味で収率が低く、右が苦味で収率が高い。縦の軸は下が薄くて濃度が低く、上が濃くて濃度が高い。中央が好み" font-family="'Hiragino Sans','Noto Sans JP',sans-serif" fill="#2B1A11">
+<rect width="760" height="400" rx="24" fill="#FFFCF8"/>
+<g transform="translate(24 4)">
+<path d="M70 62h190l-52 112h-86z" fill="#F4EDE3">
+</path>
+<path d="M92 110h146l-30 64h-86z" fill="#7A4A2A">
+</path>
+<path d="M60 62h210l-56 122h-98z" fill="none" stroke="#2B1A11" stroke-width="3.5" stroke-linejoin="round">
+</path>
+<path d="M104 190h122" stroke="#2B1A11" stroke-width="3.5" stroke-linecap="round">
+</path>
+<path d="M165 6v44m-9-10l9 11l9-11" fill="none" stroke="#A39383" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+</path>
+<g fill="#AD4C18">
+<circle cx="165" cy="206" r="4.5">
+</circle>
+<circle cx="165" cy="224" r="4.5">
+</circle>
+<circle cx="165" cy="242" r="4.5">
+</circle>
+</g>
+<path d="M86 292h158l6 78a10 10 0 0 1-10 10H90a10 10 0 0 1-10-10z" fill="#4A2A18">
+</path>
+<path d="M92 262h146l14 108a12 12 0 0 1-12 14H90a12 12 0 0 1-12-14z" fill="none" stroke="#2B1A11" stroke-width="3.5" stroke-linejoin="round">
+</path>
+<g fill="#EC9A5E">
+<circle cx="104" cy="362" r="4.5">
+</circle>
+<circle cx="136" cy="370" r="4.5">
+</circle>
+<circle cx="170" cy="360" r="4.5">
+</circle>
+<circle cx="204" cy="370" r="4.5">
+</circle>
+<circle cx="230" cy="358" r="4.5">
+</circle>
+</g>
+<g font-size="17" font-weight="700">
+<text x="184" y="30">湯 300 g</text>
+<text x="165" y="148" text-anchor="middle" fill="#fff">粉 18 g</text>
+<text x="182" y="231" fill="#AD4C18">成分 3.6 g</text>
+<text x="165" y="332" text-anchor="middle" fill="#fff">コーヒー 275 g</text>
+</g>
+</g>
+<g transform="translate(366 6) scale(1.13)">
+<rect x="34" y="34" width="272" height="272" rx="26" fill="#F4EDE3">
+</rect>
+<path d="M52 170L273 170" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M288 170L273 179.3L273 160.7z" fill="#AD4C18">
+</path>
+<path d="M170 288L170 67" stroke="#2B1A11" stroke-width="5">
+</path>
+<path d="M170 52L179.3 67L160.7 67z" fill="#2B1A11">
+</path>
+<circle cx="98" cy="98" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="98" cy="170" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="98" cy="242" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="170" cy="98" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="170" cy="170" r="9" fill="#2B1A11" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="170" cy="242" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="242" cy="98" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="242" cy="170" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<circle cx="242" cy="242" r="6" fill="#A39383" stroke="#F4EDE3" stroke-width="3">
+</circle>
+<g font-size="17" font-weight="700">
+<text x="50" y="156">酸味</text>
+<text x="290" y="156" text-anchor="end">苦味</text>
+<text x="184" y="66">濃い</text>
+<text x="184" y="286">薄い</text>
+</g>
+<g font-size="14" font-weight="700">
+<text x="50" y="196" fill="#AD4C18">収率 低い</text>
+<text x="290" y="196" text-anchor="end" fill="#AD4C18">収率 高い</text>
+<text x="156" y="66" text-anchor="end">濃度 高い</text>
+<text x="156" y="286" text-anchor="end">濃度 低い</text>
+</g>
+<text x="184" y="196" font-size="14">好み</text>
+</g>
+</svg>

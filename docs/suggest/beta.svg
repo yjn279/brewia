@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 214" role="img" aria-label="5 本の矢印。挽き目を 1 クリック細かくすると、濃く苦くなる。湯温を 1 ℃ 高くすると、少し濃く苦くなる。注湯時間を約 10% 長くすると、濃く少し苦くなる。1 投目を 7.5 g 少なくすると、苦くなる。豆を約 0.5 g 多くすると、濃くわずかに酸っぱくなる" font-family="'Hiragino Sans','Noto Sans JP',sans-serif" fill="#2B1A11">
+<rect width="1000" height="214" rx="24" fill="#FFFCF8"/>
+<g transform="translate(0 0)">
+<g transform="translate(20 12)">
+<path d="M80 24V122M34 74H126" stroke="#DCCFC1" stroke-width="2">
+</path>
+<g font-size="13" fill="#6B5A4E">
+<text x="80" y="16" text-anchor="middle" fill="#6B5A4E">濃い</text>
+<text x="80" y="137" text-anchor="middle" fill="#6B5A4E">薄い</text>
+<text x="30" y="79" text-anchor="end" fill="#6B5A4E">酸味</text>
+<text x="130" y="79" fill="#6B5A4E">苦味</text>
+</g>
+<circle cx="80" cy="74" r="4" fill="#2B1A11">
+</circle>
+<path d="M80 74L112.8 49.4" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M123.2 41.6L117.636 55.848L107.964 42.952z" fill="#AD4C18">
+</path>
+</g>
+<text x="100" y="174" font-size="17" font-weight="700" text-anchor="middle">β<tspan font-size="12" dy="4">1</tspan>
+<tspan dy="-4">　挽き目</tspan>
+</text>
+<text x="100" y="197" font-size="14" text-anchor="middle">1 クリック細かく</text>
+</g>
+<g transform="translate(200 0)">
+<g transform="translate(20 12)">
+<path d="M80 24V122M34 74H126" stroke="#DCCFC1" stroke-width="2">
+</path>
+<g font-size="13" fill="#6B5A4E">
+<text x="80" y="16" text-anchor="middle" fill="#6B5A4E">濃い</text>
+<text x="80" y="137" text-anchor="middle" fill="#6B5A4E">薄い</text>
+<text x="30" y="79" text-anchor="end" fill="#6B5A4E">酸味</text>
+<text x="130" y="79" fill="#6B5A4E">苦味</text>
+</g>
+<circle cx="80" cy="74" r="4" fill="#2B1A11">
+</circle>
+<path d="M80 74L93.47896438179248 57.1512945227594" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M101.6 47L99.7727669859033 62.18633660604806L87.18516177768166 52.11625243947074z" fill="#AD4C18">
+</path>
+</g>
+<text x="100" y="174" font-size="17" font-weight="700" text-anchor="middle">β<tspan font-size="12" dy="4">2</tspan>
+<tspan dy="-4">　湯温</tspan>
+</text>
+<text x="100" y="197" font-size="14" text-anchor="middle">1 ℃ 高く</text>
+</g>
+<g transform="translate(400 0)">
+<g transform="translate(20 12)">
+<path d="M80 24V122M34 74H126" stroke="#DCCFC1" stroke-width="2">
+</path>
+<g font-size="13" fill="#6B5A4E">
+<text x="80" y="16" text-anchor="middle" fill="#6B5A4E">濃い</text>
+<text x="80" y="137" text-anchor="middle" fill="#6B5A4E">薄い</text>
+<text x="30" y="79" text-anchor="end" fill="#6B5A4E">酸味</text>
+<text x="130" y="79" fill="#6B5A4E">苦味</text>
+</g>
+<circle cx="80" cy="74" r="4" fill="#2B1A11">
+</circle>
+<path d="M80 74L95.78622325850054 42.4275534829989" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M101.6 30.799999999999997L102.99530641795987 46.032095062728565L88.57714009904122 38.82301190326924z" fill="#AD4C18">
+</path>
+</g>
+<text x="100" y="174" font-size="17" font-weight="700" text-anchor="middle">β<tspan font-size="12" dy="4">3</tspan>
+<tspan dy="-4">　注湯時間</tspan>
+</text>
+<text x="100" y="197" font-size="14" text-anchor="middle">約 10% 長く</text>
+</g>
+<g transform="translate(600 0)">
+<g transform="translate(20 12)">
+<path d="M80 24V122M34 74H126" stroke="#DCCFC1" stroke-width="2">
+</path>
+<g font-size="13" fill="#6B5A4E">
+<text x="80" y="16" text-anchor="middle" fill="#6B5A4E">濃い</text>
+<text x="80" y="137" text-anchor="middle" fill="#6B5A4E">薄い</text>
+<text x="30" y="79" text-anchor="end" fill="#6B5A4E">酸味</text>
+<text x="130" y="79" fill="#6B5A4E">苦味</text>
+</g>
+<circle cx="80" cy="74" r="4" fill="#2B1A11">
+</circle>
+<path d="M80 74L110.2 74" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M123.2 74L110.2 82.06L110.2 65.94z" fill="#AD4C18">
+</path>
+</g>
+<text x="100" y="174" font-size="17" font-weight="700" text-anchor="middle">β<tspan font-size="12" dy="4">4</tspan>
+<tspan dy="-4">　1 投目</tspan>
+</text>
+<text x="100" y="197" font-size="14" text-anchor="middle">湯を 7.5 g 少なく</text>
+</g>
+<g transform="translate(800 0)">
+<g transform="translate(20 12)">
+<path d="M80 24V122M34 74H126" stroke="#DCCFC1" stroke-width="2">
+</path>
+<g font-size="13" fill="#6B5A4E">
+<text x="80" y="16" text-anchor="middle" fill="#6B5A4E">濃い</text>
+<text x="80" y="137" text-anchor="middle" fill="#6B5A4E">薄い</text>
+<text x="30" y="79" text-anchor="end" fill="#6B5A4E">酸味</text>
+<text x="130" y="79" fill="#6B5A4E">苦味</text>
+</g>
+<circle cx="80" cy="74" r="4" fill="#2B1A11">
+</circle>
+<path d="M80 74L73.27606299042976 45.61004373737012" stroke="#AD4C18" stroke-width="5">
+</path>
+<path d="M70.28 32.96L81.11909010759923 43.75248468330366L65.4330358732603 47.467602791436576z" fill="#AD4C18">
+</path>
+</g>
+<text x="100" y="174" font-size="17" font-weight="700" text-anchor="middle">β<tspan font-size="12" dy="4">5</tspan>
+<tspan dy="-4">　豆量・湯量</tspan>
+</text>
+<text x="100" y="197" font-size="14" text-anchor="middle">豆を約 0.5 g 多く</text>
+</g>
+</svg>
