@@ -20,12 +20,16 @@ const padded = (length: number) => {
   return encode(text.replace(',', `,${' '.repeat(length - Buffer.byteLength(text))}`));
 };
 
+/** 先頭の 1 文字を % の書き方にしたもの。 */
+const percent = (code: string) => `%${code.charCodeAt(0).toString(16)}${code.slice(1)}`;
+
 /** 決まりの行ごとの、「#」のあとの文字。newer は新しい版と告げるもの、bad は開けないもの。 */
 export const recipeCases: Record<string, { ok: string[]; newer?: string[]; bad: string[] }> = {
   全体: {
-    ok: [json(BASE), padded(3072)],
+    // % の書き方は 1 度だけ戻す。
+    ok: [json(BASE), padded(3072), percent(json(BASE)), encodeURIComponent(json(BASE)).replace(/[A-Z]/g, percent)],
     bad: [
-      '', padded(3073), `${json(BASE)}=`, `${json(BASE)}\n`, `${json(BASE)} `, `%${json(BASE)}`, 'こ', '+/+/', 'A', json(BASE).slice(0, -1),
+      '', padded(3073), `${json(BASE)}=`, `${json(BASE)}\n`, `${json(BASE)} `, `%${json(BASE)}`, `%25${percent(json(BASE)).slice(1)}`, `${json(BASE)}%20`, `${json(BASE)}%`, `${percent(json(BASE))}%E3%81`, 'こ', '+/+/', 'A', json(BASE).slice(0, -1),
       // 末尾の、使わないビットが立った base64url。
       padded(301).replace(/Q$/, 'R'),
       // UTF-8 でない並び: 途中で終わる、余分な続き、長すぎる書き方、サロゲート、範囲の外。
@@ -49,11 +53,11 @@ export const recipeCases: Record<string, { ok: string[]; newer?: string[]; bad: 
     bad: [0, -1, 1.5, 2.5, '1', '2', null, true, [2]].map((v) => change({ v })),
   },
   name: {
-    ok: names('a', 'あ'.repeat(40), '😀'.repeat(40), '👩‍🍳 の一杯', '朝の☕️', '<img src=x onerror=alert(1)>', '"\\/&', 'V60　浅煎り'),
+    ok: names('a', 'あ'.repeat(40), '😀'.repeat(40), '👩‍🍳 の一杯', '朝の☕️', '<img src=x onerror=alert(1)>', '"\\/&', 'V60　浅煎り', '1️⃣', '🧑🏽‍🍳', '🇯🇵', 'か\u3099', 'नमस्ते', '☕'),
     bad: [
       ...names(
         '', ' ', ' a', 'a ', '　a', 'a\u00a0', 'あ'.repeat(41), '😀'.repeat(41), 'a\nb', 'a\rb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b',
-        'a\u061cb', 'a\u200eb', 'a\u202eb', 'a\u2066b', 'a\u00adb', 'a\u200bb', 'a\u200cb', 'a\u2060b', 'a\u3164b', 'a\ufeffb', 'a\u{e0061}b', '\u200d', '\ufe0f', 'a\ud800b', 'a\udc00',
+        'a\u061cb', 'a\u200eb', 'a\u202eb', 'a\u2066b', 'a\u00adb', 'a\u200bb', 'a\u200cb', 'a\u2060b', 'a\u3164b', 'a\ufeffb', 'a\u{e0061}b', 'a\ue000b', 'a\u{f0000}b', 'a\u0378b', 'a\uffffb', 'a\ufffeb', 'a\u{e0100}b', 'a\u2800b', '\u200d', '\ufe0f', '\u200d\ufe0f', '\u0301', '\u3099\u20e3', '\u0301 \u0301', 'a\ud800b', 'a\udc00',
       ),
       ...[null, 1, ['a'], {}].map((name) => change({ name })),
     ],

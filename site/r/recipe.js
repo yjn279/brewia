@@ -7,14 +7,14 @@ const POURS_MAX = 30;
 const TIME_MAX = 5999;
 const CODE = /^[A-Za-z0-9_-]{1,4096}$/;
 const KEYS = 'bean,grind,name,pours,temp,v,water';
-const UNUSABLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ud800-\udfff\ufe00-\ufe0e\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
-const JOINERS = /[\u200d\ufe0f]/g;
+const UNUSABLE = /(?!\u200d)[\p{C}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0100}-\u{e01ef}]/gu;
+const VISIBLE = /[^\p{C}\p{M}\p{Z}]/u;
 
 const isNumber = (value, min, max) => typeof value === 'number' && value >= min && value <= max && Math.round(value * 10) / 10 === value;
 const isAmount = (value, min, max) => value === null || isNumber(value, min, max);
 const isTime = (value) => isNumber(value, 0, TIME_MAX) && Number.isInteger(value);
 const isName = (value) =>
-  typeof value === 'string' && value === value.trim() && value.replace(JOINERS, '').trim() !== '' && [...value].length <= NAME_MAX_LENGTH && value.search(UNUSABLE) === -1;
+  typeof value === 'string' && value === value.trim() && VISIBLE.test(value) && [...value].length <= NAME_MAX_LENGTH && value.search(UNUSABLE) === -1;
 const isPour = (value) =>
   Array.isArray(value) && value.length === 3 && isTime(value[0]) && (value[1] === null || isTime(value[1])) && isAmount(value[2], 1, 1000);
 
@@ -119,6 +119,7 @@ function page(recipe) {
     '開かないときは、', link('App Store で Brewia を入れるか、新しい版にしてください', 'https://apps.apple.com/jp/app/id6849790355'), '。',
   ], 'meta');
   return [
+    element('p', '共有されたレシピ', 'meta'),
     element('h1', name),
     ...conditions(recipe),
     ...(pours.length === 0 ? [] : [group('section', [...chart(pours), table(pours)])]),
@@ -129,7 +130,17 @@ function page(recipe) {
   ];
 }
 
-const show = () => document.querySelector('main').replaceChildren(...page(readRecipe(location.hash.slice(1))));
+// 「#」のあと。% の書き方は、アプリがリンクを受け取るときと同じく 1 度だけ戻し、戻せなければそのまま確かめる。
+function received() {
+  const code = location.hash.slice(1);
+  try {
+    return decodeURIComponent(code);
+  } catch {
+    return code;
+  }
+}
+
+const show = () => document.querySelector('main').replaceChildren(...page(readRecipe(received())));
 
 addEventListener('hashchange', show);
 show();

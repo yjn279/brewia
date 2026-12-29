@@ -15,17 +15,17 @@ const POURS_MAX = 30;
 const TIME_MAX = 5999;
 const CODE = /^[A-Za-z0-9_-]{1,4096}$/;
 const KEYS = 'bean,grind,name,pours,temp,v,water';
-// 名前に使えない、制御文字、向きを変える文字、見えない文字、対になっていないサロゲート。実行環境の Unicode の版で結果が変わらないように、範囲で書く。
-const UNUSABLE = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ud800-\udfff\ufe00-\ufe0e\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/gu;
-// 絵文字をつなぐ文字と、絵文字の形を選ぶ文字。名前に使えるが、これだけでは見えない。
-const JOINERS = /[\u200d\ufe0f]/g;
+// 名前に使えない文字。Unicode の「その他」（制御、書式、私用領域、未割り当て、対になっていないサロゲート）と、そこに入らない見えない文字、改行。絵文字をつなぐ U+200D と、絵文字の形を選ぶ U+FE0F は使える。
+const UNUSABLE = /(?!\u200d)[\p{C}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2028\u2029\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0100}-\u{e01ef}]/gu;
+// 名前に 1 つは要る、見える文字。空白、結合記号、つなぐ文字だけの名前は通さない。
+const VISIBLE = /[^\p{C}\p{M}\p{Z}]/u;
 
 const isNumber = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && value >= min && value <= max && Math.round(value * 10) / 10 === value;
 const isAmount = (value: unknown, min: number, max: number): value is number | null => value === null || isNumber(value, min, max);
 const isTime = (value: unknown): value is number => isNumber(value, 0, TIME_MAX) && Number.isInteger(value);
 const isName = (value: unknown): value is string =>
-  typeof value === 'string' && value === value.trim() && value.replace(JOINERS, '').trim() !== '' && [...value].length <= NAME_MAX_LENGTH && value.search(UNUSABLE) === -1;
+  typeof value === 'string' && value === value.trim() && VISIBLE.test(value) && [...value].length <= NAME_MAX_LENGTH && value.search(UNUSABLE) === -1;
 const isPour = (value: unknown): value is [number, number | null, number | null] =>
   Array.isArray(value) && value.length === 3 && isTime(value[0]) && (value[1] === null || isTime(value[1])) && isAmount(value[2], 1, 1000);
 
@@ -44,7 +44,7 @@ function parse(code: string): unknown {
   }
 }
 
-/** リンクの「#」のあとを読む。決まりから外れていれば 'bad'、新しい版のアプリが作ったものなら 'newer'。 */
+/** リンクの「#」のあとを、% の書き方を戻した形で受け取って読む。決まりから外れていれば 'bad'、新しい版のアプリが作ったものなら 'newer'。 */
 export function readRecipe(code: string): Recipe | 'newer' | 'bad' {
   const data = parse(code);
   if (!isRecord(data) || Array.isArray(data)) return 'bad';
@@ -64,6 +64,9 @@ function usableName(name: string): string {
   const usable = [...name.replace(UNUSABLE, '').trim()];
   return usable.length <= NAME_MAX_LENGTH ? usable.join('') : `${usable.slice(0, NAME_MAX_LENGTH - 1).join('')}…`;
 }
+
+/** 使えない文字を除いて、共有できる名前になるか。 */
+export const isShareableName = (name: string) => isName(usableName(name));
 
 /** リンクの「#」のあとに入れる文字。名前のほかに決まりから外れるものがあれば null。 */
 export function recipeCode({ name, beanWeight, waterWeight, grind, waterTemp, pours }: Recipe): string | null {

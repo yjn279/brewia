@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import easJson from '../../../eas.json';
 import { SITE_URL } from '@/server';
-import { type Recipe, readRecipe, recipeCode, recipeUrl } from './recipe';
+import { isShareableName, type Recipe, readRecipe, recipeCode, recipeUrl } from './recipe';
 import { recipeCases } from './recipeCases';
 
 const site = join(__dirname, '../../../site');
@@ -43,6 +43,15 @@ function open(code: string) {
   return { main, go };
 }
 
+/** アプリの画面に届く値。expo-router の useLocalSearchParams が、「#」のあとの % の書き方を 1 度だけ戻し、戻せなければそのまま渡す。 */
+function received(code: string) {
+  try {
+    return decodeURIComponent(code);
+  } catch {
+    return code;
+  }
+}
+
 const appLink = (main: FakeNode) => main.all('a').find(({ className }) => className === 'button')?.href;
 
 const RECIPE: Recipe = {
@@ -55,7 +64,7 @@ describe('レシピのリンクの決まり', () => {
     expect(ok.length).toBeGreaterThan(0);
     expect(bad.length).toBeGreaterThan(0);
     for (const code of ok) {
-      const recipe = readRecipe(code);
+      const recipe = readRecipe(received(code));
       if (typeof recipe === 'string') throw new Error(`アプリが読めない: ${Buffer.from(code, 'base64url').toString()}`);
       const { main } = open(code);
       expect(main.all('h1').map(({ text }) => text)).toEqual([recipe.name]);
@@ -63,7 +72,7 @@ describe('レシピのリンクの決まり', () => {
     }
     for (const [codes, result, message] of [[newer, 'newer', '新しい版の Brewia で作られたレシピです。'], [bad, 'bad', 'このレシピは開けません。']] as const) {
       for (const code of codes) {
-        expect([code, readRecipe(code)]).toEqual([code, result]);
+        expect([code, readRecipe(received(code))]).toEqual([code, result]);
         const { main } = open(code);
         expect([code, main.children.length, main.text]).toEqual([code, 1, message]);
         expect(main.all('a')).toEqual([]);
@@ -103,6 +112,11 @@ describe('レシピのリンクを作る', () => {
     expect(nameOf('😀'.repeat(41))).toBe(`${'😀'.repeat(39)}…`);
   });
 
+  it('使えない文字を除いて、見える文字が残る名前だけを、共有できる名前とする', () => {
+    for (const name of ['a', ' \u202e朝 ', '👩‍🍳', '1️⃣']) expect([name, isShareableName(name)]).toEqual([name, true]);
+    for (const name of ['', ' ', '\u200b', '\u200d\ufe0f', '\u0301', '\ue000']) expect([name, isShareableName(name)]).toEqual([name, false]);
+  });
+
   it('決まりから外れる中身では作らない', () => {
     expect(recipeUrl({ ...RECIPE, name: ' \u200b' })).toBeNull();
     expect(recipeUrl({ ...RECIPE, beanWeight: 10.55 })).toBeNull();
@@ -117,6 +131,7 @@ describe('公開ページ /r/', () => {
 
   it('条件と投目を出し、決めていないものは出さない', () => {
     const main = shown({});
+    expect(main.all('p')[0].text).toBe('共有されたレシピ');
     expect(main.all('dl')[0].all('div').map((item) => item.all('dt')[0].text + item.all('dd')[0].text)).toEqual(['豆量10 g', '湯量160 g', '湯温90 ℃']);
     expect(cells(main)).toEqual([['1', '0:00', '0:10', '30 g'], ['2', '0:40', '0:50', '60 g'], ['3', '1:10', '1:40', '160 g']]);
     expect(main.all('polyline')[0].attributes.points).toBe('0,100 0,100 10,81.25 40,81.25 50,62.5 70,62.5 100,0');
@@ -165,6 +180,7 @@ describe('公開ページ /r/', () => {
     const html = readFileSync(join(site, 'r/index.html'), 'utf8');
     expect(html.match(/<(script|link|style|img|iframe)\b[^>]*>/g)).toEqual(['<link rel="stylesheet" href="../style.css">', '<script src="recipe.js" defer>']);
     expect(html).not.toMatch(/\son[a-z]+=|\sstyle=/i);
+    expect(html).toContain('<meta name="format-detection" content="telephone=no,email=no,address=no,date=no">');
     expect(html).toContain('<meta property="og:title" content="コーヒーのレシピ">');
     expect(html).toContain('<meta property="og:image" content="https://brewia.catenaria.dev/og.png">');
   });

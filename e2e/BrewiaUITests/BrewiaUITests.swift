@@ -261,7 +261,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         openTimer()
         openRecipe(recipeCode())
-        check(title: "レシピ", back: "戻る", first: element(recipeName))
+        check(title: "レシピ", back: "戻る", first: element("共有されたレシピ"))
         tap("戻る")
         tap(button("プリセット"))
         check(title: "プリセット", back: nil, first: button("なし"), sheet: true)

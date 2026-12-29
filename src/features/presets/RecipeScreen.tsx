@@ -47,7 +47,10 @@ function ReceivedRecipe({ recipe }: { recipe: Recipe }) {
     <Screen header={<Header title="レシピ" busy={busy} onBack={() => router.back()} />}
       footer={<Button label="追加" accessibilityLabel="プリセットに追加" busy={busy} onPress={() => { void add(); }} />}>
       <View style={{ gap: space.sm }}>
-        <AppText variant="figure" name>{recipe.name}</AppText>
+        <View>
+          <AppText variant="caption" tone="textMuted">共有されたレシピ</AppText>
+          <AppText variant="figure" name>{recipe.name}</AppText>
+        </View>
         <ConditionCells conditions={recipe} />
         {recipe.grind !== null && <AppText variant="caption" tone="textMuted">挽き目の数字は、ミルによって粗さが違います。</AppText>}
         {recipe.grind !== null && grinder && <CellGroup><SwitchRow name="挽き目も追加" value={withGrind} disabled={busy} onChange={setWithGrind} /></CellGroup>}

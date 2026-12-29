@@ -11,7 +11,7 @@ import type { Preset, PresetInput } from '@/domain/types';
 import { selectedPreset } from '@/logic/defaults';
 import { checkPreset } from './model';
 import { PresetForm, usePresetForm } from './PresetForm';
-import { recipeUrl } from './recipe';
+import { isShareableName, recipeUrl } from './recipe';
 
 type ChoosePreset = {
   presets: Preset[];
@@ -76,7 +76,7 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
         <PresetForm form={form} others={others} busy={busy} onSave={(input) => save(editing, input)} onDelete={() => remove(editing)}
           header={
             <Header title="プリセット" backLabel="プリセットの一覧に戻る" busy={busy} onBack={() => leave(showList)}>
-              <IconButton icon="share" label={`${editing.name}を共有`} busy={busy} disabled={!checkPreset(form.values, others).valid} onPress={share} />
+              <IconButton icon="share" label={`${editing.name}を共有`} busy={busy} disabled={!checkPreset(form.values, others).valid || !isShareableName(form.values.name)} onPress={share} />
               <IconButton icon="close" label="閉じる" busy={busy} onPress={close} />
             </Header>
           } />
