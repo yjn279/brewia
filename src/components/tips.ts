@@ -5,7 +5,7 @@ import TipStorage from 'expo-sqlite/kv-store';
 // 下から出る面の中のもの（photo、invite、addBean）を先に置き、後ろの画面の吹き出しより優先する。
 const TIPS = [
   'photo', 'invite', 'addBean',
-  'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'record', 'addRecord', 'filter',
+  'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'bean', 'people', 'savePreset', 'preset', 'record', 'addRecord', 'filter',
 ] as const;
 export type TipId = (typeof TIPS)[number];
 

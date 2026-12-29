@@ -126,7 +126,7 @@ describe('タイマー画面の状態', () => {
     expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [first], gear }, null))).toEqual(['start', 'follow', 'ownWay']);
     expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [{ ...first, selected: false }], gear }, null))).toEqual(['start', 'number']);
     expect(timerTips(prepareTimer({ beans, brews: [brew(1, 1)], presets: [first], gear }, beans[0]))).toEqual(['start']);
-    expect(timerTips(prepareTimer({ beans: [], brews: [brew(1, null)], presets: [], gear }, null))).toEqual(['start', 'number', 'bean']);
+    expect(timerTips(prepareTimer({ beans: [], brews: [brew(1, null)], presets: [], gear }, null))).toEqual(['start', 'number']);
     expect(timerTips(prepareTimer(snapshot, beans[0]))).toEqual(['start', 'number']);
     const suggested = prepareTimer({ ...snapshot, brews: [brew(1, 1, { tastes: own(1, 0) })] }, beans[0]);
     expect(timerTips(suggested)).toEqual(['start', 'apply']);

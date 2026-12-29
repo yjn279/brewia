@@ -206,7 +206,7 @@ export function applySuggestion(state: ReadyState): ReadyState {
 export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
 
 // いまの状態に当てはまる吹き出し。どれを先に出すかは、吹き出しの優先の順で決まる。
-// 用意では、反映できる提案があればその反映、なければ、プリセットを選んでいないときに数字を決めること。開始は、いつも当てはまる。一杯目を記録するまでは、選んでいるプリセットに沿うことと、自分の淹れ方でもよいこと。豆とプリセットは、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
+// 用意では、反映できる提案があればその反映、なければ、プリセットを選んでいないときに数字を決めること。開始は、いつも当てはまる。一杯目を記録するまでは、選んでいるプリセットに沿うことと、自分の淹れ方でもよいこと。プリセットは、一杯目を記録したあとで、選んでいないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
 export function timerTips(state: TimerState): readonly TipId[] {
   if (state.status === 'ready') {
     const tips: TipId[] = ['start'];
@@ -214,7 +214,6 @@ export function timerTips(state: TimerState): readonly TipId[] {
     if (timerSuggestion(state)?.applicable) tips.push('apply');
     else if (!preset) tips.push('number');
     if (state.brews.length === 0) return preset ? [...tips, 'follow', 'ownWay'] : tips;
-    if (state.beans.length === 0) tips.push('bean');
     if (state.presets.length > 0 && !preset) tips.push('preset');
     return tips;
   }

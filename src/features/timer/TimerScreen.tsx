@@ -19,8 +19,8 @@ import { NextCup } from './NextCup';
 import { PourButton } from './PourButton';
 import { useTimerParts } from './TimerLayout';
 
-// 使う豆とプリセットの面を指す吹き出し。
-const aboveConditions: readonly TipId[] = ['bean', 'preset', 'follow', 'ownWay'];
+// プリセットの面を指す吹き出し。
+const presetTips: readonly TipId[] = ['preset', 'follow', 'ownWay'];
 
 const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
@@ -46,7 +46,6 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const applicable = tips.includes('apply');
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   const presets = state.status === 'finished' ? [] : state.presets;
-  const beanTip = <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />;
   return (
     <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake />}
@@ -56,7 +55,6 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           <View>
             <BeanChooser inline bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
               landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
-            {presets.length > 0 && beanTip}
             <Fold>
               {presets.length > 0 && (
                 <View>
@@ -68,7 +66,6 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
             </Fold>
           </View>
         </CellGroup>
-        {presets.length === 0 && beanTip}
         <Tip id={flying ? null : tips.find((id) => id === 'preset' || id === 'follow') ?? null} points="up" />
         <Tip id={!flying && tips.includes('ownWay') ? 'ownWay' : null} points="up" />
       </View>
@@ -168,7 +165,7 @@ export default function TimerScreen() {
     Keyboard.dismiss();
     router.navigate(screen);
   };
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆かプリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（プリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
   // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆とプリセットと条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
@@ -177,7 +174,7 @@ export default function TimerScreen() {
   const focus = watched ? {
     key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
-  } : currentTip && aboveConditions.includes(currentTip) ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  } : currentTip && presetTips.includes(currentTip) ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。総抽出時間の面は、場所が詰まる動きを付けずに消す。丸の着地の位置を、詰まる途中で測らないためである。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
