@@ -65,7 +65,7 @@ const steps = { grind: 1, waterTemp: 1, beanWeight: dialSpecs.beanWeight.step, w
 const fields = Object.keys(steps) as MoveField[];
 
 /** w: 1 か所変える手間。小さいほど選ばれやすく、挽き目、湯温、そのほかの順になる。pour は注湯時間と配分。 */
-const efforts = { grind: 1 / 16, waterTemp: 1 / 8, beanWeight: 1 / 4, waterWeight: 1 / 4, pour: 1 / 4 };
+const efforts = { grind: 1 / 25, waterTemp: 2 / 25, beanWeight: 4 / 25, waterWeight: 4 / 25, pour: 4 / 25 };
 
 function describe(field: MoveField, delta: number): string {
   switch (field) {

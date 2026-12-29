@@ -15,25 +15,24 @@ import type { PourCurve } from './plan';
  * ε:   ゆらぎ。同じ味でも評価がぶれる分
  *
  * β、c、d_p を 1 つのベクトル θ = (β, c, d_1, d_2, …) にまとめると r = h·θ + ε（h は row）になる。
- * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。
+ * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。学ぶ抽出 1 杯ごとに、項目の残す割合 k_i で初めの状態へ戻す。
+ *   平均 ← 初めの平均 + k_i (平均 − 初めの平均)、共分散 C_ij ← k_i k_j C_ij（対角は + (1 − k_i²) × 初めの分散）
  */
 
 export type Recipe = BrewConditions & { curve: PourCurve | null }
 export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly Pour[] }
 
 /**
- * β の初めの平均。並びは x と同じ。実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
+ * θ の項目ごとの、初めの平均（濃さ strength、酸味から苦味 bias）、初めの分散 variance、一杯ごとに残す割合 keep（残りは初めの状態へ戻る）。
+ * β の初めの平均は実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
+ * 淹れ方と味の関係は変わらないので β はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
  */
-const usualEffects = {
-  strength: [-0.45, 0.25, 0.38, 0.4, 0],
-  bias: [-0.9, 0.2, -0.09, 0.2, -0.4],
-};
+const effect = (strength: number, bias: number) => ({ strength, bias, variance: 1 / 5, keep: 1 });
+const effects = [effect(-0.45, -0.9), effect(0.25, 0.2), effect(0.38, -0.09), effect(0.4, 0.2), effect(0, -0.4)]; // 並びは x と同じ
+const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d_p
 
-/** 初めの分散。effect は β の 5 つそれぞれ、cup は c、person は d_p、noise は ε。 */
-const variances = { effect: 1 / 4, cup: 1 / 2, person: 1 / 2, noise: 1 / 4 };
-
-/** 一杯ごとに、見積もりをこの割合だけ残して初めの状態へ戻す。評価は相対的で、好みも豆も少しずつ変わる。 */
-const KEEP = 0.99;
+/** ε の分散。 */
+const NOISE = 1 / 3;
 
 function gap(from: number | null, to: number | null, unit?: number) {
   if (from === to) return 0;
@@ -66,27 +65,24 @@ export function learn(history: readonly Sample[]) {
   const row = (recipe: Recipe, personId: number) =>
     [...recipeDifference(latest, recipe), 1, ...people.map((p) => +(p === personId))];
 
-  const initialMean = (effects: number[]) => [...effects, 0, ...people.map(() => 0)];
-  const initial = { strength: initialMean(usualEffects.strength), bias: initialMean(usualEffects.bias) };
-  const initialVariances = [...usualEffects.strength.map(() => variances.effect), variances.cup, ...people.map(() => variances.person)];
-  const initialCovariance = initialVariances.map((v, i) => initialVariances.map((_, j) => (i === j ? v : 0)));
-
-  const mean = { ...initial };
-  let covariance = initialCovariance;
+  const terms = [...effects, offset, ...people.map(() => offset)];
+  const mean = { strength: terms.map(({ strength }) => strength), bias: terms.map(({ bias }) => bias) };
+  let covariance = terms.map(({ variance }, i) => terms.map((_, j) => (i === j ? variance : 0)));
   const axes = ['strength', 'bias'] as const;
   for (const sample of comparable) {
     for (const { personId, taste } of sample.tastes) {
       const h = row(sample, personId);
       const projected = covariance.map((r) => dot(r, h));
-      const total = dot(h, projected) + variances.noise;
+      const total = dot(h, projected) + NOISE;
       for (const axis of axes) {
         const error = taste[axis] - dot(h, mean[axis]);
         mean[axis] = mean[axis].map((v, i) => v + projected[i] * error / total);
       }
       covariance = covariance.map((r, i) => r.map((v, j) => v - projected[i] * projected[j] / total));
     }
-    for (const axis of axes) mean[axis] = mean[axis].map((v, i) => initial[axis][i] + KEEP * (v - initial[axis][i]));
-    covariance = covariance.map((r, i) => r.map((v, j) => KEEP ** 2 * v + (1 - KEEP ** 2) * initialCovariance[i][j]));
+    for (const axis of axes) mean[axis] = mean[axis].map((v, i) => terms[i][axis] + terms[i].keep * (v - terms[i][axis]));
+    covariance = covariance.map((r, i) => r.map((v, j) =>
+      terms[i].keep * terms[j].keep * v + (i === j ? (1 - terms[i].keep ** 2) * terms[i].variance : 0)));
   }
 
   return (recipe: Recipe) => {

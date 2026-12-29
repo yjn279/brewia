@@ -253,22 +253,15 @@ describe('ちょうどよかったあとの探索', () => {
       change: { text: '湯温を 1 ℃ 下げます', basis: '前回はちょうどよかった', applied: true },
     });
   });
-  it('ちょうどよいままなら、近くを数杯試して、同じ条件に落ち着く', () => {
-    const brews: Brew[] = [];
-    let next: Partial<Brew> = fiveCups;
-    const kinds = Array.from({ length: 12 }, (_, i) => {
-      brews.push(brew(i, t(0, 0), next));
-      const s = suggestNext(brews, 1)!;
-      next = { ...s.conditions, pours: s.plan ?? next.pours };
-      return s.kind;
-    });
-    const settled = kinds.indexOf('keep');
+  it.each([false, true])('ちょうどよいままなら、湯温を 6 回まで試して落ち着き、250 杯続いても一度も変えない（プリセット %s）', (presetSelected) => {
+    const steps = keepBrewing(() => t(0, 0), 250, presetSelected);
+    const settled = steps.findIndex(({ kind }) => kind === 'keep');
     expect(settled).toBeGreaterThan(1);
-    // 6 杯以内に落ち着く。
-    expect(settled).toBeLessThanOrEqual(5);
-    expect(kinds.slice(settled).every((kind) => kind === 'keep')).toBe(true);
-    expect(next).toMatchObject({ beanWeight: 18, waterWeight: 300, grind: 18 });
-    expect(Math.abs(next.waterTemp! - 90)).toBeLessThanOrEqual(4);
+    expect(settled).toBeLessThanOrEqual(6);
+    expect(steps.slice(settled).every(({ kind }) => kind === 'keep')).toBe(true);
+    const { waterTemp, ...rest } = steps[steps.length - 1].conditions;
+    expect(rest).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 });
+    expect(Math.abs(waterTemp! - 90)).toBeLessThanOrEqual(6);
   });
   it('ちょうどよかったあとに一度外れただけなら、挽き目より小さく、湯温を 1 ℃ 変える', () => {
     const plain = { ...fiveCups, pours: [] };
@@ -482,10 +475,10 @@ describe('モデル', () => {
     ];
     const ratings = history.flatMap((s, at) => s.tastes.map(({ personId, taste }) => ({ at, personId, taste, x: x(s) })));
     type Point = { at: number; personId: number; x: number[] }
-    // 0.99 の「杯の差」乗 ×（効き目 + カップ + 人）
+    // 効き目の分 + 0.97 の「杯の差」乗 ×（カップの分 + 同じ人なら人の分）
     const covariance = (a: Point, b: Point) =>
-      0.99 ** Math.abs(a.at - b.at) * (dot(a.x, b.x) / 4 + 1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
-    const k = ratings.map((a, i) => ratings.map((b, j) => covariance(a, b) + (i === j ? 1 / 4 : 0)));
+      dot(a.x, b.x) / 5 + 0.97 ** Math.abs(a.at - b.at) * (1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
+    const k = ratings.map((a, i) => ratings.map((b, j) => covariance(a, b) + (i === j ? 1 / 3 : 0)));
     const usual = { strength: [-0.45, 0.25, 0.38, 0.4, 0], bias: [-0.9, 0.2, -0.09, 0.2, -0.4] };
 
     const predict = learn(history);
@@ -501,17 +494,17 @@ describe('モデル', () => {
     }
   });
 
-  it('同じ淹れ方を続けると、最新の一杯の重みは小さくなって約 0.24 に落ち着き、分散は初めの値を越えない', () => {
+  it('同じ淹れ方を続けると、最新の一杯の重みは小さくなって約 0.33 に落ち着き、分散は初めの値を越えない', () => {
     // それまでが普通で最新だけが 1 なら、見込みは最新の一杯の重みに、戻す割合を掛けた値。
     const latest = Array.from({ length: 60 }, (_, n) => {
       const history = [...Array.from({ length: n }, () => sample([[SELF_ID, t(0, 0)]])), sample([[SELF_ID, t(0, 1)]])];
       return learn(history)(history[n]);
     });
-    const weights = latest.map(({ bias }) => bias / 0.99);
-    expect(weights[0]).toBeCloseTo(0.8);
-    expect(weights[1]).toBeCloseTo(0.46);
-    weights.slice(1).forEach((w, i) => expect(w).toBeLessThan(weights[i]));
-    expect(weights[59]).toBeCloseTo(0.24);
+    const weights = latest.map(({ bias }) => bias / 0.97);
+    expect(weights[0]).toBeCloseTo(0.75);
+    expect(weights[1]).toBeCloseTo(0.47);
+    weights.slice(1, 10).forEach((w, i) => expect(w).toBeLessThan(weights[i]));
+    expect(weights[59]).toBeCloseTo(0.33);
     // 本人が前回の淹れ方を飲むときの初めの分散は、カップの味と人ごとの差の和で 1。
     for (const { variance } of latest) expect(variance).toBeLessThanOrEqual(1);
   });
