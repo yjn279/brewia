@@ -103,12 +103,14 @@ describe('ゲストの味わい', () => {
   });
 
   it('ゲストだけが評価した抽出からも学び、だれも評価していない抽出とほかの豆は使わない', () => {
-    const latest = brew(3, t(0, 1));
-    const guests = [withFriend(brew(1, null), t(0, 0)), withFriend(brew(2, null, { grind: 8 }), t(0, -1))];
-    const learned = suggestNext([latest, ...guests], 1);
-    expect(learned).not.toEqual(suggestNext([latest], 1));
-    const others = [brew(2, null, { grind: 30 }), withFriend(brew(2, t(1, 1), { beanId: 2 }), t(1, 1))];
-    expect(suggestNext([latest, ...guests, ...others], 1)).toEqual(learned);
+    const first = brew(1, t(-1, -1), { ...fiveCups, grind: 17 });
+    const latest = brew(3, t(-1, 0), fiveCups);
+    const own = suggestNext([latest, first], 1);
+    expect(own?.conditions).toMatchObject({ grind: 18, waterTemp: 91 });
+    const between = brew(2, null, fiveCups);
+    expect(suggestNext([latest, between, first], 1)).toEqual(own);
+    expect(suggestNext([latest, brew(2, t(-1, 0), { ...fiveCups, beanId: 2 }), first], 1)).toEqual(own);
+    expect(suggestNext([latest, withFriend(between, t(-1, 0)), first], 1)).not.toEqual(own);
   });
 
   it('上げ下げの見込みが同点になる抽出でも、評価の並び順で提案は変わらない', () => {
@@ -352,7 +354,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
 
   it.each([
     [{ beanWeight: 12.4, waterWeight: 192 }], [{ beanWeight: 12.3, waterWeight: 197 }], [{ beanWeight: 15, waterWeight: 250 }], [{ beanWeight: 1, waterWeight: 3 }],
-  ])('変更後の豆量は 0.5 g、湯量は 5 g の目盛りに乗り、変更として出す値は元と違う（%j）', (over) => {
+  ])('変更後の豆量は 0.5 g、湯量は 5 g の目盛りに乗り、変更として出す値は元と違い、動く量に端数が出ない（%j）', (over) => {
     for (const strength of [-1, 0, 1]) {
       for (const bias of [-1, 0, 1]) {
         const s = suggestNext([brew(1, t(strength, bias), over)], 1)!;
@@ -365,6 +367,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
           if (key !== 'beanWeight' && key !== 'waterWeight') continue;
           // 表示の量・向き・反映される値が一致し、同じ値への変更は出ない。
           expect(m.amount).toBeGreaterThan(0);
+          expect(m.amount).toBe(Number(m.amount.toFixed(1)));
           expect(base[key] + (m.direction === 'up' ? m.amount : -m.amount)).toBeCloseTo(s.conditions[key]!);
           const word = key === 'beanWeight' ? '豆量' : '湯量';
           expect(s.change.text.startsWith(`${word}を ${m.amount} g ${m.direction === 'up' ? '増やし' : '減らし'}`)).toBe(true);
