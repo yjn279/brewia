@@ -136,16 +136,18 @@ describe('公開ページ', () => {
 
   it('明暗の色と面の丸みが、アプリと一致する', () => {
     const css = readFileSync(join(root, 'site/style.css'), 'utf8');
-    const pages = [support, privacy].map((url) => readFileSync(join(root, 'site', url.pathname, 'index.html'), 'utf8'));
-    const names = { bg: 'background', surface: 'surface', text: 'text', muted: 'textMuted' } as const;
+    const pages = ['', 'privacy', 'r'].map((name) => readFileSync(join(root, 'site', name, 'index.html'), 'utf8'));
+    const names = {
+      bg: 'background', surface: 'surface', text: 'text', muted: 'textMuted', separator: 'separator', primary: 'primary', 'on-primary': 'onPrimary', accent: 'accent',
+    } as const;
     const blocks = { light: /^:root\{color-scheme:light dark;([^}]+)\}$/m, dark: /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m };
     for (const scheme of ['light', 'dark'] as const) {
       const { colors } = themes[scheme];
-      const actual = Object.fromEntries([...css.match(blocks[scheme])![1].matchAll(/--([a-z]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
+      const actual = Object.fromEntries([...css.match(blocks[scheme])![1].matchAll(/--([a-z-]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
       expect(actual).toEqual(Object.fromEntries(Object.entries(names).map(([name, key]) => [name, colors[key]])));
       for (const page of pages) expect(page).toContain(`<meta name="theme-color" content="${colors.background}" media="(prefers-color-scheme: ${scheme})">`);
     }
-    expect([...css.matchAll(/border-radius:([^;}]+)/g)].map(([, value]) => value)).toEqual([`${themes.light.radius.surface}px`]);
+    expect([...css.matchAll(/border-radius:([^;}]+)/g)].map(([, value]) => value)).toEqual([themes.light.radius.surface, themes.light.radius.full].map((radius) => `${radius}px`));
   });
 
   it('見た目を site/style.css だけから読む', () => {
