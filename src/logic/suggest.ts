@@ -11,15 +11,15 @@ export type Suggestion = {
   kind: 'adjust' | 'keep'
   /** 反映後の抽出条件。keep のときは前回と同じ。 */
   conditions: BrewConditions
-  /** 変更点の 1 件。keep のときは「この条件を続ける」 */
-  changes: SuggestedChange[]
+  /** 変えること。keep のときは「この条件を続ける」 */
+  change: SuggestedChange
   /** 注ぎ方や総湯量を変えた場合の次回用の予定。 */
   plan?: Pour[]
 }
 
-export type SuggestedChange = {
+type SuggestedChange = {
   /** 変える内容（読み上げに使う日本語） */
-  change: string
+  text: string
   /** その根拠（読み上げに使う日本語） */
   basis: string
   /** conditions に反映されているか。false は利用者が手元で変える内容 */
@@ -31,16 +31,16 @@ export type SuggestedChange = {
 }
 
 /** 注ぎ方の変更。end は最後の注ぎ終わりを変える秒で、more なら遅らせる。to は 1 投目で増減した分を逆に増減する投目で、more なら 1 投目を増やす。 */
-export type PourChange = { more: boolean; end: number } | { more: boolean; to: number }
+type PourChange = { more: boolean; end: number } | { more: boolean; to: number }
 
 /** 条件のうち、提案が動かす項目 */
-export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
+type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
 
 /**
  * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
  * amount は動く量（g・クリック・℃）、applied は conditions に反映されているか。
  */
-export type SuggestedMove = {
+type SuggestedMove = {
   field: MoveField
   direction: 'up' | 'down'
   amount: number
@@ -159,21 +159,17 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
     const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
-    if (!field) return { kind: 'keep', conditions: base, changes: [{ change: 'この条件を続けます', basis, applied: true, moves: [] }] };
+    if (!field) return { kind: 'keep', conditions: base, change: { text: 'この条件を続けます', basis, applied: true, moves: [] } };
     const delta = field === 'grind' ? taste.bias : taste.strength * steps.waterWeight;
-    const change = `${describe(field, delta)}てください`;
-    return { kind: 'adjust', conditions: base, changes: [{ change, basis, applied: false, moves: [move(field, delta, false)] }] };
+    const text = `${describe(field, delta)}てください`;
+    return { kind: 'adjust', conditions: base, change: { text, basis, applied: false, moves: [move(field, delta, false)] } };
   }
   const { conditions, plan, pour } = best;
   if (plan && pour) {
-    return { kind: 'adjust', conditions, changes: [{ change: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] }], plan };
+    return { kind: 'adjust', conditions, change: { text: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] }, plan };
   }
-  const changes = fields.flatMap((field): SuggestedChange[] => {
-    const before = base[field];
-    const after = conditions[field];
-    if (before === null || after === null || before === after) return [];
-    const delta = Number((after - before).toPrecision(12));
-    return [{ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] }];
-  });
-  return { kind: 'adjust', conditions, changes, plan };
+  // 注ぎ方の変更でなければ、案が前回から変える条件は 1 項目で、値は両方にある。
+  const field = fields.find((f) => conditions[f] !== base[f])!;
+  const delta = Number((conditions[field]! - base[field]!).toPrecision(12));
+  return { kind: 'adjust', conditions, change: { text: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] }, plan };
 }

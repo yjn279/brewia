@@ -160,7 +160,8 @@ export function timerSuggestion(state: ReadyState) {
   if (!suggestion) return null;
   const deltas: Partial<Record<ConditionField, Delta>> = {};
   const pending: Partial<BrewConditions> = {};
-  for (const move of suggestion.changes.flatMap((change) => change.moves)) {
+  const { text, basis, applied, moves, pour } = suggestion.change;
+  for (const move of moves) {
     const { field } = move;
     if (!move.applied) {
       deltas[field] = { direction: move.direction, amount: move.amount, look: 'manual' };
@@ -177,16 +178,15 @@ export function timerSuggestion(state: ReadyState) {
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
   // 予定を合わせられないあいだは、提案を出さない。
   if (suggestion.plan && !plan.length) return null;
-  const pourTexts = (time: typeof dialText) => plan.length ? suggestion.changes.flatMap(({ pour }) => pour ? [describePour(pour, plan, time)] : []) : [];
-  const planText = pourTexts(dialText).join('\n');
+  const planned = pour && plan.length > 0;
+  const planText = planned ? describePour(pour, plan, dialText) : '';
   const shown = conditionFields.flatMap(({ field, name, unit }) => {
     const delta = deltas[field];
     return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
   });
-  const first = suggestion.changes[0];
-  if (suggestion.kind === 'keep' || !first.applied) shown.push(first.change);
-  shown.push(...pourTexts(spokenDial));
-  const spoken = shown.length ? `${shown.join('、')}、${first.basis}` : '';
+  if (suggestion.kind === 'keep' || !applied) shown.push(text);
+  if (planned) shown.push(describePour(pour, plan, spokenDial));
+  const spoken = shown.length ? `${shown.join('、')}、${basis}` : '';
   const applicable = Object.keys(pending).length > 0 || !!planText;
   return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };
 }
