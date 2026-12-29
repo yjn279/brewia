@@ -16,7 +16,7 @@ export function ConditionCells({ conditions, onChange, disabled, deltas, childre
 }) {
   const { space } = useTheme();
   const gear = useGear();
-  // この画面で値を消した項目。欄が指の下で消えず、入れ直せるように残す。
+  // この画面で値を消した項目。欄が指の下で消えず、入れ直せるように残す。タイマーでは、次の一杯の用意に移るとこの部品ごと作り直され（TimerScreen の round）、忘れる。
   const [cleared, setCleared] = useState<readonly ConditionField[]>([]);
   const change = onChange && ((field: ConditionField, value: number | null) => {
     if (value === null) setCleared((fields) => [...fields, field]);
