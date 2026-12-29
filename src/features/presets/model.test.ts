@@ -1,5 +1,5 @@
 import type { Preset } from '@/domain/types';
-import { checkPreset, presetFrom } from './model';
+import { checkPreset, presetFrom, presetFromRecipe } from './model';
 
 const recipe = { country: null, beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: null, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: 250 }] };
 const preset = (id: number, name: string): Preset => ({ ...recipe, id, name, selected: false });
@@ -14,6 +14,17 @@ describe('登録するプリセットの初めの値', () => {
   it('同じ名前があれば、後ろに 2 からの番号を付ける', () => {
     expect(presetFrom(recipe, bean, [preset(1, 'イルガチェフェ G1')]).name).toBe('イルガチェフェ G1 2');
     expect(presetFrom(recipe, null, [preset(1, 'プリセット'), preset(2, 'プリセット 2')]).name).toBe('プリセット 3');
+  });
+});
+
+describe('受け取ったレシピから足すプリセット', () => {
+  const received = { name: '👩‍🍳 朝の☕️', beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: 92.5, pours: recipe.pours };
+  it('挽き目は、入れると決めたときだけ残し、生産国は null にする。ほかはそのまま入れる', () => {
+    expect(presetFromRecipe(received, false, [])).toEqual({ ...received, grind: null, country: null });
+    expect(presetFromRecipe(received, true, [])).toEqual({ ...received, country: null });
+  });
+  it('同じ名前があれば、後ろに 2 からの番号を付ける', () => {
+    expect(presetFromRecipe(received, false, [preset(1, received.name)]).name).toBe(`${received.name} 2`);
   });
 });
 

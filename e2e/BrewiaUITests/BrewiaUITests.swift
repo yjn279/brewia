@@ -126,6 +126,10 @@ final class BrewiaUITests: AppTestCase {
         settled(button("記録を追加"))
         openTimer()
         settled(button("開始"))
+        openRecipe(recipeCode())
+        assertSameFrame(settled(addRecipe), start, "「追加」が「開始」と同じ位置と大きさ")
+        tap("戻る")
+        settled(button("開始"))
     }
 
     /// タイマーの用意では、時計の左右のアイコンが、記録の画面の山形とごみ箱と同じ位置にある。記録、マイページ、豆のどれも 1 回の操作で開き、山形でもスワイプでも、書き換えた条件の残ったタイマーへ戻る。
@@ -256,6 +260,9 @@ final class BrewiaUITests: AppTestCase {
         settledRecord()
         tap("戻る")
         openTimer()
+        openRecipe(recipeCode())
+        check(title: "レシピ", back: "戻る", first: element(recipeName))
+        tap("戻る")
         tap(button("プリセット"))
         check(title: "プリセット", back: nil, first: button("なし"), sheet: true)
         tap("イルガチェフェ G1を編集")
@@ -2809,6 +2816,159 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯温")), "92 度", "条件は残る")
         openRecord("サンタ・ロサ")
         XCTAssertEqual(value(button("2 投目の累計湯量")), "120 グラム", "記録は変わらない")
+    }
+
+    // MARK: レシピの共有
+
+    let recipeName = "👩‍🍳 朝の☕️"
+    /// レシピの画面の「追加」。
+    var addRecipe: XCUIElement { button("プリセットに追加") }
+
+    func base64url(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    /// レシピのリンクの「#」のあと。changes で、見本の項目を替えるか足す。
+    func recipeCode(_ changes: [String: Any] = [:]) -> String {
+        let sample: [String: Any] = ["v": 1, "name": recipeName, "bean": 15, "water": 250, "grind": 18, "temp": 92.5, "pours": [[0, 10, 50], [40, 55, 250]]]
+        return base64url(try! JSONSerialization.data(withJSONObject: sample.merging(changes) { $1 }))
+    }
+
+    /// レシピのリンクを開く。アプリが止まっていれば、起動する。
+    func openRecipe(_ code: String) { app.open(URL(string: "brewia://recipe#\(code)")!) }
+
+    /// 用意の画面から開く選ぶ面に並ぶ、プリセットの名前。上から順。
+    func presetNames(file: StaticString = #filePath, line: UInt = #line) -> [String] {
+        tap(button("プリセット"), file: file, line: line)
+        settled(button("なし"), file: file, line: line)
+        let names = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "を編集")).allElementsBoundByIndex.map { String($0.label.dropLast("を編集".count)) }
+        tap("閉じる", file: file, line: line)
+        settled(button("開始"), file: file, line: line)
+        return names
+    }
+
+    /// アプリが動いていても止まっていても、リンクからレシピの中身が出る。「追加」を押すまでプリセットは増えず、押すと一覧の先頭に入り、選ばれない。同じ名前には番号が付く。
+    /// 挽き目は、切り替えたときだけ入る。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。
+    func testRecipeFromLink() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        for running in [true, false] {
+            if !running { app.terminate() }
+            openRecipe(recipeCode())
+            settled(addRecipe)
+            XCTAssertTrue(element(recipeName).exists && element("挽き目の数字は、ミルによって粗さが違います。").exists)
+            XCTAssertEqual(conditionLabels.map { value(element($0)) }, ["15 グラム", "250 グラム", "18 クリック", "92.5 度"])
+            XCTAssertEqual((1...2).map { value(element("\($0) 投目の予定")) }, ["0:00 から 0:10、累計 50 g", "0:40 から 0:55、累計 250 g"])
+            XCTAssertEqual(value(toggle("挽き目も追加")), "0")
+            tap("戻る")
+            settled(button("開始"))
+            XCTAssertFalse(element("プリセット").exists, "開いただけでは、プリセットが増えない")
+        }
+        openRecipe(recipeCode())
+        tap(addRecipe)
+        settled(button("開始"))
+        waitUntil("足しただけでは選ばれない") { value(button("プリセット")) == "なし" }
+        openRecipe(recipeCode(["name": "夜の一杯"]))
+        settled(addRecipe)
+        toggle("挽き目も追加").tap()
+        waitUntil("切り替えがオンになる") { value(toggle("挽き目も追加")) == "1" }
+        openRecipe(recipeCode())
+        waitUntil("中身が替わる") { element(recipeName).exists && !element("夜の一杯").exists }
+        XCTAssertEqual(value(toggle("挽き目も追加")), "0", "切り替えも、初めに戻る")
+        settled(toggle("挽き目も追加"))
+        toggle("挽き目も追加").tap()
+        waitUntil("切り替えがオンになる") { value(toggle("挽き目も追加")) == "1" }
+        tap(addRecipe)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "なし")
+        XCTAssertEqual(presetNames(), ["\(recipeName) 2", recipeName])
+        for (name, grind) in [("\(recipeName) 2", "18 クリック"), (recipeName, "未設定")] {
+            tap(button("プリセット"))
+            tap("\(name)を編集")
+            settled(field("名前"))
+            XCTAssertEqual(value(field("名前")), name)
+            XCTAssertEqual(value(frontButton("挽き目")), grind)
+            tap("閉じる")
+            settled(button("開始"))
+        }
+    }
+
+    /// 決まりから外れたリンクと、新しい版のリンクでは、文だけが出て、足せない。戻ると、プリセットは増えていない。
+    func testBadRecipeLink() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        var broken = try JSONSerialization.data(withJSONObject: ["v": 1, "name": "?", "bean": 15, "water": 250, "grind": 18, "temp": 92, "pours": []] as [String: Any])
+        broken.replaceSubrange(broken.firstIndex(of: UInt8(ascii: "?"))!..<(broken.firstIndex(of: UInt8(ascii: "?"))! + 1), with: [0xe3, 0x81])
+        let bad = [
+            "中身なし": "", "壊れた base64url": String(recipeCode().dropLast()), "壊れた UTF-8": base64url(broken), "範囲の外の数": recipeCode(["bean": 101]),
+            "並びの逆の投目": recipeCode(["pours": [[40, 55, 250], [0, 10, 50]]]), "余分な項目": recipeCode(["country": "ethiopia"]),
+        ].map { ($0, $1, "このレシピは開けません。") }
+        for (what, code, message) in bad + [("新しい版", recipeCode(["v": 2]), "アプリを更新すると開けます。")] {
+            openRecipe(code)
+            settled(element(message))
+            XCTAssertFalse(addRecipe.exists || element(recipeName).exists, "\(what)では、中身も「追加」も出ない")
+            tap("戻る")
+            settled(button("開始"))
+            XCTAssertFalse(element("プリセット").exists, "\(what)では、プリセットが増えない")
+        }
+    }
+
+    /// 計測中、抽出の確定、味わいの上にレシピを開いて、戻っても「追加」しても、開いたときの続きになる。止めたアプリをリンクで開いても、計測が続く。
+    func testRecipeWhileBrewing() throws {
+        try launch(Sample.full + Sample.running)
+        func clock() -> Int { Int(element(containing: "経過時間 ").label.filter(\.isNumber))! }
+        tap("1 投目の注ぎ終わり")
+        settled(button("2 投目の注ぎ始め"))
+        let started = clock(), first = value(element("1 投目"))
+        openRecipe(recipeCode())
+        settled(addRecipe)
+        tap("戻る")
+        settled(button("2 投目の注ぎ始め"))
+        XCTAssertGreaterThan(clock(), started, "時計は進み続けている")
+        XCTAssertEqual(value(element("1 投目")), first, "投目が残る")
+        tap("2 投目の注ぎ始め")
+        for running in [true, false] {
+            settled(button("2 投目の注ぎ終わり"))
+            if !running { app.terminate() }
+            openRecipe(recipeCode())
+            tap(addRecipe)
+        }
+        settled(button("2 投目の注ぎ終わり"))
+        XCTAssertEqual(value(element("1 投目")), first)
+        tap("2 投目の注ぎ終わり")
+        finishBrew()
+        turn("湯温", by: -3)
+        openRecipe(recipeCode())
+        tap(addRecipe)
+        settled(button("総抽出時間"))
+        XCTAssertEqual(value(button("湯温")), "89 度", "抽出の確定の書きかけが残る")
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("濃い"))
+        openRecipe(recipeCode())
+        tap(addRecipe)
+        settled(button("抽出に戻る"))
+        XCTAssertEqual(selectedTastes, ["濃い"], "味わいの書きかけが残る")
+        tap("確定")
+        settled(button("開始"))
+        XCTAssertEqual(presetNames(), ["\(recipeName) 4", "\(recipeName) 3", "\(recipeName) 2", recipeName])
+    }
+
+    /// 入れたばかりのアプリをリンクで開くと、最初のページのあとにレシピが出る。足すと、用意されたプリセットと合わせて 2 つになり、同じ名前には番号が付く。ミルがなければ、挽き目を足す切り替えは出ない。
+    func testRecipeAfterInstall() throws {
+        app.terminate()
+        try Sample.install(Sample.empty, tips: false, gear: nil)
+        openRecipe(recipeCode(["name": "はじめの一杯"]))
+        settled(button("はじめる"))
+        XCTAssertFalse(addRecipe.exists, "下の画面は読み上げない")
+        tap("はじめる")
+        settled(addRecipe)
+        XCTAssertEqual(value(element("挽き目")), "18 クリック", "ミルがなくても、送られた数字は出る")
+        XCTAssertFalse(toggle("挽き目も追加").exists)
+        tap(addRecipe)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
+        XCTAssertEqual(presetNames(), ["はじめの一杯 2", "はじめの一杯"])
     }
 
     // MARK: 一覧の絞り込み
