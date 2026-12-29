@@ -621,7 +621,8 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         let start = settled(button("開始"))
         app.terminate()
-        try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1;")
+        // タイマーと記録は豆を、マイページは人だけを読む。
+        try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1; ALTER TABLE people RENAME COLUMN name TO broken;")
         app.launch()
         let retry = button("もう一度読み込む")
         for (entrance, message) in [(nil, "タイマーを読み込めませんでした。"), ("抽出の記録", "記録を読み込めませんでした。"), ("マイページ", "マイページを読み込めませんでした。")] {
@@ -632,7 +633,7 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(element(message).frame.midX, app.frame.midX, accuracy: 1)
             shot("failure-\(message)")
         }
-        try Sample.update("UPDATE beans SET country = 'ethiopia' WHERE id = 1;")
+        try Sample.update("UPDATE beans SET country = 'ethiopia' WHERE id = 1; ALTER TABLE people RENAME COLUMN broken TO name;")
         tap(retry)
         settled(field("自分の名前"))
         openRecords()
@@ -1310,45 +1311,6 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    func testClearAllData() throws {
-        try launch(Sample.full + Sample.running)
-        settled(button("終了して保存"))
-        openRecordsByLink()
-        settled(button("記録を追加"))
-        let count = records.count
-        openMyPageByLink()
-        let clear = button("すべてのデータを消去")
-        reveal(clear)
-        tap(clear)
-        tap("キャンセル")
-        settled(clear)
-        openTimer()
-        openRecordsByLink()
-        settled(button("記録を追加"))
-        XCTAssertEqual(records.count, count)
-        openMyPageByLink()
-        reveal(clear)
-        tap(clear)
-        tap("消去する")
-        waitUntil("ゲストがいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
-        for relaunched in [false, true] {
-            if relaunched {
-                app.terminate()
-                app.launch()
-                settled(button("開始"))
-            }
-            openRecords()
-            waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
-            openTimer()
-            settled(button("開始"))
-            openBeans()
-            XCTAssertFalse(element(containing: "珈琲店").exists || button("絞り込み").exists)
-            tap("閉じる")
-            settled(button("開始"))
-            waitForTip("number")
-        }
-    }
-
     /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をダイヤルで書き換えて確定すると、開き直したときにその値が出る。
     func testEditBrewInRecord() throws {
         try launch(Sample.full)
@@ -1900,7 +1862,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("はるか")), "苦味")
     }
 
-    /// これまでの味わいも、ゲストも、消すデータもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとマイページのまま。右へスワイプすると、タイマーへ戻る。
+    /// これまでの味わいも、ゲストもなければ、その所を出さない。お問い合わせとプライバシーポリシーはブラウザで開き、アプリへ戻るとマイページのまま。右へスワイプすると、タイマーへ戻る。
     func testMyPage() throws {
         try launch(Sample.empty)
         openMyPage()
@@ -1909,7 +1871,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
         assertSameFrame(contact, guide.offsetBy(dx: guide.width, dy: 0), "お問い合わせは、使い方の右")
         assertSameFrame(licenses, policy.offsetBy(dx: policy.width, dy: 0), "ライセンスは、プライバシーポリシーの右")
-        XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists || button("すべてのデータを消去").exists)
+        XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists)
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         for page in ["お問い合わせ", "プライバシーポリシー"] {
             tap(page)
@@ -2117,7 +2079,7 @@ final class BrewiaUITests: AppTestCase {
         ])
     }
 
-    /// ログインすると端末の記録が送られ、すべてのデータを消去しても、ログインし直すと戻る。ログインするまでは通信しない。
+    /// ログインすると端末の記録が送られ、アプリを入れ直しても、ログインし直すと戻る。ログアウトすると、サーバーでも鍵が使えなくなる。ログインするまでは通信しない。
     func testLogin() throws {
         try launch(Sample.full)
         openMyPage()
@@ -2128,15 +2090,11 @@ final class BrewiaUITests: AppTestCase {
         assertSameFrame(settled(account), cell, "ログインの前と後で、欄の位置と大きさは変わらない")
         let stored = ["people": 4, "beans": 5, "brews": 8, "tastes": 10]
         XCTAssertEqual(server.stored, stored)
-        openAccount(showing: "ログアウト")
-        let clear = button("すべてのデータを消去")
-        reveal(clear)
-        tap(clear)
-        XCTAssertTrue(element(containing: "サーバーの記録は残り、ログインすると戻ります。").exists)
-        tap("消去する")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut && !clear.exists && !button("はるか").exists }
-        XCTAssertFalse(button("ログアウト").exists || button("Google で続ける").exists, "開いた所は閉じる")
-        waitUntil("サーバーでも鍵が無効になる") { server.logins == 0 }
+        // 端末の記録だけが空になった、入れ直した直後の形にする。前のログインの鍵は、端末にもサーバーにも残っている。
+        try launch(Sample.empty)
+        openMyPage()
+        XCTAssertEqual(value(account), signedOut)
+        XCTAssertFalse(button("はるか").exists)
         XCTAssertEqual(server.stored, stored)
         logIn()
         settled(button("はるか"))
@@ -2146,6 +2104,14 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("記録が戻る") { records.count == 8 }
         openRecord("イルガチェフェ")
         XCTAssertEqual(value(button("はるか")), "濃い")
+        openMyPage()
+        let logins = server.logins
+        openAccount(showing: "ログアウト")
+        tap("ログアウト")
+        waitUntil("ログアウトの状態になる") { value(account) == signedOut }
+        waitForClose("ログアウト")
+        waitUntil("サーバーでも鍵が無効になる") { server.logins == logins - 1 }
+        XCTAssertEqual(server.stored, stored)
     }
 
     /// ほかの iPhone が足した記録は、アプリを開き直すか前面に戻ると、開いている一覧に出る。計測中は取り込まず、やめると出る。
@@ -2584,12 +2550,6 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "アイス、コロンビア")
         XCTAssertEqual(value(element("2 投目の予定")), "0:40 から 0:55、累計 125 g")
         XCTAssertEqual(value(button("湯温")), "92 度", "用意の条件は変わらない")
-        openMyPage()
-        reveal(button("すべてのデータを消去"))
-        tap("すべてのデータを消去")
-        settled(element(containing: "プリセット 1 件"))
-        tap("キャンセル")
-        openTimer()
         tap(button("プリセット"))
         tap("アイスを編集")
         tap("アイスを削除")
@@ -3217,8 +3177,8 @@ final class BrewiaUITests: AppTestCase {
             tap(button("はるか"))
             capture("person", showing: button("はるかを削除"))
             tap("戻る")
-            reveal(button("すべてのデータを消去"))
-            capture("my-page-end", showing: button("すべてのデータを消去"))
+            reveal(element(containing: "バージョン "))
+            capture("my-page-end", showing: element(containing: "バージョン "))
             openRecords()
             let row = element(containing: "イルガチェフェ")
             reveal(row)

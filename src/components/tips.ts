@@ -63,12 +63,6 @@ export function finishTip(id: TipId) {
 // 「使い方」。すべての吹き出しを、もう一度出す。
 export const resetTips = () => save([]);
 
-// すべてのデータの消去。次にタイマーを読み込んだときに決め直す。
-export async function forgetTips(): Promise<void> {
-  await TipStorage.removeItemAsync(KEY);
-  show(null);
-}
-
 // いま出す 1 つ。
 const currentTip = (): TipId | null => TIPS.find((id) => wanted.includes(id) && isTipLeft(id)) ?? null;
 

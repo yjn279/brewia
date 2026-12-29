@@ -244,7 +244,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
     await expectDeleted(devices[0], log);
   }));
 
-  it('時計のずれた端末で、版 6 と版 7 からの移行、バックアップからの復元、ログアウト、別のアカウント、すべてのデータの消去を混ぜても、そろう', () => sweep(async (random) => {
+  it('時計のずれた端末で、版 6 と版 7 からの移行、バックアップからの復元、ログアウト、別のアカウント、アプリの入れ直しを混ぜても、そろう', () => sweep(async (random) => {
     // 2 つのアカウントを行き来し、最後は 1 つ目にそろえる
     const servers = [createServer(), createServer()];
     const skew = () => Math.floor((random() - 0.5) * 7_200_000);
@@ -259,7 +259,6 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
       }
     }
     const using = [servers[0], servers[0], servers[0]];
-    const leave = (device: Device) => (random() < 0.5 ? device.logout() : device.repo.clearAll());
     for (let turn = 0; turn < 60; turn += 1) {
       const index = Math.floor(random() * 3);
       const device = devices[index];
@@ -268,7 +267,8 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
       if (chance < 0.05) {
         const target = Math.floor(random() * 3);
         [devices[target], using[target]] = [await restore(device, skew()), using[index]];
-      } else if (chance < 0.1) await leave(device);
+      } else if (chance < 0.075) await device.logout();
+      else if (chance < 0.1) devices[index] = await createDevice(skew());
       else if (chance < 0.13) await upgrade(device, 7);
       else if (chance < 0.2) {
         using[index] = servers[random() < 0.8 ? 0 : 1];
@@ -278,7 +278,7 @@ describe('でたらめな操作のあとで、全端末とサーバーがそろ�
         const send = flaky(using[index], device, random);
         await device.sync(async (request) => {
           const response = await send(request);
-          if (random() < 0.1) await leave(device);
+          if (random() < 0.1) await device.logout();
           return response;
         }).catch(offline);
       }
@@ -403,8 +403,9 @@ describe('ログインしたとき', () => {
     const fresh = await loggedIn();
     await fresh.sync(server.handle);
     expect(await names(fresh)).toEqual(['ゆう']);
-    // 消去したあとにログインし直しても同じ
-    await fresh.repo.clearAll();
+    // ログアウトして名前を空にし、ログインし直しても同じ
+    await fresh.logout();
+    await fresh.repo.renamePerson(SELF_ID, '');
     await settleAll(server, [fresh, old]);
     expect(await names(old)).toEqual(['ゆう']);
   });
@@ -773,10 +774,10 @@ describe('取り込みと送信', () => {
     await expectSame(server, [device]);
   });
 
-  it('すべてのデータを消去しても、サーバーの記録は消えず、ログインし直すと戻る', async () => {
-    const { server, devices: [a, b] } = await pair();
+  it('アプリを入れ直しても、サーバーの記録は消えず、ログインし直すと戻る', async () => {
+    const { server, devices: [a] } = await pair();
     const before = server.live();
-    await b.repo.clearAll();
+    const b = await createDevice();
     expect(await b.countUnsent()).toBeNull();
     await b.sync(() => { throw new Error('送ってはいけない'); });
     await b.login();
@@ -785,12 +786,12 @@ describe('取り込みと送信', () => {
     expect(await b.repo.listBrews()).toHaveLength(1);
   });
 
-  it.each([['ログアウト', (device: Device) => device.logout()], ['すべてのデータの消去', (device: Device) => device.repo.clearAll()]])('返事を待つ間に%sをすると、届いた記録を取り込まずに終わる', async (_, leave) => {
+  it('返事を待つ間にログアウトすると、届いた記録を取り込まずに終わる', async () => {
     const { server, devices: [a, b] } = await pair();
     await a.repo.createBean(beanOf('ケニア'));
     await a.sync(server.handle);
     let requests = 0;
-    await b.sync(async (request) => { requests += 1; await leave(b); return server.handle(request); });
+    await b.sync(async (request) => { requests += 1; await b.logout(); return server.handle(request); });
     expect(requests).toBe(1);
     expect((await b.repo.listBeans()).map(({ name }) => name)).not.toContain('ケニア');
     expect(await b.countUnsent()).toBeNull();
