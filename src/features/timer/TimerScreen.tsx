@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type RefObject } from 'react';
+import { Fragment, useRef, type RefObject } from 'react';
 import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import { router } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Divider, Fade, Fold, Header, NoSwipeBack, NumberCell, PourTable, Screen, SurfaceAppears, Tip } from '@/components';
@@ -151,8 +151,8 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 }
 
 // タイマーのタブの根の画面。用意・計測中・抽出の確定が、その場で入れ替わる。
-// 時計は、用意と計測中では上端の同じ場所に留まり、抽出の確定では総抽出時間の面になって本文と一緒に送られる。
-// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも同じ位置に出し、計測中は時計に重ねる。総抽出時間の面は幅いっぱいに広がるので、抽出の確定だけ、山形の行の場所を取る。
+// 時計は、用意と計測中では上端の行の中央に留まる。抽出の確定では薄れて消え、行のすぐ下に、本文と一緒に送られる総抽出時間の面が開く。
+// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
 export default function TimerScreen() {
   const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
@@ -177,35 +177,23 @@ export default function TimerScreen() {
     key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
   } : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
-  // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
+  // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。総抽出時間の面は、場所が詰まる動きを付けずに消す。丸の着地の位置を、詰まる途中で測らないためである。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
-  // 計測に戻った直後は、総抽出時間の面が時計の後ろで薄れて消える。from は、いまの状態の前の状態。
-  const [seen, setSeen] = useState({ status: state.status, from: state.status });
-  if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<View key={round} style={{ paddingTop: theme.space.sm }}>
-        <Fade appears={appears}>
-          <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
-          {!finished && (
-            // 時計の地。計測中に本文が後ろを通っても、数字に重なって見えないように、画面の上端の余白から時計の下端まで敷く。
-            <View style={{ marginTop: -theme.space.sm, paddingTop: theme.space.sm, paddingHorizontal: theme.space.edge, backgroundColor: theme.colors.background }}>
-              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
-                uncovers={running !== null && seen.from === 'finished'} />
-            </View>
-          )}
-        </Fade>
+      header={<View key={round}>
+        <Clock shown={!finished} appears={appears} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />
         <View style={overlaid}><Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} /></View>
       </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
-      <SurfaceAppears value={finished !== null}>
+      <Fold key={round}>
         {finished && (
-          <View>
-            <NumberCell kind="duration" variant="clock" label="総抽出時間" value={(tasting?.draft ?? finished.brew).durationSec} start={dialStarts.duration}
-              onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={busy || tasting?.busy || loadFailed} />
-          </View>
+          <NumberCell kind="duration" variant="clock" label="総抽出時間" value={(tasting?.draft ?? finished.brew).durationSec} start={dialStarts.duration}
+            onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={busy || tasting?.busy || loadFailed} />
         )}
+      </Fold>
+      <SurfaceAppears value={finished !== null}>
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
           : <Fade key={round} appears={appears}><TimerBody state={state} pours={pours} tip={tip} /></Fade>}
       </SurfaceAppears>

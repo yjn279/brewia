@@ -125,12 +125,13 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。記録の一覧とメニューには上端の行がなく、本文がその上端の高さから始まる。
-    /// 計測中の山形は、上端の行と同じ位置で時計に重なり、時計は「開始」の前と同じ、行の上端の高さから始まる。
+    /// 計測中の山形も同じ位置にあり、時計は、上端の行の中央の、山形と同じ高さにある。
     func testHeaders() throws {
         try launch(Sample.full + Sample.running)
         let back = settled(button("計測をやめる"))
         let clock = settled(element(containing: "経過時間"))
-        XCTAssertEqual(clock.midY, back.minY + 70, accuracy: 1, "時計の位置")
+        XCTAssertEqual(clock.midY, back.midY, accuracy: 1, "時計の中央が、山形と同じ高さ")
+        XCTAssertEqual(clock.midX, app.frame.midX, accuracy: 1, "時計が画面の中央")
         XCTAssertGreaterThan(clock.minX, back.maxX, "時計の数字が山形の円に掛からない")
         /// title は中央の見出し、label は戻るの山形、first は本文の最初の部品。
         func check(title: String?, back label: String?, first: XCUIElement, sheet: Bool = false, line: UInt = #line) {
@@ -256,9 +257,9 @@ final class BrewiaUITests: AppTestCase {
         assertShown([button("総抽出時間"), button("3 投目の注ぎ始めの時刻")], above: button("確定"))
         XCTAssertFalse(button("どちらもちょうどいい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
         for (part, position) in zip(body, running) {
-            XCTAssertEqual(part.frame.midY, position + 52, accuracy: 1, "「終了」で \(part.label) が、上端の行の分だけ下がる")
+            XCTAssertEqual(part.frame.midY, position + 72, accuracy: 1, "「終了」で \(part.label) が、総抽出時間の面の分だけ下がる")
         }
-        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY, row + 52, accuracy: 1, "「終了」で 1 投目の行が、上端の行の分だけ下がる")
+        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY, row + 72, accuracy: 1, "「終了」で 1 投目の行が、総抽出時間の面の分だけ下がる")
         XCTAssertTrue(button("3 投目の注ぎ始めの時刻").exists && !button("4 投目の注ぎ始めの時刻").exists)
         tap("確定")
         settled(button("抽出に戻る"))
@@ -292,6 +293,28 @@ final class BrewiaUITests: AppTestCase {
             }
             tap("\(number) 投目の注ぎ終わり")
         }
+    }
+
+    /// 10 分を超えた時間も、縮まずに、計測中は左右の丸いボタンの場所の間に、終了したあとは総抽出時間の面の、未入力に戻す印の左に収まる。
+    func testLongBrew() throws {
+        try launch(Sample.full + Sample.running + Sample.longAgo)
+        let back = settled(button("計測をやめる"))
+        let clock = settled(element(containing: "経過時間"))
+        XCTAssertTrue(element(containing: "経過時間 12:").exists, element(containing: "経過時間").label)
+        XCTAssertGreaterThan(clock.minX, back.maxX, "山形の円に掛からない")
+        XCTAssertLessThan(clock.maxX, app.frame.maxX - 64, "右の丸いボタンの場所に掛からない")
+        XCTAssertGreaterThan(clock.width, 190, "縮まない")
+        XCTAssertLessThanOrEqual(clock.height, 60, "上端の行に収まる")
+        shot("long-running")
+        finishBrew()
+        let duration = button("総抽出時間")
+        XCTAssertTrue(value(duration).hasPrefix("12 分"), value(duration))
+        select("総抽出時間")
+        // 面の中の数字の枠は読み取れないので、同じ大きさの時計の幅で比べる。
+        let cell = settled(duration), clear = settled(button("総抽出時間を未計測に戻す"))
+        XCTAssertEqual(cell.height, 72, accuracy: 1, "数字の収まる高さがある")
+        XCTAssertLessThan(cell.midX + clock.width / 2, clear.minX, "数字が、未入力に戻す印に掛からない")
+        shot("long-finished")
     }
 
     /// 終了して抽出を確定したら、味わいの画面で飲んだ人を足せる。図の上を左へ引いても、味わいもタブも変わらない。
@@ -463,7 +486,7 @@ final class BrewiaUITests: AppTestCase {
         let clock = settled(element(containing: "経過時間"))
         tap("終了して保存")
         settled(button("確定"))
-        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY + 52, accuracy: 1, "「終了」で、時計の位置が上端の行の分だけ下がる")
+        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY + 66, accuracy: 1, "「終了」で、時計が上端の行のすぐ下の、総抽出時間の面に替わる")
     }
 
     /// 「終了」のあと、タイマーの画面のまま、総抽出時間・投目の時刻と累計湯量・条件をダイヤルで直し、「確定」で直した内容を保存して味わいの画面へ移り、そこで「確定」すると次の一杯の用意に戻る。
@@ -2424,7 +2447,7 @@ final class BrewiaUITests: AppTestCase {
         }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
         turn("湯量", by: -2)
-        tap(x: app.frame.midX, y: app.frame.height * 0.2)
+        tap(element(containing: "経過時間"))
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)
         tap(button("提案を反映"))
