@@ -2346,6 +2346,10 @@ final class BrewiaUITests: AppTestCase {
         for name in ["Apple", "Google"] { assertRow(name, "紐付いています", pressable: true) }
         waitUntil("すべて送り終える") { !unsent.exists }
         XCTAssertEqual(server.logins, 1, "紐付けるために使った鍵は残らない")
+        tap("戻る")
+        settled(account)
+        XCTAssertEqual(value(account), "Apple、Google")
+        openAccount()
         tap(button("Google"))
         let question = app.alerts["Google を外しますか？"]
         XCTAssertTrue(question.waitForExistence(timeout: 15))
