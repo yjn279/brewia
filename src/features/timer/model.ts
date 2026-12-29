@@ -175,7 +175,7 @@ export function timerSuggestion(state: ReadyState) {
   const conditions = { ...state.conditions, ...pending };
   if ((pending.beanWeight || pending.waterWeight) && conditions.beanWeight !== null && conditions.waterWeight !== null && conditions.beanWeight >= conditions.waterWeight) return null;
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
-  // 予定を合わせられないときに、同時調整の一部だけを反映しない。
+  // 予定を合わせられないあいだは、提案を出さない。
   if (suggestion.plan && !plan.length) return null;
   const pourTexts = (time: typeof dialText) => plan.length ? suggestion.changes.flatMap(({ pour }) => pour ? [describePour(pour, plan, time)] : []) : [];
   const planText = pourTexts(dialText).join('\n');

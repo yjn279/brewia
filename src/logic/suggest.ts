@@ -4,14 +4,14 @@ import { brewsOfBean } from './defaults';
 import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
 import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
 import { POUR_STEP_SEC } from './pours';
-import { learn, type Recipe, type Sample } from './suggestModel';
+import { learn, type Sample } from './suggestModel';
 
 export type Suggestion = {
-  /** adjust: 条件を変える案 / keep: この条件を続ける */
+  /** adjust: 1 か所だけ変える案 / keep: この条件を続ける */
   kind: 'adjust' | 'keep'
   /** 反映後の抽出条件。keep のときは前回と同じ。 */
   conditions: BrewConditions
-  /** 変更点。keep のときは「この条件を続ける」の 1 件 */
+  /** 変更点の 1 件。keep のときは「この条件を続ける」 */
   changes: SuggestedChange[]
   /** 注ぎ方や総湯量を変えた場合の次回用の予定。 */
   plan?: Pour[]
@@ -72,73 +72,54 @@ function describe(field: MoveField, delta: number): string {
   }
 }
 
-/** 値のある項目の「そのまま・一段下・一段上」の組み合わせ。 */
-function combinations(base: BrewConditions, avoidGrind: number | null) {
-  let candidates = [base];
-  for (const field of fields) {
+/** 次に試す案。前回から 1 か所だけ変える。plan は注ぎ方や総湯量を変えたあとの予定で、curve はその予定か、変えなければもとの注ぎ方。 */
+type Candidate = { conditions: BrewConditions; curve: PourCurve | null; plan?: Pour[]; pour?: PourChange }
+
+/** 値のある項目を 1 つだけ、一段下か一段上にした条件。 */
+function neighbors(base: BrewConditions): BrewConditions[] {
+  return fields.flatMap((field) => {
     const current = base[field];
-    if (current === null) continue;
+    if (current === null) return [];
     const { min, max } = dialSpecs[field];
     const step = steps[field];
-    const neighbors = field === 'beanWeight' || field === 'waterWeight'
+    const values = field === 'beanWeight' || field === 'waterWeight'
       ? [(Math.ceil(current / step) - 1) * step, (Math.floor(current / step) + 1) * step]
       : [current - step, current + step];
-    const values = neighbors.filter((v) =>
-      v >= min && v <= max && !(field === 'grind' && v === avoidGrind));
-    candidates = candidates.flatMap((c) => [c, ...values.map((value) => ({ ...c, [field]: value }))]);
-  }
-  return candidates.filter(({ beanWeight, waterWeight }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
+    return values.filter((v) => v >= min && v <= max).map((value) => ({ ...base, [field]: value }));
+  }).filter(({ beanWeight, waterWeight }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
 }
 
-type Schedule = { curve: PourCurve | null; plan?: Pour[]; transfer: number; stretch: number }
-
-function schedules(curve: PourCurve | null, grams: number | null): Schedule[] {
-  if (!curve || !grams) return [{ curve: null, transfer: 0, stretch: 0 }];
-  const options: Schedule[] = [];
+function candidates(base: BrewConditions, curve: PourCurve | null): Candidate[] {
+  if (!curve) return neighbors(base).map((conditions) => ({ conditions, curve }));
+  const planned = (conditions: BrewConditions, seconds: number, transfer: number, pour?: (plan: Pour[]) => PourChange): Candidate[] => {
+    const grams = conditions.waterWeight ?? curve.grams;
+    const plan = adjustPours(curve, seconds, grams, transfer);
+    return plan ? [{ conditions, curve: pourCurve(plan, grams), plan, pour: pour?.(plan) }] : [];
+  };
   const step = Math.round(curve.seconds * 0.1 / POUR_STEP_SEC) * POUR_STEP_SEC;
-  for (const stretch of step === 0 ? [0] : [0, -step, step]) {
-    for (const transfer of [0, -POUR_WATER_STEP, POUR_WATER_STEP]) {
-      if (!stretch && !transfer && grams === curve.grams) {
-        options.push({ curve, transfer, stretch });
-        continue;
-      }
-      const plan = adjustPours(curve, curve.seconds + stretch, grams, transfer);
-      if (plan) options.push({ curve: pourCurve(plan, grams), plan, transfer, stretch });
-    }
-  }
-  return options;
+  return [
+    ...neighbors(base).flatMap((conditions) =>
+      conditions.waterWeight === base.waterWeight ? [{ conditions, curve }] : planned(conditions, curve.seconds, 0)),
+    ...(step === 0 ? [] : [-step, step]).flatMap((stretch) =>
+      planned(base, curve.seconds + stretch, 0, (plan) => ({ more: stretch > 0, end: plan[plan.length - 1].end! }))),
+    ...[-POUR_WATER_STEP, POUR_WATER_STEP].flatMap((transfer) =>
+      planned(base, curve.seconds, transfer, () => ({ more: transfer > 0, to: transferEnd(curve) }))),
+  ];
 }
 
-const key = (r: Recipe) => JSON.stringify([r.grind, r.waterTemp, r.beanWeight, r.waterWeight, r.curve]);
-
-function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | null) {
-  const latest = history[history.length - 1];
-  const previous = history.at(-2);
-  // 隣り合うクリックで酸味と苦味をまたいだら、そのクリックにすぐ戻さない。
-  const avoidGrind = previous && latest.taste.bias * previous.taste.bias < 0 ? previous.grind : null;
-  const predict = learn(history);
+/** 前回が外れていれば好みに近づく案、ちょうどよければ試して分かることが多い案。変える手間と、豆と湯の量を変える負担に見合わなければ null。 */
+function bestCandidate(history: Sample[], base: BrewConditions, curve: PourCurve | null): Candidate | null {
+  const evaluate = learn(history);
   const start = { ...base, curve };
-  const distance = predict(start, start);
-  const failed = new Set(history.filter(({ taste }) => taste.strength ** 2 + taste.bias ** 2 >= distance).map(key));
-  let best: { conditions: BrewConditions; schedule: Schedule } | undefined;
-  let score = distance;
-  const plans = new Map<number | null, Schedule[]>();
-  for (const conditions of combinations(base, avoidGrind)) {
-    const grams = conditions.waterWeight;
-    const options = plans.get(grams) ?? schedules(curve, grams);
-    plans.set(grams, options);
-    const count = fields.filter((field) => conditions[field] !== base[field]).length;
-    const cost = (conditions.beanWeight !== base.beanWeight ? 0.4 : 0) + (grams !== base.waterWeight ? 0.2 : 0);
-    for (const schedule of options) {
-      const n = count + Number(!!schedule.transfer) + Number(!!schedule.stretch);
-      const burden = 0.1 * n ** 2 + cost;
-      if (!n || burden >= score) continue;
-      const recipe = { ...conditions, curve: schedule.curve };
-      const loss = predict(recipe, start) + burden;
-      if (loss < score && !failed.has(key(recipe))) {
-        best = { conditions, schedule };
-        score = loss;
-      }
+  let best: Candidate | null = null;
+  let score = evaluate(start, start);
+  for (const candidate of candidates(base, curve)) {
+    const { conditions } = candidate;
+    const burden = 0.1 + (conditions.beanWeight !== base.beanWeight ? 0.4 : 0) + (conditions.waterWeight !== base.waterWeight ? 0.2 : 0);
+    const next = evaluate({ ...conditions, curve: candidate.curve }, start) + burden;
+    if (next < score) {
+      best = candidate;
+      score = next;
     }
   }
   return best;
@@ -160,37 +141,29 @@ export function suggestNext(brews: readonly Brew[], beanId: number | null, pours
   const { beanWeight, waterWeight, grind, waterTemp } = latest;
   const base = { beanWeight, waterWeight, grind, waterTemp };
   const basis = `前回は${pastTaste(taste)}`;
-  if (!taste.strength && !taste.bias) {
-    return { kind: 'keep', conditions: base, changes: [{ change: 'この条件を続けます', basis, applied: true, moves: [] }] };
-  }
   const history = own.flatMap((b) => {
     const rating = tasteOf(b, SELF_ID);
     return rating ? [{ ...b, taste: rating, curve: pourCurve(b.pours, b.waterWeight) }] : [];
   });
-  const source = pourCurve(pours ?? latest.pours, waterWeight);
-  const best = bestRecipe(history, base, source);
+  const best = bestCandidate(history, base, pourCurve(pours ?? latest.pours, waterWeight));
   if (!best) {
     // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
     const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
-    if (!field) return null;
+    if (!field) return { kind: 'keep', conditions: base, changes: [{ change: 'この条件を続けます', basis, applied: true, moves: [] }] };
     const delta = field === 'grind' ? taste.bias : taste.strength * steps.waterWeight;
     const change = `${describe(field, delta)}てください`;
     return { kind: 'adjust', conditions: base, changes: [{ change, basis, applied: false, moves: [move(field, delta, false)] }] };
   }
-  const { conditions, schedule: { stretch, transfer, plan, curve } } = best;
-  const changes: SuggestedChange[] = [];
-  for (const field of fields) {
+  const { conditions, plan, pour } = best;
+  if (plan && pour) {
+    return { kind: 'adjust', conditions, changes: [{ change: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] }], plan };
+  }
+  const changes = fields.flatMap((field): SuggestedChange[] => {
     const before = base[field];
     const after = conditions[field];
-    if (before === null || after === null || before === after) continue;
+    if (before === null || after === null || before === after) return [];
     const delta = Number((after - before).toPrecision(12));
-    changes.push({ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] });
-  }
-  if (plan && curve && source) {
-    const pours: PourChange[] = [];
-    if (stretch) pours.push({ more: stretch > 0, end: curve.seconds });
-    if (transfer) pours.push({ more: transfer > 0, to: transferEnd(source) });
-    changes.push(...pours.map((pour) => ({ change: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] })));
-  }
+    return [{ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] }];
+  });
   return { kind: 'adjust', conditions, changes, plan };
 }

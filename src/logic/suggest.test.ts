@@ -62,11 +62,46 @@ describe('前回の味わいの言い表し', () => {
   });
 });
 
-describe('この条件を続ける', () => {
-  it('両軸 0 なら条件を変えず keep', () => {
-    const s = suggestNext([brew(1, t(0, 0), { grind: 7 })], 1);
-    expect(s).toMatchObject({ kind: 'keep', changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった' }] });
-    expect(s?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 7, waterTemp: 92 });
+describe('ちょうどよかったあとの探索', () => {
+  const pours = [60, 120, 180, 240, 300].map((water, i) => ({ start: i * 30, end: i * 30 + 10, water }));
+  const good = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, pours };
+
+  it('満足して止まらず、味が崩れにくい所を 1 か所だけ少し変えて試す', () => {
+    expect(suggestNext([brew(1, t(0, 0), good)], 1)).toMatchObject({
+      kind: 'adjust', conditions: { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 89 },
+      changes: [{ change: '湯温を 1 ℃ 下げます', basis: '前回はちょうどよかった', applied: true }],
+    });
+  });
+  it('ちょうどよいままなら、近くを数杯試して、同じ条件に落ち着く', () => {
+    const brews: Brew[] = [];
+    let next: Partial<Brew> = good;
+    const kinds = Array.from({ length: 12 }, (_, i) => {
+      brews.push(brew(i, t(0, 0), next));
+      const s = suggestNext(brews, 1)!;
+      next = { ...s.conditions, pours: s.plan ?? next.pours };
+      return s.kind;
+    });
+    const settled = kinds.indexOf('keep');
+    expect(settled).toBeGreaterThan(1);
+    expect(kinds.slice(settled).every((kind) => kind === 'keep')).toBe(true);
+    expect(next).toMatchObject({ beanWeight: 18, waterWeight: 300, grind: 18 });
+    expect(Math.abs(next.waterTemp! - 90)).toBeLessThanOrEqual(3);
+  });
+  it('試して外れたら、ちょうどよかった条件に戻す', () => {
+    const plain = { ...good, pours: [] };
+    const brews = [brew(1, t(0, -1), plain), brew(2, t(0, 0), { ...plain, grind: 17 }), brew(3, t(0, -1), { ...plain, grind: 17, waterTemp: 89 })];
+    expect(suggestNext(brews, 1)?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 17, waterTemp: 90 });
+  });
+  it('何度もちょうどよかった条件は、一度外れただけでは変えない', () => {
+    const plain = { ...good, pours: [] };
+    const brews = [1, 2, 3, 4, 5].map((at) => brew(at, t(0, 0), plain));
+    expect(suggestNext([...brews, brew(6, t(0, -1), plain)], 1)).toMatchObject({ kind: 'keep', changes: [{ basis: '前回は酸っぱかった' }] });
+  });
+  it('変えられる数字がなければ、同じ条件を続ける', () => {
+    const empty = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
+    expect(suggestNext([brew(1, t(0, 0), empty)], 1)).toEqual({
+      kind: 'keep', conditions: empty, changes: [{ change: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] }],
+    });
   });
 });
 
@@ -79,10 +114,12 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([brew(3, t(0, 0)), latest, brew(1, t(-1, -1), { grind: 11 })], null)).toEqual(expected);
   });
 
-  it.each([1, -1])('濃さが好みで偏り %i なら、挽き目を変えた分を湯温で補う', (bias) => {
-    const s = suggestNext([brew(1, t(0, bias))], 1);
-    expect(s?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 10 + bias, waterTemp: 92 + bias });
-    expect(s?.changes.map((c) => c.moves[0].field)).toEqual(['grind', 'waterTemp']);
+  it.each([1, -1])('濃さが好みで偏り %i なら、注ぎ方の記録があっても、挽き目を 1 クリックだけ変える', (bias) => {
+    const pours = [60, 120, 180, 240, 300].map((water, i) => ({ start: i * 30, end: i * 30 + 10, water }));
+    const s = suggestNext([brew(1, t(0, bias), { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, pours })], 1);
+    expect(s?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 + bias, waterTemp: 90 });
+    expect(s?.changes).toHaveLength(1);
+    expect(s?.plan).toBeUndefined();
   });
 
   it('薄くて苦いときも、濃くて酸っぱいときも、豆と湯を微調整の候補に含める', () => {
@@ -99,11 +136,11 @@ describe('本人の二軸に合わせた次の一杯', () => {
     expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: 10, waterTemp: 92 });
   });
 
-  it('粗くして 1 ℃ 上げても苦いままなら、次は湯温を変えずにもう 1 クリック粗くする', () => {
+  it('粗くしても苦いままなら、もう 1 クリック粗くする', () => {
     const first = brew(1, t(0, 1));
-    expect(suggestNext([first], 1)?.conditions).toMatchObject({ grind: 11, waterTemp: 93 });
-    const second = brew(2, t(0, 1), { grind: 11, waterTemp: 93 });
-    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 12, waterTemp: 93 });
+    expect(suggestNext([first], 1)?.conditions).toMatchObject({ grind: 11, waterTemp: 92 });
+    const second = brew(2, t(0, 1), { grind: 11 });
+    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 12, waterTemp: 92 });
   });
 
   it('湯温を上げて薄く酸っぱくなった記録や、下げて濃く苦くなった記録が 1 組あっても、逆の効果とはみなさない', () => {
@@ -133,17 +170,17 @@ describe('本人の二軸に合わせた次の一杯', () => {
 
   it('同時調整の実績からも学ぶ。未評価の記録、ゲスト、他の豆は混ぜない', () => {
     const latest = brew(3, t(0, 1));
-    const previous = brew(1, t(0, 1), { grind: 9, waterTemp: 91 });
+    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 91 });
     const learned = suggestNext([latest, previous], 1);
-    expect(learned?.kind).toBe('adjust');
-    expect(learned?.conditions).not.toEqual(suggestNext([latest], 1)?.conditions);
+    expect(learned?.conditions).toMatchObject({ grind: 10, waterTemp: 91 });
+    expect(suggestNext([latest], 1)?.conditions).toMatchObject({ grind: 11, waterTemp: 92 });
     expect(suggestNext([latest, previous, withFriend(brew(2, null), t(0, 0)), brew(4, t(1, 1), { beanId: 2 })], 1)).toEqual(learned);
   });
 
   it('累計がどちらも未入力でも、投数が違う 2 杯の差からは学ばない', () => {
     const pours = Array.from({ length: 5 }, (_, i) => ({ start: i * 30, end: i * 30 + 15, water: null }));
     const latest = brew(2, t(0, 1), { pours });
-    const previous = brew(1, t(0, 1), { grind: 9, waterTemp: 91, pours: pours.slice(0, 1) });
+    const previous = brew(1, t(0, 0), { grind: 9, waterTemp: 91, pours: pours.slice(0, 1) });
     expect(suggestNext([latest, previous], 1)).toEqual(suggestNext([latest], 1));
   });
 
@@ -175,6 +212,7 @@ describe('本人の二軸に合わせた次の一杯', () => {
       for (const bias of [-1, 0, 1]) {
         const latest = brew(1, t(strength, bias));
         const s = suggestNext([latest], 1)!;
+        expect(s.changes).toHaveLength(1);
         const expected = { beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 92 };
         for (const m of s.changes.flatMap((c) => c.moves)) {
           expect(m.applied).toBe(true);
