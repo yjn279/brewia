@@ -8,14 +8,14 @@ async function launch(read: Promise<boolean>) {
   const { AccessibilityInfo } = jest.requireActual<typeof import('react-native')>('react-native');
   jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockReturnValue(read);
   const listen = jest.spyOn(AccessibilityInfo, 'addEventListener');
-  const { isGlassOn, watchGlass } = jest.requireActual<typeof import('./Glass')>('./Glass');
+  const { isClear, isGlassOn, watchGlass } = jest.requireActual<typeof import('./Glass')>('./Glass');
   const changed = jest.fn();
   watchGlass(changed);
   const before = isGlassOn();
   await read.catch(() => undefined);
   await Promise.resolve();
   const change = listen.mock.calls.find(([name]) => (name as string) === 'reduceTransparencyChanged')?.[1] as unknown as (enabled: boolean) => void;
-  return { isGlassOn, changed, before, change };
+  return { isClear, isGlassOn, changed, before, change };
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -45,6 +45,11 @@ describe('浮かぶ操作をガラスで描くか', () => {
     change(false);
     expect(isGlassOn()).toBe(true);
     expect(changed).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([[false, true], [true, false]])('ガラスを使えない端末でも、透明度を下げる %s なら、後ろを透かすかは %s', async (reduced, expected) => {
+    [mockLiquid, mockApi] = [false, false];
+    expect((await launch(Promise.resolve(reduced))).isClear()).toBe(expected);
   });
 
   it('設定を読めなければ、エラーを出して無地のままにする', async () => {

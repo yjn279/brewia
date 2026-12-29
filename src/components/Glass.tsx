@@ -27,8 +27,12 @@ export function watchGlass(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-// 浮かぶ操作をガラスで描くか。iOS 26 より前と、「透明度を下げる」の設定と、設定を読むまでの間は、無地で描く。
-export const isGlassOn = () => reduced === false && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+// 後ろを透かしてよいか。「透明度を下げる」の設定と、設定を読むまでの間は、透かさない。
+export const isClear = () => reduced === false;
+export const useClear = () => useSyncExternalStore(watchGlass, isClear);
+
+// 浮かぶ操作をガラスで描くか。後ろを透かせないときと、iOS 26 より前は、無地で描く。
+export const isGlassOn = () => isClear() && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 // 本文の上に浮かぶ操作（上端の行と下の帯のボタン）の場所か。値は、その操作が出ているか。ほかの場所では null。
 export const GlassContext = createContext<boolean | null>(null);

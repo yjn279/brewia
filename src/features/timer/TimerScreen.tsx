@@ -186,7 +186,8 @@ export default function TimerScreen() {
         <Fade appears={appears}>
           <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
           {!finished && (
-            <View style={{ paddingHorizontal: theme.space.edge }}>
+            // 時計の地。計測中に本文が後ろを通っても、数字に重なって見えないように、画面の上端の余白から時計の下端まで敷く。
+            <View style={{ marginTop: -theme.space.sm, paddingTop: theme.space.sm, paddingHorizontal: theme.space.edge, backgroundColor: theme.colors.background }}>
               <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
                 uncovers={running !== null && seen.from === 'finished'} />
             </View>

@@ -2388,6 +2388,11 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("絞り込み")), "閉じています")
         scroll(app.frame.height * 0.4)
         let seen = settled(records.element(boundBy: 7)), add = settled(button("記録を追加")), toggle = settled(button("絞り込み"))
+        let gap = CGPoint(x: (add.maxX + toggle.minX) / 2, y: add.midY)
+        XCTAssertTrue(records.allElementsBoundByIndex.contains { $0.frame.contains(gap) }, "「追加」と絞り込みの間の後ろに、記録の行がある")
+        tap(x: gap.x, y: gap.y)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(button("この抽出の記録を削除").exists, "すき間を押しても、後ろの記録は開かない")
         openFilter()
         XCTAssertEqual(settled(button("並び順")).maxY + 12, add.minY, accuracy: 1, "欄が「追加」のすぐ上に開く")
         XCTAssertLessThan(settled(button("豆")).maxY, button("並び順").frame.minY, "豆、並び順の順に並ぶ")
@@ -2926,6 +2931,10 @@ final class BrewiaUITests: AppTestCase {
             // 味わいを書き換えて、「確定」が出たところを撮る。
             tap(button("どちらもちょうどいい"))
             capture("record-changed", showing: button("確定"))
+            // 上端の行と「確定」の後ろを、本文が通っているところを撮る。
+            scroll(app.frame.height * 0.2)
+            capture("record-scrolled", showing: button("確定"))
+            reveal(button("飲んだ人を追加"))
             // 人を決める面と、名前を打っているところ、決めた人の招待を作れなかったところを撮る。
             tap("飲んだ人を追加")
             capture("invite-people", showing: button("そうた"))
