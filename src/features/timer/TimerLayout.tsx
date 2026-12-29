@@ -1,6 +1,7 @@
-import { createContext, useContext, useRef, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
 import { Keyboard, View, type HostInstance } from 'react-native';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import * as db from '@/db';
@@ -28,10 +29,10 @@ type TimerParts = {
 
 const TimerContext = createContext<TimerParts | null>(null);
 
-// タイマーのタブの 2 つの画面（用意・計測中・抽出の確定と、味わい）が使う、共通の状態。
+// タイマーの 2 つの画面（用意・計測中・抽出の確定と、味わい）が使う、共通の状態。
 export function useTimerParts() {
   const parts = useContext(TimerContext);
-  if (!parts) throw new Error('タイマーの画面はタイマーのタブの中に置いてください。');
+  if (!parts) throw new Error('タイマーの画面は TimerLayout の中に置いてください。');
   return parts;
 }
 
@@ -41,11 +42,14 @@ const NO_BREW: Brew = {
 };
 const NO_PEOPLE: Person[] = [];
 
-// タイマーのタブ。用意・計測中・抽出の確定の画面の上に、味わいの画面が右からすべって入り、右へのスワイプで戻る。
-// 状態と、終了した抽出の内容（豆・総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、別のタブへ移っても残る。味わいの画面は、終了した抽出があるあいだだけある。
+// アプリの起点。用意・計測中・抽出の確定の画面の上に、味わいの画面が右からすべって入り、右へのスワイプで戻る。
+// 状態と、終了した抽出の内容（豆・総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、ほかの画面を上に開いても残る。味わいの画面は、終了した抽出があるあいだだけある。
 // 「確定」で保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。保存した抽出は、以後の比べの基準にする。
 export default function TimerLayout() {
   const timer = useTimer();
+  // 起動の画像は、用意か計測中か最初のページのどれを出すかが決まるか、読み込めないと分かるまで出しておく。
+  const opened = timer.state.status !== 'loading' || timer.loadFailed;
+  useEffect(() => { if (opened) SplashScreen.hide(); }, [opened]);
   const screen = useRef<HostInstance>(null);
   const bead = useRef<HostInstance>(null);
   const mark = useRef<HostInstance>(null);
@@ -54,7 +58,7 @@ export default function TimerLayout() {
   const finished = state.status === 'finished' ? state : null;
   const latest = useTasting(finished?.brew ?? NO_BREW, finished?.people ?? NO_PEOPLE, finished?.beans);
   const tasting = latest.brew.id === finished?.brew.id ? latest : null;
-  // 選んだ豆がほかの画面で消されていれば、下書きが保存済みの豆に戻るまでの間も、保存済みの豆を出す。
+  // 選んだ豆が消されていれば、下書きが保存済みの豆に戻るまでの間も、保存済みの豆を出す。
   const chosen = finished && tasting ? findBean(finished.beans, tasting.draft.beanId) : undefined;
   const bean = chosen !== undefined ? chosen : state.status === 'loading' ? null : state.bean;
   const chooseBean = (chosen: Bean | null, beans: Bean[]) => timer.selectBean(chosen, beans, (beanId) => latest.setDraft((current) => ({ ...current, beanId })));

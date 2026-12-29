@@ -1,6 +1,6 @@
 import type { Bean, Brew, Preset } from '@/domain/types';
 import { SELF_ID } from '@/domain/people';
-import { defaultBeanId, defaultConditions, EMPTY_CONDITIONS, latestBrew, previousTaste, selectedPreset, withPreset } from './defaults';
+import { ALL_GEAR, defaultBeanId, defaultConditions, EMPTY_CONDITIONS, latestBrew, presetConditions, previousTaste, selectedPreset, withPreset } from './defaults';
 
 function brew(id: number, beanId: number | null, startedAt: number, over: Partial<Brew> = {}): Brew {
   return {
@@ -44,6 +44,14 @@ describe('プリセットの条件', () => {
   it('選んでいるプリセットは 1 つか、なければ null', () => {
     expect(selectedPreset([preset(2, false), preset(1, true)])?.id).toBe(1);
     expect(selectedPreset([preset(1, false)])).toBeNull();
+  });
+  it('持っていない道具の値は写さず、プリセットは変えない', () => {
+    const presets = [preset(1, true)];
+    expect(presetConditions(presets, ALL_GEAR)).toMatchObject({ beanWeight: 20, waterWeight: 180, grind: 30, waterTemp: 85 });
+    expect(presetConditions(presets, { grinder: false, thermometer: true })).toMatchObject({ beanWeight: 20, waterWeight: 180, grind: null, waterTemp: 85 });
+    expect(presetConditions(presets, { grinder: true, thermometer: false })).toMatchObject({ grind: 30, waterTemp: null });
+    expect(presets).toEqual([preset(1, true)]);
+    expect(presetConditions([preset(1, false)], ALL_GEAR)).toBeNull();
   });
   it('条件をプリセットの値にし、プリセットで未入力の数字は、もとの値を残す', () => {
     const now = { beanWeight: 15, waterWeight: 250, grind: null, waterTemp: 92 };

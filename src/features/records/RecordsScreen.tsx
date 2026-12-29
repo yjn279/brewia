@@ -1,9 +1,9 @@
 import { Fragment, memo, useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { beanRow, Blank, Button, CellGroup, CountryMark, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellGroup, CountryMark, Header, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter, usePageLoad } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
-import { usePageLoad } from '@/components/TabPager';
+import { currentGear } from '@/components/gear';
 import { finishTip } from '@/components/tips';
 import { createBrew, listBeans, listBrews, listPresets } from '@/db';
 import { SELF_ID, tasteOf } from '@/domain/people';
@@ -24,18 +24,18 @@ export default function RecordsScreen() {
 
 // 1 度に描く行の数。画面の下端より先まで埋まる。増やすほど、描き足すたびに画面の動きが長く止まる。
 const ROWS = 20;
-// タブを押してからページが横に送られ終わるまでの時間より、少し長い時間（ミリ秒）。
-const PAGE_SETTLED = 350;
+// 画面が右からすべって入り終わるのを待つ時間（ミリ秒）。
+const SLIDE_SETTLED = 350;
 
-// 一覧の行を並べたまとまりの面。記録が多くても、起動してすぐタイマーを使えるように、隣のページにいるあいだは先頭の行だけを描く。
-// 残りは、このページに移り、横の動きが止まってから、少しずつ描き足す。
+// 一覧の行を並べたまとまりの面。記録が多くても、画面が右からすべって入る動きが止まらないように、初めは先頭の行だけを描く。
+// 残りは、動きが終わってから、少しずつ描き足す。
 function RecordRows({ entries }: { entries: readonly RecordEntry[] }) {
   const theme = useTheme();
   const [count, setCount] = useState(ROWS);
   const rest = count < entries.length;
   useFocusEffect(useCallback(() => {
     if (!rest) return;
-    const timer = setTimeout(() => setCount(count + ROWS), count === ROWS ? PAGE_SETTLED : 0);
+    const timer = setTimeout(() => setCount(count + ROWS), count === ROWS ? SLIDE_SETTLED : 0);
     return () => clearTimeout(timer);
   }, [count, rest]));
   return (
@@ -82,7 +82,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     setAdding(true);
     try {
       const [beans, brews, presets] = await Promise.all([listBeans(), listBrews(), listPresets()]);
-      const brew = await createBrew(laterBrew(beans, brews, presets, Date.now()));
+      const brew = await createBrew(laterBrew(beans, brews, presets, currentGear(), Date.now()));
       markAdded(brew.id);
       reset();
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });
@@ -132,7 +132,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     ),
   }[state.status];
   return (
-    <Screen edges={['top', 'left', 'right']} footer={footer} focus={focus}>
+    <Screen header={<Header title="抽出の記録" busy={adding} onBack={() => router.back()} />} footer={footer} focus={focus}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
         : shown.length === 0 ? <Blank icon="filter" />

@@ -110,6 +110,16 @@ export const SYNCED = {
 /** 自分の、同期で使う番号。どの端末でも同じ。 */
 export const SELF_UID = 'self';
 
+/** 最初のプリセットの、同期で使う番号。どの端末でも同じなので、何台で入れても 1 つになる。 */
+export const FIRST_PRESET_UID = '0f000000000000000000000000000001';
+
+/**
+ * 最初のプリセットの、最後に直した時刻。入れたまま触れていなければ 0、触れないまま消したら 1 にする。
+ * どちらも本当の時刻より古いので、ほかの端末で直した内容を、上書きも削除もしない。
+ */
+export const UNTOUCHED = 0;
+export const UNTOUCHED_DELETED = 1;
+
 /** ログインしていない状態にする SQL。 */
 export const SIGN_OUT = 'UPDATE sync_state SET cursor = NULL, provider = NULL, synced_at = NULL';
 

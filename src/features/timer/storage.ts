@@ -1,6 +1,6 @@
-import type { Bean, Brew, BrewEdit, NewBrew, Person, Preset, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewEdit, Gear, NewBrew, Person, Preset, TimerSession } from '@/domain/types';
 import { checkRecord, withSaved, type RecordDraft } from '@/features/records/model';
-import { abandonedTimer, completedBrew, findBean, restoreTimer, savedSessionBrew, type FinishedState, type ReadyState, type RunningState, type TimerSnapshot, type TimerState } from './model';
+import { abandonedTimer, answeredGear, completedBrew, findBean, restoreTimer, savedSessionBrew, type FinishedState, type ReadyState, type RunningState, type TimerSnapshot, type TimerState } from './model';
 
 export const SAVED_NOTICE = '抽出を保存しました';
 
@@ -9,14 +9,15 @@ type TimerStorage = {
   listBrews: () => Promise<Brew[]>;
   listPeople: () => Promise<Person[]>;
   listPresets: () => Promise<Preset[]>;
+  decideGear: (decide: (saved: Gear | null) => Gear | null) => Promise<Gear>;
   loadTimerSession: () => Promise<TimerSession | null>;
   clearTimerSession: () => Promise<void>;
   createBrew: (input: NewBrew) => Promise<Brew>;
   reopenBrew: (id: number, session: TimerSession) => Promise<TimerSession>;
 };
 
-// 抽出が保存済みなら、残っている計測状態だけを消去する。
-export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
+// 抽出が保存済みなら、残っている計測状態だけを消去する。previous は読み直す前の状態で、豆も記録もなかった端末に記録が届いたことを見分ける。
+export async function readTimer(storage: TimerStorage, previous: TimerState = { status: 'loading' }): Promise<TimerSnapshot> {
   const beans = await storage.listBeans();
   const brews = await storage.listBrews();
   const people = await storage.listPeople();
@@ -26,7 +27,8 @@ export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
     await storage.clearTimerSession();
     session = null;
   }
-  return { beans, brews, people, presets, session };
+  const gear = await storage.decideGear((saved) => answeredGear(saved, { beans, brews, session }, previous));
+  return { beans, brews, people, presets, gear, session };
 }
 
 // 「確定」のあとの次の一杯の用意。前の用意を引き継がずに作り直す。
@@ -45,7 +47,7 @@ export async function finishTimer(storage: TimerStorage, session: TimerSession, 
 
 // 計測をやめて、用意に戻す。計測中の状態は、ほかの読み込みがすべて済んでから消す。
 export async function abandonTimer(storage: TimerStorage, running: RunningState): Promise<ReadyState> {
-  const ready = abandonedTimer({ beans: await storage.listBeans(), brews: await storage.listBrews(), presets: await storage.listPresets() }, running);
+  const ready = abandonedTimer(await readTimer(storage), running);
   await storage.clearTimerSession();
   return ready;
 }

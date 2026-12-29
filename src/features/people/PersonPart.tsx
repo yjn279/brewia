@@ -10,9 +10,9 @@ import { nameToSave, personLabel, personOf, sameNameIssue, SELF_ID } from '@/dom
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
 
-// メニューと、ゲストの画面に共通の、名前の欄。
-// 名前は、キーボードを閉じると保存する。ほかのタブや画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
-export function PersonName({ id, people, disabled, reload }: { id: number; people: readonly Person[]; disabled: boolean; reload: () => Promise<void> }) {
+// マイページと、ゲストの画面に共通の、名前の欄。
+// 名前は、キーボードを閉じると保存する。ほかの画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
+export function PersonName({ id, people, disabled = false, reload }: { id: number; people: readonly Person[]; disabled?: boolean; reload: () => Promise<void> }) {
   const person = personOf(people, id);
   const others = people.filter((other) => other.id !== id);
   const self = id === SELF_ID;
@@ -50,7 +50,7 @@ export function PersonName({ id, people, disabled, reload }: { id: number; peopl
   );
 }
 
-// メニューと、ゲストの画面に共通の、これまでの味わい。1 度も選んでいなければ出さない。
+// マイページと、ゲストの画面に共通の、これまでの味わい。1 度も選んでいなければ出さない。
 export function PersonTastes({ counts }: Pick<Person, 'counts'>) {
   const { space } = useTheme();
   if (counts.length === 0) return null;

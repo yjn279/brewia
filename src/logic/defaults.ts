@@ -1,5 +1,5 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewConditions, Preset, Taste } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, Gear, Preset, Taste } from '@/domain/types';
 
 /** すべて未入力の抽出条件。 */
 export const EMPTY_CONDITIONS: Readonly<BrewConditions> = {
@@ -8,6 +8,16 @@ export const EMPTY_CONDITIONS: Readonly<BrewConditions> = {
   grind: null,
   waterTemp: null,
 };
+
+export const ALL_GEAR: Gear = { grinder: true, thermometer: true };
+
+/** 条件の項目を決める道具を持っているか。道具の要らない豆量と湯量は、いつも true。 */
+export const isUsable = (field: keyof BrewConditions, gear: Gear): boolean =>
+  field === 'grind' ? gear.grinder : field === 'waterTemp' ? gear.thermometer : true;
+
+/** 持っていない道具の値を未入力にしたもの。 */
+export const onlyUsable = <Item extends BrewConditions>(item: Item, gear: Gear): Item =>
+  ({ ...item, grind: isUsable('grind', gear) ? item.grind : null, waterTemp: isUsable('waterTemp', gear) ? item.waterTemp : null });
 
 function conditionsOf(brew: BrewConditions): BrewConditions {
   return {
@@ -43,6 +53,12 @@ export function selectedPreset(presets: readonly Preset[]): Preset | null {
   return presets.find((preset) => preset.selected) ?? null;
 }
 
+/** 選んでいるプリセットのうち、条件に写す値。持っていない道具の値は写さない。 */
+export function presetConditions(presets: readonly Preset[], gear: Gear): BrewConditions | null {
+  const preset = selectedPreset(presets);
+  return preset && onlyUsable(preset, gear);
+}
+
 /** 条件をプリセットの値にする。プリセットで未入力の数字は、もとの条件の値を残す。 */
 export function withPreset(conditions: BrewConditions, preset: BrewConditions): BrewConditions {
   return {
@@ -58,7 +74,7 @@ export function withPreset(conditions: BrewConditions, preset: BrewConditions): 
  * 1. 選んだ豆（豆なしを含む）の前回の抽出 2. その豆が初めてなら、選んでいるプリセット 3. 直近の抽出（豆を問わない） 4. すべて未入力
  * プリセットで未入力の数字は、3 か 4 の値にする。
  */
-export function defaultConditions(brews: readonly Brew[], beanId: number | null, preset: Preset | null = null): BrewConditions {
+export function defaultConditions(brews: readonly Brew[], beanId: number | null, preset: BrewConditions | null = null): BrewConditions {
   const own = latestBrew(brewsOfBean(brews, beanId));
   if (own) return conditionsOf(own);
   const conditions = conditionsOf(latestBrew(brews) ?? EMPTY_CONDITIONS);

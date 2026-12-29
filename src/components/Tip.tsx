@@ -1,14 +1,17 @@
-import { useEffect, useState, type Ref } from 'react';
+import { useContext, useEffect, useState, type Ref } from 'react';
 import { Animated, AppState, Pressable, View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { Fold, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
+import { FrontContext } from './Sheet';
 import { BASICS, finishTip, useTip, type TipId } from './tips';
 
 // 文。幅 375 pt の画面で、標準の文字なら 1 行に収まる長さ（全角 16 字まで）にする。apply は、前回の味わい（「酸っぱかった」）の後ろに続ける。
 const texts: Record<TipId, string> = {
+  follow: 'これに沿って淹れてみてください',
+  ownWay: '自分の淹れ方でも始められます',
   number: 'タップして量を決めます',
   dial: '左右に回すと数字が変わります',
   start: '注ぎ始めるときにタップします',
@@ -52,7 +55,8 @@ type TipProps = {
 // 矢印の付いた吹き出し。指すものの隣に、幅いっぱいの枠で場所を取って置く。何にも重ならず、下のものを押し下げる（down では、上のものを押し上げる）。
 // 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだだけ出し、画面全体で 1 度に 1 つだけにする。
 export function Tip({ id, points, at, last, held = false, style, ref }: TipProps) {
-  const wanted = useIsFocused() ? id : null;
+  const focused = useIsFocused();
+  const wanted = useContext(FrontContext) && focused ? id : null;
   const current = useTip(wanted);
   // 出す 1 つが決まるまでは何も描かない。決まってから置くので、開いた画面には、場所が開く動きなしで初めから出ている。
   if (current === undefined) return null;
@@ -63,11 +67,11 @@ export function Tip({ id, points, at, last, held = false, style, ref }: TipProps
   );
 }
 
-// 上端の行の、右のアイコンを指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。place は、右端から数えたアイコンの順で、右端が 0。
-export function HeaderTip({ id, place }: { id: TipId | null; place: 0 | 1 }) {
+// 上端の行の右に並ぶ icons 個のアイコンのうち、いちばん左を指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。
+export function HeaderTip({ id, icons = 2 }: { id: TipId | null; icons?: 1 | 2 }) {
   const { size, space } = useTheme();
   // 上端の行の下の余白を、吹き出しの下へ移す。
-  return <Tip id={id} points="up" at={{ right: size.touch / 2 + place * (size.touch + space.sm) }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
+  return <Tip id={id} points="up" at={{ right: (icons - 1) * (size.touch + space.sm) + size.touch / 2 }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
 }
 
 // 吹き出しの形。矢印の先を中心にして現れ、どこを押しても閉じる。

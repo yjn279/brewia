@@ -52,10 +52,12 @@ export function PresetForm({ form, others, adding = false, busy, header, onSave 
   );
 }
 
-// 記録の画面の上端のしおりと、押すと下から出る登録の面。画面に出ている条件と投目（書きかけを含む recipe）から書き始め、記録の書きかけには触れない。
-export function NewPreset({ recipe, bean, presets: initial, busy: outerBusy }: { recipe: BrewConditions & { pours: Pour[] }; bean: Bean | null; presets: Preset[]; busy: boolean }) {
+// 記録の画面と味わいの画面の上端のしおりと、押すと下から出る登録の面。いまの条件と投目（書きかけを含む recipe）から書き始め、もとの画面の書きかけには触れない。saved は、もとの画面が読んだプリセット。
+export function NewPreset({ recipe, bean, presets: saved, busy: outerBusy }: { recipe: BrewConditions & { pours: Pour[] }; bean: Bean | null; presets: Preset[]; busy: boolean }) {
   const form = usePresetForm();
-  const [presets, setPresets] = useState(initial);
+  // もとの画面が読み直すまでは、ここで登録したものを加える。
+  const [added, setAdded] = useState<Preset[]>([]);
+  const presets = [...added.filter(({ id }) => saved.every((preset) => preset.id !== id)), ...saved];
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const close = () => { if (!busy) form.leave(() => setOpen(false)); };
@@ -64,8 +66,8 @@ export function NewPreset({ recipe, bean, presets: initial, busy: outerBusy }: {
     if (busy) return;
     setBusy(true);
     try {
-      const added = await createPreset(input);
-      setPresets((current) => [added, ...current]);
+      const created = await createPreset(input);
+      setAdded((current) => [created, ...current]);
     } catch (cause) {
       failed('プリセットに登録できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。', cause);
       return;

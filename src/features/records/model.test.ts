@@ -1,5 +1,6 @@
 import { sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Brew, Invite, PersonTaste, Taste } from '@/domain/types';
+import { ALL_GEAR } from '@/logic/defaults';
 import { checkRecord, durationText, laterBrew, parseRecordId, recordDraft, recordEntries, recordEntry, spokenDuration, withSaved, type RecordDraft } from './model';
 
 const bean: Bean = {
@@ -262,6 +263,13 @@ describe('ほかの画面で確定した内容の反映', () => {
       pours: [{ start: 0, end: 25, water: 50 }, { start: 40, end: 45, water: 250 }],
     });
   });
+  it('保存済みの豆が消えて豆なしになると、選び直していなければ豆なしになり、書き換えには数えない。選び直した豆は残る', () => {
+    const beanless = { ...brew, beanId: null };
+    const dropped = withSaved(recordDraft(brew), brew, beanless);
+    expect(dropped.beanId).toBeNull();
+    expect(checkRecord(beanless, dropped).changed).toBe(false);
+    expect(withSaved({ ...recordDraft(brew), beanId: 99 }, brew, beanless).beanId).toBe(99);
+  });
   it('投目の数が合わなければ例外', () => {
     expect(() => withSaved(recordDraft(brew), brew, { ...brew, pours: [brew.pours[0]] })).toThrow('投目の数');
   });
@@ -283,17 +291,18 @@ describe('詳細の記録番号', () => {
 
 describe('あとから足す記録', () => {
   it('総抽出時間は null、投目なし。豆と条件は直近の抽出から', () => {
-    expect(laterBrew([bean], [brew], [], 1000)).toEqual({
+    expect(laterBrew([bean], [brew], [], ALL_GEAR, 1000)).toEqual({
       beanId: 1, beanWeight: 15.5, waterWeight: 250, grind: null, waterTemp: null,
       startedAt: 1000, durationSec: null, pours: [], notes: '',
     });
   });
   it('抽出がなければ、条件はタイマーで選んでいるプリセットから', () => {
     const preset = { id: 1, name: 'いつもの', country: null, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
-    expect(laterBrew([bean], [], [preset], 1000)).toMatchObject({ beanId: 1, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91 });
+    expect(laterBrew([bean], [], [preset], ALL_GEAR, 1000)).toMatchObject({ beanId: 1, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91 });
+    expect(laterBrew([bean], [], [preset], { grinder: true, thermometer: false }, 1000)).toMatchObject({ waterWeight: 280, waterTemp: null });
   });
   it('抽出も豆もなければ、豆なし・条件すべて未入力', () => {
-    expect(laterBrew([], [], [], 1000)).toEqual({
+    expect(laterBrew([], [], [], ALL_GEAR, 1000)).toEqual({
       beanId: null, beanWeight: null, waterWeight: null, grind: null, waterTemp: null,
       startedAt: 1000, durationSec: null, pours: [], notes: '',
     });

@@ -65,6 +65,8 @@ describe('もう出さない吹き出し', () => {
     first.finishTip('taste');
     expect(leftOf(first)).toEqual(['dial', 'photo', 'filter']);
     expect(stored('doneTips')).toEqual(['number', 'taste']);
+    first.finishTip('taste', 'follow', 'ownWay');
+    expect(stored('doneTips')).toEqual(['number', 'taste', 'follow', 'ownWay']);
     const second = launch();
     await second.loadTips([]);
     expect(leftOf(second)).toEqual(['dial', 'photo', 'filter']);
@@ -76,15 +78,6 @@ describe('もう出さない吹き出し', () => {
     expect(leftOf(tips)).toEqual(some);
     expect(stored('doneTips')).toEqual([]);
   });
-  it('すべてのデータを消すと、次の読み込みで決め直す', async () => {
-    const tips = launch();
-    await tips.loadTips(some);
-    await tips.forgetTips();
-    expect(leftOf(tips)).toEqual([]);
-    expect(mockItems.size).toBe(0);
-    await tips.loadTips([]);
-    expect(leftOf(tips)).toEqual(some);
-  });
   it('印を読めなければ決めずに、次に読めたときに決める', async () => {
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
     const tips = launch();
@@ -95,13 +88,6 @@ describe('もう出さない吹き出し', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
     await tips.loadTips([]);
-    expect(leftOf(tips)).toEqual(some);
-  });
-  it('印を消せなければ、その失敗を伝え、いまの印を変えない', async () => {
-    const tips = launch();
-    await tips.loadTips([]);
-    mockStorage.removeItemAsync.mockRejectedValueOnce(new Error('消せません'));
-    await expect(tips.forgetTips()).rejects.toThrow('消せません');
     expect(leftOf(tips)).toEqual(some);
   });
 });
@@ -117,6 +103,10 @@ describe('1 度に出す 1 つ', () => {
     expect(seen.at(-1)).toBe('photo');
     cover();
     expect(seen.at(-1)).toBe('number');
+    const list = tips.wantTip('addBean', () => {});
+    expect(seen.at(-1)).toBe('addBean');
+    list();
+    expect(seen.at(-1)).toBe('number');
     tips.finishTip('number');
     expect(seen.at(-1)).toBe('start');
     releases[1]();
@@ -125,5 +115,16 @@ describe('1 度に出す 1 つ', () => {
     expect(seen.at(-1)).toBeNull();
     tips.resetTips();
     expect(seen.at(-1)).toBe('number');
+  });
+  it('味わいの画面では、味わい、使った豆、ゲスト、プリセットの順に出す', async () => {
+    const tips = launch();
+    await tips.loadTips([]);
+    const seen: (TipId | null)[] = [];
+    for (const id of ['savePreset', 'people', 'bean', 'taste'] as const) tips.wantTip(id, (current) => seen.push(current));
+    for (const id of ['taste', 'bean', 'people', 'savePreset'] as const) {
+      expect(seen.at(-1)).toBe(id);
+      tips.finishTip(id);
+    }
+    expect(seen.at(-1)).toBeNull();
   });
 });

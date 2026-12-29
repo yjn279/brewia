@@ -1,14 +1,19 @@
-import type { BrewConditions } from '@/domain/types';
+import type { BrewConditions, Gear } from '@/domain/types';
+import { isUsable } from '@/logic/defaults';
 
 export type ConditionField = keyof BrewConditions;
 
-// 抽出条件の項目。並びは画面の並び（左上から右、次の段）で、name は面の上に出す名前、unit は数字に添える単位。
+// 抽出条件の項目。並びは画面の並び（左から右）で、name は数字の上に出す名前、unit は名前に添える単位。
 export const conditionFields: readonly { field: ConditionField; name: string; unit: string; hint?: string }[] = [
   { field: 'beanWeight', name: '豆量', unit: 'g' },
   { field: 'waterWeight', name: '湯量', unit: 'g' },
   { field: 'grind', name: '挽き目', unit: 'クリック', hint: '数が小さいほど細かい' },
   { field: 'waterTemp', name: '湯温', unit: '℃' },
 ];
+
+// 画面に出す項目。持っていない道具の項目は、値があるときと、その画面で値を消したとき（cleared）だけ出す。
+export const shownFields = (conditions: BrewConditions, gear: Gear, cleared: readonly ConditionField[]) =>
+  conditionFields.filter(({ field }) => isUsable(field, gear) || conditions[field] !== null || cleared.includes(field));
 
 // 重さ（g）を、一覧の行と読み上げで示す文字。未入力は「-」と「未設定」。
 export const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);

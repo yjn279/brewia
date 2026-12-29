@@ -4,11 +4,11 @@
 
 ```sh
 e2e/run.sh                        # すべて
-e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
+e2e/run.sh testMainButtons testScreens   # 名前を渡したテストだけ
 ```
 
 - リポジトリの `README.md` の「開発手順」にある道具と、CocoaPods が要ります。
-- 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。
+- 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。幅 375 pt・高さ 667 pt の小さい画面は、`E2E_SIMULATOR='Brewia iPhone SE (3rd generation)'` で確かめます。
 - 中のアプリのデータは、テストのたびに消して見本に入れ替えます。
 - 招待、ログイン、同期は、テストの中で動く代わりのサーバー（`BrewiaUITests/FakeServer.swift`）につなぎ、公開中のサーバーと、Apple、Google には触れません。Google のログインの画面も、このサーバーが出す偽のページです。Apple のログインと紐付けは、iPhone の標準の画面が Apple と直接やり取りし、代わりを置けないので、テストではボタンと行の見た目と位置だけを確かめ、押しません。押したあとの動きは、単体テスト（`src/features/account/`）で確かめます。
 - 同時に起動すると、先の実行が終わるまで待ちます。
@@ -18,13 +18,13 @@ e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
 結果は `~/Library/Caches/brewia-e2e/results/` に置き、次の実行で消します。
 
 - `summary.txt`: 通ったテストと落ちたテスト
-- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、提案の `testSuggestionScreens` 、一覧の絞り込みの `testFilterScreens`、ログインの `testAccountScreens` 、ライセンスの `testLicenses` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
+- `shots/`: 主な画面の画像（`testScreens` と、吹き出しの `testTipScreens` 、プリセットの `testPresetScreens` 、提案の `testSuggestionScreens` 、一覧の絞り込みの `testFilterScreens`、ログインの `testAccountScreens` 、ライセンスの `testLicenses` 、最初のページの `testWelcomeScreens` が、明るい表示と暗い表示で撮る）と、落ちたときの画面（`failed-<テスト名>.png`）
 - `test.log`・`result.xcresult`: 落ちた理由の全文
 
 画像は、操作のテストでは分からない見た目の崩れ（重なり、はみ出し、読めない色）を見て確かめるためのものです。文字サイズ最大の画像は、次のように撮ります。操作のテストは標準の文字サイズで流します。
 
 ```sh
-E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testSuggestionScreens testFilterScreens testAccountScreens testLicenses
+E2E_TEXT_SIZE=accessibility-extra-extra-extra-large e2e/run.sh testScreens testTipScreens testPresetScreens testSuggestionScreens testFilterScreens testAccountScreens testLicenses testWelcomeScreens
 ```
 
 画面を撮るテストが「dark の表示、になりません」で落ちたら、シミュレータが外観の切り替えを受け付けていません。`xcrun simctl shutdown 'Brewia iPhone 17'` で止めてから流し直します。

@@ -1,7 +1,7 @@
 import { availableName, isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { inTransaction, type Db, type SqlParam } from './db';
 import { createRepository } from './repository';
-import { SELF_UID, SIGN_OUT, SYNCED } from './schema';
+import { FIRST_PRESET_UID, SELF_UID, SIGN_OUT, SYNCED, UNTOUCHED, UNTOUCHED_DELETED } from './schema';
 
 type Kind = keyof typeof SYNCED;
 type Data = Record<string, SqlParam>;
@@ -75,6 +75,7 @@ export function createSync(db: Db) {
   /**
    * 届いた記録を取り込むか。この端末に、まだ送っていない直しがなければ取り込む。あれば、消した方を、どちらも消していなければ直した時刻の新しい方を残す。
    * 味わいだけは、未記録に戻したあとでも選び直せるので、消したことも時刻で比べる。抽出か人が消えていれば、もう選び直せないので、消したほうに合わせる。
+   * 最初のプリセットは、入れたまま触れずに消した端末があっても、別の端末で直した内容を残す。
    */
   async function wins({ uid, kind, editedAt, data }: Change): Promise<boolean> {
     const [mine] = await db.all<{ edited_at: number; sent: number; deleted: number }>('SELECT edited_at, sent, deleted FROM sync_records WHERE uid = ?', [uid]);
@@ -83,7 +84,8 @@ export function createSync(db: Db) {
     if (mine.sent === 1) return true;
     const [brew, person] = tasteOwners(uid);
     if (kind === 'tastes' && await rowOf(brew) !== null && await rowOf(person) !== null) return mine.edited_at <= editedAt;
-    return data === null || (mine.deleted === 0 && mine.edited_at <= editedAt);
+    if (data === null) return mine.deleted === 1 || editedAt !== UNTOUCHED_DELETED || mine.edited_at <= editedAt;
+    return mine.deleted === 1 ? mine.edited_at === UNTOUCHED_DELETED && editedAt > UNTOUCHED_DELETED : mine.edited_at <= editedAt;
   }
 
   /** 控えを届いた記録に合わせ、取り込みでトリガーが付けた「まだ送っていない」の印を外す。 */
@@ -110,6 +112,8 @@ export function createSync(db: Db) {
     for (const column of columns) values.push(column !== 'bean_id' ? data[column] : data.bean === null ? null : await rowOf(data.bean as string));
     const row = await rowOf(uid);
     if (row === null) {
+      // 触れずに消した最初のプリセットが、ほかの端末で直した内容で戻るときは、消した印を外す
+      await db.run('DELETE FROM sync_records WHERE uid = ?', [uid]);
       const { lastInsertId } = await db.run(`INSERT INTO ${kind} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values);
       await db.run('UPDATE sync_records SET uid = ? WHERE kind = ? AND row_id = ?', [uid, kind, lastInsertId]);
     } else await db.run(`UPDATE ${kind} SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`, [...values, row]);
@@ -196,6 +200,21 @@ export function createSync(db: Db) {
   }
 
   /**
+   * 初めて届いた記録 news を取り込む前に、触れていない最初のプリセットを取り除く。すでに記録のあるアカウントへ、使わないものを足さないためである。
+   * この端末に豆か抽出があるか、もうサーバーにあるか、news に最初のプリセット（消したものを含む）があれば、何もしない。
+   * 消したことがほかの端末に届くと、そこで使っている最初のプリセットまで消えるので、控えの行も残さない。
+   */
+  async function dropFirstPreset(news: readonly Change[]): Promise<void> {
+    if (news.some(({ uid }) => uid === FIRST_PRESET_UID)) return;
+    if (!news.some(({ kind, data }) => (kind === 'beans' || kind === 'brews') && data !== null)) return;
+    if ((await db.all('SELECT id FROM beans UNION ALL SELECT id FROM brews LIMIT 1')).length > 0) return;
+    const [untouched] = await db.all<{ row_id: number }>('SELECT row_id FROM sync_records WHERE uid = ? AND edited_at = ? AND deleted = 0 AND on_server = 0', [FIRST_PRESET_UID, UNTOUCHED]);
+    if (!untouched) return;
+    await deletePreset(untouched.row_id);
+    await db.run('DELETE FROM sync_records WHERE uid = ?', [FIRST_PRESET_UID]);
+  }
+
+  /**
    * 端末の全件を送り、サーバーの全件を受け取るところからやり直す。
    * 空の自分の名前は、入れた直後のものと見分けられないので、どの時刻に直したものより古いとみなし、名前のある方を残す。
    */
@@ -221,6 +240,7 @@ export function createSync(db: Db) {
     async absorb(news: readonly Change[]): Promise<void> {
       await inTransaction(db, async () => {
         if ((await readState()).cursor === null) throw new Error('ログインしていません。');
+        await dropFirstPreset(news);
         await restart();
         await apply(news.filter(({ data }) => data !== null));
         await restart();
@@ -262,7 +282,7 @@ export function createSync(db: Db) {
 
     /**
      * サーバーの返事を、1 つのトランザクションで取り込む。送るものも受け取るものもなくなれば true。
-     * 送ったあとに直した記録は、まだ送っていないままにする。待つ間にログアウトしたか、データを消去していれば、返事を捨てて終わる。
+     * 送ったあとに直した記録は、まだ送っていないままにする。待つ間にログアウトしていれば、返事を捨てて終わる。
      */
     async receive(request: SyncRequest, { accepted, cursor, news, links }: SyncResponse): Promise<boolean> {
       // 進まない返事を取り込むと、同じやり取りが終わらない
@@ -272,7 +292,10 @@ export function createSync(db: Db) {
         if ((await readState()).cursor !== request.cursor) return;
         if (accepted) {
           for (const { uid, editedAt } of request.changes) await db.run('UPDATE sync_records SET on_server = 1, sent = (edited_at = ?) WHERE uid = ?', [editedAt, uid]);
-        } else await apply(news);
+        } else {
+          await dropFirstPreset(news);
+          await apply(news);
+        }
         await db.run('UPDATE sync_state SET cursor = ?, provider = ?', [cursor, links.join(',')]);
         finished = (await readState()).unsent === 0;
         if (finished) await db.run('UPDATE sync_state SET synced_at = ?', [Date.now()]);

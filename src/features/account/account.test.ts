@@ -150,7 +150,7 @@ async function launch() {
   stop = account.keepSynced();
   await settle();
 }
-const signedIn = () => app.account.currentAccount() !== null;
+const signedIn = () => Boolean(app.account.currentAccount());
 const beans = async () => (await app.db.listBeans()).map(({ name }) => name).sort();
 
 let errors: jest.SpyInstance;
@@ -418,13 +418,14 @@ describe('ログアウトとアカウントの削除', () => {
     expect(signedIn()).toBe(false);
   });
 
-  it('すべてのデータを消去してログアウトしても、サーバーの記録は残り、ログインし直すと戻る', async () => {
+  it('ログアウトしてアプリを入れ直しても、サーバーの記録は残り、ログインし直すと戻る', async () => {
     await app.db.createBean(bean('ケニア'));
     await app.account.signIn('google');
-    await app.db.clearAll();
     await app.account.signOut();
     await settle();
     expect(server.keys.size).toBe(0);
+    phone = await createPhone();
+    await launch();
     expect(await beans()).toEqual([]);
     await app.account.signIn('google');
     expect(await beans()).toEqual(['ケニア']);
@@ -617,17 +618,14 @@ describe('紐付け', () => {
     expect(server.keys.size).toBe(1);
   });
 
-  it.each<[string, () => Promise<void>]>([
-    ['すべてのデータを消去', async () => { await app.db.clearAll(); }],
-    ['ログアウト', () => app.account.signOut()],
-  ])('いまのアカウントへ送り終える前に%sをすると、まとめずに終わり、相手のアカウントの記録は残る', async (_, leave) => {
+  it('いまのアカウントへ送り終える前にログアウトすると、まとめずに終わり、相手のアカウントの記録は残る', async () => {
     server.addBean('ブラジル', 'apple');
     await app.account.signIn('google');
     const { handle } = server;
     let syncs = 0;
     server.handle = async (url, init) => {
       // 3 回目は、相手のアカウントの記録を取り込んだあとの、いまのアカウントとの同期
-      if (url.endsWith('api/sync') && (syncs += 1) === 3) await leave();
+      if (url.endsWith('api/sync') && (syncs += 1) === 3) await app.account.signOut();
       return handle(url, init);
     };
     await expect(app.account.link('apple')).rejects.toThrow();
@@ -750,7 +748,7 @@ describe('鍵とデータベースの食い違い', () => {
     phone.keychain.clear();
     const { length } = server.paths;
     await launch();
-    expect(signedIn()).toBe(false);
+    expect(app.account.currentAccount()).toBeNull();
     expect(await app.db.syncStatus()).toBeNull();
     expect(await beans()).toEqual(['ケニア']);
     expect(server.paths).toHaveLength(length);
@@ -761,7 +759,7 @@ describe('鍵とデータベースの食い違い', () => {
     const { get } = phone.keychain;
     phone.keychain.get = () => { throw new Error('locked'); };
     await launch();
-    expect(signedIn()).toBe(false);
+    expect(app.account.currentAccount()).toBeUndefined();
     phone.keychain.get = get;
     app.activate();
     await settle();
