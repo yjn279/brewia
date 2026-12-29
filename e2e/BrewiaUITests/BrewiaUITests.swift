@@ -2538,6 +2538,39 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("1 投目の累計湯量")), "48 グラム")
     }
 
+    /// 投目の表の行。注いだ投目は「n 投目」、まだの投目は「n 投目の予定」と読む。
+    func pourRow(_ number: Int) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["\(number) 投目", "\(number) 投目の予定"])).firstMatch
+    }
+
+    /// 5 投のプリセットで計測し、最後の投目を注ぎ終えるまで、どの操作のあとも、5 行の位置と大きさが変わらない。
+    func testFivePours() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.fivePours)
+        app.launch()
+        settled(element("5 投目の予定"))
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        let rows = (1...5).map { settled(pourRow($0)) }
+        func assertSteady(_ moment: String, line: UInt = #line) {
+            for (index, row) in rows.enumerated() {
+                assertSameFrame(settled(pourRow(index + 1), line: line), row, "\(moment)、\(index + 1) 投目の行が動かない", line: line)
+            }
+        }
+        for number in 1...5 {
+            if number > 1 {
+                tap("\(number) 投目の注ぎ始め")
+                settled(button("\(number) 投目の注ぎ終わり"))
+                assertSteady("\(number) 投目を注ぎ始めても")
+            }
+            tap("\(number) 投目の注ぎ終わり")
+            settled(button("\(number + 1) 投目の注ぎ始め"))
+            assertSteady("\(number) 投目を注ぎ終えても")
+        }
+    }
+
     /// 計測中は、いちばん新しい投目と、その次の予定の行が、いつも下の帯の上に見える。
     func testManyPlannedPours() throws {
         try launch(Sample.full)

@@ -32,10 +32,10 @@ type NumberCellProps = {
   // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
   error?: string;
   hint?: string;
-  // number は投目の表の数字。target は、その中で離れた所からも読む数字で、行の高さを変えずに大きくする。
-  variant?: 'figure' | 'number' | 'target' | 'clock';
-  // look は投目の表での見せ方。live はいま注いでいる投目で強調色、next は次に注ぐ予定で太く、plan はそのほかの予定で控えめな色。
-  look?: 'live' | 'next' | 'plan';
+  // number は投目の表の数字で、隣の列に掛かっても縮めない。clock は総抽出時間の、時計と同じ大きさの数字。
+  variant?: 'figure' | 'number' | 'clock';
+  // tone は、選んでいない数字の色。強調色は単位にも付く。
+  tone?: 'text' | 'textMuted' | 'accent';
   // delta は、面の右上に出す提案の動き。
   delta?: Delta;
 };
@@ -59,7 +59,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 // 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
-  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', look, delta,
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', tone: restingTone = 'text', delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
@@ -104,11 +104,10 @@ export function NumberCell({
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
-  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
+  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : restingTone;
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const clock = variant === 'clock';
-  const target = variant === 'target';
-  const inTable = target || variant === 'number';
+  const inTable = variant === 'number';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
@@ -125,11 +124,11 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.sm,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: clock ? theme.space.none : theme.space.sm,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
           paddingLeft: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : theme.space.lg,
-          paddingRight: clock ? theme.size.clockInset : target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.lg,
+          paddingRight: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : theme.space.lg,
         }}
       >
         {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
@@ -154,11 +153,11 @@ export function NumberCell({
               style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
             />
           ) : (
-            <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
+            <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock} style={inTable && { flexShrink: 0 }}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && value !== null && <AppText variant="caption" tone={look === 'live' ? 'accent' : mutedTone}>{unit}</AppText>}
+          {unit !== undefined && value !== null && <AppText variant="caption" tone={restingTone === 'accent' ? 'accent' : mutedTone} style={inTable && { flexShrink: 0 }}>{unit}</AppText>}
         </View>
       </SurfacePressable>
       <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.lg }}>
