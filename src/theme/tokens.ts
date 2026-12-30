@@ -12,7 +12,7 @@ const lightColors = {
   // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
   glass: '#FFFFFF80',
   text: '#22150D',
-  // textMuted は名前と単位。
+  // textMuted は名前と単位と、選んでいないタブ。
   textMuted: '#716156',
   primary: '#5A341D',
   onPrimary: '#FFFFFF',
@@ -25,8 +25,6 @@ const lightColors = {
   accentFaint: '#D3B9A4',
   disabledSurface: '#EEE7DF',
   disabledText: '#716156',
-  // tab は選んでいないタブ。
-  tab: '#716156',
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#D5C8BC',
   tickMajor: '#8D7B6D',
@@ -61,7 +59,6 @@ const darkColors: ThemeColors = {
   accentFaint: '#654632',
   disabledSurface: '#261D17',
   disabledText: '#A8978A',
-  tab: '#B5A498',
   tick: '#55463B',
   tickMajor: '#9A897B',
   faint: '#453830',
@@ -256,7 +253,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; shadows: typeof lightShadows; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, shadows: lightShadows, scheme: 'light' },

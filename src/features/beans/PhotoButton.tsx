@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActionSheetIOS, Keyboard, Linking, View } from 'react-native';
 import { Icon, IconButton, Spinner } from '@/components';
-import { Glass } from '@/components/Glass';
+import { IconFace } from '@/components/Icon';
 import { failed, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { finishTip } from '@/components/tips';
@@ -63,7 +63,7 @@ export function PhotoButton({ form }: { form: ReturnType<typeof useBeanForm> }) 
   if (reading) {
     return (
       <View style={{ width: theme.size.touch, height: theme.size.touch }}>
-        <Glass height={theme.size.touch} color={theme.colors.surface} shadow={theme.shadows.surface} disabled style={{ justifyContent: 'center' }}><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></Glass>
+        <IconFace disabled><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></IconFace>
       </View>
     );
   }

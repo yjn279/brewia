@@ -294,7 +294,7 @@ function TastingNotes({ tasting }: { tasting: Tasting }) {
     <View style={{ gap: theme.space.sm }}>
       {answered && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: answered }}
-          style={{ paddingHorizontal: theme.space.lg, gap: theme.space.hair }}>
+          style={{ paddingHorizontal: theme.space.face, gap: theme.space.hair }}>
           <AppText variant="caption" tone="textMuted">{label}</AppText>
           <AppText>{answered}</AppText>
         </View>

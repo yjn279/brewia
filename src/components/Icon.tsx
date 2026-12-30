@@ -43,6 +43,17 @@ function CoffeeBean({ color, size }: { color: string; size: number }) {
   );
 }
 
+// アイコンだけのボタンの面。上端の行では丸い面で、ほかの場所では面を持たない。
+export function IconFace({ disabled, children }: { disabled?: boolean; children: ReactNode }) {
+  const { colors, shadows, size } = useTheme();
+  const floating = useContext(GlassContext) !== null;
+  return (
+    <Glass height={size.touch} color={floating ? colors.surface : undefined} shadow={floating ? shadows.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      {children}
+    </Glass>
+  );
+}
+
 type IconButtonProps = {
   icon: IconName;
   label: string;
@@ -59,7 +70,6 @@ type IconButtonProps = {
 // アイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。上端の行では、ガラスの丸い面に載せ、押したときの反応は iOS の標準に任せる。ほかの場所では面を持たない。
 export function IconButton({ icon, label, onPress, disabled = false, busy = false, value, inRow = false }: IconButtonProps) {
   const theme = useTheme();
-  const floating = useContext(GlassContext) !== null;
   const glass = useGlass();
   return (
     <Pressable
@@ -75,9 +85,9 @@ export function IconButton({ icon, label, onPress, disabled = false, busy = fals
         opacity: pressed && !glass ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Glass height={theme.size.touch} color={floating ? theme.colors.surface : undefined} shadow={floating ? theme.shadows.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <IconFace disabled={disabled}>
         <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
-      </Glass>
+      </IconFace>
     </Pressable>
   );
 }
