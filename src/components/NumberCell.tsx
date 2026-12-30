@@ -130,9 +130,10 @@ export function NumberCell({
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
+        // iOS では文字の 1 行ごとの高さが 1 画素ずつ切り上がる。narrow の 3 行は、下の余白を足さずに、標準の文字で minHeight に収める。
         style={{
           flexGrow: 1, justifyContent: narrow ? 'flex-start' : 'center',
-          paddingTop: clock ? theme.space.none : narrow ? theme.space.xs : theme.space.sm, paddingBottom: clock ? theme.space.none : narrow ? theme.space.hair : theme.space.sm,
+          paddingTop: clock ? theme.space.none : narrow ? theme.space.xs : theme.space.sm, paddingBottom: clock || narrow ? theme.space.none : theme.space.sm,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
           paddingLeft: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : narrow ? theme.space.sm : theme.space.lg,
