@@ -81,6 +81,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
 
 // 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量の面を出し、ほかは薄れて入れ替わる。
 // 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
+// 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
 function Measure({ state, footerTip, bottom, tip }: {
   state: Exclude<TimerState, FinishedState>; footerTip: number; bottom: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null>;
@@ -103,6 +104,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   const suggestion = ready && timerSuggestion(ready);
   const spoken = flying ? '' : suggestion?.spoken ?? '';
   const starter = ready && firstCup(ready);
+  const untasted = ready !== null && previousTaste(ready.brews, ready.bean?.id ?? null) === null;
   const planText = flying ? '' : suggestion?.planText ?? '';
   return (
     <View style={{ flexGrow: 1 }}>
@@ -135,9 +137,13 @@ function Measure({ state, footerTip, bottom, tip }: {
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
                   <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
                 </View>
-              ) : planText !== '' && (
+              ) : planText !== '' ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
                   <AppText variant="label" tone="accent" style={{ textAlign: 'center' }}>{planText}</AppText>
+                </View>
+              ) : untasted && (
+                <View style={{ paddingTop: theme.space.gap }}>
+                  <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>前回の味わいを入力すると、次の一杯を提案します</AppText>
                 </View>
               )}
             </Fold>
