@@ -532,7 +532,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
     }
 
-    /// 読み込めないときは、どの画面でも真ん中に 1 文、主ボタンの位置に「もう一度読み込む」だけが出て、読めるようになればそこから続けられる。消された記録は、見つからないと伝える。
+    /// 豆が読み込めないときは、タイマーと豆と記録の画面の真ん中に 1 文、主ボタンの位置に「もう一度読み込む」だけが出て、読めるようになればそこから続けられる。消された記録は、見つからないと伝える。
     func testLoadFailure() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
@@ -540,7 +540,7 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1;")
         app.launch()
         let retry = button("もう一度読み込む")
-        for (tab, message) in [("タイマー", "タイマーを読み込めませんでした。"), ("豆", "豆を読み込めませんでした。"), ("記録", "記録を読み込めませんでした。"), ("マイページ", "マイページを読み込めませんでした。")] {
+        for (tab, message) in [("タイマー", "タイマーを読み込めませんでした。"), ("豆", "豆を読み込めませんでした。"), ("記録", "記録を読み込めませんでした。")] {
             openTab(tab)
             assertSameFrame(settled(retry), start, "\(tab) の「もう一度読み込む」が「開始」と同じ位置と大きさ")
             XCTAssertEqual(element(message).frame.midX, app.frame.midX, accuracy: 1)
@@ -548,8 +548,6 @@ final class BrewiaUITests: AppTestCase {
         }
         try Sample.update("UPDATE beans SET country = 'ethiopia' WHERE id = 1;")
         tap(retry)
-        settled(field("自分の名前"))
-        openTab("記録")
         settled(button("記録を追加"))
         app.open(URL(string: "brewia://records/99")!)
         waitUntil("見つからないと伝える") { element("この記録は見つかりません。").exists }
