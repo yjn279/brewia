@@ -133,9 +133,10 @@ class AppTestCase: XCTestCase {
     }
 
     /// 本文を、要素の全体が押せるところまで送る。要素が画面の上半分にあれば上へ、そうでなければ下へ送る。
+    /// 画面の外の文字の欄は、位置が空になって上下が分からないので、上にある欄は above で伝える。
     /// 本文が送られている途中で判定しないよう、要素の位置が止まるのを待ってから見る。
     /// 上端が上端の行（画面の高さの 13% ほど）に隠れている要素は、真ん中が押せても全体は見えないので、上へ送る。上端の行のない画面の先頭の要素は、送っても動かないので、そこで終える。
-    func reveal(_ element: XCUIElement) {
+    func reveal(_ element: XCUIElement, above: Bool = false) {
         var last = CGRect.null
         for _ in 0..<20 {
             var frame = CGRect.null
@@ -145,7 +146,7 @@ class AppTestCase: XCTestCase {
             }
             if element.isHittable && (frame.minY >= app.frame.height * 0.13 || frame == last) { return }
             last = frame
-            scroll(element.exists && element.frame.midY < app.frame.midY ? -app.frame.height * 0.4 : app.frame.height * 0.4)
+            scroll(above || element.exists && element.frame.midY < app.frame.midY ? -app.frame.height * 0.4 : app.frame.height * 0.4)
         }
     }
 

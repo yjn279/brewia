@@ -26,7 +26,8 @@ final class BrewiaUITests: AppTestCase {
     /// マイページを開き、先頭の名前の欄が見えるところまで送る。
     func openMyPage(file: StaticString = #filePath, line: UInt = #line) {
         openTab("マイページ", file: file, line: line)
-        reveal(field("自分の名前"))
+        // 欄はページの先頭にあり、前に下まで送った位置が残っていれば、上にある。
+        reveal(field("自分の名前"), above: true)
         settled(field("自分の名前"), file: file, line: line)
     }
 
