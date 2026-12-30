@@ -309,6 +309,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("前回の味わいの印が出る") { element("前回の味わい").exists }
         XCTAssertFalse(button("前回の味わい").exists, "前回の味わいの印は、押すと豆を選ぶ面の一部")
         XCTAssertEqual(value(element("前回の味わい")), "未記録")
+        XCTAssertTrue(element("前回の味わいを入力すると、次の一杯を提案します").exists)
         openTab("記録")
         settled(records.firstMatch)
         XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
@@ -851,7 +852,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "新しい豆" }
         XCTAssertEqual(value(button("湯量")), "250 グラム", "初めての豆は、直近の抽出の条件になる")
-        XCTAssertFalse(element("次の一杯").exists)
+        XCTAssertFalse(element("次の一杯").exists || element("前回の味わいを入力すると、次の一杯を提案します").exists)
         tap("使う豆")
         settled(button("豆を追加"))
         XCTAssertTrue(button("新しい豆").isSelected, "登録した豆が一覧で選ばれている")
@@ -1510,51 +1511,43 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 提案は、変わる項目の面の右上に、いまの値から見た向きと変わったあとの値を出す。値が提案と同じか未入力なら出さない。
-    /// 反映できる項目がすべて提案と同じなら、反映のボタンを出さない。反映すると値がその値になって、反映のボタンと値の予告が消える。
+    /// 値が提案と同じなら、反映のボタンを出さない。反映すると値がその値になって、反映のボタンと値の予告が消える。
     func testTimerSuggestion() throws {
-        try launch(Sample.full)
+        try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")
         let start = settled(button("開始"))
-        for (label, after) in [("挽き目", "17 クリック に下げる"), ("湯温", "91 ℃ に下げる")] {
-            let mark = element("\(label)の提案")
-            XCTAssertEqual(value(mark), after, label)
-            let cell = settled(button(label))
-            XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "\(label) の面の右上に出る")
+        let mark = element("挽き目の提案"), cell = settled(button("挽き目"))
+        XCTAssertEqual(value(mark), "17 クリック に下げる")
+        XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "挽き目の面の右上に出る")
+        for label in ["豆量", "湯量", "湯温"] {
+            XCTAssertFalse(element("\(label)の提案").exists, "変えるのは 1 か所だけ")
         }
-        XCTAssertFalse(element("豆量の提案").exists)
-        XCTAssertFalse(element("湯量の提案").exists)
         let last = element("前回の味わい"), bean = button("使う豆").frame
-        XCTAssertEqual(value(last), "酸味")
+        XCTAssertEqual(value(last), "薄い、酸味")
         XCTAssertTrue(bean.contains(last.frame) && last.frame.minX > bean.midX, "使う豆の面の右端に、前回の味わいの印が出る")
-        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 91 ℃ に下げる、前回は酸っぱかった")
-        turn("湯温", by: -3)
-        waitUntil("湯温 89 では上げる向き") { value(element("湯温の提案")) == "91 ℃ に上げる" }
-        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、湯温を 91 ℃ に上げる、前回は酸っぱかった")
-        turn("湯温", by: 2)
-        waitUntil("湯温の提案だけが消え、挽き目の提案と反映のボタンは残る") {
-            !element("湯温の提案").exists && element("挽き目の提案").exists && button("提案を反映").exists
-        }
-        clear("湯温")
-        XCTAssertFalse(element("湯温の提案").exists, "未入力の項目には出さない")
-        turn("挽き目", by: -1)
-        waitUntil("挽き目の提案と反映のボタンが消える") { !element("挽き目の提案").exists && !button("提案を反映").exists }
-        assertSameFrame(button("開始").frame, start, "提案が消えても「開始」の位置と大きさが変わらない")
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、前回は薄くて酸っぱかった")
+        turn("挽き目", by: -2)
+        waitUntil("挽き目 16 では上げる向き") { value(mark) == "17 クリック に上げる" }
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に上げる、前回は薄くて酸っぱかった")
         turn("挽き目", by: 1)
-        // 未入力の湯温は、選んだときに始まりの値（90 ℃）になる。
-        select("湯温")
-        waitUntil("提案と反映のボタンが戻る") { value(element("挽き目の提案")) == "17 クリック に下げる" && value(element("湯温の提案")) == "91 ℃ に上げる" && button("提案を反映").exists }
+        waitUntil("挽き目の提案と反映のボタンが消える") { !mark.exists && !button("提案を反映").exists }
+        assertSameFrame(button("開始").frame, start, "提案が消えても「開始」の位置と大きさが変わらない")
+        clear("挽き目")
+        XCTAssertFalse(mark.exists, "未入力の項目には出さない")
+        // 未入力の挽き目は、選んだときに始まりの値（20 クリック）になる。
+        select("挽き目")
+        waitUntil("提案と反映のボタンが戻る") { value(mark) == "17 クリック に下げる" && button("提案を反映").exists }
         tap(button("提案を反映"))
-        waitUntil("挽き目と湯温が提案の値で、ダイヤルと反映のボタンと値の予告が消える") {
-            value(button("挽き目")) == "17 クリック" && value(button("湯温")) == "91 度" && !dial("湯温").exists
-                && !button("提案を反映").exists && !element("挽き目の提案").exists && !element("湯温の提案").exists
+        waitUntil("挽き目が提案の値で、ダイヤルと反映のボタンと値の予告が消える") {
+            value(button("挽き目")) == "17 クリック" && !dial("挽き目").exists && !button("提案を反映").exists && !mark.exists
         }
-        XCTAssertEqual(value(last), "酸味", "前回の味わいの印は、豆の面に残る")
+        XCTAssertEqual(value(last), "薄い、酸味", "前回の味わいの印は、豆の面に残る")
         tap(x: last.frame.midX, y: last.frame.midY)
         waitUntil("印の上を押しても、豆の一覧が開く") { button("なし").isHittable }
     }
 
     /// 「反映」で変わるのは、矢印と値を出している項目だけ。手で書き換えた、矢印のない項目はそのまま残る。
     func testApplyKeepsOtherConditions() throws {
-        try launch(Sample.full)
+        try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")
         turn("豆量", by: 2)
         turn("湯量", by: -1)
         clear("湯温")
@@ -2141,7 +2134,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"), file: file, line: line)
     }
 
-    /// 記録から登録して選ぶと、条件と投目の予定が入り、予定を見ながら 3 投して終えると、累計湯量が入っている。
+    /// 記録から登録して選ぶと、条件と投目の予定が入り、その条件から提案し直す。予定を見ながら 3 投して終えると、累計湯量が入っている。
     /// プリセットの面は使う豆の面のすぐ下に出て、「開始」を押しても、時計・豆・プリセット・条件の位置が変わらない。抽出の確定では出さない。
     /// 次の一杯でも選ばれたままで、予定は「反映」の下に続き、反映すると上に詰まる。
     func testBrewWithPreset() throws {
@@ -2175,7 +2168,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "いつもの、コロンビア", "登録したときの豆の生産国も出る")
         XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"))
         XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["20 グラム", "320 グラム", "20 クリック", "90 度"])
-        XCTAssertFalse(button("提案を反映").exists || element("次の一杯").exists, "出ていた提案は消える")
+        XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、前回は酸っぱかった", "プリセットの条件から提案し直す")
+        tap(button("提案を反映"))
+        waitUntil("挽き目が提案の値になる") { value(button("挽き目")) == "17 クリック" && !button("提案を反映").exists }
         let plan = ["0:00 から 0:20、累計 50 g", "0:40 から 0:55、累計 120 g", "1:25 から 1:40、累計 200 g"]
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
         // 湯量を変えると同じ割合で変わり、戻すと元に戻る。
@@ -2231,49 +2226,35 @@ final class BrewiaUITests: AppTestCase {
         assertSameFrame(settled(element("1 投目の予定")), row, "予定も「反映」の下に戻る")
         tap(button("提案を反映"))
         waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 12)) < 1 }
-        XCTAssertEqual(value(button("挽き目")), "19 クリック")
+        XCTAssertEqual(value(button("挽き目")), "15 クリック")
         choosePreset(nil)
         XCTAssertFalse(element("1 投目の予定").exists)
-        XCTAssertEqual(value(button("挽き目")), "20 クリック", "外すと、豆の前回の条件に戻る")
+        XCTAssertEqual(value(button("挽き目")), "17 クリック", "外すと、豆の前回の条件に戻る")
     }
 
-    /// 5 投のプリセットで淹れて苦ければ、挽き目と注ぎ終わりを一緒に提案する。湯量を手で変えると予定も合わせ、未入力なら何も反映しない。
+    /// プリセットを選ばず、挽き目と湯温が未入力の前回を 5 投で淹れて苦ければ、注ぎ終わりを早める提案をする。反映するまで予定は出ず、湯量を手で変えると予定も合わせ、未入力なら何も反映しない。
     /// 反映した予定は、注いでいる間も、アプリを開き直したあとも続き、注ぎ終えた投目には予定の累計湯量が入る。
     func testPourSuggestion() throws {
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
-        try Sample.update(Sample.fivePours)
+        try Sample.update(Sample.fivePoured + Sample.rated(strength: 0, bias: 1))
         app.launch()
-        choosePreset("5 投")
-        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["15 グラム", "250 グラム", "20 クリック", "92 度"])
-        let last = element("5 投目の予定")
-        XCTAssertEqual(value(last), "3:00 から 3:20、累計 250 g")
-        tap("開始")
-        tap("終了して保存")
-        tap("確定")
-        settled(button("抽出に戻る"))
-        reveal(button("苦味"))
-        tap(button("苦味"))
-        tap("確定")
-
         settled(button("提案を反映"))
-        let suggested = "挽き目を 21 クリック に上げる、注ぎ終わりを 3 分 40 秒 に遅らせます、前回は苦かった"
+        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["15 グラム", "250 グラム", "未設定", "未設定"])
+        let suggested = "注ぎ終わりを 3 分 10 秒 に早めます、前回は苦かった"
         XCTAssertEqual(value(element("次の一杯")), suggested)
-        XCTAssertEqual(value(last), "3:00 から 3:20、累計 250 g", "反映するまで、予定は変わらない")
+        XCTAssertFalse(element("1 投目の予定").exists, "反映するまで、予定は出ない")
         clear("湯量")
-        waitUntil("湯量が未入力なら、予定も作れないので、一部だけの提案も出さない") {
-            !button("提案を反映").exists && !element("挽き目の提案").exists && !element("次の一杯").exists
-        }
+        waitUntil("湯量が未入力なら、予定も作れないので、提案を出さない") { !button("提案を反映").exists && !element("次の一杯").exists }
         // 未入力の湯量は、選んだときに始まりの値（250 g）になる。
         turn("湯量", by: -2)
         tap(x: app.frame.midX, y: app.frame.height * 0.2)
         settled(button("提案を反映"))
         XCTAssertEqual(value(element("次の一杯")), suggested)
         tap(button("提案を反映"))
-        waitUntil("挽き目と予定が、予告どおりに変わる") {
-            value(button("挽き目")) == "21 クリック" && value(last) == "3:20 から 3:40、累計 240 g" && !button("提案を反映").exists
-        }
+        let last = element("5 投目の予定")
+        waitUntil("予定が、予告どおりに出る") { value(last) == "2:50 から 3:10、累計 240 g" && !button("提案を反映").exists }
         XCTAssertEqual(value(button("湯量")), "240 グラム", "手で変えた湯量は残る")
 
         tap("開始")
@@ -2282,9 +2263,9 @@ final class BrewiaUITests: AppTestCase {
         app.terminate()
         app.launch()
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 48 グラムまで", "開き直しても、予定が続く")
-        XCTAssertEqual(value(last), "3:20 から 3:40、累計 240 g")
+        XCTAssertEqual(value(last), "2:50 から 3:10、累計 240 g")
         tap("1 投目の注ぎ終わり")
-        XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "50 秒、累計 96 グラムまで")
+        XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "45 秒、累計 96 グラムまで")
         XCTAssertTrue(value(element("1 投目")).hasSuffix("、累計 48 g"), "注ぎ終えたら予定を実績に置き換える")
         tap("終了して保存")
         settled(button("確定"))
@@ -2587,7 +2568,7 @@ final class BrewiaUITests: AppTestCase {
     /// 吹き出しの印と文。
     let tips = [
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
-        "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので調整します", "record": "タップするとあとから直せます",
+        "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので試します", "record": "タップするとあとから直せます",
         "people": "ゲストにも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
         "addRecord": "タイマーなしの一杯も記録できます", "savePreset": "この淹れ方をプリセットに残せます", "preset": "登録した淹れ方を選べます", "filter": "絞り込みと並べ替えができます",
     ]
@@ -3048,12 +3029,12 @@ final class BrewiaUITests: AppTestCase {
                 Thread.sleep(forTimeInterval: 1)
                 shot("suggestion-\(name)-\(look)")
             }
-            /// 見本の前回の味わいを変え、5 投のプリセットを選んだ用意にする。
-            func prepare(strength: Int, bias: Int) throws {
+            /// 見本の前回を、挽き目と湯温が未入力の 5 投の実績にして、味わいを変えた用意にする。sql で、さらに書き換える。
+            func prepare(strength: Int, bias: Int, _ sql: String = "") throws {
                 try launch(Sample.full)
                 settled(button("開始"))
                 app.terminate()
-                try Sample.update(Sample.fivePours + Sample.rated(strength: strength, bias: bias))
+                try Sample.update(Sample.fivePoured + Sample.rated(strength: strength, bias: bias) + sql)
                 app.launch()
                 settled(button("開始"))
             }
@@ -3062,7 +3043,8 @@ final class BrewiaUITests: AppTestCase {
             capture("first-used", showing: button("湯温"))
             try launch(Sample.full)
             capture("conditions", showing: button("提案を反映"))
-            try prepare(strength: -1, bias: 1)
+            // 二人とも濃くて酸っぱく、最後の 20 g だけを 6:00 まで待って注いでいれば、投の湯を移す。
+            try prepare(strength: 1, bias: -1, #"UPDATE tastes SET bias = -1 WHERE brew_id = 1; UPDATE brews SET pours = '[{"start":0,"end":30,"water":60},{"start":60,"end":90,"water":230},{"start":330,"end":360,"water":250}]' WHERE id = 1;"#)
             capture("share", showing: button("提案を反映"))
             try prepare(strength: 0, bias: 1)
             capture("pours", showing: button("提案を反映"))
