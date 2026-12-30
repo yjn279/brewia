@@ -1,10 +1,10 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Brew, BrewConditions, Preset, Taste } from '@/domain/types';
 import { brewsOfBean, defaultConditions } from './defaults';
-import { dialSpecs, dialStarts, POUR_WATER_STEP, type dialText } from './dial';
+import { dialSpecs, POUR_WATER_STEP, type dialText } from './dial';
 import { knownPours, planPours, scalePours, type KnownPour } from './plan';
 import { POUR_STEP_SEC, type PourField } from './pours';
-import { BASE_BEAN_WEIGHT, learn, recipeDifference, type Recipe } from './suggestModel';
+import { filled, learn, recipeDifference, type FullRecipe } from './suggestModel';
 
 /** 次の一杯の提案。変えるのは、条件の move か、注ぎ方の pour の 1 か所だけ。どちらもなければ、同じ条件を続ける。 */
 export type Suggestion = {
@@ -53,9 +53,6 @@ export function describePour({ field, index, up }: PourChange, plan: readonly Kn
   }
   return `${field === 'end' ? '注ぎ終わり' : name}を ${time(dialSpecs.pourTime, plan[index][field])} に${up ? '遅らせます' : '早めます'}`;
 }
-
-/** 値がすべて決まっている淹れ方。注ぎ方だけは、分からなければ null。 */
-type FullRecipe = Recipe & Record<keyof BrewConditions, number>;
 
 /** 動かすところ。effort は動かす手間 λ で、先に試したいところほど小さい。turn は s 目盛り動かした淹れ方。変えるのは、条件の field か、注ぎ方の pour。 */
 type Lever = { effort: number; turn: (s: number) => FullRecipe } & ({ field: keyof BrewConditions } | { pour: Omit<PourChange, 'up'> })
@@ -157,11 +154,7 @@ export function suggestNext(
   const conditions = origin ?? defaultConditions(brews, beanId);
   const { waterWeight } = conditions;
   const pours = knownPours(origin && preset ? planPours(preset.pours, preset.waterWeight, waterWeight) : latest.pours, waterWeight);
-  // 未入力の数字は、始まりの値から動かすとみなす。豆量だけは、湯を数えるときにみなす量にそろえる。
-  const start = {
-    beanWeight: conditions.beanWeight ?? BASE_BEAN_WEIGHT, waterWeight: waterWeight ?? dialStarts.waterWeight,
-    grind: conditions.grind ?? dialStarts.grind, waterTemp: conditions.waterTemp ?? dialStarts.waterTemp, pours,
-  };
+  const start = filled({ ...conditions, pours });
   const predict = learn(history);
   // 前回から出発点までの差。比べられない項目は、前回と同じとみなす。
   const shift = recipeDifference(history[history.length - 1], { ...conditions, pours }).map((x) => x || 0);

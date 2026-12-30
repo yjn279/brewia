@@ -1,4 +1,5 @@
 import type { BrewConditions, PersonTaste } from '@/domain/types';
+import { dialStarts } from './dial';
 import type { KnownPour } from './plan';
 
 /*
@@ -21,6 +22,16 @@ import type { KnownPour } from './plan';
 /** 淹れ方。pours は、注ぎ方が分からなければ null。 */
 export type Recipe = BrewConditions & { pours: KnownPour[] | null }
 export type Sample = Recipe & { tastes: readonly PersonTaste[] }
+/** 値がすべて決まっている淹れ方。注ぎ方だけは、分からなければ null。 */
+export type FullRecipe = Recipe & Record<keyof BrewConditions, number>
+
+/** 未入力の数字を、始まりの値とみなした淹れ方。 */
+export function filled({ beanWeight, waterWeight, grind, waterTemp, pours }: Recipe): FullRecipe {
+  return {
+    beanWeight: beanWeight ?? dialStarts.beanWeight, waterWeight: waterWeight ?? dialStarts.waterWeight,
+    grind: grind ?? dialStarts.grind, waterTemp: waterTemp ?? dialStarts.waterTemp, pours,
+  };
+}
 
 /**
  * θ の項目ごとの、初めの平均（濃さ strength、酸味から苦味 bias）、初めの分散 variance、一杯ごとに残す割合 keep（残りは初めの状態へ戻る）。
@@ -40,12 +51,6 @@ const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d
 /** ε の分散。 */
 const NOISE = 1 / 3;
 
-/** 湯を数えるときの、もとにする豆量（g）。豆量が分からない一杯は、この量とみなす。 */
-export const BASE_BEAN_WEIGHT = 18;
-
-/** 湯（g）を、豆 18 g あたりに直す。豆と湯の比が同じなら、味も同じとみなすため。 */
-const perBeans = (water: number | null, { beanWeight }: Recipe) => water && water * BASE_BEAN_WEIGHT / (beanWeight ?? BASE_BEAN_WEIGHT);
-
 /** 後半に注いだ湯（g）。最後の注ぎ終わりを 1 とした、各投の真ん中の時点 u の後半らしさ S(u) = 1 / (1 + e^(5 − 10u)) で、湯を前半と後半に分ける。 */
 function lateWater(pours: readonly KnownPour[]): number {
   const seconds = pours[pours.length - 1].end;
@@ -53,28 +58,27 @@ function lateWater(pours: readonly KnownPour[]): number {
     sum + (water - (pours[i - 1]?.water ?? 0)) / (1 + Math.exp(5 - 5 * (start + end) / seconds)), 0);
 }
 
-/** 片方だけが分からない項目の差は NaN。どちらも分からなければ、差はないとみなす。 */
-function gap(from: number | null | undefined, to: number | null | undefined): number {
-  if (from == null && to == null) return 0;
-  return from == null || to == null ? NaN : to - from;
-}
+/** 湯（g）を、豆 18 g あたりに直す。豆と湯の比が同じなら、味も同じとみなすため。 */
+const perBeans = (water: number, { beanWeight }: FullRecipe) => water * 18 / beanWeight;
 
 /**
  * x: 細かい向きの挽き目のクリック、湯温の ℃、注湯時間（最後の注ぎ終わり）の 10 秒、豆 18 g あたりの前半の湯の 10 g、後半の湯の 10 g を単位にした差。
- * 比べられない項目は NaN。片方だけ豆量が分からなければ、湯は比べられない。
+ * もとになる値（湯は豆量と湯量）が片方の淹れ方でだけ分からない項目は、比べられないので NaN。どちらも分からない数字は、同じ始まりの値とみなす。
  * どちらかの注ぎ方が分からなければ、むらなく注いだとみなして、湯量の差を前半と後半に半分ずつ分ける。
  */
-export function recipeDifference(from: Recipe, to: Recipe): number[] {
-  const waterGap = (before: number | null, after: number | null) =>
-    ((from.beanWeight === null) === (to.beanWeight === null) ? gap(perBeans(before, from), perBeans(after, to)) : NaN);
-  const water = waterGap(from.waterWeight, to.waterWeight);
-  const late = from.pours && to.pours ? waterGap(lateWater(from.pours), lateWater(to.pours)) : water / 2;
+export function recipeDifference(before: Recipe, after: Recipe): number[] {
+  const [from, to] = [filled(before), filled(after)];
+  const gap = (difference: number, ...fields: (keyof Recipe)[]) =>
+    (fields.every((field) => (before[field] === null) === (after[field] === null)) ? difference : NaN);
+  const end = (pours: KnownPour[] | null) => pours?.at(-1)?.end ?? 0;
+  const water = perBeans(to.waterWeight, to) - perBeans(from.waterWeight, from);
+  const late = from.pours && to.pours ? perBeans(lateWater(to.pours), to) - perBeans(lateWater(from.pours), from) : water / 2;
   return [
-    gap(to.grind, from.grind),
-    gap(from.waterTemp, to.waterTemp),
-    gap(from.pours?.at(-1)?.end, to.pours?.at(-1)?.end) / 10,
-    (water - late) / 10,
-    late / 10,
+    gap(from.grind - to.grind, 'grind'),
+    gap(to.waterTemp - from.waterTemp, 'waterTemp'),
+    gap((end(to.pours) - end(from.pours)) / 10, 'pours'),
+    gap((water - late) / 10, 'beanWeight', 'waterWeight'),
+    gap(late / 10, 'beanWeight', 'waterWeight'),
   ];
 }
 
