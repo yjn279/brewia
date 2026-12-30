@@ -32,7 +32,7 @@ describe('計測の保存と復旧', () => {
     await repository.updateBrew(saved.id, { ...saved, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: -1 } }] });
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
-    expect(timerSuggestion(state)?.kind).toBe('adjust');
+    expect(timerSuggestion(state)?.applicable).toBe(true);
   });
   it('提案の予定は再開後も残り、実績には押した時刻と予定の累計湯量が入って、そのまま保存できる', async () => {
     const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
@@ -119,7 +119,7 @@ describe('計測の保存と復旧', () => {
     const ready = await nextTimer(repository, finished);
     if (ready.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(ready).toMatchObject({ bean: other, conditions: { waterTemp: 88 } });
-    expect(timerSuggestion(ready)?.kind).toBe('adjust');
+    expect(timerSuggestion(ready)?.applicable).toBe(true);
   });
   it('「確定」は、抽出が消されていれば保存せずに失敗する', async () => {
     await repository.saveTimerSession(session);

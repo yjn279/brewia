@@ -6,28 +6,19 @@ import { knownPours, planPours, scalePours, type KnownPour } from './plan';
 import { POUR_STEP_SEC, type PourField } from './pours';
 import { learn, recipeDifference, type Recipe } from './suggestModel';
 
+/** 次の一杯の提案。変えるのは、条件の move か、注ぎ方の pour の 1 か所だけ。どちらもなければ、同じ条件を続ける。 */
 export type Suggestion = {
-  /** adjust: 1 か所だけ変える案 / keep: この条件を続ける */
-  kind: 'adjust' | 'keep'
-  /** 反映後の抽出条件。keep のときは出発点と同じ。 */
-  conditions: BrewConditions
-  /** 変えること。keep のときは「この条件を続ける」 */
-  change: SuggestedChange
-  /** 注ぎ方や総湯量を変えた場合の次回用の予定。プリセットを選んでいれば付けない。 */
-  plan?: KnownPour[]
-}
-
-type SuggestedChange = {
-  /** 変える内容（読み上げに使う日本語） */
+  /** 変えること。同じ条件を続けるなら「この条件を続けます」 */
   text: string
-  /** その根拠（読み上げに使う日本語） */
+  /** その根拠。「前回は酸っぱかった」 */
   basis: string
-  /** conditions に反映されているか。false は利用者が手元で変える内容 */
-  applied: boolean
-  /** 画面が条件の数字の近くに描く、動く項目 */
-  moves: SuggestedMove[]
-  /** 注ぎ方の変更。条件の変更なら付けない。 */
+  /** 反映後の抽出条件。未入力の項目は、変えるときも未入力のままで、利用者が手元で変える。 */
+  conditions: BrewConditions
+  /** 動かす条件と、動かす量（g・クリック・℃）。 */
+  move?: { field: keyof BrewConditions; delta: number }
   pour?: PourChange
+  /** 注ぎ方か湯量を変えたあとの予定。プリセットを選んでいれば付けない。 */
+  plan?: KnownPour[]
 }
 
 /**
@@ -36,20 +27,6 @@ type SuggestedChange = {
  */
 type PourChange = { field: PourField; index: number; up: boolean }
 
-/** 条件のうち、提案が動かす項目 */
-type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
-
-/**
- * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
- * amount は動く量（g・クリック・℃）、applied は conditions に反映されているか。
- */
-type SuggestedMove = {
-  field: MoveField
-  direction: 'up' | 'down'
-  amount: number
-  applied: boolean
-}
-
 /** 前回の味わいの、「前回は」に続く言い表し。両方外れていれば「濃くて酸っぱかった」のようにつなぐ。 */
 export function pastTaste({ strength, bias }: Taste): string {
   const thick = strength === 0 ? '' : strength > 0 ? '濃' : '薄';
@@ -57,7 +34,7 @@ export function pastTaste({ strength, bias }: Taste): string {
   return `${thick && `${thick}くて`}${bias < 0 ? '酸っぱかった' : '苦かった'}`;
 }
 
-function describe(field: MoveField, delta: number): string {
+function describe(field: keyof BrewConditions, delta: number): string {
   const amount = Math.abs(delta);
   switch (field) {
     case 'grind': return `挽き目を ${amount} クリック${delta > 0 ? '粗くし' : '細かくし'}`;
@@ -77,10 +54,10 @@ export function describePour({ field, index, up }: PourChange, plan: readonly Kn
 }
 
 /** 値がすべて決まっている淹れ方。注ぎ方だけは、分からなければ null。 */
-type FullRecipe = Recipe & Record<MoveField, number>;
+type FullRecipe = Recipe & Record<keyof BrewConditions, number>;
 
 /** 動かすところ。effort は動かす手間 λ、turn は s 目盛り動かした淹れ方。変えるのは、条件の field か、注ぎ方の pour。 */
-type Lever = { effort: number; turn: (s: number) => FullRecipe } & ({ field: MoveField } | { pour: Omit<PourChange, 'up'> })
+type Lever = { effort: number; turn: (s: number) => FullRecipe } & ({ field: keyof BrewConditions } | { pour: Omit<PourChange, 'up'> })
 
 /** 小数の刻みを足し重ねた誤差を落とす。 */
 const exact = (value: number) => Number(value.toPrecision(12));
@@ -88,7 +65,7 @@ const exact = (value: number) => Number(value.toPrecision(12));
 /** 出発点 start から動かすところ。並びは、価値が同じなら先に選ぶ順。pouring が false なら、注ぎ方は動かさない。 */
 function levers(start: FullRecipe, pouring: boolean): Lever[] {
   // 湯量を変えると、各投の湯も同じ割合で変わる。
-  const dial = (field: MoveField, effort: number, step: number): Lever => ({ field, effort, turn: (s) => {
+  const dial = (field: keyof BrewConditions, effort: number, step: number): Lever => ({ field, effort, turn: (s) => {
     const recipe = { ...start, [field]: exact(start[field] + step * s) };
     return { ...recipe, pours: recipe.pours && scalePours(recipe.pours, recipe.waterWeight) };
   } });
@@ -196,25 +173,22 @@ export function suggestNext(
   // 反映できる変更に良いものがなければ、未入力の数字の変更を、手元で変えることとして示す。
   const best = choose(all.filter(isApplied), start, miss) ?? choose(all.filter((lever) => !isApplied(lever)), start, miss);
   const basis = `前回は${pastTaste(taste)}`;
-  if (!best) return { kind: 'keep', conditions, change: { text: 'この条件を続けます', basis, applied: true, moves: [] } };
+  if (!best) return { text: 'この条件を続けます', basis, conditions };
   const { lever, recipe } = best;
   if ('pour' in lever) {
     // 注ぎ方を変える案は、注ぎ方が分かるときだけ出る。
     const plan = recipe.pours!;
     const { field, index } = lever.pour;
     const pour = { field, index, up: plan[index][field] > start.pours![index][field] };
-    return { kind: 'adjust', conditions, change: { text: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] }, plan };
+    return { text: describePour(pour, plan, spokenDial), basis, conditions, pour, plan };
   }
   const { field } = lever;
-  const applied = isApplied(lever);
   const delta = exact(recipe[field] - start[field]);
+  const applied = isApplied(lever);
   return {
-    kind: 'adjust',
+    text: `${describe(field, delta)}${applied ? 'ます' : 'てください'}`, basis,
     conditions: applied ? { ...conditions, [field]: recipe[field] } : conditions,
-    change: {
-      text: `${describe(field, delta)}${applied ? 'ます' : 'てください'}`, basis, applied,
-      moves: [{ field, direction: delta > 0 ? 'up' : 'down', amount: Math.abs(delta), applied }],
-    },
+    move: { field, delta },
     plan: field === 'waterWeight' && !preset ? recipe.pours ?? undefined : undefined,
   };
 }

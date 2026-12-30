@@ -43,11 +43,13 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
   return previous?.id === brew.id ? tasteOf(previous, SELF_ID) : null;
 }
 
+const isEqual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 // 条件が、選んだ豆の初期値から書き換わっているか。
-const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => JSON.stringify(conditions) !== JSON.stringify(defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
+const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => !isEqual(conditions, defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
 
 // 条件の初期値のもとになる抽出の番号と条件。
-const sourceOf = (brews: Brew[], beanId: number | null) => JSON.stringify([(latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews))?.id, defaultConditions(brews, beanId)]);
+const sourceOf = (brews: Brew[], beanId: number | null) => [(latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews))?.id, defaultConditions(brews, beanId)];
 
 // 条件と、提案の出発点を決めた用意。
 function readyWith({ beans, brews, presets }: TimerData, bean: Bean | null, conditions: BrewConditions, origin?: BrewConditions): ReadyState {
@@ -56,19 +58,19 @@ function readyWith({ beans, brews, presets }: TimerData, bean: Bean | null, cond
   return { status: 'ready', beans, brews, presets, bean, conditions, origin, suggestion };
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
-// 提案の出発点は、もとになる抽出の条件が同じあいだだけ保つ。済んだ提案は、さらに自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と出発点は変わらない。
+// 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
 export function prepareTimer(data: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const { brews, presets } = data;
   const beanId = beanIdOf(bean);
   const preset = selectedPreset(presets);
   const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
-  const unchanged = same !== null && sourceOf(same.brews, beanId) === sourceOf(brews, beanId);
-  const conditions = same && (unchanged || isEdited(same)) ? same.conditions : defaultConditions(brews, beanId, preset);
-  const ready = readyWith(data, bean, conditions, unchanged ? same.origin : undefined);
-  const applied = unchanged && same.suggestion === null && JSON.stringify(previousTaste(same.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
+  const unchanged = same !== null && isEqual(sourceOf(same.brews, beanId), sourceOf(brews, beanId));
+  const kept = same && (unchanged || isEdited(same)) ? same : null;
+  const ready = readyWith(data, bean, kept?.conditions ?? defaultConditions(brews, beanId, preset), kept?.origin);
+  const applied = unchanged && same.suggestion === null && isEqual(previousTaste(same.brews, beanId), previousTaste(brews, beanId));
   if (!applied) return ready;
-  const keepPlan = !preset && JSON.stringify(previousBrew(same)?.pours) === JSON.stringify(previousBrew(ready)?.pours);
+  const keepPlan = !preset && isEqual(previousBrew(same)?.pours, previousBrew(ready)?.pours);
   return { ...ready, suggestion: null, suggestedPours: keepPlan ? same.suggestedPours : undefined };
 }
 
@@ -152,38 +154,38 @@ export function firstCup(state: ReadyState) {
 
 // 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。
 export function timerSuggestion(state: ReadyState) {
-  const suggestion = state.suggestion;
+  const { suggestion } = state;
   if (!suggestion) return null;
+  const { basis, move, pour } = suggestion;
   const deltas: Partial<Record<ConditionField, Delta>> = {};
-  const pending: Partial<BrewConditions> = {};
-  const { text, basis, applied, moves, pour } = suggestion.change;
-  for (const move of moves) {
-    const { field } = move;
-    if (!move.applied) {
-      deltas[field] = { direction: move.direction, amount: move.amount, look: 'manual' };
-      continue;
-    }
-    const current = state.conditions[field];
+  let { conditions } = state;
+  let { text } = suggestion;
+  if (move) {
+    const { field, delta } = move;
+    const current = conditions[field];
     const target = suggestion.conditions[field];
-    if (current === null || target === null || current === target) continue;
-    pending[field] = target;
-    deltas[field] = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
+    if (target === null) {
+      deltas[field] = { direction: delta > 0 ? 'up' : 'down', amount: Math.abs(delta), look: 'manual' };
+    } else if (current === null || current === target) {
+      text = '';
+    } else {
+      const pending: Delta = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
+      const { name, unit } = conditionFields.find((condition) => condition.field === field)!;
+      deltas[field] = pending;
+      conditions = { ...conditions, [field]: target };
+      text = `${name}を ${spokenDelta(pending, unit)}`;
+      const { beanWeight, waterWeight } = conditions;
+      if ((field === 'beanWeight' || field === 'waterWeight') && beanWeight !== null && waterWeight !== null && beanWeight >= waterWeight) return null;
+    }
   }
-  const conditions = { ...state.conditions, ...pending };
-  if ((pending.beanWeight || pending.waterWeight) && conditions.beanWeight !== null && conditions.waterWeight !== null && conditions.beanWeight >= conditions.waterWeight) return null;
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
   // 予定を合わせられないあいだは、提案を出さない。
   if (suggestion.plan && !plan.length) return null;
-  const planText = pour ? describePour(pour, plan, dialText) : '';
-  const shown = conditionFields.flatMap(({ field, name, unit }) => {
-    const delta = deltas[field];
-    return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
-  });
-  if (suggestion.kind === 'keep' || !applied) shown.push(text);
-  if (pour) shown.push(describePour(pour, plan, spokenDial));
-  const spoken = shown.length ? `${shown.join('、')}、${basis}` : '';
-  const applicable = Object.keys(pending).length > 0 || !!planText;
-  return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };
+  if (pour) text = describePour(pour, plan, spokenDial);
+  return {
+    ...suggestion, conditions, deltas, spoken: text && `${text}、${basis}`,
+    planText: pour ? describePour(pour, plan, dialText) : '', applicable: !!pour || conditions !== state.conditions,
+  };
 }
 
 // 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。
