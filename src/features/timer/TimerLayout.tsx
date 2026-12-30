@@ -28,10 +28,10 @@ type TimerParts = {
 
 const TimerContext = createContext<TimerParts | null>(null);
 
-// タイマーのタブの 2 つの画面（用意・計測中・抽出の確定と、味わい）が使う、共通の状態。
+// タイマーの 2 つの画面（用意・計測中・抽出の確定と、味わい）が使う、共通の状態。
 export function useTimerParts() {
   const parts = useContext(TimerContext);
-  if (!parts) throw new Error('タイマーの画面はタイマーのタブの中に置いてください。');
+  if (!parts) throw new Error('タイマーの画面は TimerLayout の中に置いてください。');
   return parts;
 }
 
@@ -41,8 +41,8 @@ const NO_BREW: Brew = {
 };
 const NO_PEOPLE: Person[] = [];
 
-// タイマーのタブ。用意・計測中・抽出の確定の画面の上に、味わいの画面が右からすべって入り、右へのスワイプで戻る。
-// 状態と、終了した抽出の内容（豆・総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、別のタブへ移っても残る。味わいの画面は、終了した抽出があるあいだだけある。
+// アプリの起点。用意・計測中・抽出の確定の画面の上に、味わいの画面が右からすべって入り、右へのスワイプで戻る。
+// 状態と、終了した抽出の内容（豆・総抽出時間・条件・投目）と味わいの 1 つの下書きはここで持つので、2 つの画面を行き来しても、ほかの画面を上に開いても残る。味わいの画面は、終了した抽出があるあいだだけある。
 // 「確定」で保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。保存した抽出は、以後の比べの基準にする。
 export default function TimerLayout() {
   const timer = useTimer();

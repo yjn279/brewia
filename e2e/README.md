@@ -4,7 +4,7 @@
 
 ```sh
 e2e/run.sh                        # すべて
-e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
+e2e/run.sh testMainButtons testScreens   # 名前を渡したテストだけ
 ```
 
 - リポジトリの `README.md` の「開発手順」にある道具と、CocoaPods が要ります。

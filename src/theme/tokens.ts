@@ -12,7 +12,7 @@ const lightColors = {
   // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
   glass: '#FFFFFF80',
   text: '#22150D',
-  // textMuted は名前と単位と、選んでいないタブ。
+  // textMuted は名前と単位。
   textMuted: '#716156',
   primary: '#5A341D',
   onPrimary: '#FFFFFF',
@@ -98,7 +98,7 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// headerTop は、上の安全な範囲と、上端の行（行のない画面では本文）の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
+// headerTop は、上の安全な範囲と、上端の行の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
 const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
 // surface は面、fill は面の中の塗り、full はボタンと印。
 const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
@@ -143,7 +143,6 @@ const maxFontScale: Record<TypographyName, number> = {
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
 const icons = {
-  timer: 'timer',
   records: 'cup.and.saucer',
   beans: 'coffeeBean',
   pourStart: 'play.fill',
@@ -212,16 +211,16 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件の数字 1 つ・文字と選択の欄・時計の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の行の丸いボタンに数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
+  // condition・field・clock は、条件の数字 1 つ・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, clock: 140, clockInset: 48, row: 66,
+    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, clock: 140, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
-    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },

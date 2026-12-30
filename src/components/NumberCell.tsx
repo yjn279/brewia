@@ -128,8 +128,8 @@ export function NumberCell({
           flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.inset,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
-          paddingLeft: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : theme.space.face,
-          paddingRight: clock ? theme.size.clockInset : target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
+          paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
+          paddingRight: target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
