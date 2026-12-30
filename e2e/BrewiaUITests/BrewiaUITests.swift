@@ -45,6 +45,12 @@ final class BrewiaUITests: AppTestCase {
         waitForKeyboard(false, file: file, line: line)
     }
 
+    /// マイページを先頭まで送ってから、自分の名前に文字を足す。マイページは送った位置のまま戻り、画面の上へ外れた欄は見つからず、reveal では送る向きが決まらないため。
+    func typeOwnName(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<2 { scroll(-app.frame.height * 0.5) }
+        type(text, into: "自分の名前", file: file, line: line)
+    }
+
     /// いちばん手前の面にあるボタン。後ろの画面や面にも同じ名前のボタンがあるとき、押せる方を選ぶ。
     func frontButton(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let named = app.buttons.matching(NSPredicate(format: "label == %@", label))
@@ -2061,7 +2067,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("遥香"))
         XCTAssertFalse(button("はるか").exists)
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
         settled(button("開始"))
         waitForKeyboard(false)
@@ -2330,7 +2336,7 @@ final class BrewiaUITests: AppTestCase {
         addPerson("みか", number: 1)
         reopen()
         waitUntil("開いているマイページに出る") { button("みか").exists }
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         addPerson("さき", number: 2)
         let synced = server.synced
         reopen()
@@ -3864,10 +3870,8 @@ final class BrewiaUITests: AppTestCase {
             tap("キャンセル")
             server.isUp = false
             tap("戻る")
-            // マイページは送った位置のまま戻る。画面の上へ外れた欄は見つからず、reveal では送る向きが決まらないので、先頭まで送っておく。
             settled(account)
-            for _ in 0..<2 { scroll(-app.frame.height * 0.5) }
-            type("けんと\n", into: "自分の名前")
+            typeOwnName("けんと\n")
             openAccount()
             waitUntil("件数が出る") { unsent.exists }
             capture("unsent", showing: unsent)
