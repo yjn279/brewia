@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { adjustPours, planPours, pourCurve, spokenPlan } from './plan';
+import { knownPours, planPours, scalePours, spokenPlan } from './plan';
 import { pourIssue } from './pours';
 
 const plan = (...waters: (number | null)[]): Pour[] => waters.map((water, index) => ({ start: index * 45, end: index * 45 + 15, water }));
@@ -28,12 +28,21 @@ describe('planPours', () => {
   it('未入力の累計湯量は、未入力のままにする', () => {
     expect(watersOf(planPours(plan(null, 125, null), 250, 200))).toEqual([null, 100, null]);
   });
+  it('4:6 の 5 投は 1 g 単位で合わせ、2 投目までを湯量の 4 割に保つ', () => {
+    const base = plan(45, 100, 150, 200, 250);
+    expect(planPours(base, 250, 245)).toEqual(plan(44, 98, 147, 196, 245));
+    expect(watersOf(planPours(plan(38, 77, 115, 154, 192), 192, 480))).toEqual([95, 192, 288, 385, 480]);
+    expect(base).toEqual(plan(45, 100, 150, 200, 250));
+    // 2 投目までが 4 割でなければ、5 g 単位にする。
+    expect(watersOf(planPours(plan(45, 90, 150, 200, 250), 250, 245))).toEqual([45, 90, 145, 195, 245]);
+  });
   it('どの湯量に合わせても、投目の並びの規則を満たす', () => {
-    const base = plan(1, 2, 60, 61, 62, 249, 250, 250);
-    for (let to = 1; to <= 1000; to += 1) {
-      const scaled = planPours(base, 250, to);
-      expect([to, pourIssue(scaled, to)]).toEqual([to, null]);
-      expect(scaled.at(-1)?.water).toBe(to);
+    for (const base of [plan(1, 2, 60, 61, 62, 249, 250, 250), plan(45, 100, 150, 200, 250)]) {
+      for (let to = 1; to <= 1000; to += 1) {
+        const scaled = planPours(base, 250, to);
+        expect([to, pourIssue(scaled, to)]).toEqual([to, null]);
+        expect(scaled.at(-1)?.water).toBe(to);
+      }
     }
   });
 });
@@ -53,38 +62,20 @@ describe('spokenPlan', () => {
   });
 });
 
-describe('時刻と累計湯量を正規化した注湯', () => {
-  it('定速、蒸らし、連続した速度変更を同じ折れ線にし、休止も含めて一律に伸ばす', () => {
-    expect(pourCurve(plan(200), 200)?.segments).toEqual([{ start: 0, end: 1, water: 1 }]);
+describe('注ぎ方が分かる投目', () => {
+  it('時刻と累計湯量がそろい、湯量まで注いだ並びだけを使う', () => {
     const pours = [{ start: 0, end: 10, water: 30 }, { start: 30, end: 50, water: 80 }, { start: 50, end: 100, water: 200 }];
-    const curve = pourCurve(pours, 200)!;
-    expect(curve.segments).toEqual([
-      { start: 0, end: 0.1, water: 0.15 }, { start: 0.3, end: 0.5, water: 0.4 }, { start: 0.5, end: 1, water: 1 },
-    ]);
-    expect(adjustPours(curve, 150, 200, 0)).toEqual([
-      { start: 0, end: 15, water: 30 }, { start: 45, end: 75, water: 80 }, { start: 75, end: 150, water: 200 },
-    ]);
-    expect(watersOf(adjustPours(curve, 100, 200, -5)!)).toEqual([25, 75, 200]);
-    expect(adjustPours(curve, 100, 200, 0)).toEqual(pours);
-    expect(adjustPours(curve, 100, 192.5, 0)?.at(-1)?.water).toBe(192.5);
-  });
-
-  it('4:6 の 5 投は 1、2 投目の間で移し、総湯量を変えたときも前半 4 割を保つ', () => {
-    const pours = plan(45, 100, 150, 200, 250);
-    const curve = pourCurve(pours, 250)!;
-    expect(adjustPours(curve, curve.seconds, 250, 5)).toEqual(plan(50, 100, 150, 200, 250));
-    expect(adjustPours(curve, curve.seconds, 245, -5)).toEqual(plan(39, 98, 147, 196, 245));
-    expect(pours).toEqual(plan(45, 100, 150, 200, 250));
-  });
-
-  it('不完全、重複、逆行、非有限、注湯や休止が消える案を使わない', () => {
-    for (const pours of [[], plan(10, null, 200), plan(20, 20, 200), plan(190), plan(NaN, 200),
-      [{ start: 0, end: null, water: 200 }], [{ start: 1, end: 1, water: 200 }], [{ start: 1, end: 0, water: 200 }]]) {
-      expect(pourCurve(pours, 200)).toBeNull();
+    expect(knownPours(pours, 200)).toEqual(pours);
+    for (const grams of [null, 199, 250]) expect(knownPours(pours, grams)).toBeNull();
+    for (const incomplete of [[], plan(10, null, 200), plan(20, 20, 200), plan(190), plan(NaN, 200),
+      [{ start: 0, end: null, water: 200 }], [{ start: 1, end: 1, water: 200 }], [{ start: 1, end: 0, water: 200 }], [{ start: 0, end: 6000, water: 200 }]]) {
+      expect(knownPours(incomplete, 200)).toBeNull();
     }
-    const curve = pourCurve([{ start: 0, end: 10, water: 5 }, { start: 11, end: 100, water: 200 }], 200)!;
-    expect(adjustPours(curve, 90, 200, 0)).toBeNull();
-    expect(adjustPours(curve, 100, 200, -5)).toBeNull();
-    expect(adjustPours(curve, 6000, 200, 0)).toBeNull();
+  });
+
+  it('湯量を変えると、途中の累計湯量を同じ割合で 1 g 単位にし、最後はいまの湯量に合わせる。時刻は変えない', () => {
+    const pours = [{ start: 0, end: 15, water: 30 }, { start: 45, end: 60, water: 80 }, { start: 90, end: 105, water: 200 }];
+    expect(scalePours(pours, 200)).toEqual(pours);
+    expect(scalePours(pours, 192.5)).toEqual([{ ...pours[0], water: 29 }, { ...pours[1], water: 77 }, { ...pours[2], water: 192.5 }]);
   });
 });

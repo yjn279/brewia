@@ -2,7 +2,7 @@ import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
 import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
-import { adjustPours, planPours, pourCurve } from '@/logic/plan';
+import { knownPours, planPours, scalePours, type KnownPour } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
 import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
@@ -60,7 +60,7 @@ export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | 
   return {
     status: 'ready', beans, brews, presets, bean, defaultsKey,
     conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
-    suggestion: dismissed ? null : suggestNext(brews, beanId, preset !== null), dismissed,
+    suggestion: dismissed ? null : suggestNext(brews, beanId, defaultConditions(brews, beanId), preset), dismissed,
     suggestedPours: keepPlan ? same.suggestedPours : undefined,
   };
 }
@@ -82,10 +82,9 @@ export function choosePreset(state: TimerState, id: number | null): TimerState {
 }
 
 // 反映した予定は毎回もとの配分から計算する。総量が未入力か、丸めると投目が消えるときは使わない。
-function scaledPlan(pours: Pour[], grams: number | null): Pour[] {
-  const curve = pourCurve(pours, pours.at(-1)?.water ?? null);
-  if (!curve || !grams) return [];
-  return grams === curve.grams ? pours : adjustPours(curve, curve.seconds, grams, 0) ?? [];
+function scaledPlan(pours: Pour[], grams: number | null): KnownPour[] {
+  const known = knownPours(pours, pours.at(-1)?.water ?? null);
+  return known && grams ? knownPours(scalePours(known, grams), grams) ?? [] : [];
 }
 
 export function plannedPours(state: ReadyState): Pour[] {

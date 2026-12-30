@@ -43,7 +43,7 @@ describe('計測の保存と復旧', () => {
     const applied = applySuggestion(state);
     const start = startSession(applied, 300_000);
     expect(start.preset).toBeNull();
-    expect(sessionPlan(start).at(-1)?.end).toBe(180);
+    expect(sessionPlan(start).at(-1)?.end).toBe(170);
     await repository.saveTimerSession(advanceSession(start, 329_000));
     const running = restoreTimer(await readTimer(repository));
     if (running.status !== 'running') throw new Error('計測中の表示ではありません');

@@ -1,81 +1,97 @@
-import { SELF_ID } from '@/domain/people';
-import type { BrewConditions, PersonTaste, Pour } from '@/domain/types';
-import type { PourCurve } from './plan';
+import type { BrewConditions, PersonTaste } from '@/domain/types';
+import type { KnownPour } from './plan';
 
 /*
  * 1 つの式で、だれの、どの一杯の評価も表す。濃さと、酸味から苦味の 2 つの軸に同じ式を使う。
  *
- *   r_p(t) = β·x(t) + c(t) + d_p(t) + ε
+ *   y_p = c + d_p + B·x + ε
  *
- * r_p: 人 p の評価（−1、0、+1）
- * x:   前回の淹れ方からの差（recipeDifference）
- * β:   効き目。淹れ方を変えると味がどう動くか。全員に共通
+ * y_p: 人 p の評価（−1、0、+1）
  * c:   カップの味。前回の淹れ方の味のうち、だれが飲んでも同じ部分
  * d_p: 人ごとの差。人 p の好みによる感じ方の違い
+ * B:   効き目。淹れ方を変えると味がどう動くか。全員に共通
+ * x:   前回の淹れ方からの差（recipeDifference）
  * ε:   ゆらぎ。同じ味でも評価がぶれる分
  *
- * β、c、d_p を 1 つのベクトル θ = (β, c, d_1, d_2, …) にまとめると r = h·θ + ε（h は row）になる。
+ * B、c、d_p を 1 つのベクトル θ = (B, c, d_1, d_2, …) にまとめると y = h·θ + ε（h は row）になる。
  * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。学ぶ抽出 1 杯ごとに、項目の残す割合 k_i で初めの状態へ戻す。
  *   平均 ← 初めの平均 + k_i (平均 − 初めの平均)、共分散 C_ij ← k_i k_j C_ij（対角は + (1 − k_i²) × 初めの分散）
  */
 
-export type Recipe = BrewConditions & { curve: PourCurve | null }
-export type Sample = Recipe & { tastes: readonly PersonTaste[]; pours: readonly Pour[] }
+/** 淹れ方。pours は、注ぎ方が分からなければ null。 */
+export type Recipe = BrewConditions & { pours: KnownPour[] | null }
+export type Sample = Recipe & { tastes: readonly PersonTaste[] }
 
 /**
  * θ の項目ごとの、初めの平均（濃さ strength、酸味から苦味 bias）、初めの分散 variance、一杯ごとに残す割合 keep（残りは初めの状態へ戻る）。
- * β の初めの平均は実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
- * 淹れ方と味の関係は変わらないので β はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
+ * B の初めの平均は実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
+ * 淹れ方と味の関係は変わらないので B はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
  */
-const effect = (strength: number, bias: number) => ({ strength, bias, variance: 1 / 5, keep: 1 });
-const effects = [effect(-0.3, -0.4), effect(0.25, 0.2), effect(0.4, 0.2), effect(0, -0.4), effect(0.38, -0.09)]; // 並びは x と同じ
+const effect = (strength: number, bias: number, variance: number) => ({ strength, bias, variance, keep: 1 });
+const effects = [ // 並びは x と同じ
+  effect(0.15, 0.35, 1 / 20), effect(0.15, 0.15, 1 / 20), effect(0.2, -0.05, 1 / 20),
+  effect(0.1, 0.15, 1 / 200), effect(-0.1, -0.1, 1 / 50), effect(-0.3, 0.2, 1 / 50),
+];
 const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d_p
 
 /** ε の分散。 */
 const NOISE = 1 / 3;
 
-function gap(from: number | null, to: number | null, unit?: number) {
-  if (from === to) return 0;
-  if (from === null || to === null) return NaN;
-  return unit ? Math.log(to / from) / unit : to - from;
+/** 後半に注いだ湯（g）。最後の注ぎ終わりを 1 とした、各投の真ん中の時点 u の後半らしさ S(u) = 1 / (1 + e^(5 − 10u)) で、湯を前半と後半に分ける。 */
+function lateWater(pours: readonly KnownPour[]): number {
+  const seconds = pours[pours.length - 1].end;
+  return pours.reduce((sum, { start, end, water }, i) =>
+    sum + (water - (pours[i - 1]?.water ?? 0)) / (1 + Math.exp(5 - 5 * (start + end) / seconds)), 0);
 }
 
-/** x: 挽き目のクリック、湯温の ℃、注湯時間の約 10%、1 投目の 2.5 ポイント、豆/湯比の約 3% を単位にした差。比べられない項目は NaN。 */
+/** 片方だけが分からない項目の差は NaN。どちらも分からなければ、差はないとみなす。 */
+function gap(from: number | null | undefined, to: number | null | undefined): number {
+  if (from == null && to == null) return 0;
+  return from == null || to == null ? NaN : to - from;
+}
+
+/**
+ * x: 細かい向きの挽き目のクリック、湯温の ℃、豆量の 0.5 g、注湯時間（最後の注ぎ終わり）の 10 秒、前半の湯の 10 g、後半の湯の 10 g を単位にした差。
+ * 比べられない項目は NaN。どちらかの注ぎ方が分からなければ、むらなく注いだとみなして、湯量の差を前半と後半に半分ずつ分ける。
+ */
 export function recipeDifference(from: Recipe, to: Recipe): number[] {
+  const water = gap(from.waterWeight, to.waterWeight);
+  const late = from.pours && to.pours ? lateWater(to.pours) - lateWater(from.pours) : water / 2;
   return [
-    gap(from.grind, to.grind),
+    gap(to.grind, from.grind),
     gap(from.waterTemp, to.waterTemp),
-    gap(from.curve?.seconds ?? null, to.curve?.seconds ?? null, 0.1),
-    gap(from.curve?.segments[0].water ?? null, to.curve?.segments[0].water ?? null) / 0.025,
-    gap(from.beanWeight, to.beanWeight, 0.03) - gap(from.waterWeight, to.waterWeight, 0.03),
+    gap(from.beanWeight, to.beanWeight) / 0.5,
+    gap(from.pours?.at(-1)?.end, to.pours?.at(-1)?.end) / 10,
+    (water - late) / 10,
+    late / 10,
   ];
 }
 
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 /**
- * history の全員の評価から θ を見積もる。前回（history の最後）と入力の有無や投数が違う抽出は、比べられないので使わない。
- * 返す関数は、前回の淹れ方を recipe に変えた次の一杯の、本人の評価の見込み（strength、bias）と、その分散（ε を含まない）。
+ * history の全員の評価から θ を見積もる。前回（history の最後）と比べられない項目のある抽出は使わない。
+ * 返す関数は、前回の淹れ方から x だけ変えた一杯の、濃さと、酸味から苦味の評価の見込み。前回の一杯を評価した全員の真ん中を返す。
  */
-export function learn(history: readonly Sample[]) {
+export function learn(history: readonly Sample[]): (x: readonly number[]) => [strength: number, bias: number] {
   const latest = history[history.length - 1];
-  const comparable = history.filter((sample) =>
-    sample.pours.length === latest.pours.length && recipeDifference(latest, sample).every(Number.isFinite));
+  const comparable = history.filter((sample) => recipeDifference(latest, sample).every(Number.isFinite));
   const people = [...new Set(comparable.flatMap(({ tastes }) => tastes.map(({ personId }) => personId)))];
-  const row = (recipe: Recipe, personId: number) =>
-    [...recipeDifference(latest, recipe), 1, ...people.map((p) => +(p === personId))];
+  /** raters の評価の平均を表す h。 */
+  const row = (x: readonly number[], raters: readonly PersonTaste[]) =>
+    [...x, 1, ...people.map((p) => raters.filter(({ personId }) => personId === p).length / raters.length)];
 
   const terms = [...effects, offset, ...people.map(() => offset)];
   const mean = { strength: terms.map(({ strength }) => strength), bias: terms.map(({ bias }) => bias) };
   let covariance = terms.map(({ variance }, i) => terms.map((_, j) => (i === j ? variance : 0)));
   const axes = ['strength', 'bias'] as const;
   for (const sample of comparable) {
-    for (const { personId, taste } of sample.tastes) {
-      const h = row(sample, personId);
+    for (const rating of sample.tastes) {
+      const h = row(recipeDifference(latest, sample), [rating]);
       const projected = covariance.map((r) => dot(r, h));
       const total = dot(h, projected) + NOISE;
       for (const axis of axes) {
-        const error = taste[axis] - dot(h, mean[axis]);
+        const error = rating.taste[axis] - dot(h, mean[axis]);
         mean[axis] = mean[axis].map((v, i) => v + projected[i] * error / total);
       }
       covariance = covariance.map((r, i) => r.map((v, j) => v - projected[i] * projected[j] / total));
@@ -85,8 +101,8 @@ export function learn(history: readonly Sample[]) {
       terms[i].keep * terms[j].keep * v + (i === j ? (1 - terms[i].keep ** 2) * terms[i].variance : 0)));
   }
 
-  return (recipe: Recipe) => {
-    const h = row(recipe, SELF_ID);
-    return { strength: dot(h, mean.strength), bias: dot(h, mean.bias), variance: dot(h, covariance.map((r) => dot(r, h))) };
+  return (x) => {
+    const h = row(x, latest.tastes);
+    return [dot(h, mean.strength), dot(h, mean.bias)];
   };
 }

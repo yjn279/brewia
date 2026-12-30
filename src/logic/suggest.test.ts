@@ -1,275 +1,318 @@
 import { SELF_ID } from '@/domain/people';
-import type { Brew, BrewConditions, Pour, Taste } from '@/domain/types';
-import { latestBrew } from './defaults';
-import { dialSpecs } from './dial';
-import { planPours, pourCurve } from './plan';
-import { pastTaste, suggestNext, type Suggestion } from './suggest';
+import type { Brew, BrewConditions, Pour, Preset, Taste } from '@/domain/types';
+import { defaultConditions, latestBrew, withPreset } from './defaults';
+import { dialSpecs, dialText, spokenDial } from './dial';
+import { knownPours, planPours } from './plan';
+import { describePour, pastTaste, suggestNext, type Suggestion } from './suggest';
 import { learn, type Sample } from './suggestModel';
 
-/** ゲストの味わいも加えた抽出。 */
-const withFriend = (own: Brew, taste: Taste, personId = 2): Brew => ({ ...own, tastes: [...own.tastes, { personId, taste, notes: '' }] });
+const t = (strength: number, bias: number): Taste => ({ strength, bias });
+const pour = (start: number, end: number, water: number) => ({ start, end, water });
+const allTastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(strength, bias)));
+
+/** 60 g ずつ 5 投で、注ぎ終わりは 3:00。 */
+const fivePours = [60, 120, 180, 240, 300].map((water, i) => pour(i * 40, i * 40 + 20, water));
+/** 蒸らしのあと 2 投で、注ぎ終わりは 2:30。 */
+const threePours = [pour(0, 30, 60), pour(45, 75, 180), pour(120, 150, 300)];
+const fiveCups = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, pours: fivePours };
+const empty = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
 
 let seq = 0;
-function brew(startedAt: number, taste: Taste | null, over: Partial<Brew> = {}): Brew {
+/** 1 人目が自分の、tastes の順に評価した抽出。 */
+function brew(startedAt: number, tastes: Taste | (Taste | null)[] | null, over: Partial<Brew> = {}): Brew {
   seq += 1;
   return {
-    id: seq,
-    beanId: 1,
-    startedAt,
-    durationSec: 150,
-    pours: [],
-    notes: '',
-    tastes: taste === null ? [] : [{ personId: SELF_ID, taste, notes: '' }],
-    invites: [],
-    beanWeight: 15,
-    waterWeight: 250,
-    grind: 10,
-    waterTemp: 92,
+    id: seq, beanId: 1, startedAt, durationSec: 180, notes: '', invites: [], ...fiveCups,
+    tastes: [tastes].flat().flatMap((taste, i) => (taste ? [{ personId: SELF_ID + i, taste, notes: '' }] : [])),
     ...over,
   };
 }
-const t = (strength: number, bias: number): Taste => ({ strength, bias });
 
-/** 18 g・300 g・18 クリック・90 ℃で、60 g ずつ 5 投。 */
-const fivePours = [60, 120, 180, 240, 300].map((water, i) => ({ start: i * 30, end: i * 30 + 10, water }));
-const fiveCups = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, pours: fivePours };
-const empty = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
-const allTastes = [-1, 0, 1].flatMap((strength) => [-1, 0, 1].map((bias) => t(strength, bias)));
-/** 外れた評価の 8 通り。 */
-const offTastes = allTastes.filter(({ strength, bias }) => strength || bias);
+type PresetPlan = BrewConditions & Pick<Preset, 'pours'>;
 
-/**
- * 提案の条件と注ぎ方を次に反映しながら cups 杯淹れ、各杯のあとの提案を返す。淹れた抽出は brews に入る。
- * プリセットを選んでいれば、毎回プリセットの予定を湯量に合わせて淹れる。record は投目の記録のしかた。
- */
-function keepBrewing(
-  rate: (cup: number, recipe: BrewConditions) => Taste, cups: number, presetSelected: boolean, record = (pours: Pour[]) => pours,
-  brews: Brew[] = [],
-) {
-  let conditions = { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 };
-  let planned: Pour[] = fivePours;
-  return Array.from({ length: cups }, (_, i) => {
-    const pours = record(presetSelected ? planPours(fivePours, 300, conditions.waterWeight) : planned);
-    brews.push(brew(i, rate(i, conditions), { ...conditions, pours }));
-    const s = suggestNext(brews, 1, presetSelected)!;
-    conditions = s.conditions as typeof conditions;
-    planned = s.plan ?? planned;
-    return s;
-  });
+/** 前回の条件か、プリセットを選んだときの条件から始める提案。 */
+function suggest(brews: Brew[], preset: PresetPlan | null = null, beanId: number | null = 1): Suggestion | null {
+  const previous = defaultConditions(brews, beanId);
+  return suggestNext(brews, beanId, preset ? withPreset(previous, preset) : previous, preset);
 }
+const textOf = (brews: Brew[], preset?: PresetPlan) => suggest(brews, preset)?.change.text;
 
 describe('提案なし', () => {
-  it('抽出がなければ null', () => {
-    expect(suggestNext([], 1)).toBeNull();
-  });
-  it('最新の味わいが未記録なら null（古い味わいがあっても）', () => {
-    expect(suggestNext([brew(1, t(1, 0)), brew(2, null)], 1)).toBeNull();
-  });
-  it('他の豆の記録は使わない', () => {
-    expect(suggestNext([brew(1, t(1, 0), { beanId: 2 })], 1)).toBeNull();
+  it('その豆の抽出がないか、前回の自分の味わいが未記録なら、前の味わいやゲストの味わいがあっても null', () => {
+    expect(suggest([])).toBeNull();
+    expect(suggest([brew(1, t(1, 0), { beanId: 2 })])).toBeNull();
+    expect(suggest([brew(1, t(1, 0)), brew(2, null)])).toBeNull();
+    expect(suggest([brew(1, [null, t(1, 0)])])).toBeNull();
   });
 });
 
-describe('ゲストの味わい', () => {
-  const cup = (self: Taste, guest?: Taste, pours = fivePours) => {
-    const own = brew(1, self, { ...fiveCups, pours });
-    return [guest ? withFriend(own, guest) : own];
-  };
-
-  it.each([[fivePours], [[]]])('自分が酸っぱければ、ゲストの評価とプリセットの有無によらず、挽き目を 1 クリック細かくするだけ（投目 %#）', (pours) => {
-    for (const guest of [undefined, t(0, 0), t(0, -1), t(0, 1)]) {
-      for (const presetSelected of [false, true]) {
-        const s = suggestNext(cup(t(0, -1), guest, pours), 1, presetSelected)!;
-        expect(s.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 17, waterTemp: 90 });
-        expect(s.plan).toBeUndefined();
-      }
+describe('1 杯目のあとの一手', () => {
+  it.each([
+    [t(0, -1), '挽き目を 2 クリック細かくします', { grind: 16 }],
+    [t(0, 1), '挽き目を 2 クリック粗くします', { grind: 20 }],
+    [t(1, 0), '湯量を 20 g 増やします', { waterWeight: 320 }],
+    [t(-1, 0), '湯量を 20 g 減らします', { waterWeight: 280 }],
+    [t(1, -1), '湯量を 30 g 増やします', { waterWeight: 330 }],
+    [t(-1, 1), '湯量を 30 g 減らします', { waterWeight: 270 }],
+    [t(1, 1), '挽き目を 2 クリック粗くします', { grind: 20 }],
+    [t(-1, -1), '挽き目を 2 クリック細かくします', { grind: 16 }],
+    [t(0, 0), 'この条件を続けます', {}],
+  ])('%j なら「%s」。注ぎ方の記録がなくても同じ', (taste, text, changed) => {
+    for (const pours of [fivePours, []]) {
+      const s = suggest([brew(1, taste, { pours })])!;
+      expect(s.kind).toBe(text === 'この条件を続けます' ? 'keep' : 'adjust');
+      expect(s.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90, ...changed });
+      expect(s.change).toMatchObject({ text, applied: true });
+      expect(s.plan?.map(({ water }) => water)).toEqual('waterWeight' in changed && pours.length
+        ? [1, 2, 3, 4, 5].map((n) => n * changed.waterWeight / 5) : undefined);
     }
   });
 
-  it.each([[12, 192], [15, 250], [18, 300], [30, 450]])(
-    '豆 %i g・湯 %i g では、自分とゲストの評価の 90 通りのどれでも、投目の記録とプリセットの有無によらず、豆量と湯量は変えない',
-    (beanWeight, waterWeight) => {
-      const scaled = fivePours.map((p) => ({ ...p, water: p.water * waterWeight / 300 }));
-      for (const self of allTastes) {
-        for (const guest of [undefined, ...allTastes]) {
-          for (const pours of [scaled, []]) {
-            const brews = [{ ...cup(self, guest)[0], beanWeight, waterWeight, pours }];
-            for (const presetSelected of [false, true]) {
-              expect(suggestNext(brews, 1, presetSelected)!.conditions).toMatchObject({ beanWeight, waterWeight });
-            }
-          }
-        }
+  it('二人で飲んだら、だれが先でも、二人の真ん中に近づける', () => {
+    expect(textOf([brew(1, [t(0, -1), t(0, 0)])])).toBe('挽き目を 1 クリック細かくします');
+    expect(textOf([brew(1, [t(0, 0), t(0, -1)])])).toBe('挽き目を 1 クリック細かくします');
+    expect(textOf([brew(1, [t(0, -1), t(0, 1)])])).toBe('この条件を続けます');
+    expect(textOf([brew(1, [t(0, -1), t(0, -1)])])).toBe('挽き目を 2 クリック細かくします');
+  });
+
+  it('評価の並び順で提案は変わらない', () => {
+    const previous = brew(1, [t(0, 1), t(1, 0), t(-1, 0)], { grind: 20 });
+    const latest = brew(2, [t(0, 0), t(1, 1), t(-1, 0)]);
+    const [self, thick, thin] = latest.tastes;
+    const expected = suggest([latest, previous]);
+    expect(expected?.kind).toBe('adjust');
+    for (const tastes of [[self, thin, thick], [thick, self, thin], [thin, thick, self]]) {
+      expect(suggest([{ ...latest, tastes }, previous])).toEqual(expected);
+    }
+  });
+});
+
+describe('続けて淹れる', () => {
+  it('2 クリック細かくして苦くなったら 1 クリック戻し、まだ酸っぱければさらに細かくする', () => {
+    const first = brew(1, t(0, -1));
+    expect(textOf([brew(2, t(0, 1), { grind: 16 }), first])).toBe('挽き目を 1 クリック粗くします');
+    expect(textOf([brew(2, t(0, -1), { grind: 16 }), first])).toBe('挽き目を 2 クリック細かくします');
+  });
+
+  it('ちょうどよい杯が続いたあとの一度の外れでは、1 杯目より小さく動かす', () => {
+    const steady = Array.from({ length: 10 }, (_, i) => brew(i, t(0, 0)));
+    expect(textOf([...steady, brew(10, t(0, -1))])).toBe('挽き目を 1 クリック細かくします');
+  });
+
+  /** アプリの初めの仮定のとおりに味が変わる飲み手が、提案に従って cups 杯淹れる。strength と bias は、1 杯目の味の、好みからのずれ。 */
+  function keepBrewing(strength: number, bias: number, cups: number, preset: PresetPlan | null) {
+    const level = (value: number) => (value > 0.5 ? 1 : value < -0.5 ? -1 : 0);
+    const brews: Brew[] = [];
+    let recipe: BrewConditions & { pours: Pour[] } = fiveCups;
+    return Array.from({ length: cups }, (_, cup) => {
+      const { grind, waterTemp, waterWeight, beanWeight, pours } = recipe;
+      expect(pours.at(-1)).toEqual(pour(160, 180, waterWeight!));
+      const [finer, hotter, less, richer] = [18 - grind!, waterTemp! - 90, (300 - waterWeight!) / 10, (beanWeight! - 18) * 2];
+      const taste = t(
+        level(strength + 0.15 * finer + 0.15 * hotter + 0.2 * less + 0.2 * richer),
+        level(bias + 0.35 * finer + 0.15 * hotter - 0.05 * less - 0.05 * richer),
+      );
+      brews.push(brew(cup, taste, recipe));
+      const { kind, conditions, plan } = suggestNext(brews, 1, defaultConditions(brews, 1), preset)!;
+      recipe = { ...conditions, pours: preset ? planPours(preset.pours, preset.waterWeight, conditions.waterWeight) : plan ?? pours };
+      return { taste, kind };
+    });
+  }
+
+  it.each([[1, 1], [-1, -1], [0.9, -0.9], [-0.9, 0.9], [1.2, 0], [0, 1.5]])(
+    '好みから（%d, %d）ずれた人にも 4 杯目までにちょうどよい杯が出て、そのあとは同じ条件に落ち着く', (strength, bias) => {
+      for (const preset of [null, fiveCups]) {
+        const results = keepBrewing(strength, bias, 8, preset);
+        expect(results[0].taste).not.toEqual(t(0, 0));
+        for (const { taste } of results.slice(3)) expect(taste).toEqual(t(0, 0));
+        for (const { kind } of results.slice(4)) expect(kind).toBe('keep');
       }
     },
   );
+});
 
-  it.each([[t(1, -1), 55], [t(-1, 1), 65]])('自分だけが %j と付ければ、注ぎ方を変えて 1 投目を %i g にする', (taste, water) => {
-    const s = suggestNext(cup(taste), 1)!;
-    expect(s.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 });
-    expect(s.plan?.[0].water).toBe(water);
-  });
-
-  it('自分がちょうどよいとき、ゲストの評価で試す向きが変わる', () => {
-    expect(suggestNext(cup(t(0, 0), t(0, -1)), 1)?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 91 });
-    expect(suggestNext(cup(t(0, 0), t(0, 1)), 1)?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 89 });
-  });
-
-  it('2 人とも同じ向きに外れたら前回の味のずれを大きく、割れたら小さく見積もる', () => {
-    const offset = (brews: Brew[]) => {
-      const curve = pourCurve(fivePours, 300);
-      return learn(brews.map((b) => ({ ...b, curve })))({ ...fiveCups, curve }).bias;
-    };
-    const alone = offset(cup(t(0, -1)));
-    expect(offset(cup(t(0, -1), t(0, -1)))).toBeLessThan(alone);
-    expect(offset(cup(t(0, -1), t(0, 1)))).toBeGreaterThan(alone);
-    expect(offset(cup(t(0, -1), t(0, 1)))).toBeLessThan(0);
-  });
+describe('学ぶ記録', () => {
+  /** 挽き目を 1 クリック細かくすると、酸味から苦味まで大きく動いた記録。 */
+  const sharp = [brew(1, t(0, 1), { grind: 17 }), brew(2, t(0, -1)), brew(3, t(0, 1), { grind: 17 })];
+  const latest = brew(5, t(0, -1));
 
   it('ゲストだけが評価した抽出からも学び、だれも評価していない抽出とほかの豆は使わない', () => {
-    const first = brew(1, t(-1, -1), { ...fiveCups, grind: 17 });
-    const latest = brew(3, t(-1, 0), fiveCups);
-    const own = suggestNext([latest, first], 1);
-    expect(own?.conditions).toMatchObject({ grind: 18, waterTemp: 91 });
-    const between = brew(2, null, fiveCups);
-    expect(suggestNext([latest, between, first], 1)).toEqual(own);
-    expect(suggestNext([latest, brew(2, t(-1, 0), { ...fiveCups, beanId: 2 }), first], 1)).toEqual(own);
-    expect(suggestNext([latest, withFriend(between, t(1, 0)), first], 1)).toEqual(own);
-    expect(suggestNext([latest, withFriend(between, t(-1, 0)), first], 1)?.conditions).toMatchObject({ grind: 17, waterTemp: 90 });
+    expect(textOf([latest])).toBe('挽き目を 2 クリック細かくします');
+    expect(textOf([latest, ...sharp])).toBe('挽き目を 1 クリック細かくします');
+    const guests = sharp.map((b) => ({ ...b, tastes: b.tastes.map((rating) => ({ ...rating, personId: 2 })) }));
+    expect(textOf([latest, ...guests])).toBe('挽き目を 1 クリック細かくします');
+    const unused = [...sharp.map((b) => ({ ...b, tastes: [] })), ...sharp.map((b) => ({ ...b, beanId: 2 }))];
+    expect(suggest([latest, ...unused])).toEqual(suggest([latest]));
   });
 
-  it('上げ下げの見込みが同点になる抽出でも、評価の並び順で提案は変わらない', () => {
-    const previous = withFriend(withFriend(brew(1, t(0, 1), { ...fiveCups, pours: [] }), t(1, 0)), t(-1, 0), 3);
-    const [self, thick, thin] = [{ personId: SELF_ID, taste: t(0, 0) }, { personId: 2, taste: t(1, 1) }, { personId: 3, taste: t(-1, -1) }]
-      .map((rating) => ({ ...rating, notes: '' }));
-    const orders = [[self, thick, thin], [self, thin, thick], [thick, self, thin], [thick, thin, self], [thin, self, thick], [thin, thick, self]];
-    const latest = brew(2, t(0, 0), fiveCups);
-    const results = orders.map((tastes) => suggestNext([{ ...latest, tastes }, previous], 1));
-    for (const result of results) expect(result).toEqual(results[0]);
-    expect(results[0]?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 89 });
+  it('5 投で学んだ記録を、3 投で淹れたあとも、3 投のプリセットを選んだときも使う', () => {
+    const third = brew(5, t(0, -1), { pours: threePours });
+    expect(textOf([third])).toBe('挽き目を 2 クリック細かくします');
+    expect(textOf([third, ...sharp])).toBe('挽き目を 1 クリック細かくします');
+    const preset = { ...fiveCups, pours: threePours };
+    expect(textOf([latest], preset)).toBe('挽き目を 3 クリック細かくします');
+    expect(textOf([latest, ...sharp], preset)).toBe('挽き目を 1 クリック細かくします');
   });
 
-  it('自分の味わいが未記録なら、ゲストの味わいがあっても提案は出ない', () => {
-    expect(suggestNext([withFriend(brew(1, null), t(1, 0))], 1)).toBeNull();
+  it('豆なしは豆なしの記録だけを見る', () => {
+    const none = [latest, ...sharp].map((b) => ({ ...b, beanId: null }));
+    expect(suggest([brew(9, t(0, 0)), ...none], null, null)).toEqual(suggest([latest, ...sharp]));
+  });
+
+  it('同じ時刻の抽出があっても、条件と味わいを前回の抽出（latestBrew）の 1 件から取る', () => {
+    const bitter = brew(5, t(0, 1), { grind: 20 });
+    const sour = brew(5, t(0, -1), { grind: 30 });
+    for (const brews of [[bitter, sour], [sour, bitter]]) {
+      const s = suggest(brews);
+      expect(s?.change.basis).toBe(latestBrew(brews) === bitter ? '前回は苦かった' : '前回は酸っぱかった');
+      expect(Math.abs(s!.conditions.grind! - latestBrew(brews)!.grind!)).toBeLessThan(5);
+    }
   });
 });
 
-describe('淹れ続ける', () => {
-  /** 提案が変える所。 */
-  const changed = ({ kind, change }: Suggestion) => (kind === 'keep' ? 'keep' : change.pour ? 'pour' : change.moves[0].field);
-
-  /** 外れた評価のうち、挽き目から直すもの（残りの 2 つは、挽き目や湯温では酸味・苦味か濃さの片方が悪くなる）。 */
-  const grindFirst = [t(0, -1), t(0, 1), t(1, 1), t(-1, -1), t(1, 0), t(-1, 0)];
-
-  it.each([false, true])('同じ外れた評価が続くと、挽き目から変え、そのあと湯温も変える（プリセット %s）', (presetSelected) => {
-    for (const taste of grindFirst) {
-      const order = keepBrewing(() => taste, 12, presetSelected).map(changed);
-      expect(order[0]).toBe('grind');
-      expect(order).toContain('waterTemp');
-    }
+describe('プリセットを選んだとき', () => {
+  it('プリセットの値から始めて、条件だけを動かす。未入力の値は前回から取り、前回との違いも味の見込みに入れる', () => {
+    // 前回がちょうどよかったので、粗いプリセットを、前回の挽き目まで戻す。
+    const s = suggest([brew(1, t(0, 0))], { ...fiveCups, grind: 24, waterTemp: null })!;
+    expect(s).toMatchObject({ kind: 'adjust', conditions: { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 }, change: { text: '挽き目を 6 クリック細かくします' } });
   });
-
-  it.each([false, true])('ちょうどよい杯が何杯続いたあとでも、一度外れたら挽き目を変える（プリセット %s）', (presetSelected) => {
-    const followed: Brew[] = [];
-    keepBrewing(() => t(0, 0), 101, presetSelected, undefined, followed);
-    // 提案に従った抽出と、初めの淹れ方を続けた抽出。
-    const unchanged = followed.map((_, i) => ({ ...followed[0], startedAt: i }));
-    for (const brews of [followed, unchanged]) {
-      for (const cups of [0, 1, 3, 6, 10, 30, 100]) {
-        for (const taste of grindFirst) {
-          const off = { ...brews[cups], tastes: [{ personId: SELF_ID, taste, notes: '' }] };
-          expect(changed(suggestNext([...brews.slice(0, cups), off], 1, presetSelected)!)).toBe('grind');
-        }
-      }
-    }
-  });
-
-  const late = (pour: Pour) => ({ ...pour, start: pour.start && pour.start + 5, end: pour.end! + 5 });
 
   it.each([
-    ['予定どおり', (pours: Pour[]) => pours],
-    ['最後の注ぎ終わりが 5 秒遅い', (pours: Pour[]) => pours.map((p, i) => (i === pours.length - 1 ? { ...p, end: p.end! + 5 } : p))],
-    ['すべての投目が 5 秒遅い', (pours: Pour[]) => pours.map(late)],
-    ['1 投だけ', (pours: Pour[]) => pours.slice(0, 1)],
-    ['投目の記録なし', () => []],
-  ])('どの向きに外れ続けても、同じ変更を続けて提案しない（記録が%s）', (_, record) => {
-    for (const taste of offTastes) {
-      const steps = keepBrewing(() => taste, 12, true, record);
-      steps.slice(1).forEach((s, i) => {
-        if (s.kind === 'adjust') expect(s).not.toEqual(steps[i]);
-        // 濃さだけが外れ続けるときは、8 杯目まで毎回条件が変わる。
-        if (taste.bias === 0 && i < 7) expect(s.conditions).not.toEqual(steps[i].conditions);
-      });
+    ['grind', 18, 38, '挽き目を 19 クリック細かくします'],
+    ['waterTemp', 80, 99, '湯温を 13 ℃ 下げます'],
+    ['waterWeight', 300, 400, '湯量を 60 g 減らします'],
+    ['beanWeight', 18, 28, '豆量を 4 g 減らします'],
+  ] as const)('ちょうどよかった前回から離れた値は、動かす手間に見合うところまで戻す（%s が %d から %d）', (field, from, to, text) => {
+    const only = { ...empty, pours: [] };
+    expect(textOf([brew(1, t(0, 0), { ...only, [field]: from })], { ...only, [field]: to })).toBe(text);
+  });
+
+  it('前回かプリセットの注ぎ方が分からなければ、注ぎ方の違いはないとみなす', () => {
+    for (const [previous, planned] of [[[], fivePours], [fivePours, []]]) {
+      expect(textOf([brew(1, t(0, -1), { pours: previous })], { ...fiveCups, pours: planned })).toBe('挽き目を 2 クリック細かくします');
     }
   });
 
-  it('注ぎ方は変えず、予定も持たない', () => {
-    // 豆量・挽き目・湯温が未入力で濃ければ、注ぎ方を変えられる場合は、注ぎ方の提案になる。
-    const cup = brew(1, t(1, 0), { ...fiveCups, beanWeight: null, grind: null, waterTemp: null });
-    expect(suggestNext([cup], 1)?.plan).toBeDefined();
-    const s = suggestNext([cup], 1, true)!;
-    expect(s.plan).toBeUndefined();
-    expect(s.change.pour).toBeUndefined();
-    expect(s.conditions).not.toEqual({ beanWeight: null, waterWeight: 300, grind: null, waterTemp: null });
-  });
-
-  it('普通が続くと、外れた評価が先にあっても、数杯で同じ条件に落ち着く', () => {
-    for (const first of [[t(-1, -1), t(-1, 0)], [t(1, 1)], [t(0, -1), t(1, 0), t(-1, 1)]]) {
-      const kinds = keepBrewing((i) => first[i] ?? t(0, 0), 20, true).map(({ kind }) => kind);
-      expect(kinds.slice(12).every((kind) => kind === 'keep')).toBe(true);
-    }
-  });
-
-  it.each([1.2, -1.2])('濃さが好みから %d ずれた人にも、ちょうどよい杯が出る', (offset) => {
-    // 挽き目・湯温・豆と湯の比を変えると、アプリの初めの仮定のとおりに濃さが変わる飲み手。
-    const tastes: Taste[] = [];
-    keepBrewing((_, recipe) => {
-      const ratio = Math.log((recipe.beanWeight! / recipe.waterWeight!) / (fiveCups.beanWeight / fiveCups.waterWeight)) / 0.03;
-      const value = offset - 0.45 * (recipe.grind! - fiveCups.grind) + 0.25 * (recipe.waterTemp! - fiveCups.waterTemp) + 0.38 * ratio;
-      const taste = t(value > 0.5 ? 1 : value < -0.5 ? -1 : 0, 0);
-      tastes.push(taste);
-      return taste;
-    }, 8, true);
-    expect(tastes.map(({ strength }) => strength)).toContain(0);
+  it('注ぎ方と予定は、注ぎ方を変えるほかにない外れでも変えない', () => {
+    const cup = brew(1, t(0, -1), { ...empty, waterWeight: 300 });
+    expect(suggest([cup])?.change.pour).toBeDefined();
+    const s = suggest([cup], { ...empty, waterWeight: 300, pours: fivePours })!;
+    expect(s.change.pour ?? s.plan).toBeUndefined();
+    expect(suggest([brew(1, t(1, 0))], fiveCups)).toMatchObject({ conditions: { waterWeight: 320 }, plan: undefined });
   });
 });
 
-describe('どんな条件と評価でも', () => {
-  const lowest = { beanWeight: 0.5, waterWeight: 5, grind: 0, waterTemp: 1 };
-  const highest = { beanWeight: 100, waterWeight: 2000, grind: 500, waterTemp: 100 };
-  const pourSets = [
-    [],
-    [{ start: 0, end: 30, water: 300 }],
-    fivePours,
-    Array.from({ length: 12 }, (_, i) => ({ start: i * 20, end: i * 20 + 10, water: (i + 1) * 25 })),
-    fivePours.map((p) => ({ ...p, water: null })),
-  ];
-  const recipes = [{}, empty, lowest, highest].flatMap((over) => pourSets.map((pours) => ({ ...fiveCups, ...over, pours })));
-  const keys = ['beanWeight', 'waterWeight', 'grind', 'waterTemp'] as const;
+describe('注ぎ方の変更', () => {
+  /** 湯量だけが決まっていて、ほかの条件は動かせない記録。 */
+  const only = (taste: Taste, pours: Pour[]) => suggest([brew(1, taste, { ...empty, waterWeight: 300, pours })])!;
 
-  it('変える所は多くて 1 か所で、値はダイヤルの範囲と目盛りに収まる', () => {
-    for (const recipe of recipes) {
+  it('注湯時間は、投目の時刻を同じ割合で伸び縮みさせて、5 秒単位に丸める', () => {
+    const s = only(t(0, -1), fivePours);
+    expect(s.change).toMatchObject({ text: '注ぎ終わりを 3 分 20 秒 に遅らせます', applied: true, moves: [], pour: { field: 'end', index: 4, up: true } });
+    expect(s.plan).toEqual([pour(0, 20, 60), pour(45, 65, 120), pour(90, 110, 180), pour(135, 155, 240), pour(180, 200, 300)]);
+    expect(only(t(0, 1), fivePours).change).toMatchObject({ text: '注ぎ終わりを 2 分 40 秒 に早めます', pour: { field: 'end', up: false } });
+  });
+
+  it('途中の投の時刻は、その投の注ぎ始めと注ぎ終わりだけを動かす', () => {
+    const s = only(t(1, -1), [pour(0, 30, 40), pour(40, 60, 200), pour(170, 180, 300)]);
+    expect(s.change).toMatchObject({ text: '2 投目を 55 秒 に遅らせます', pour: { field: 'start', index: 1, up: true } });
+    expect(s.plan).toEqual([pour(0, 30, 40), pour(55, 75, 200), pour(170, 180, 300)]);
+  });
+
+  it('途中の投の湯は、次の投との間で移し、累計ではその投の 1 か所だけが変わる', () => {
+    const s = only(t(0, -1), [pour(0, 30, 60), pour(60, 90, 160), pour(330, 360, 300)]);
+    expect(s.change).toMatchObject({ text: '2 投目を 95 g に減らし、3 投目を増やします', pour: { field: 'water', index: 1, up: false } });
+    expect(s.plan).toEqual([pour(0, 30, 60), pour(60, 90, 155), pour(330, 360, 300)]);
+  });
+
+  it('文の数字は、いまの予定から読む。時刻は画面と読み上げで書き方が違う', () => {
+    expect(describePour({ field: 'end', index: 4, up: true }, fivePours, dialText)).toBe('注ぎ終わりを 3:00 に遅らせます');
+    expect(describePour({ field: 'start', index: 2, up: true }, fivePours, dialText)).toBe('3 投目を 1:20 に遅らせます');
+    expect(describePour({ field: 'start', index: 2, up: false }, fivePours, spokenDial)).toBe('3 投目を 1 分 20 秒 に早めます');
+    expect(describePour({ field: 'water', index: 0, up: false }, threePours, dialText)).toBe('1 投目を 60 g に減らし、2 投目を増やします');
+    expect(describePour({ field: 'water', index: 1, up: true }, threePours, dialText)).toBe('2 投目を 120 g に増やし、3 投目を減らします');
+  });
+});
+
+describe('未入力の数字', () => {
+  it('反映できる変更がなければ、手元で変えることを同じ大きさで示し、未入力のままにする', () => {
+    for (const [taste, text, move] of [
+      [t(0, -1), '挽き目を 2 クリック細かくしてください', { field: 'grind', direction: 'down', amount: 2 }],
+      [t(1, 0), '湯量を 20 g 増やしてください', { field: 'waterWeight', direction: 'up', amount: 20 }],
+    ] as const) {
+      expect(suggest([brew(1, taste, { ...empty, pours: [] })])).toMatchObject({
+        kind: 'adjust', conditions: empty, plan: undefined, change: { text, applied: false, moves: [{ ...move, applied: false }] },
+      });
+    }
+    expect(suggest([brew(1, t(0, 0), { ...empty, pours: [] })])).toEqual({
+      kind: 'keep', conditions: empty, change: { text: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] },
+    });
+  });
+
+  it('入力のある数字に良い変更があれば、そちらを反映できる変更として選ぶ', () => {
+    expect(suggest([brew(1, t(0, -1), { grind: null })])).toMatchObject({
+      conditions: { grind: null, waterTemp: 92 }, change: { text: '湯温を 2 ℃ 上げます', applied: true },
+    });
+  });
+});
+
+describe('提案する範囲', () => {
+  it.each([
+    ['挽き目が 1 クリックなら、それより細かくしない', { grind: 1 }, t(0, -1), '湯温を 2 ℃ 上げます'],
+    ['湯温は 99 ℃ を越えない', { grind: null, waterTemp: 99 }, t(0, -1), '注ぎ終わりを 3 分 20 秒 に遅らせます'],
+    ['99 ℃ を越えていても、下げることはできる', { grind: null, waterTemp: 100 }, t(0, 1), '湯温を 2 ℃ 下げます'],
+    ['80 ℃ に届かなくても、上げることはできる', { grind: null, waterTemp: 60 }, t(0, -1), '湯温を 2 ℃ 上げます'],
+    ['豆量は 8 g より減らさない', { ...empty, beanWeight: 8, pours: [] }, t(1, 0), '湯量を 20 g 増やしてください'],
+    ['各投の湯は 10 g より減らさない', { ...empty, waterWeight: 300, pours: [pour(0, 30, 60), pour(60, 90, 74), pour(330, 360, 300)] }, t(0, -1), '湯量を 10 g 増やします'],
+    ['1 投目の時刻は動かさない', { ...empty, waterWeight: 300, pours: [pour(0, 150, 200), pour(170, 180, 300)] }, t(1, -1), '湯量を 20 g 増やします'],
+    ['投の間は 5 秒より詰めない', { ...empty, waterWeight: 300, pours: [pour(0, 30, 40), pour(40, 60, 200), pour(75, 180, 300)] }, t(1, -1), '2 投目を 50 秒 に遅らせます'],
+    ['豆量以下の湯量にしない', { ...empty, beanWeight: 18, waterWeight: 25, pours: [] }, t(-1, 0), '豆量を 0.5 g 増やします'],
+  ])('%s', (_, over, taste, text) => {
+    expect(textOf([brew(1, taste, over)])).toBe(text);
+  });
+
+  it('どの条件と評価でも、変えるのは 1 か所で、文と動く量と反映後の値が合い、範囲に収まる', () => {
+    const pourSets = [
+      [], [pour(0, 30, 300)], fivePours, threePours,
+      Array.from({ length: 12 }, (_, i) => pour(i * 20, i * 20 + 10, (i + 1) * 25)), fivePours.map((p) => ({ ...p, water: null })),
+    ];
+    const ends = [{}, { beanWeight: 8, grind: 1, waterTemp: 80 }, { beanWeight: 99.9, grind: 500, waterTemp: 99 }, { ...empty, beanWeight: 16.1 }, { grind: null, waterTemp: null }];
+    const labels = { beanWeight: '豆量', waterWeight: '湯量', grind: '挽き目', waterTemp: '湯温' };
+    const keys = ['beanWeight', 'waterWeight', 'grind', 'waterTemp'] as const;
+    for (const recipe of ends.flatMap((over) => pourSets.map((pours) => ({ ...fiveCups, ...over, pours })))) {
       for (const taste of allTastes) {
-        // 投数の違う抽出と、ゲストが 2 人いる抽出を前に置く。
-        const brews = [
-          brew(1, t(1, 1), { ...fiveCups, pours: pourSets[1] }),
-          withFriend(withFriend(brew(2, null, recipe), t(-1, 0)), t(0, 1), 3),
-          withFriend(brew(3, taste, recipe), t(1, -1)),
-        ];
-        for (const presetSelected of [false, true]) {
-          const s = suggestNext(brews, 1, presetSelected)!;
-          if (presetSelected) expect(s.plan ?? s.change.pour).toBeUndefined();
-          const changed = keys.filter((key) => s.conditions[key] !== recipe[key]);
-          expect(changed.length).toBeLessThanOrEqual(1);
-          for (const key of changed) {
-            const value = s.conditions[key]!;
-            const { min, max, step } = dialSpecs[key];
-            expect(value).toBeGreaterThanOrEqual(min);
-            expect(value).toBeLessThanOrEqual(max);
-            expect(Number.isInteger(Number((value / step).toPrecision(12)))).toBe(true);
+        const brews = [brew(1, t(1, 1), { pours: [pour(0, 30, 300)] }), brew(2, [taste, t(1, -1), t(0, -1)], recipe)];
+        const before = JSON.stringify(brews);
+        for (const preset of [null, fiveCups, { ...recipe, grind: 25 }]) {
+          const start = preset ? withPreset(recipe, preset) : recipe;
+          const { conditions, change, plan } = suggest(brews, preset)!;
+          const changed = keys.filter((key) => conditions[key] !== start[key]);
+          expect(changed).toEqual(change.moves.filter(({ applied }) => applied).map(({ field }) => field));
+          expect(changed.length + (change.pour ? 1 : 0)).toBeLessThanOrEqual(1);
+          for (const { field, direction, amount, applied } of change.moves) {
+            expect(change.text.startsWith(`${labels[field]}を ${amount} `)).toBe(true);
+            expect(amount % { beanWeight: 0.5, waterWeight: 10, grind: 1, waterTemp: 1 }[field]).toBe(0);
+            if (applied) expect(conditions[field]).toBe(Number((start[field]! + (direction === 'up' ? amount : -amount)).toFixed(1)));
           }
-          expect(JSON.stringify(s)).not.toContain('NaN');
-          for (const pour of s.plan ?? []) expect(Object.values(pour).every((v) => v === null || Number.isFinite(v))).toBe(true);
+          const { beanWeight, waterWeight, grind, waterTemp } = conditions;
+          expect(beanWeight).toBeGreaterThanOrEqual(8);
+          expect(beanWeight).toBeLessThanOrEqual(dialSpecs.beanWeight.max);
+          expect(waterWeight ?? Infinity).toBeGreaterThan(beanWeight!);
+          expect(grind ?? 1).toBeGreaterThanOrEqual(1);
+          expect(grind ?? 1).toBeLessThanOrEqual(dialSpecs.grind.max);
+          expect(waterTemp ?? 80).toBeGreaterThanOrEqual(80);
+          expect(waterTemp ?? 80).toBeLessThanOrEqual(99);
+          if (plan) {
+            expect(knownPours(plan, waterWeight)).toEqual(plan);
+            expect(plan[0].start).toBe(0);
+            expect(plan.at(-1)!.end).toBeLessThanOrEqual(360);
+            plan.forEach(({ start: from, water }, i) => {
+              expect(water - (plan[i - 1]?.water ?? 0)).toBeGreaterThanOrEqual(10);
+              if (i > 0) expect(from - plan[i - 1].end).toBeGreaterThanOrEqual(5);
+            });
+          }
         }
+        expect(JSON.stringify(brews)).toBe(before);
       }
     }
   });
@@ -281,186 +324,6 @@ describe('前回の味わいの言い表し', () => {
     [1, -1, '濃くて酸っぱかった'], [1, 1, '濃くて苦かった'], [-1, -1, '薄くて酸っぱかった'], [-1, 1, '薄くて苦かった'],
   ])('濃さ %i・偏り %i は「%s」', (strength, bias, words) => {
     expect(pastTaste(t(strength, bias))).toBe(words);
-  });
-});
-
-describe('ちょうどよかったあとの探索', () => {
-  it('満足して止まらず、味が崩れにくい所を 1 か所だけ少し変えて試す', () => {
-    expect(suggestNext([brew(1, t(0, 0), fiveCups)], 1)).toMatchObject({
-      kind: 'adjust', conditions: { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 89 },
-      change: { text: '湯温を 1 ℃ 下げます', basis: '前回はちょうどよかった', applied: true },
-    });
-  });
-  it.each([false, true])('ちょうどよいままなら、湯温を 6 回まで試して落ち着き、250 杯続いても一度も変えない（プリセット %s）', (presetSelected) => {
-    const steps = keepBrewing(() => t(0, 0), 250, presetSelected);
-    const settled = steps.findIndex(({ kind }) => kind === 'keep');
-    expect(settled).toBeGreaterThan(1);
-    expect(settled).toBeLessThanOrEqual(6);
-    expect(steps.slice(settled).every(({ kind }) => kind === 'keep')).toBe(true);
-    const { waterTemp, ...rest } = steps[steps.length - 1].conditions;
-    expect(rest).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 });
-    expect(Math.abs(waterTemp! - 90)).toBeLessThanOrEqual(6);
-  });
-  it('変えられる数字がなければ、同じ条件を続ける', () => {
-    expect(suggestNext([brew(1, t(0, 0), empty)], 1)).toEqual({
-      kind: 'keep', conditions: empty, change: { text: 'この条件を続けます', basis: '前回はちょうどよかった', applied: true, moves: [] },
-    });
-  });
-});
-
-describe('本人の二軸に合わせた次の一杯', () => {
-  it('濃くて苦いなら一つの操作で両軸を近づける。豆なしは豆なしの記録だけを見る', () => {
-    const latest = brew(2, t(1, 1), { beanId: null });
-    const expected = suggestNext([latest], null);
-    expect(expected?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 11, waterTemp: 92 });
-    expect(suggestNext([brew(3, t(0, 0)), latest, brew(1, t(-1, -1), { grind: 11 })], null)).toEqual(expected);
-  });
-
-  it.each([1, -1])('濃さがちょうどよく偏り %i なら、注ぎ方の記録があっても、挽き目を 1 クリックだけ変える', (bias) => {
-    const s = suggestNext([brew(1, t(0, bias), fiveCups)], 1);
-    expect(s?.conditions).toEqual({ beanWeight: 18, waterWeight: 300, grind: 18 + bias, waterTemp: 90 });
-    expect(s?.plan).toBeUndefined();
-  });
-
-  it('挽き目と湯温が未入力で、薄くて苦いか濃くて酸っぱければ、豆と湯の比を変える', () => {
-    expect(suggestNext([brew(1, t(-1, 1), { beanWeight: 12, waterWeight: 192, grind: null, waterTemp: null })], 1)?.conditions)
-      .toEqual({ beanWeight: 12.5, waterWeight: 192, grind: null, waterTemp: null });
-    expect(suggestNext([brew(1, t(1, -1), { beanWeight: 20, waterWeight: 200, grind: null, waterTemp: null })], 1)?.conditions)
-      .toEqual({ beanWeight: 19.5, waterWeight: 200, grind: null, waterTemp: null });
-  });
-
-  it('目盛りの間からは動かす量だけ隣の目盛りに合わせる', () => {
-    const water = brew(1, t(1, 0), { beanWeight: null, waterWeight: 192, grind: null, waterTemp: null });
-    expect(suggestNext([water], 1)?.conditions).toEqual({ beanWeight: null, waterWeight: 195, grind: null, waterTemp: null });
-    const beans = brew(1, t(1, -1), { beanWeight: 12.4, waterWeight: 192, grind: null, waterTemp: null });
-    expect(suggestNext([beans], 1)?.conditions).toEqual({ beanWeight: 12, waterWeight: 192, grind: null, waterTemp: null });
-  });
-
-  it.each([[192, 195, 190], [300, 305, 295]])('湯量だけの記録が %i g なら、濃ければ %i g に増やし、薄ければ %i g に減らす', (from, thick, thin) => {
-    for (const [strength, waterWeight] of [[1, thick], [-1, thin]]) {
-      expect(suggestNext([brew(1, t(strength, 0), { ...empty, waterWeight: from })], 1)?.conditions).toEqual({ ...empty, waterWeight });
-    }
-  });
-
-  it('粗くしても苦いままなら、もう 1 クリック粗くする', () => {
-    const first = brew(1, t(0, 1));
-    expect(suggestNext([first], 1)?.conditions).toMatchObject({ grind: 11, waterTemp: 92 });
-    const second = brew(2, t(0, 1), { grind: 11 });
-    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 12, waterTemp: 92 });
-  });
-
-  it('2 か所を同時に変えて行き過ぎたら、前の淹れ方との間へ戻す', () => {
-    const first = brew(1, t(-1, -1));
-    const second = brew(2, t(1, 0), { grind: 9, waterTemp: 90 });
-    expect(suggestNext([second, first], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 9, waterTemp: 91 });
-  });
-
-  it('同じ時刻の抽出があっても、条件と味わいを前回の抽出（latestBrew）の 1 件から取る', () => {
-    const latest = brew(5, t(0, 1), { grind: 20 });
-    const twin = brew(5, t(-1, -1), { grind: 30, waterTemp: 80 });
-    for (const brews of [[latest, twin], [twin, latest]]) {
-      const source = latestBrew(brews)!;
-      const suggested = suggestNext(brews, 1);
-      expect(suggested?.change.basis).toBe(source === latest ? '前回は苦かった' : '前回は薄くて酸っぱかった');
-      expect(Math.abs(suggested!.conditions.grind! - source.grind!)).toBeLessThanOrEqual(1);
-      expect(suggested?.conditions.grind).toBe(source === latest ? 21 : 29);
-    }
-  });
-
-  it('隣のクリックで酸味から苦味に行き過ぎたら、すぐ戻さず湯温を下げる', () => {
-    const latest = brew(2, t(0, 1));
-    const previous = brew(1, t(0, -1), { grind: 11 });
-    expect(suggestNext([latest, previous], 1)?.conditions).toEqual({ beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 91 });
-  });
-
-  it('同時調整の実績からも学ぶ。未評価の記録と他の豆は混ぜない', () => {
-    const latest = brew(3, t(1, 0));
-    const previous = brew(1, t(1, -1), { grind: 11, waterTemp: 91 });
-    const learned = suggestNext([latest, previous], 1);
-    expect(learned?.conditions).toMatchObject({ beanWeight: 14.5, grind: 10, waterTemp: 92 });
-    expect(suggestNext([latest], 1)?.conditions).toMatchObject({ beanWeight: 15, grind: 11, waterTemp: 92 });
-    expect(suggestNext([latest, previous, brew(2, null), brew(4, t(1, 1), { beanId: 2 })], 1)).toEqual(learned);
-  });
-
-  it.each([
-    [{ beanWeight: 12.4, waterWeight: 192 }], [{ beanWeight: 12.3, waterWeight: 197 }], [{ beanWeight: 15, waterWeight: 250 }], [{ beanWeight: 1, waterWeight: 3 }],
-  ])('変更後の豆量は 0.5 g、湯量は 5 g の目盛りに乗り、変更として出す値は元と違い、動く量に端数が出ない（%j）', (over) => {
-    for (const strength of [-1, 0, 1]) {
-      for (const bias of [-1, 0, 1]) {
-        const s = suggestNext([brew(1, t(strength, bias), over)], 1)!;
-        const { beanWeight, waterWeight } = s.conditions;
-        if (waterWeight !== over.waterWeight) expect(waterWeight! % 5).toBe(0);
-        if (beanWeight !== over.beanWeight) expect((beanWeight! * 2) % 1).toBe(0);
-        const base: Record<string, number> = over;
-        for (const m of s.change.moves) {
-          const key = m.field as 'beanWeight' | 'waterWeight';
-          if (key !== 'beanWeight' && key !== 'waterWeight') continue;
-          // 表示の量・向き・反映される値が一致し、同じ値への変更は出ない。
-          expect(m.amount).toBeGreaterThan(0);
-          expect(m.amount).toBe(Number(m.amount.toFixed(1)));
-          expect(base[key] + (m.direction === 'up' ? m.amount : -m.amount)).toBeCloseTo(s.conditions[key]!);
-          const word = key === 'beanWeight' ? '豆量' : '湯量';
-          expect(s.change.text.startsWith(`${word}を ${m.amount} g ${m.direction === 'up' ? '増やし' : '減らし'}`)).toBe(true);
-        }
-      }
-    }
-  });
-
-  it('全マスで数値と方向と反映内容が一致し、元の記録は変わらない', () => {
-    for (const strength of [-1, 0, 1]) {
-      for (const bias of [-1, 0, 1]) {
-        const latest = brew(1, t(strength, bias));
-        const s = suggestNext([latest], 1)!;
-        const expected = { beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 92 };
-        for (const m of s.change.moves) {
-          expect(m.applied).toBe(true);
-          expect(m.amount).toBeLessThanOrEqual({ beanWeight: 0.5, waterWeight: 5, grind: 1, waterTemp: 1 }[m.field]);
-          expected[m.field] += m.direction === 'up' ? m.amount : -m.amount;
-        }
-        expect(s.conditions).toEqual(expected);
-        expect(latest).toMatchObject({ beanWeight: 15, waterWeight: 250, grind: 10, waterTemp: 92 });
-      }
-    }
-  });
-
-  it('未入力は埋めない。反映できる値がなければ手元の操作を示す', () => {
-    expect(suggestNext([brew(1, t(0, -1), empty)], 1)).toMatchObject({
-      conditions: empty, change: { applied: false, text: '挽き目を 1 クリック細かくしてください' },
-    });
-    expect(suggestNext([brew(1, t(1, 0), empty)], 1)?.change.text).toBe('湯量を 5 g 増やしてください');
-  });
-
-  it('上下限を越えず、豆量以下の湯量にしない', () => {
-    for (const grind of [0, 500]) {
-      for (const waterTemp of [1, 100]) {
-        for (const bias of [-1, 1]) {
-          const s = suggestNext([brew(1, t(-1, bias), { grind, waterTemp, waterWeight: 20 })], 1);
-          if (!s) continue;
-          expect(s.conditions.grind).toBeGreaterThanOrEqual(0);
-          expect(s.conditions.grind).toBeLessThanOrEqual(500);
-          expect(s.conditions.waterTemp).toBeGreaterThanOrEqual(1);
-          expect(s.conditions.waterTemp).toBeLessThanOrEqual(100);
-          expect(s.conditions.waterWeight!).toBeGreaterThan(s.conditions.beanWeight!);
-        }
-      }
-    }
-  });
-
-  it('配分を変えた結果が偶然 4:6 になっても、実際に調整する投目を知らせる', () => {
-    const pours = [50, 95, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
-    const suggested = suggestNext([brew(1, t(0, 1), { grind: null, waterTemp: null, pours })], 1);
-    expect(suggested?.plan?.map((p) => p.water)).toEqual([55, 100, 155, 205, 250]);
-    expect(suggested?.change.text).toBe('1 投目を 55 g に増やし、5 投目を減らします');
-  });
-
-  it('実績をもとに時間や配分を調整する。未入力の実績からは調整しない', () => {
-    const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
-    const s = suggestNext([brew(1, t(1, 0), { beanWeight: null, grind: null, waterTemp: null, pours })], 1);
-    expect(s?.plan?.at(-1)).toEqual({ start: 160, end: 180, water: 250 });
-    expect(s?.change.text).toBe('注ぎ終わりを 3 分 0 秒 に早めます');
-    const missing = brew(1, t(0, 1), { grind: null, pours: [{ start: 0, end: 200, water: null }] });
-    expect(suggestNext([missing], 1)?.plan).toBeUndefined();
-    expect(pours[0].water).toBe(50);
   });
 });
 
@@ -481,72 +344,71 @@ describe('モデル', () => {
     return z;
   }
   const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-  const sample = (tastes: [number, Taste][], over: Partial<Sample> = {}): Sample => {
-    const recipe = { ...fiveCups, ...over };
-    return { ...recipe, curve: pourCurve(recipe.pours, recipe.waterWeight), tastes: tastes.map(([personId, taste]) => ({ personId, taste, notes: '' })) };
-  };
-
-  const unrecorded = fivePours.map((p) => ({ ...p, water: null }));
+  const sample = (tastes: [number, Taste][], over: Partial<Sample> = {}): Sample =>
+    ({ ...fiveCups, ...over, tastes: tastes.map(([personId, taste]) => ({ personId, taste, notes: '' })) });
+  const unchanged = [0, 0, 0, 0, 0, 0];
 
   it.each([
-    ['投数が違う', { pours: unrecorded }, { pours: unrecorded.slice(0, 1) }],
-    ['挽き目の入力の有無が違う', {}, { grind: null }],
-    ['注ぎ方の入力の有無が違う', {}, { pours: unrecorded }],
-  ])('前回と%s抽出からは学ばない', (_, last, other) => {
-    const latest = sample([[SELF_ID, t(0, 1)]], last);
+    ['挽き目の入力の有無が違う', { grind: null }],
+    ['注ぎ方の入力の有無が違う', { pours: null }],
+  ])('前回と%s抽出からは学ばない', (_, other) => {
+    const latest = sample([[SELF_ID, t(0, 1)]]);
     const previous = sample([[SELF_ID, t(0, -1)]], { waterTemp: 91, ...other });
-    expect(learn([previous, latest])(latest)).toEqual(learn([latest])(latest));
+    expect(learn([previous, latest])(unchanged)).toEqual(learn([latest])(unchanged));
+  });
+
+  it('どちらも注ぎ方が分からない抽出どうしは、湯量の差を前半と後半に半分ずつ分けて学ぶ', () => {
+    // むらなく注いだ抽出どうしと、同じ見込みになる。
+    const even = (waterWeight: number) => [pour(0, 100, waterWeight)];
+    const history = (known: boolean) => [280, 300].map((waterWeight, i) =>
+      sample([[SELF_ID, t(i, 0)]], { waterWeight, pours: known ? even(waterWeight) : null }));
+    const [known, unknown] = [true, false].map((pours) => learn(history(pours))([0, 0, 0, 0, 1, 2]));
+    known.forEach((v, i) => expect(unknown[i]).toBeCloseTo(v, 12));
   });
 
   it('一杯ずつの更新は、全員の評価をまとめて解く正規分布の条件付き分布と一致する', () => {
-    const slow = fivePours.map((p, i) => ({ ...p, start: i * 36, end: i * 36 + 12, water: i ? p.water : 75 }));
     const history = [
-      sample([[1, t(1, -1)], [2, t(0, 1)]], { grind: 20, pours: slow }),
+      sample([[1, t(1, -1)], [2, t(0, 1)]], { grind: 20, pours: threePours }),
       sample([[2, t(-1, -1)], [3, t(1, 1)]], { waterTemp: 93, beanWeight: 17 }),
-      sample([[1, t(0, 1)]], { grind: 16, waterWeight: 290, pours: planPours(fivePours, 300, 290) as typeof fivePours }),
-      sample([[3, t(0, 0)], [1, t(-1, 0)], [2, t(-1, 1)]]),
+      sample([[1, t(0, 1)]], { grind: 16, waterWeight: 150, pours: [pour(0, 90, 150)] }),
+      sample([[3, t(0, 0)], [1, t(-1, 0)]]),
     ];
-    const last = history[history.length - 1];
-    const x = (s: Sample) => [
-      s.grind! - last.grind!,
-      s.waterTemp! - last.waterTemp!,
-      Math.log(s.curve!.seconds / last.curve!.seconds) / 0.1,
-      (s.curve!.segments[0].water - last.curve!.segments[0].water) / 0.025,
-      (Math.log(s.beanWeight! / last.beanWeight!) - Math.log(s.waterWeight! / last.waterWeight!)) / 0.03,
-    ];
-    const ratings = history.flatMap((s, at) => s.tastes.map(({ personId, taste }) => ({ at, personId, taste, x: x(s) })));
+    // 挽き目、湯温、豆量、注湯時間、前半の湯、後半の湯。
+    const phi = ({ grind, waterTemp, beanWeight, pours }: Sample) => {
+      const end = pours!.at(-1)!.end;
+      const parts = pours!.map((p, i) => ({ grams: p.water - (pours![i - 1]?.water ?? 0), late: 1 / (1 + Math.exp(-10 * ((p.start + p.end) / 2 / end - 0.5))) }));
+      const water = (share: (late: number) => number) => parts.reduce((sum, { grams, late }) => sum + grams / 10 * share(late), 0);
+      return [-grind!, waterTemp!, beanWeight! * 2, end / 10, water((late) => 1 - late), water((late) => late)];
+    };
+    const last = phi(history[3]);
+    const ratings = history.flatMap((s, at) => s.tastes.map(({ personId, taste }) => ({ at, personId, taste, x: phi(s).map((v, i) => v - last[i]) })));
     type Point = { at: number; personId: number; x: number[] }
+    const spread = [1 / 20, 1 / 20, 1 / 20, 1 / 200, 1 / 50, 1 / 50];
     // 効き目の分 + 0.97 の「杯の差」乗 ×（カップの分 + 同じ人なら人の分）
     const covariance = (a: Point, b: Point) =>
-      dot(a.x, b.x) / 5 + 0.97 ** Math.abs(a.at - b.at) * (1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
+      dot(a.x.map((v, i) => v * spread[i]), b.x) + 0.97 ** Math.abs(a.at - b.at) * (1 / 2 + (a.personId === b.personId ? 1 / 2 : 0));
     const k = ratings.map((a, i) => ratings.map((b, j) => covariance(a, b) + (i === j ? 1 / 3 : 0)));
-    const usual = { strength: [-0.3, 0.25, 0.4, 0, 0.38], bias: [-0.4, 0.2, 0.2, -0.4, -0.09] };
+    const usual = [[0.15, 0.15, 0.2, 0.1, -0.1, -0.3], [0.35, 0.15, -0.05, 0.15, -0.1, 0.2]];
 
     const predict = learn(history);
-    for (const recipe of [last, history[0], sample([], { grind: 17 }), sample([], { waterTemp: 91 })]) {
-      const next = { at: history.length, personId: SELF_ID, x: x(recipe) };
-      const cross = ratings.map((r) => covariance(next, r));
-      const predicted = predict(recipe);
-      for (const axis of ['strength', 'bias'] as const) {
-        const residual = ratings.map((r) => r.taste[axis] - dot(usual[axis], r.x));
-        expect(predicted[axis]).toBeCloseTo(dot(usual[axis], next.x) + dot(cross, solve(k, residual)), 9);
-      }
-      expect(predicted.variance).toBeCloseTo(covariance(next, next) - dot(cross, solve(k, cross)), 9);
+    for (const x of [unchanged, ratings[0].x, [2, -1, 0.5, 3, -4, 5]]) {
+      const predicted = predict(x);
+      (['strength', 'bias'] as const).forEach((axis, i) => {
+        const residual = solve(k, ratings.map((r) => r.taste[axis] - dot(usual[i], r.x)));
+        // 前回の一杯を評価した 2 人の、見込みの平均。
+        const each = [3, 1].map((personId) => dot(usual[i], x) + dot(ratings.map((r) => covariance({ at: 4, personId, x }, r)), residual));
+        expect(predicted[i]).toBeCloseTo((each[0] + each[1]) / 2, 9);
+      });
     }
   });
 
-  it('同じ淹れ方を続けると、最新の一杯の重みは小さくなって約 0.33 に落ち着き、分散は初めの値を越えない', () => {
+  it('同じ淹れ方を続けると、最新の一杯の重みは小さくなって約 0.33 に落ち着く', () => {
     // それまでが普通で最新だけが 1 なら、見込みは最新の一杯の重みに、戻す割合を掛けた値。
-    const latest = Array.from({ length: 60 }, (_, n) => {
-      const history = [...Array.from({ length: n }, () => sample([[SELF_ID, t(0, 0)]])), sample([[SELF_ID, t(0, 1)]])];
-      return learn(history)(history[n]);
-    });
-    const weights = latest.map(({ bias }) => bias / 0.97);
+    const weights = Array.from({ length: 60 }, (_, n) =>
+      learn([...Array.from({ length: n }, () => sample([[SELF_ID, t(0, 0)]])), sample([[SELF_ID, t(0, 1)]])])(unchanged)[1] / 0.97);
     expect(weights[0]).toBeCloseTo(0.75);
     expect(weights[1]).toBeCloseTo(0.47);
     weights.slice(1, 10).forEach((w, i) => expect(w).toBeLessThan(weights[i]));
     expect(weights[59]).toBeCloseTo(0.33);
-    // 本人が前回の淹れ方を飲むときの初めの分散は、カップの味と人ごとの差の和で 1。
-    for (const { variance } of latest) expect(variance).toBeLessThanOrEqual(1);
   });
 });
