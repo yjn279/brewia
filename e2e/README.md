@@ -4,11 +4,11 @@
 
 ```sh
 e2e/run.sh                        # すべて
-e2e/run.sh testTabs testScreens   # 名前を渡したテストだけ
+e2e/run.sh testMainButtons testScreens   # 名前を渡したテストだけ
 ```
 
 - リポジトリの `README.md` の「開発手順」にある道具と、CocoaPods が要ります。
-- 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。
+- 使うシミュレータは `Brewia iPhone 17` だけです。なければ作ります。別のシミュレータで流すときは、`E2E_SIMULATOR='Brewia iPhone 17 Pro Max'` のように「Brewia 」のあとに機種の名前を付けて渡します。幅 375 pt・高さ 667 pt の小さい画面は、`E2E_SIMULATOR='Brewia iPhone SE (3rd generation)'` で確かめます。
 - 中のアプリのデータは、テストのたびに消して見本に入れ替えます。
 - 招待、ログイン、同期は、テストの中で動く代わりのサーバー（`BrewiaUITests/FakeServer.swift`）につなぎ、公開中のサーバーと、Apple、Google には触れません。Google のログインの画面も、このサーバーが出す偽のページです。Apple のログインと紐付けは、iPhone の標準の画面が Apple と直接やり取りし、代わりを置けないので、テストではボタンと行の見た目と位置だけを確かめ、押しません。押したあとの動きは、単体テスト（`src/features/account/`）で確かめます。
 - 同時に起動すると、先の実行が終わるまで待ちます。

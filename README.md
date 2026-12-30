@@ -4,7 +4,7 @@ Brewia は、コーヒーの抽出を投目ごとに計り、終わったら続�
 
 - 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
 - 提案の数理モデルは [docs/suggest.md](docs/suggest.md) にあります。
-- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker`、ログインは `expo-apple-authentication`（標準の Apple のボタンと画面）、`expo-web-browser`（標準のログイン用ブラウザ）と `expo-crypto`、ログインの鍵の保管は `expo-secure-store` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
+- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、上端と下の帯のボタンのガラスは `expo-glass-effect`、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker`、ログインは `expo-apple-authentication`（標準の Apple のボタンと画面）、`expo-web-browser`（標準のログイン用ブラウザ）と `expo-crypto`、ログインの鍵の保管は `expo-secure-store` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。数字のダイヤルと味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
 
 ## 開発手順
 
@@ -56,7 +56,7 @@ scripts/release.sh 0.2.0
 ## 公開用の素材
 
 - アイコン（1024×1024、透過なし、sRGB）は、明るい表示の `assets/icon.png`、暗い表示の `assets/icon-dark.png`、色合いを合わせた表示の `assets/icon-tinted.png` です。スプラッシュ（1024×1024、地は透過）は、明るい表示の `assets/splash.png` と暗い表示の `assets/splash-dark.png` で、背景色は `app.json` で `src/theme/tokens.ts` の背景色に合わせています。リンクの画像 `site/og.png`（1200×630）は、文字の右に、明るい表示のアイコンと同じ絵を置いています。
-- どれも同じ形で、元の絵は `assets/icon.svg` です。1024 の正方形の真ん中に、半径 `318`・太さ `52.4` の円の線を、真上から時計回りに 315 度、丸い端で描き（左上 45 度から真上までの 45 度は切れ目で、両端の丸の中心はちょうど真上と左上 45 度に置く）、その中心に高さ `307`・幅 `184` のしずくを置きます。色は次のとおりです。スプラッシュは、円としずくを同じ 1 色で描きます。
+- どれも同じ形で、元の絵は `assets/icon.svg` です。1024 の正方形の真ん中に、半径 `318`・太さ `52.4` の円の線を、真上から時計回りに 300 度、丸い端で描き（左 60 度から真上までの 60 度は切れ目で、両端の丸の中心はちょうど真上と左 60 度に置く）、その中心に高さ `307`・幅 `184` のしずくを置きます。色は次のとおりです。スプラッシュは、円としずくを同じ 1 色で描きます。
 
   | 画像 | 地 | 円としずく |
   | --- | --- | --- |

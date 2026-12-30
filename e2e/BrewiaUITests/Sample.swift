@@ -83,6 +83,9 @@ enum Sample {
       'pours', json('[{"start":0,"end":null,"water":null}]')));
     """
 
+    /// 計測中の状態（running）の開始を、12 分 5 秒前にする。
+    static let longAgo = "UPDATE timer_session SET data = json_set(data, '$.startedAt', (unixepoch() - 725) * 1000);"
+
     /// 見本のいちばん新しい記録（イルガチェフェ G1）の飲んだ人を、メモのある人と、版 3 で味わいの入力を頼んだまま届いていない人にする。
     static let asked = """
     UPDATE brews SET guests = json_array(
