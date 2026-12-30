@@ -1,10 +1,10 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { ALL_GEAR, brewsOfBean, defaultBeanId, defaultConditions, isUsable, latestBrew, onlyUsable, presetConditions, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
-import { dialText, spokenDial } from '@/logic/dial';
-import { adjustPours, planPours, pourCurve } from '@/logic/plan';
+import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
+import { adjustPours, planPours, pourCurve, spokenPlan } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
-import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
+import { describePour, suggestNext, type PourChange, type Suggestion } from '@/logic/suggest';
 import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import { BASICS, type TipId } from '@/components/tips';
@@ -154,7 +154,15 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
 }
 
-// 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。
+// 注ぎ方の変更の見せ方。name は変わるもの、amount は反映したあとの値。配分の変更で減るか増える側の投目は、総量が同じなので書かず、読み上げでだけ伝える。
+export type PourMove = { name: string; direction: Delta['direction']; amount: string };
+
+const pourMove = (pour: PourChange, plan: readonly Pour[]): PourMove => ({
+  direction: pour.more ? 'up' : 'down',
+  ...('end' in pour ? { name: '注ぎ終わり', amount: dialText(dialSpecs.pourTime, pour.end) } : { name: '1 投目', amount: `${plan[0].water} g` }),
+});
+
+// 数字の矢印と注ぎ方の変更、読み上げ、反映先を同じ内容から作る。
 export function timerSuggestion(state: ReadyState) {
   const suggestion = state.suggestion;
   if (!suggestion) return null;
@@ -177,18 +185,17 @@ export function timerSuggestion(state: ReadyState) {
   const plan = suggestion.plan ? scaledPlan(suggestion.plan, conditions.waterWeight) : [];
   // 予定を合わせられないときに、同時調整の一部だけを反映しない。
   if (suggestion.plan && !plan.length) return null;
-  const pourTexts = (time: typeof dialText) => plan.length ? suggestion.changes.flatMap(({ pour }) => pour ? [describePour(pour, plan, time)] : []) : [];
-  const planText = pourTexts(dialText).join('\n');
+  const pours = plan.length ? suggestion.changes.flatMap(({ pour }) => pour ?? []) : [];
   const shown = conditionFields.flatMap(({ field, name, unit }) => {
     const delta = deltas[field];
     return delta?.look === 'pending' ? [`${name}を ${spokenDelta(delta, unit)}`] : [];
   });
   const first = suggestion.changes[0];
   if (suggestion.kind === 'keep' || !first.applied) shown.push(first.change);
-  shown.push(...pourTexts(spokenDial));
+  shown.push(...pours.map((pour) => describePour(pour, plan, spokenDial)));
   const spoken = shown.length ? `${shown.join('、')}、${first.basis}` : '';
-  const applicable = Object.keys(pending).length > 0 || !!planText;
-  return { ...suggestion, conditions, deltas, spoken, planText, applicable, plan: planText || pending.waterWeight ? suggestion.plan : undefined };
+  const applicable = Object.keys(pending).length > 0 || pours.length > 0;
+  return { ...suggestion, conditions, deltas, spoken, pourMoves: pours.map((pour) => pourMove(pour, plan)), applicable, plan: pours.length > 0 || pending.waterWeight ? suggestion.plan : undefined };
 }
 
 // 条件の 1 項目を、そのときの状態の条件に重ねて書き換える。読み込み中かどうかによらず、用意の状態でだけ受け止める。
@@ -257,13 +264,13 @@ export function startSession(state: ReadyState, now: number): TimerSession {
 // 計測中の投目の予定。反映した予定を、プリセットの予定より優先する。注ぎ終えた投目には、この予定の累計湯量が入る。
 export const sessionPlan = (session: TimerSession): Pour[] => session.suggestedPours ?? session.preset?.pours ?? [];
 
-// 計測中に見せる投目の行（1 投目が 1）。target はいま目安にする行で、注いでいる投目か、注いでいなければ次の予定。next は、入れば一緒に見せる、その次の予定。total は並ぶ行の数。
-// 予定がないか、予定より多く注いでいれば、target も next もいちばん新しい投目。
-export function watchedPours(session: TimerSession): { target: number; next: number; total: number } {
-  const { pours } = session;
-  const total = Math.max(pours.length, sessionPlan(session).length);
-  const next = Math.min(pours.length + 1, total);
-  return { target: nextPourStep(pours).phase === 'end' ? pours.length : next, next, total };
+// いま目安にする投目の予定。注いでいる投目の注ぎ終わり（phase が end）か、次の投目の注ぎ始めの時刻と、そこまでの累計湯量。用意（pours が null）では、1 投目を注いでいるものとして求める。
+// 予定がないか、予定より多く注いでいれば null。欠けた値は null のまま返す。
+export function pourTarget(pours: readonly Pour[] | null, plan: readonly Pour[]) {
+  const poured = pours ?? [FIRST_POUR];
+  const { number, phase } = nextPourStep(poured);
+  const spoken = spokenPlan(poured, plan);
+  return spoken === undefined ? null : { phase, time: plan[number - 1][phase], water: plan[number - 1].water, spoken };
 }
 
 // 投目のボタン。注いでいる投目の注ぎ終わりか、次の投目の注ぎ始めを記録する。

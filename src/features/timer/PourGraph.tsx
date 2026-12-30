@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { PixelRatio, View } from 'react-native';
+import { AppText, useTextScale } from '@/components';
+import type { Pour } from '@/domain/types';
+import { useTheme } from '@/theme';
+import { currentBand, currentPath, graphHeight, graphParts, graphSeconds, isCurve, spokenPours, type GraphLabel, type GraphPlace } from './graph';
+import { useElapsed } from './useElapsed';
+
+type Path = readonly { x: number; y: number }[];
+
+// 点を順に結ぶ線。角と両端が丸くつながるように、端を丸めた面を、線の太さの半分ずつ点の外まで伸ばして重ねる。水平と縦の線がぼやけないように、点は画素に合わせる。
+function Line({ path, width, color }: { path: Path; width: number; color: string }) {
+  const [first, ...rest] = path.map(({ x, y }) => ({ x: PixelRatio.roundToNearestPixel(x), y: PixelRatio.roundToNearestPixel(y) }));
+  return rest.map((to, index) => {
+    const from = index === 0 ? first : rest[index - 1];
+    const [x, y] = [to.x - from.x, to.y - from.y];
+    const length = Math.hypot(x, y);
+    if (length === 0) return null;
+    return (
+      <View key={index} style={{
+        position: 'absolute', left: (from.x + to.x - length - width) / 2, top: (from.y + to.y - width) / 2, width: length + width, height: width, borderRadius: width / 2,
+        backgroundColor: color, transform: [{ rotate: `${Math.atan2(y, x)}rad` }],
+      }} />
+    );
+  });
+}
+
+// 数字。over は線に重なりうる数字で、線が文字を横切って見えないように、後ろに地の色を敷く。地の下の端は、数字のすぐ下の線を欠かない所で止める。
+function Labels({ labels, scale, over = false }: { labels: readonly GraphLabel[]; scale: number; over?: boolean }) {
+  const { colors, pourGraph: { label, labelScale, mark } } = useTheme();
+  return labels.map(({ text, left, top, width }, index) => (
+    <View key={index} style={{ position: 'absolute', left, top, width, height: label * scale - mark, backgroundColor: over ? colors.background : undefined }}>
+      <AppText variant="caption" tone="textMuted" numberOfLines={1} maxScale={labelScale} style={{ textAlign: 'center', flexShrink: 0 }}>{text}</AppText>
+    </View>
+  ));
+}
+
+function Bar({ left, width, color }: { left: number; width: number; color: string }) {
+  const { pourGraph: { band, mark } } = useTheme();
+  return <View style={{ position: 'absolute', left, top: 0, width, height: band, borderRadius: mark, backgroundColor: color }} />;
+}
+
+type GraphProps = { plan: readonly Pour[]; pours: readonly Pour[]; startedAt: number | null; endedAt: number | null };
+
+// 毎秒動く部分。折れ線では、注いでいる線の先と、いまの位置の点と縦の線、帯では、注いでいる投目の帯。経過時間を計算できないときは出さない。
+function Current({ plan, pours, startedAt, endedAt, place }: GraphProps & { place: GraphPlace }) {
+  const { colors, pourGraph } = useTheme();
+  const elapsed = useElapsed(startedAt, endedAt, (value) => value);
+  if (typeof elapsed !== 'number') return null;
+  if (!isCurve(plan)) {
+    const band = currentBand(pourGraph, place, pours, elapsed);
+    return band && <View style={{ position: 'absolute', top: pourGraph.label * place.scale, left: 0, right: 0 }}><Bar {...band} color={colors.accent} /></View>;
+  }
+  const { dot, label, line } = pourGraph;
+  const path = currentPath(pourGraph, place, plan, pours, elapsed);
+  const { x, y } = path[path.length - 1];
+  return (
+    <>
+      <Line path={path} width={line.poured} color={colors.accent} />
+      <Line path={[{ x, y }, { x, y: place.height - label * place.scale }]} width={line.now} color={colors.accent} />
+      <View style={{ position: 'absolute', left: x - dot / 2, top: y - dot / 2, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: colors.accent }} />
+    </>
+  );
+}
+
+// 投目のグラフ。横は時間で、予定の時刻と累計湯量がそろっていれば縦は累計湯量の折れ線、そうでなければ注いだ間の帯。予定を先に描き、進んだ所を銅色で重ねる。
+// 折れ線は、置いた場所の高さに合わせて伸びる。面を持たず、地に直接描く。計測前（startedAt が null）は予定だけを描く。
+// 毎秒描き直すのは Current だけで、ほかは投目か、時間の軸の長さが変わったときに描き直す。
+export function PourGraph({ plan, pours, startedAt, endedAt }: GraphProps) {
+  const { colors, pourGraph } = useTheme();
+  const scale = useTextScale('caption', pourGraph.labelScale);
+  const seconds = useElapsed(startedAt, endedAt, (elapsed) => graphSeconds(plan, pours, typeof elapsed === 'number' ? elapsed : 0));
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const curve = isCurve(plan);
+  const minHeight = graphHeight(pourGraph, curve, scale);
+  const place = size && { width: size.width, height: curve ? size.height : minHeight, scale, seconds };
+  const parts = place && graphParts(pourGraph, place, plan, pours);
+  const { label, line } = pourGraph;
+  const current = place && startedAt !== null && <Current plan={plan} pours={pours} startedAt={startedAt} endedAt={endedAt} place={place} />;
+  return (
+    <View style={{ flex: 1, minHeight }} onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
+      {place && parts && (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: place.height }}>
+          {parts.kind === 'curve' ? (
+            <>
+              <Line path={parts.planned} width={line.planned} color={colors.tickMajor} />
+              {startedAt !== null && <Line path={parts.poured} width={line.poured} color={colors.accent} />}
+            </>
+          ) : (
+            <View style={{ position: 'absolute', top: label * scale, left: 0, right: 0 }}>
+              {parts.planned.map((band, index) => <Bar key={`planned-${index}`} {...band} color={colors.tickMajor} />)}
+              {parts.poured.map((band, index) => <Bar key={`poured-${index}`} {...band} color={colors.accent} />)}
+            </View>
+          )}
+          <Labels labels={parts.times} scale={scale} />
+          <Labels labels={parts.labels} scale={scale} over={parts.kind === 'curve'} />
+          {current}
+        </View>
+      )}
+      {/* 同じ秒に押した投目も選べるように、幅を時間の長さではなく投目の数で等分する。 */}
+      <View style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>
+        {spokenPours(plan, pours, startedAt !== null && endedAt === null).map(({ label, value }, index) => (
+          <View key={index} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: value }} style={{ flex: 1 }} />
+        ))}
+      </View>
+    </View>
+  );
+}

@@ -34,8 +34,6 @@ type NumberCellProps = {
   hint?: string;
   // condition は条件の数字で、横に並ぶ狭い面に、名前・単位・数字を 3 行に積む。number は投目の表の数字で、隣の列に掛かっても縮めない。clock は総抽出時間の、時計と同じ大きさの数字。
   variant?: 'figure' | 'condition' | 'number' | 'clock';
-  // tone は、選んでいない数字の色。強調色は単位にも付く。
-  tone?: 'text' | 'textMuted' | 'accent';
   // delta は提案の動きで、condition の単位の行の右端に、単位の代わりに出す。
   delta?: Delta;
 };
@@ -59,7 +57,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 // 選んでいる間は、右端（condition では名前の行の右端）の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
-  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', tone: restingTone = 'text', delta,
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -105,7 +103,7 @@ export function NumberCell({
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
-  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : restingTone;
+  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const clock = variant === 'clock';
   const inTable = variant === 'number';
@@ -171,7 +169,7 @@ export function NumberCell({
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && !condition && value !== null && <AppText variant="caption" tone={restingTone === 'accent' ? 'accent' : mutedTone} style={inTable && { flexShrink: 0 }}>{unit}</AppText>}
+          {unit !== undefined && !condition && value !== null && <AppText variant="caption" tone={mutedTone} style={inTable && { flexShrink: 0 }}>{unit}</AppText>}
         </View>
       </SurfacePressable>
       <View pointerEvents="none" style={{

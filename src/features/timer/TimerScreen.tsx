@@ -14,9 +14,9 @@ import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { plannedPours, sessionPlan, timerSuggestion, timerTips, watchedPours, type FinishedState, type ReadyState, type RunningState } from './model';
-import { NextCup } from './NextCup';
+import { sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState } from './model';
 import { PourButton } from './PourButton';
+import { PourGuide } from './PourGuide';
 import { useTimerParts } from './TimerLayout';
 
 // プリセットの面を指す吹き出し。
@@ -24,30 +24,25 @@ const presetTips: readonly TipId[] = ['preset', 'follow', 'ownWay'];
 
 const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
-// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、プリセット（1 つもなければ出さない）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
-// 計測に入ると、豆とプリセットと条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
-// 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは場所を詰めて消える。
+// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、プリセット（1 つもなければ出さない）、条件、その下に、用意と計測中では投目のグラフと、目標か提案の反映、抽出の確定では投目の表。
+// 計測に入ると、豆とプリセットと条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字とグラフは同じ位置に残る。
+// 抽出の確定では、豆と条件が、下書きを書き換える面に戻り、グラフが投目の表に替わり、選び直せないプリセットは場所を詰めて消える。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
-// プリセットや提案による予定があれば、投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
 // 条件から下は、選んでいる豆が替わると作り直し、動きなしで入れ替える。豆の面は作り直さないので、選んでいる豆を消しても、開いている豆を選ぶ面は残る。
-// pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
-function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
+// graph は投目のグラフ、tip は用意の吹き出しを、見える位置まで送るために渡す。
+function TimerBody({ state, graph, tip }: { state: ReadyState | RunningState | FinishedState; graph: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
   const theme = useTheme();
   const { timer, flight: { flying }, bean, chooseBean, tasting, mark } = useTimerParts();
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
   const suggestion = ready && timerSuggestion(ready);
-  const spoken = flying ? '' : suggestion?.spoken ?? '';
-  const plan = state.status === 'ready' ? plannedPours(state) : sessionPlan(state.session);
-  const planned = plan.length > 0;
-  const brew = state.status === 'ready' ? { ...state.conditions, pours: null } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
+  const brew = state.status === 'ready' ? { ...state.conditions, pours: [] } : state.status === 'running' ? state.session : tasting?.draft ?? state.brew;
   const live = state.status === 'running' && state.endedAt === null;
   const tips = timerTips(state);
-  const applicable = tips.includes('apply');
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   const presets = state.status === 'finished' ? [] : state.presets;
   return (
-    <View style={{ paddingTop: theme.space.md, gap: theme.space.sm }}>
+    <View style={{ flexGrow: 1, paddingTop: theme.space.md, gap: theme.space.sm }}>
       {live && <KeepAwake />}
       <View>
         <CellGroup shown={ready !== null || tasting !== null}>
@@ -74,28 +69,14 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
           <ConditionCells conditions={brew} deltas={flying ? undefined : suggestion?.deltas} onChange={ready ? timer.edit : tasting?.setNumber} disabled={tasting !== null && (tasting.busy || busy)} />
           <Tip ref={tip} id={!flying && tips.includes('number') ? 'number' : null} points="up" />
         </View>
-        {/* 予定がなければ、投目と反映は同じ場所に出る。薄れて消えるほうは、出ているほうを押し下げないように重ねる。予定があれば、反映の下に続ける。 */}
-        <View>
-          {/* ボタンの中では読まれないので、「反映」の場所に重ねる。 */}
-          {spoken !== '' && (
-            <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.size.touch }} />
-          )}
-          {/* 予定がなければ、反映したあとも場所を空けたままにする。予定があれば、反映できる提案がない間は場所を詰める。 */}
-          <Fold style={!ready && !planned && overlaid}>
-            {suggestion && (applicable || !planned) && (
-              <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
-                <NextCup applicable={applicable && !flying} planText={suggestion.planText} onApply={timer.apply} tip={{ ref: tip, last: last ? pastTaste(last) : undefined }} />
-              </View>
-            )}
-          </Fold>
-          <Fade key={planned ? 'planned' : 'free'} style={ready && !planned && overlaid}>
-            {(planned || brew.pours !== null) && (
-              <PourTable ref={pours} pours={brew.pours ?? []} plan={tasting ? undefined : plan} waterWeight={brew.waterWeight} live={live}
-                issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
-            )}
+        {state.status === 'finished' ? (
+          <Fade appears>
+            <PourTable pours={brew.pours} waterWeight={brew.waterWeight} issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={tasting !== null && (tasting.busy || busy)} />
           </Fade>
-        </View>
+        ) : (
+          <PourGuide state={state} spoken={flying ? '' : suggestion?.spoken ?? ''} moves={suggestion?.pourMoves ?? []} applicable={tips.includes('apply')} held={flying} onApply={timer.apply}
+            place={graph} tip={{ ref: tip, last: last ? pastTaste(last) : undefined }} />
+        )}
       </Fragment>
     </View>
   );
@@ -147,7 +128,6 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
 // 用意では、時計の左右に、マイページと抽出の記録の入口を置く。計ることと書くことに集中できるように、計測中と抽出の確定では消す。タイマーを読み込めなくても、ほかの画面は開ける。
 export default function TimerScreen() {
-  const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
   const { busy, loadFailed } = timer;
   const ready = state.status === 'ready' ? state : null;
@@ -165,16 +145,12 @@ export default function TimerScreen() {
     Keyboard.dismiss();
     router.navigate(screen);
   };
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（プリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
-  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆とプリセットと条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
-  const pours = useRef<HostInstance>(null);
+  // 本文は、いまの状態で見たいものの下端が見える位置まで送る。用意では吹き出しまで（プリセットの面の吹き出しか、吹き出しがなければ上端）、計測中は投目のグラフまで、抽出の確定では上端。
+  const graph = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
-  const watched = running && !loadFailed ? watchedPours(running.session) : null;
-  const focus = watched ? {
-    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
-    pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
-  } : currentTip && presetTips.includes(currentTip) ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  const latest = running ? graph : ready ? tip : undefined;
+  const focus = ready && currentTip && presetTips.includes(currentTip) ? { key: currentTip } : { key: state.status, latest };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。総抽出時間の面は、場所が詰まる動きを付けずに消す。丸の着地の位置を、詰まる途中で測らないためである。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -198,7 +174,7 @@ export default function TimerScreen() {
       </Fold>
       <SurfaceAppears value={finished !== null}>
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
-          : <Fade key={round} appears={appears}><TimerBody state={state} pours={pours} tip={tip} /></Fade>}
+          : <Fade key={round} appears={appears} style={{ flexGrow: 1 }}><TimerBody state={state} graph={graph} tip={tip} /></Fade>}
       </SurfaceAppears>
     </Screen>
   );

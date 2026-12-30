@@ -307,11 +307,9 @@ final class BrewiaUITests: AppTestCase {
         tap("3 投目の注ぎ始め")
         settled(element("3 投目"))
         assertShown([element(containing: "経過時間"), element("3 投目")], above: button("3 投目の注ぎ終わり"))
-        XCTAssertTrue(element("1 投目").frame.minY < element("2 投目").frame.minY, "投目が 1 投目から上から順に並ぶ")
-        // 読むだけの「1 投目」の行は、面に戻った注ぎ始めの数字の上下の中ほどで比べる。
+        XCTAssertTrue(element("1 投目").frame.maxX <= element("2 投目").frame.minX + 1 && element("2 投目").frame.maxX <= element("3 投目").frame.minX + 1, "投目が 1 投目から左から順に並ぶ")
         let body = [element("使う豆")] + conditionLabels.map { element($0) }
         let running = body.map(\.frame.midY)
-        let row = element("1 投目").frame.midY
         tap("終了して保存")
         settled(button("確定"))
         XCTAssertFalse(button("戻る").exists || button("この抽出の記録を削除").exists, "記録の画面を開かず、タイマーの画面のまま")
@@ -321,7 +319,7 @@ final class BrewiaUITests: AppTestCase {
         for (part, position) in zip(body, running) {
             XCTAssertEqual(part.frame.midY, position + 72, accuracy: 1, "「終了」で \(part.label) が、総抽出時間の面の分だけ下がる")
         }
-        XCTAssertEqual(button("1 投目の注ぎ始めの時刻").frame.midY, row + 72, accuracy: 1, "「終了」で 1 投目の行が、総抽出時間の面の分だけ下がる")
+        XCTAssertGreaterThanOrEqual(button("1 投目の注ぎ始めの時刻").frame.minY, button("湯温").frame.maxY + 8, "「終了」で、1 投目の数字の面が条件の下に出る")
         XCTAssertTrue(button("3 投目の注ぎ始めの時刻").exists && !button("4 投目の注ぎ始めの時刻").exists)
         tap("確定")
         settled(button("抽出に戻る"))
@@ -338,22 +336,18 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい"), records.firstMatch.label)
     }
 
-    /// 投目が増えて本文に収まらなくなっても、計測中は時計が同じ位置に留まり、いちばん新しい投目が見える。豆の名前と条件は、途中で切れずに、すべて見えるかすべて隠れる。
+    /// 投目が増えても、時計、豆、条件、グラフの位置と高さが変わらず、すべて見える。
     func testManyPours() throws {
         try launch(Sample.full + Sample.running)
-        let clock = element(containing: "経過時間")
         settled(button("1 投目の注ぎ終わり"))
-        let top = clock.frame
+        let steady = [element(containing: "経過時間"), element("使う豆")] + conditionLabels.map { element($0) }
+        let frames = steady.map(\.frame), graph = graphFrame(1)
         for number in 1...12 {
             if number > 1 { tap("\(number) 投目の注ぎ始め") }
             settled(button("\(number) 投目の注ぎ終わり"))
-            assertShown([element("\(number) 投目")], below: top.maxY, above: button("\(number) 投目の注ぎ終わり"))
-            XCTAssertEqual(clock.frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
-            for label in ["使う豆"] + conditionLabels + (1...number).map({ "\($0) 投目" }) {
-                let frame = element(label).frame
-                // 面の上下の余白を除いた、文字のある範囲。条件は名前と単位と値の 3 行。
-                XCTAssertTrue(frame.midY - (conditionLabels.contains(label) ? 36 : 12) >= top.maxY - 10 || frame.maxY <= top.maxY + 10, "\(number) 投目で \(label) が時計の下で途中から切れない: \(frame)")
-            }
+            assertShown((1...number).map { element("\($0) 投目") }, below: frames[0].maxY, above: button("\(number) 投目の注ぎ終わり"))
+            for (part, frame) in zip(steady, frames) { assertSameFrame(settled(part), frame, "\(number) 投目で \(part.label) が動かない") }
+            assertSameFrame(graphFrame(number), graph, "\(number) 投目でグラフが動かない")
             tap("\(number) 投目の注ぎ終わり")
         }
     }
@@ -2591,13 +2585,13 @@ final class BrewiaUITests: AppTestCase {
         turn("湯量", by: -1)
         tap(x: app.frame.midX, y: settled(button("開始")).minY - 120)
         XCTAssertEqual((1...3).map { value(element("\($0) 投目の予定")) }, plan)
-        let rows = (1...3).map { settled(element("\($0) 投目の予定")) }
+        let columns = (1...3).map { settled(element("\($0) 投目の予定")) }
 
         assertSteady("いつもの、コロンビア")
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 50 グラムまで")
         XCTAssertEqual(value(element("1 投目")), "0:00 から、累計 50 g、注ぎ終わりの予定 0:20")
-        for (row, frame) in zip([element("1 投目"), element("2 投目の予定"), element("3 投目の予定")], rows) {
-            XCTAssertEqual(settled(row).minY, frame.minY, accuracy: 1, "「開始」の前後で \(row.label) の位置が変わらない")
+        for (part, frame) in zip([element("1 投目"), element("2 投目の予定"), element("3 投目の予定")], columns) {
+            assertSameFrame(settled(part), frame, "「開始」の前後で \(part.label) の位置と大きさが変わらない")
         }
         tap("1 投目の注ぎ終わり")
         XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで")
@@ -2628,16 +2622,19 @@ final class BrewiaUITests: AppTestCase {
 
         let apply = settled(button("提案を反映"))
         XCTAssertEqual(value(button("プリセット")), "いつもの、コロンビア", "次の一杯でも選ばれたまま")
-        let row = settled(element("1 投目の予定"))
-        XCTAssertGreaterThan(row.minY, apply.maxY, "予定は「反映」の下に続く")
+        let graph = graphFrame(3)
+        XCTAssertLessThanOrEqual(apply.maxX, graph.minX, "「反映」はグラフの左に、重ならずに出る")
+        XCTAssertTrue(graph.minY <= apply.minY && apply.maxY <= graph.maxY + 1, "「反映」はグラフの高さの中に収まる")
         tap("開始")
-        waitUntil("予定が投目の場所に収まる") { abs(element("1 投目").frame.minY - (row.minY - apply.height - 8)) < 1 }
+        settled(button("1 投目の注ぎ終わり"))
+        assertSameFrame(graphFrame(3), graph, "「開始」を押しても、グラフが動かない")
         tap("計測をやめる")
         tap("やめる")
         assertSameFrame(settled(button("提案を反映")), apply, "計測をやめると「反映」が戻る")
-        assertSameFrame(settled(element("1 投目の予定")), row, "予定も「反映」の下に戻る")
+        assertSameFrame(graphFrame(3), graph, "計測をやめても、グラフが動かない")
         tap(button("提案を反映"))
-        waitUntil("予定が上に詰まる") { abs(element("1 投目の予定").frame.minY - (row.minY - apply.height - 8)) < 1 }
+        waitUntil("反映のボタンが消える") { !button("提案を反映").exists }
+        assertSameFrame(graphFrame(3), graph, "反映しても、グラフが動かない")
         XCTAssertEqual(value(button("挽き目")), "19 クリック")
         choosePreset(nil)
         XCTAssertFalse(element("1 投目の予定").exists)
@@ -2698,62 +2695,74 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("1 投目の累計湯量")), "48 グラム")
     }
 
-    /// 投目の表の行。注いだ投目は「n 投目」、まだの投目は「n 投目の予定」と読む。
-    func pourRow(_ number: Int) -> XCUIElement {
+    /// グラフの投目の要素。注いだ投目は「n 投目」、まだの投目は「n 投目の予定」と読む。
+    func pourColumn(_ number: Int) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["\(number) 投目", "\(number) 投目の予定"])).firstMatch
     }
 
-    /// 5 投のプリセットは、注ぎ方の提案と「反映」が出ている用意でも、反映したあとの用意でも、計測中でも、本文を送らずに 5 行の全体が見える。幅 375 pt・高さ 667 pt の画面でも同じ。
-    /// 最後の投目を注ぎ終えるまで、どの操作のあとも、5 行の位置と大きさが変わらない。
+    /// 投目が count 個あるグラフの場所。投目の要素が、グラフの幅を等分する。
+    func graphFrame(_ count: Int, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
+        settled(pourColumn(1), file: file, line: line).union(settled(pourColumn(count), file: file, line: line))
+    }
+
+    /// 5 投のプリセットは、注ぎ方の提案と「反映」が出ている用意でも、反映したあとの用意でも、計測中でも、本文を送らずにグラフの全体が見える。幅 375 pt・高さ 667 pt の画面でも同じ。
+    /// 最後の投目を注ぎ終えるまで、どの操作のあとも、グラフの位置と大きさが変わらない。目標は、注いでいる投目の注ぎ終わりか、次の注ぎ始めを告げる。
     func testFivePours() throws {
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
         try Sample.update(Sample.fivePours + Sample.rated(strength: 0, bias: 1))
         app.launch()
-        /// 本文が送られておらず、5 行が上端の行と下の帯の間にある。時計の枠は、安全な範囲の上端から始まる、上端の行と同じ高さ。
-        func assertFits(_ moment: String, above footer: XCUIElement, line: UInt = #line) {
+        /// 本文が送られておらず、左の欄の part（目標か「反映」。目標がなければ nil）とグラフの全体が、時計と下の帯の間にある。時計の枠は、安全な範囲の上端から始まる、上端の行と同じ高さ。
+        func assertFits(_ moment: String, showing part: XCUIElement?, above footer: XCUIElement, line: UInt = #line) {
             let band = settled(footer, line: line).minY - 12
             let clock = settled(element(containing: "経過時間"), line: line)
             XCTAssertEqual(clock.height, 60, accuracy: 1, "\(moment)、時計が上端の行と同じ高さ", line: line)
             XCTAssertEqual(settled(element("使う豆"), line: line).minY, clock.maxY + 12, accuracy: 1, "\(moment)、本文が送られていない", line: line)
-            for number in 1...5 {
-                let row = settled(pourRow(number), line: line)
-                XCTAssertTrue(row.minY >= clock.maxY && row.maxY <= band, "\(moment)、\(number) 投目の全体が見える: \(row)", line: line)
+            for frame in ([part].compactMap { $0 } + (1...5).map { pourColumn($0) }).map({ settled($0, line: line) }) {
+                XCTAssertTrue(frame.minY >= clock.maxY && frame.maxY <= band, "\(moment)、左の欄とグラフの全体が見える: \(frame)", line: line)
             }
-            XCTAssertLessThanOrEqual(pourRow(5).frame.maxY - clock.minY, 567, "\(moment)、高さ 667 pt の画面に収まる", line: line)
+            let graph = graphFrame(5, line: line)
+            XCTAssertLessThanOrEqual(graph.minY - clock.minY, 455, "\(moment)、高さ 667 pt の画面に、いちばん低いグラフが収まる", line: line)
+            XCTAssertGreaterThanOrEqual(graph.height, 103.9, "\(moment)、グラフの高さ", line: line)
         }
         settled(button("提案を反映"))
         XCTAssertTrue(value(element("次の一杯")).contains("注ぎ終わりを 3 分 40 秒 に遅らせます"), value(element("次の一杯")))
-        assertFits("提案の出ている用意で", above: button("開始"))
+        assertFits("提案の出ている用意で", showing: button("提案を反映"), above: button("開始"))
+        XCTAssertFalse(element("目標").exists, "「反映」が出ている間は、目標を出さない")
         shot("five-pours-suggested")
+        let graph = graphFrame(5)
+        func assertSteady(_ moment: String, line: UInt = #line) { assertSameFrame(graphFrame(5, line: line), graph, "\(moment)、グラフが動かない", line: line) }
         tap(button("提案を反映"))
         waitUntil("反映のボタンが消える") { !button("提案を反映").exists }
-        assertFits("反映した用意で", above: button("開始"))
+        let target = element("目標")
+        assertFits("反映した用意で", showing: target, above: button("開始"))
+        assertSteady("反映しても")
+        XCTAssertEqual(value(target), "20 秒、累計 50 グラムまで")
         tap("開始")
-        assertFits("計測を始めても", above: button("1 投目の注ぎ終わり"))
+        assertFits("計測を始めても", showing: target, above: button("1 投目の注ぎ終わり"))
+        assertSteady("計測を始めても")
+        XCTAssertEqual(value(target), "20 秒、累計 50 グラムまで", "「開始」を押しても、目標は変わらない")
         shot("five-pours-running")
-        let rows = (1...5).map { settled(pourRow($0)) }
-        func assertSteady(_ moment: String, line: UInt = #line) {
-            for (index, row) in rows.enumerated() {
-                assertSameFrame(settled(pourRow(index + 1), line: line), row, "\(moment)、\(index + 1) 投目の行が動かない", line: line)
-            }
-        }
         for number in 1...5 {
             if number > 1 {
                 tap("\(number) 投目の注ぎ始め")
                 settled(button("\(number) 投目の注ぎ終わり"))
                 assertSteady("\(number) 投目を注ぎ始めても")
-                assertFits("\(number) 投目を注ぎ始めても", above: button("\(number) 投目の注ぎ終わり"))
+                assertFits("\(number) 投目を注ぎ始めても", showing: target, above: button("\(number) 投目の注ぎ終わり"))
+                XCTAssertTrue(value(target).hasSuffix("累計 \(number * 50) グラムまで"), value(target))
             }
             tap("\(number) 投目の注ぎ終わり")
             settled(button("\(number + 1) 投目の注ぎ始め"))
             assertSteady("\(number) 投目を注ぎ終えても")
-            assertFits("\(number) 投目を注ぎ終えても", above: button("\(number + 1) 投目の注ぎ始め"))
+            assertFits("\(number) 投目を注ぎ終えても", showing: number < 5 ? target : nil, above: button("\(number + 1) 投目の注ぎ始め"))
+            if number == 1 { XCTAssertEqual(value(target), "50 秒、累計 100 グラムまで", "待つ間は、次の注ぎ始めを告げる") }
+            if number < 5 { XCTAssertEqual(value(target), value(button("\(number + 1) 投目の注ぎ始め")), "目標は、投目のボタンと同じ") }
         }
+        XCTAssertFalse(target.exists, "予定を注ぎ終えたら、目標を出さない")
     }
 
-    /// 計測中は、いちばん新しい投目と、その次の予定の行が、いつも下の帯の上に見える。
+    /// 投目の多い予定でも、計測中はすべての投目がいつも見え、グラフの位置と大きさが変わらない。予定より多く注いでも同じ。
     func testManyPlannedPours() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -2761,16 +2770,21 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update(Sample.manyPlanned)
         app.launch()
         tap("開始")
-        let top = settled(element(containing: "経過時間"))
-        for number in 1...10 {
+        let top = settled(element(containing: "経過時間")), graph = graphFrame(10)
+        for number in 1...11 {
             if number > 1 { tap("\(number) 投目の注ぎ始め") }
             settled(button("\(number) 投目の注ぎ終わり"))
-            assertShown([element("\(number) 投目")] + (number < 10 ? [element("\(number + 1) 投目の予定")] : []), below: top.maxY, above: button("\(number) 投目の注ぎ終わり"))
+            let count = max(number, 10)
+            assertShown((1...count).map { pourColumn($0) }, below: top.maxY, above: button("\(number) 投目の注ぎ終わり"))
+            assertSameFrame(graphFrame(count), graph, "\(number) 投目で、グラフが動かない")
             XCTAssertEqual(element(containing: "経過時間").frame.minY, top.minY, accuracy: 1, "時計の位置が変わらない")
             tap("\(number) 投目の注ぎ終わり")
+            if number == 10 {
+                settled(button("11 投目の注ぎ始め"))
+                XCTAssertEqual(value(button("11 投目の注ぎ始め")), "", "予定より多い投目には、予定を告げない")
+            }
         }
-        settled(button("11 投目の注ぎ始め"))
-        XCTAssertEqual(value(button("11 投目の注ぎ始め")), "", "予定より多い投目には、予定を告げない")
+        settled(button("12 投目の注ぎ始め"))
     }
 
     /// 選ぶ面の鉛筆で直すと、予定だけが新しくなり、条件と記録は変わらない。最後の 1 つを消すと、選ぶ面が閉じ、条件は残り、プリセットの面が消える。
