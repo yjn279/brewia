@@ -17,7 +17,7 @@ type ChoiceProps = {
   // hint は、押すと何が起きるかの読み上げ。
   hint?: string;
   disabled?: boolean;
-  // locked は、読むだけのとき（計測中）。
+  // locked は、押せず、読むだけのとき。
   locked?: boolean;
   // sheet は、押すと下から出す、選択肢の面。
   sheet: (state: { open: boolean; onClose: () => void }) => ReactNode;
@@ -62,8 +62,8 @@ export function ChooserSide({ start, end, ...props }: ChoiceProps & { start: num
   );
 }
 
-// 使う豆の行の、文字に添える印。読むだけになると、場所を残して薄れて消える。
-export function ChooserMark({ name, tone, shown, style }: { name: IconName; tone?: TextTone; shown: boolean; style?: StyleProp<ViewStyle> }) {
+// 使う豆の行の、文字に添える印。shown でなくなると、場所を残して薄れて消える。
+export function ChooserMark({ name, tone, shown = true, style }: { name: IconName; tone?: TextTone; shown?: boolean; style?: StyleProp<ViewStyle> }) {
   const { size } = useTheme();
   const scale = useTextScale('body');
   return (

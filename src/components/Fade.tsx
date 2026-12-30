@@ -54,7 +54,7 @@ export function Fade({ appears = false, style, children }: { appears?: boolean; 
   return <Animated.View style={[style, { opacity }]} {...concealed(!shown)}>{content}</Animated.View>;
 }
 
-// 場所を動かしている Fold が、いまの高さが動き終えた高さよりどれだけ大きいかを返す関数を、置かれた Screen に伝える。返る関数で取り消す。
+// 場所を動かしている Fold が、いまの高さが動き終えた高さよりどれだけ大きいかを返す関数を、上端の行を置く Screen に伝える。返る関数で取り消す。
 export const FoldContext = createContext<((excess: () => number) => () => void) | null>(null);
 
 // 中身を、場所ごと 0.2 秒で出し入れする。children が空（null か false）になると、直前の中身が薄れて消えながら場所が詰まり、あとから加わると、場所が開きながら薄く現れる。下のものは、その分だけ一緒に動く。

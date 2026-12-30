@@ -32,11 +32,10 @@ type NumberCellProps = {
   // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
   error?: string;
   hint?: string;
-  // number は投目の表の数字。target は、その中で離れた所からも読む数字で、行の高さを変えずに大きくする。
-  // total は総抽出時間の大きな数字。
-  variant?: 'figure' | 'number' | 'target' | 'total';
-  // look は投目の表での見せ方。live はいま注いでいる投目で強調色、next は次に注ぐ予定で太く、plan はそのほかの予定で控えめな色。
-  look?: 'live' | 'next' | 'plan';
+  // number は投目の表の数字。total は総抽出時間の大きな数字。
+  variant?: 'figure' | 'number' | 'total';
+  // muted はまだ注いでいない投目の予定の数字で、控えめな色にする。
+  muted?: boolean;
   // delta は、面の右上に出す提案の動き。
   delta?: Delta;
 };
@@ -60,7 +59,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 // 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
-  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', look, delta,
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
@@ -105,11 +104,10 @@ export function NumberCell({
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
-  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
+  const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : muted ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
-  const target = variant === 'target';
-  const inTable = target || variant === 'number';
+  const inTable = variant === 'number';
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
@@ -126,11 +124,11 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: total || target ? theme.space.none : theme.space.inset,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: total ? theme.space.none : theme.space.inset,
           alignItems: total ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
           paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
-          paddingRight: target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
+          paddingRight: inTable ? theme.size.pourInset : theme.space.face,
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
@@ -155,11 +153,11 @@ export function NumberCell({
               style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
             />
           ) : (
-            <AppText variant={target ? 'figure' : total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
+            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && value !== null && <AppText variant="field" tone={look === 'live' ? 'accent' : mutedTone}>{unit}</AppText>}
+          {unit !== undefined && value !== null && <AppText variant="field" tone={mutedTone}>{unit}</AppText>}
         </View>
       </SurfacePressable>
       <Fade style={{ position: 'absolute', top: theme.space.inset, right: theme.space.face }}>

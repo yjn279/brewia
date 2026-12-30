@@ -21,7 +21,7 @@ type ChooseBean = {
 };
 
 // 使う豆の行の、豆の側。生産国の国旗（豆なしと、生産国のない豆は、うすい豆のアイコン）と豆の名前（豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
-// previous は、名前の後ろに小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
+// previous は、名前の後ろに小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間（抽出の確定で、下書きを始めるまで）。
 // followed は右にプリセットが並ぶときで、山形はプリセットの側だけに出す。
 export function BeanChooser({ previous, landing, disabled, locked = false, followed = false, ...choice }: ChooseBean & {
   previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean;

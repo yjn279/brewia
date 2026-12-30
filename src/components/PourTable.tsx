@@ -1,9 +1,7 @@
-import type { Ref } from 'react';
-import { View, useWindowDimensions, type HostInstance } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import type { Pour } from '@/domain/types';
 import { pourEndStart, pourWaterStart } from '@/logic/dial';
-import { nextPourStep, spokenPour, type PourField, type PourIssue } from '@/logic/pours';
-import { formatClock } from '@/logic/timer';
+import { spokenPour, type PourField, type PourIssue } from '@/logic/pours';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { CellGroup } from './Cell';
@@ -20,11 +18,6 @@ type PourTableProps = {
   issue?: PourIssue | null;
   // waterWeight は湯量で、累計湯量の始まりの値を決める。
   waterWeight: number | null;
-  // live は計測が進んでいること。注いでいる投目は、番号と注ぎ始めと、どこまで注ぐか（予定の累計湯量）を強調色にし、注ぎ終わりの予定がなければ強調色の点を出す。
-  // 注いでいない間は、次に注ぐ予定の行だけを濃く太くする。どちらも、いま目安にする数字だけを大きくする。
-  live?: boolean;
-  // ref は並びの全体。子は、列の名前と投目の 1 行ずつ。
-  ref?: Ref<HostInstance>;
 };
 
 const names: Record<PourField, string> = { start: '注ぎ始め', end: '注ぎ終わり', water: '累計湯量' };
@@ -32,53 +25,31 @@ const NO_PLAN: readonly Pour[] = [];
 
 // 投目の並び。1 枚のまとまりの面に、列の名前と、番号・注ぎ始め・注ぎ終わり・累計湯量の数字を 1 行ずつ並べる。
 // 大きな文字では、投目ごとに 3 つの数字を縦に積み、数字の 1 つずつに名前を出す。
-export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, waterWeight, live = false, ref }: PourTableProps) {
+export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, waterWeight }: PourTableProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const editable = onChange !== undefined;
   const rows = [...pours, ...plan.slice(pours.length)];
   const waters = rows.map((pour) => pour.water);
-  const waiting = live && nextPourStep(pours).phase === 'start';
-  const row = (index: number, written: Pour) => {
+  const row = (index: number, pour: Pour) => {
     const poured = index < pours.length;
-    const pouring = live && poured && written.end === null;
-    const endTarget = pouring && plan[index]?.end != null ? formatClock(plan[index].end) : null;
-    // まだ注ぎ終えていない投目には、どこまで注ぐかの予定を出す。
-    const pour = written.end === null ? { ...written, water: plan[index]?.water ?? written.water } : written;
-    const look = pouring ? 'live' : poured ? undefined : waiting && index === pours.length ? 'next' : 'plan';
-    const strong = look === 'live' || look === 'next';
-    // 離れた所からも読む数字。注いでいる間はどこまで注ぐか、注いでいない間は次にいつ、どこまで注ぐか。
-    const targets: readonly PourField[] = look === 'live' ? ['water'] : look === 'next' ? ['start', 'water'] : [];
     const cell = (field: PourField, start: number) => (
-      <NumberCell kind={field === 'water' ? 'pourWater' : 'pourTime'} variant={targets.includes(field) ? 'target' : 'number'} label={`${index + 1} 投目の${names[field]}${field === 'water' ? '' : 'の時刻'}`}
+      <NumberCell kind={field === 'water' ? 'pourWater' : 'pourTime'} variant="number" label={`${index + 1} 投目の${names[field]}${field === 'water' ? '' : 'の時刻'}`}
         name={stacked ? names[field] : undefined} unit={field === 'water' ? 'g' : undefined} value={pour[field]} start={start} required={field === 'start'}
-        onChange={onChange && ((value) => onChange(index, field, value))} disabled={disabled} look={look} error={issue?.index === index && issue.field === field ? issue.spoken : undefined} />
+        onChange={onChange && ((value) => onChange(index, field, value))} disabled={disabled} muted={!poured} error={issue?.index === index && issue.field === field ? issue.spoken : undefined} />
     );
     const column = !stacked && { flex: 1 };
     return (
       <View key={index} accessible={!editable} accessibilityRole={editable ? undefined : 'text'} accessibilityLanguage="ja-JP"
-        accessibilityLabel={editable ? undefined : `${index + 1} 投目${poured ? '' : 'の予定'}`} accessibilityValue={editable ? undefined : { text: endTarget ? `${spokenPour(pour)}、注ぎ終わりの予定 ${endTarget}` : spokenPour(pour) }}
+        accessibilityLabel={editable ? undefined : `${index + 1} 投目${poured ? '' : 'の予定'}`} accessibilityValue={editable ? undefined : { text: spokenPour(pour) }}
         style={{ flexDirection: 'row', alignItems: stacked ? 'flex-start' : 'stretch' }}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: theme.size.pourNumber, minHeight: theme.size.touch, justifyContent: 'center', paddingLeft: theme.space.face }}>
-          <AppText variant="number" tone={look === 'live' ? 'accent' : look === 'next' ? 'text' : 'textMuted'} style={strong && { fontWeight: theme.typography.label.fontWeight }}>{index + 1}</AppText>
+          <AppText variant="number" tone="textMuted">{index + 1}</AppText>
         </View>
         <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row' }}>
           <View style={column}>{cell('start', pour.start)}</View>
-          <View style={column}>
-            {endTarget ? (
-              <View style={{ flexGrow: 1, justifyContent: 'center', paddingLeft: theme.size.pourInset }}>
-                {stacked && <AppText variant="caption" tone="textMuted">{names.end}</AppText>}
-                <AppText variant="number" tone="accent" numberOfLines={1} adjustsFontSizeToFit style={{ fontWeight: theme.typography.label.fontWeight }}>
-                  {endTarget} 予定
-                </AppText>
-              </View>
-            ) : pouring ? (
-              <View style={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: theme.size.pourInset, paddingVertical: plan.length > 0 ? theme.space.sm : theme.space.none }}>
-                <View style={{ width: theme.size.liveDot, height: theme.size.liveDot, borderRadius: theme.radius.full, backgroundColor: theme.colors.accent }} />
-              </View>
-            ) : cell('end', pourEndStart(pour.start, rows[index + 1]?.start ?? null))}
-          </View>
+          <View style={column}>{cell('end', pourEndStart(pour.start, rows[index + 1]?.start ?? null))}</View>
           <View style={column}>{(editable || index < plan.length) && cell('water', pourWaterStart(waters, index, waterWeight))}</View>
         </View>
       </View>
@@ -86,7 +57,7 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
   };
   return (
     <CellGroup shown={editable} pad={theme.space.none}>
-      <View ref={ref} style={{ paddingTop: theme.space.md, paddingBottom: theme.space.sm, paddingRight: theme.space.inset }}>
+      <View style={{ paddingTop: theme.space.md, paddingBottom: theme.space.sm, paddingRight: theme.space.inset }}>
         {!stacked && (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
             style={{ flexDirection: 'row', alignItems: 'center', minHeight: theme.size.pourHead, paddingLeft: theme.size.pourNumber }}>

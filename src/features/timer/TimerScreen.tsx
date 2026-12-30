@@ -18,7 +18,7 @@ import { useTheme } from '@/theme';
 import { Amount } from './Amount';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { timerLayout } from './layout';
+import { cardsHeight, timerLayout } from './layout';
 import { LiveRing } from './LiveRing';
 import { firstCup, plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
@@ -63,7 +63,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
                 landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} followed={beside} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
             </View>
             {listed && (
-              <PresetChooser preset={selectedPreset(presets)} presets={presets} locked={false} beside={beside} busy={busy}
+              <PresetChooser preset={selectedPreset(presets)} presets={presets} beside={beside} busy={busy}
                 onChoose={timer.selectPreset} onChange={timer.changePresets} />
             )}
           </View>
@@ -92,8 +92,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   const [measure, measured] = useHeight();
   const ready = state.status === 'ready' && !loadFailed ? state : null;
   const running = state.status === 'running' ? state : null;
-  const cards = theme.size.chooserRow + theme.space.gap + theme.size.card;
-  const extra = fontScale >= theme.layout.stackFontScale ? 0 : Math.max(0, measured - cards) + footerTip;
+  const extra = fontScale >= theme.layout.stackFontScale ? 0 : Math.max(0, measured - cardsHeight) + footerTip;
   const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
@@ -114,11 +113,11 @@ function Measure({ state, footerTip, bottom, tip }: {
       </View>
       <View style={{ flexGrow: 1, minHeight: theme.space.md }} />
       {loadFailed || state.status === 'loading' ? (
-        <View style={{ minHeight: cards }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
+        <View style={{ minHeight: cardsHeight }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
       ) : (
         <View {...measure}>
           <View ref={bottom} collapsable={false}>
-            <View style={{ minHeight: cards, justifyContent: 'flex-end' }}>
+            <View style={{ minHeight: cardsHeight, justifyContent: 'flex-end' }}>
               {/* 薄れて消えるほうの吹き出しは出さない。 */}
               <FrontContext value={ready !== null}>
                 <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
@@ -268,8 +267,8 @@ export default function TimerScreen() {
   const bottom = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
-  const focus = running && !loadFailed ? { key: 'running', latest: bottom, slack: Infinity }
-    : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
+  const focus = running && !loadFailed ? { key: 'running', latest: bottom }
+    : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const dots = ready && !loadFailed ? pourDots([], plannedPours(ready)) : running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
