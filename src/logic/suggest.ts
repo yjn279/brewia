@@ -1,58 +1,31 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Brew, BrewConditions, Pour, Taste } from '@/domain/types';
-import { brewsOfBean } from './defaults';
-import { dialSpecs, POUR_WATER_STEP, spokenDial, type dialText } from './dial';
-import { adjustPours, pourCurve, transferEnd, type PourCurve } from './plan';
-import { POUR_STEP_SEC } from './pours';
-import { learn, type Recipe, type Sample } from './suggestModel';
+import type { Brew, BrewConditions, Preset, Taste } from '@/domain/types';
+import { brewsOfBean, defaultConditions } from './defaults';
+import { dialSpecs, POUR_WATER_STEP, type dialText } from './dial';
+import { knownPours, planPours, scalePours, type KnownPour } from './plan';
+import { POUR_STEP_SEC, type PourField } from './pours';
+import { filled, learn, recipeDifference, type FullRecipe } from './suggestModel';
 
+/** 次の一杯の提案。変えるのは、条件の move か、注ぎ方の pour の 1 か所だけ。どちらもなければ、同じ条件を続ける。 */
 export type Suggestion = {
-  /** adjust: 条件を変える案 / keep: この条件を続ける */
-  kind: 'adjust' | 'keep'
-  /** 反映後の抽出条件。keep のときは前回と同じ。 */
-  conditions: BrewConditions
-  /** 変更点。keep のときは「この条件を続ける」の 1 件 */
-  changes: SuggestedChange[]
-  /** 注ぎ方や総湯量を変えた場合の次回用の予定。 */
-  plan?: Pour[]
-}
-
-export type SuggestedChange = {
-  /** 変える内容（読み上げに使う日本語） */
-  change: string
-  /** その根拠（読み上げに使う日本語） */
+  /** 反映できる変更がないときに伝えること。「この条件を続けます」か、未入力の項目を手元で変える「…してください」 */
+  text?: string
+  /** 提案の根拠。「前回は酸っぱかった」 */
   basis: string
-  /** conditions に反映されているか。false は利用者が手元で変える内容 */
-  applied: boolean
-  /** 画面が条件の数字の近くに描く、動く項目 */
-  moves: SuggestedMove[]
-  /** 注ぎ方の変更。条件の変更なら付けない。 */
+  /** 反映後の抽出条件。未入力の項目は、変えるときも未入力のままで、利用者が手元で変える。 */
+  conditions: BrewConditions
+  /** 動かす条件と、動かす量（g・クリック・℃）。 */
+  move?: { field: keyof BrewConditions; delta: number }
   pour?: PourChange
+  /** 注ぎ方か湯量を変えたあとの予定。プリセットを選んでいれば付けない。 */
+  plan?: KnownPour[]
 }
-
-/** 注ぎ方の変更。end は最後の注ぎ終わりを変える秒で、more なら遅らせる。to は 1 投目で増減した分を逆に増減する投目で、more なら 1 投目を増やす。 */
-export type PourChange = { more: boolean; end: number } | { more: boolean; to: number }
-
-/** 条件のうち、提案が動かす項目 */
-export type MoveField = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp';
 
 /**
- * 1 つの項目の動き。向きは数値が増える（up）か減る（down）か。
- * amount は動く量（g・クリック・℃）、applied は conditions に反映されているか。
+ * 注ぎ方の変更。index は変える投目（0 始まり）、up は値が増えるか。値そのものは、変更したあとの予定から読む。
+ * field が end なら最後の注ぎ終わりに合わせて全体の時刻を、start ならその投の時刻を変える。water ならその投の湯を変え、次の投の湯を逆に同じだけ変える。
  */
-export type SuggestedMove = {
-  field: MoveField
-  direction: 'up' | 'down'
-  amount: number
-  applied: boolean
-}
-
-const move = (field: MoveField, delta: number, applied: boolean): SuggestedMove => ({
-  field,
-  direction: delta > 0 ? 'up' : 'down',
-  amount: Math.abs(delta),
-  applied,
-});
+type PourChange = { field: PourField; index: number; up: boolean }
 
 /** 前回の味わいの、「前回は」に続く言い表し。両方外れていれば「濃くて酸っぱかった」のようにつなぐ。 */
 export function pastTaste({ strength, bias }: Taste): string {
@@ -61,136 +34,153 @@ export function pastTaste({ strength, bias }: Taste): string {
   return `${thick && `${thick}くて`}${bias < 0 ? '酸っぱかった' : '苦かった'}`;
 }
 
-const steps = { grind: 1, waterTemp: 1, beanWeight: dialSpecs.beanWeight.step, waterWeight: POUR_WATER_STEP };
-const fields = Object.keys(steps) as MoveField[];
-
-function describe(field: MoveField, delta: number): string {
+/** 未入力の項目を、利用者が手元で変えるための文。 */
+function describe(field: keyof BrewConditions, delta: number): string {
+  const amount = Math.abs(delta);
   switch (field) {
-    case 'grind': return `挽き目を 1 クリック${delta > 0 ? '粗くし' : '細かくし'}`;
-    case 'waterTemp': return `湯温を 1 ℃ ${delta > 0 ? '上げ' : '下げ'}`;
-    default: return `${field === 'beanWeight' ? '豆量' : '湯量'}を ${Math.abs(delta)} g ${delta > 0 ? '増やし' : '減らし'}`;
+    case 'grind': return `挽き目を ${amount} クリック${delta > 0 ? '粗くして' : '細かくして'}ください`;
+    case 'waterTemp': return `湯温を ${amount} ℃ ${delta > 0 ? '上げて' : '下げて'}ください`;
+    default: return `${field === 'beanWeight' ? '豆量' : '湯量'}を ${amount} g ${delta > 0 ? '増やして' : '減らして'}ください`;
   }
 }
 
-/** 値のある項目の「そのまま・一段下・一段上」の組み合わせ。 */
-function combinations(base: BrewConditions, avoidGrind: number | null) {
-  let candidates = [base];
-  for (const field of fields) {
-    const current = base[field];
-    if (current === null) continue;
-    const { min, max } = dialSpecs[field];
-    const step = steps[field];
-    const neighbors = field === 'beanWeight' || field === 'waterWeight'
-      ? [(Math.ceil(current / step) - 1) * step, (Math.floor(current / step) + 1) * step]
-      : [current - step, current + step];
-    const values = neighbors.filter((v) =>
-      v >= min && v <= max && !(field === 'grind' && v === avoidGrind));
-    candidates = candidates.flatMap((c) => [c, ...values.map((value) => ({ ...c, [field]: value }))]);
+/** 注ぎ方の変更の文。plan は変更したあとの予定。time は時刻の書き方で、画面では dialText（3:40）、読み上げでは spokenDial（3 分 40 秒）。 */
+export function describePour({ field, index, up }: PourChange, plan: readonly KnownPour[], time: typeof dialText): string {
+  const name = `${index + 1} 投目`;
+  if (field === 'water') {
+    const grams = plan[index].water - (plan[index - 1]?.water ?? 0);
+    return `${name}を ${grams} g に${up ? '増やし' : '減らし'}、${index + 2} 投目を${up ? '減らします' : '増やします'}`;
   }
-  return candidates.filter(({ beanWeight, waterWeight }) => beanWeight === null || waterWeight === null || beanWeight < waterWeight);
+  return `${field === 'end' ? '注ぎ終わり' : name}を ${time(dialSpecs.pourTime, plan[index][field])} に${up ? '遅らせます' : '早めます'}`;
 }
 
-type Schedule = { curve: PourCurve | null; plan?: Pour[]; transfer: number; stretch: number }
+/** 動かすところ。effort は動かす手間 λ で、先に試したいところほど小さい。turn は s 目盛り動かした淹れ方。変えるのは、条件の field か、注ぎ方の pour。 */
+type Lever = { effort: number; turn: (s: number) => FullRecipe } & ({ field: keyof BrewConditions } | { pour: Omit<PourChange, 'up'> })
 
-function schedules(curve: PourCurve | null, grams: number | null): Schedule[] {
-  if (!curve || !grams) return [{ curve: null, transfer: 0, stretch: 0 }];
-  const options: Schedule[] = [];
-  const step = Math.round(curve.seconds * 0.1 / POUR_STEP_SEC) * POUR_STEP_SEC;
-  for (const stretch of step === 0 ? [0] : [0, -step, step]) {
-    for (const transfer of [0, -POUR_WATER_STEP, POUR_WATER_STEP]) {
-      if (!stretch && !transfer && grams === curve.grams) {
-        options.push({ curve, transfer, stretch });
-        continue;
-      }
-      const plan = adjustPours(curve, curve.seconds + stretch, grams, transfer);
-      if (plan) options.push({ curve: pourCurve(plan, grams), plan, transfer, stretch });
-    }
-  }
-  return options;
+/** 小数の刻みを足し重ねた誤差を落とす。 */
+const exact = (value: number) => Number(value.toPrecision(12));
+
+/** 出発点 start から動かすところ。並びは、価値が同じなら先に選ぶ順。pouring が false なら、注ぎ方は動かさない。 */
+function levers(start: FullRecipe, pouring: boolean): Lever[] {
+  // 湯量を変えると、各投の湯も同じ割合で変わる。
+  const dial = (field: keyof BrewConditions, effort: number, step: number): Lever => ({ field, effort, turn: (s) => {
+    const recipe = { ...start, [field]: exact(start[field] + step * s) };
+    return { ...recipe, pours: recipe.pours && scalePours(recipe.pours, recipe.waterWeight) };
+  } });
+  return [
+    dial('grind', 0.01, -1),
+    dial('waterTemp', 0.02, 1),
+    dial('waterWeight', 0.03, -10),
+    ...(pouring && start.pours ? pourLevers(start, start.pours) : []),
+    dial('beanWeight', 0.28, 0.5),
+  ];
 }
 
-const key = (r: Recipe) => JSON.stringify([r.grind, r.waterTemp, r.beanWeight, r.waterWeight, r.curve]);
+/** 注ぎ方の、動かすところ。注ぎ終わりは 10 秒ずつ、各投の時刻は 5 秒ずつ、各投の湯は 5 g ずつ動かす。 */
+function pourLevers(start: FullRecipe, pours: readonly KnownPour[]): Lever[] {
+  const lever = (field: PourField, index: number, effort: number, edit: (pour: KnownPour, s: number) => KnownPour): Lever => ({
+    pour: { field, index }, effort,
+    turn: (s) => ({ ...start, pours: pours.map((pour, i) => (field === 'end' || i === index ? edit(pour, s) : pour)) }),
+  });
+  const last = pours.length - 1;
+  const stretch = (at: number, s: number) => Math.round(at * (1 + 10 * s / pours[last].end) / POUR_STEP_SEC) * POUR_STEP_SEC;
+  const earlier = pours.slice(0, last);
+  return [
+    lever('end', last, 0.04, (pour, s) => ({ ...pour, start: stretch(pour.start, s), end: stretch(pour.end, s) })),
+    ...earlier.slice(1).map((_, i) => lever('start', i + 1, 0.2, (pour, s) =>
+      ({ ...pour, start: pour.start + POUR_STEP_SEC * s, end: pour.end + POUR_STEP_SEC * s }))),
+    // 累計湯量はその投の 1 か所だけが変わり、次の投の湯が逆に同じだけ変わる。
+    ...earlier.map((_, i) => lever('water', i, 0.24, (pour, s) => ({ ...pour, water: pour.water - POUR_WATER_STEP * s }))),
+  ];
+}
 
-function bestRecipe(history: Sample[], base: BrewConditions, curve: PourCurve | null) {
-  const latest = history[history.length - 1];
-  const previous = history.at(-2);
-  // 隣り合うクリックで酸味と苦味をまたいだら、そのクリックにすぐ戻さない。
-  const avoidGrind = previous && latest.taste.bias * previous.taste.bias < 0 ? previous.grind : null;
-  const predict = learn(history);
-  const start = { ...base, curve };
-  const distance = predict(start, start);
-  const failed = new Set(history.filter(({ taste }) => taste.strength ** 2 + taste.bias ** 2 >= distance).map(key));
-  let best: { conditions: BrewConditions; schedule: Schedule } | undefined;
-  let score = distance;
-  const plans = new Map<number | null, Schedule[]>();
-  for (const conditions of combinations(base, avoidGrind)) {
-    const grams = conditions.waterWeight;
-    const options = plans.get(grams) ?? schedules(curve, grams);
-    plans.set(grams, options);
-    const count = fields.filter((field) => conditions[field] !== base[field]).length;
-    const cost = (conditions.beanWeight !== base.beanWeight ? 0.4 : 0) + (grams !== base.waterWeight ? 0.2 : 0);
-    for (const schedule of options) {
-      const n = count + Number(!!schedule.transfer) + Number(!!schedule.stretch);
-      const burden = 0.1 * n ** 2 + cost;
-      if (!n || burden >= score) continue;
-      const recipe = { ...conditions, curve: schedule.curve };
-      const loss = predict(recipe, start) + burden;
-      if (loss < score && !failed.has(key(recipe))) {
-        best = { conditions, schedule };
-        score = loss;
+/** 提案する範囲の下と上へ、項目ごとにどれだけ外れているか。豆量は湯量より 1 目盛り以上少なく、投の間は 5 秒以上あける。 */
+function excess({ beanWeight, waterWeight, grind, waterTemp, pours }: FullRecipe): number[] {
+  const ranges: [value: number, min: number, max: number][] = [
+    [grind, 1, dialSpecs.grind.max],
+    [waterTemp, 80, 99],
+    [beanWeight, 8, Math.min(dialSpecs.beanWeight.max, waterWeight - dialSpecs.beanWeight.step)],
+    [waterWeight, dialSpecs.waterWeight.min, dialSpecs.waterWeight.max],
+    [pours?.at(-1)?.end ?? 0, 0, 360],
+    ...(pours ?? []).flatMap(({ start, end, water }, i, all): [number, number, number][] => [
+      [water - (all[i - 1]?.water ?? 0), 10, Infinity],
+      [end - start, 1, Infinity],
+      [start, i === 0 ? 0 : all[i - 1].end + POUR_STEP_SEC, Infinity],
+    ]),
+  ];
+  return ranges.flatMap(([value, min, max]) => [Math.max(0, min - value), Math.max(0, value - max)]);
+}
+
+/**
+ * 動かすところ a と、0 でない整数の目盛り s のすべての組から、価値 V(a, s) = −miss − λ_a s² がいちばん大きい淹れ方を選ぶ。
+ * miss は、好みからの見込みのずれの 2 乗。出発点より範囲の外へ外れる淹れ方は選ばない。同じ条件を続ける（手間なし）より良い組がなければ null。
+ */
+function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: FullRecipe) => number) {
+  const stay = miss(start);
+  const limits = excess(start);
+  let best: { lever: Lever; recipe: FullRecipe } | null = null;
+  let gain = 0;
+  for (const lever of candidates) {
+    for (const sign of [1, -1]) {
+      // 手間がいまのずれ以上になる目盛りは、続けるより良くならない。
+      for (let s = sign; lever.effort * s ** 2 < stay; s += sign) {
+        const recipe = lever.turn(s);
+        const next = stay - miss(recipe) - lever.effort * s ** 2;
+        // 計算の丸め誤差ほどの差は同点とし、先の組を残す。
+        if (next > gain + 1e-9 && excess(recipe).every((v, i) => v <= limits[i])) {
+          best = { lever, recipe };
+          gain = next;
+        }
       }
     }
   }
   return best;
 }
 
-/** 注ぎ方の変更の文。plan は変更したあとの予定。time は時刻の書き方で、画面では dialText（3:40）、読み上げでは spokenDial（3 分 40 秒）。 */
-export function describePour(pour: PourChange, plan: readonly Pour[], time: typeof dialText): string {
-  if ('end' in pour) return `注ぎ終わりを ${time(dialSpecs.pourTime, pour.end)} に${pour.more ? '遅らせます' : '早めます'}`;
-  return `1 投目を ${plan[0].water} g に${pour.more ? '増やし' : '減らし'}、${pour.to} 投目を${pour.more ? '減らします' : '増やします'}`;
-}
-
-/** 同じ豆・本人の実績だけで学習する。指定の予定があれば次回の注湯の基準にだけ使う。 */
-export function suggestNext(brews: readonly Brew[], beanId: number | null, pours?: readonly Pour[]): Suggestion | null {
+/**
+ * 同じ豆の全員の評価から学び、前回の一杯を評価した人の真ん中の好みに近づける。本人の前回の評価がなければ null。
+ * preset は選んでいるプリセット（なければ null）で、選んでいる間は注ぎ方を変えない。origin は、それを選んだ直後の条件。
+ * 変える前の淹れ方は、origin があれば、その条件とプリセットの予定（プリセットが消えていれば、前回の注ぎ方）。なければ、前回の抽出の実績。
+ */
+export function suggestNext(
+  brews: readonly Brew[], beanId: number | null, preset: Pick<Preset, 'waterWeight' | 'pours'> | null, origin?: BrewConditions,
+): Suggestion | null {
   // 同じ時刻の抽出が並んでいても、前回の抽出（latestBrew と同じく、一覧で先のもの）が最後に来る。
   const own = brewsOfBean(brews, beanId).reverse().sort((a, b) => a.startedAt - b.startedAt);
   const latest = own.at(-1);
   const taste = latest && tasteOf(latest, SELF_ID);
   if (!latest || !taste) return null;
-  const { beanWeight, waterWeight, grind, waterTemp } = latest;
-  const base = { beanWeight, waterWeight, grind, waterTemp };
+  const history = own.filter((b) => b.tastes.length > 0).map((b) => ({ ...b, pours: knownPours(b.pours, b.waterWeight) }));
+  const conditions = origin ?? defaultConditions(brews, beanId);
+  const { waterWeight } = conditions;
+  const pours = knownPours(origin && preset ? planPours(preset.pours, preset.waterWeight, waterWeight) : latest.pours, waterWeight);
+  const start = filled({ ...conditions, pours });
+  const predict = learn(history);
+  // 前回から出発点までの差。比べられない項目は、前回と同じとみなす。
+  const shift = recipeDifference(history[history.length - 1], { ...conditions, pours }).map((x) => x || 0);
+  const miss = (recipe: FullRecipe) => {
+    const [strength, bias] = predict(recipeDifference(start, recipe).map((x, i) => x + shift[i]));
+    return strength ** 2 + bias ** 2;
+  };
+
+  const all = levers(start, preset === null);
+  const isApplied = (lever: Lever) => 'pour' in lever || conditions[lever.field] !== null;
+  // 反映できる変更に良いものがなければ、未入力の数字の変更を、手元で変えることとして示す。
+  const best = choose(all.filter(isApplied), start, miss) ?? choose(all.filter((lever) => !isApplied(lever)), start, miss);
   const basis = `前回は${pastTaste(taste)}`;
-  if (!taste.strength && !taste.bias) {
-    return { kind: 'keep', conditions: base, changes: [{ change: 'この条件を続けます', basis, applied: true, moves: [] }] };
+  if (!best) return { basis, conditions, text: 'この条件を続けます' };
+  const { lever, recipe } = best;
+  if ('pour' in lever) {
+    // 注ぎ方を変える案は、注ぎ方が分かるときだけ出る。
+    const plan = recipe.pours!;
+    const { field, index } = lever.pour;
+    return { basis, conditions, pour: { field, index, up: plan[index][field] > start.pours![index][field] }, plan };
   }
-  const history = own.flatMap((b) => {
-    const rating = tasteOf(b, SELF_ID);
-    return rating ? [{ ...b, taste: rating, curve: pourCurve(b.pours, b.waterWeight) }] : [];
-  });
-  const source = pourCurve(pours ?? latest.pours, waterWeight);
-  const best = bestRecipe(history, base, source);
-  if (!best) {
-    // 数字がないときは手元で試せる方向だけを伝え、未入力を保つ。
-    const field = taste.bias && grind === null ? 'grind' : taste.strength && waterWeight === null ? 'waterWeight' : null;
-    if (!field) return null;
-    const delta = field === 'grind' ? taste.bias : taste.strength * steps.waterWeight;
-    const change = `${describe(field, delta)}てください`;
-    return { kind: 'adjust', conditions: base, changes: [{ change, basis, applied: false, moves: [move(field, delta, false)] }] };
-  }
-  const { conditions, schedule: { stretch, transfer, plan, curve } } = best;
-  const changes: SuggestedChange[] = [];
-  for (const field of fields) {
-    const before = base[field];
-    const after = conditions[field];
-    if (before === null || after === null || before === after) continue;
-    const delta = Number((after - before).toPrecision(12));
-    changes.push({ change: `${describe(field, delta)}ます`, basis, applied: true, moves: [move(field, delta, true)] });
-  }
-  if (plan && curve && source) {
-    const pours: PourChange[] = [];
-    if (stretch) pours.push({ more: stretch > 0, end: curve.seconds });
-    if (transfer) pours.push({ more: transfer > 0, to: transferEnd(source) });
-    changes.push(...pours.map((pour) => ({ change: describePour(pour, plan, spokenDial), pour, basis, applied: true, moves: [] })));
-  }
-  return { kind: 'adjust', conditions, changes, plan };
+  const { field } = lever;
+  const delta = exact(recipe[field] - start[field]);
+  if (!isApplied(lever)) return { basis, conditions, move: { field, delta }, text: describe(field, delta) };
+  return {
+    basis, conditions: { ...conditions, [field]: recipe[field] }, move: { field, delta },
+    plan: field === 'waterWeight' && !preset ? recipe.pours ?? undefined : undefined,
+  };
 }

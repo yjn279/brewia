@@ -23,6 +23,7 @@ const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 // 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、プリセット（1 つもなければ出さない）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
 // 計測に入ると、豆とプリセットと条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
 // 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは場所を詰めて消える。
+// 前回の抽出に自分の味わいがなければ、提案の場所で、入力すれば提案することを伝える。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
 // プリセットや提案による予定があれば、投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
 // pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
@@ -81,7 +82,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
               <AppText accessible={false} variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
               <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
             </View>
-          ) : suggestion && (applicable || !planned) && (
+          ) : suggestion && (applicable || !planned) ? (
             <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
               {!flying && !!suggestion.planText && (
                 <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
@@ -89,6 +90,8 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
               <NextCup applicable={applicable && !flying} onApply={timer.apply} />
               <Tip ref={tip} id={applicable && !flying ? 'apply' : null} last={last ? pastTaste(last) : undefined} points="up" />
             </View>
+          ) : last === null && (
+            <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center', marginBottom: planned ? theme.space.sm : theme.space.none }}>前回の味わいを入力すると、次の一杯を提案します</AppText>
           )}
         </Fold>
         <Fade key={planned ? 'planned' : 'free'} style={ready && !planned && overlaid}>
