@@ -28,7 +28,7 @@ export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabl
   const aside = space.edge + Math.max(1, Children.toArray(children).length) * (size.touch + space.sm);
   useSwipeBack(onBack === undefined || backDisabled || busy ? null : onBack);
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginVertical: space.sm, paddingHorizontal: space.edge }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginTop: space.headerTop, marginBottom: space.sm, paddingHorizontal: space.edge }}>
       <GlassFade>{onBack !== undefined && <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} />}</GlassFade>
       <Fade style={{ position: 'absolute', left: aside, right: aside, height: size.touch, justifyContent: 'center' }}>
         {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</AppText>}

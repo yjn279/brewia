@@ -75,7 +75,7 @@ export function IconButton({ icon, label, onPress, disabled = false, busy = fals
         opacity: pressed && !glass ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Glass height={theme.size.touch} color={floating ? theme.colors.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Glass height={theme.size.touch} color={floating ? theme.colors.surface : undefined} shadow={floating ? theme.shadows.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
       </Glass>
     </Pressable>

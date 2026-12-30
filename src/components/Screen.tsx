@@ -13,7 +13,7 @@ import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。header がなければ、本文は上端から space.sm 空けて始まる。
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。header がなければ、本文は上端から space.headerTop 空けて始まる。
   header?: ReactNode;
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
@@ -65,7 +65,7 @@ export function useSwipeBack(back: Back) {
 
 type FrameProps = Pick<ScreenProps, 'children' | 'header' | 'edges'> & Pick<ViewProps, 'onTouchEnd'>;
 
-// 上端の地。本文が後ろを通っても、端末の時刻と、上端の行（row のとき）の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm で消す。
+// 上端の地。本文が後ろを通っても、端末の時刻と、上端の行（row のとき）の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm（行のない画面では space.headerTop）で消す。
 // 本文に触れないように、安全な範囲では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
 function TopGround({ row }: { row: boolean }) {
   const { colors, opacity, size, space } = useTheme();
@@ -75,8 +75,8 @@ function TopGround({ row }: { row: boolean }) {
     <View pointerEvents="box-none" style={{ position: 'absolute', top: -top, left: 0, right: 0 }}>
       <View style={{ height: top, backgroundColor: colors.background }} />
       <View pointerEvents="none" style={{ opacity: row && clear ? opacity.header : opacity.resting }}>
-        {row && <View style={{ height: space.sm + size.touch, backgroundColor: colors.background }} />}
-        <View style={{ height: space.sm, experimental_backgroundImage: `linear-gradient(to bottom, ${colors.background}, ${colors.background}00)` }} />
+        {row && <View style={{ height: space.headerTop + size.touch, backgroundColor: colors.background }} />}
+        <View style={{ height: row ? space.sm : space.headerTop, experimental_backgroundImage: `linear-gradient(to bottom, ${colors.background}, ${colors.background}00)` }} />
       </View>
     </View>
   );
@@ -275,7 +275,7 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                 innerViewRef={inner}
                 style={{ overflow: 'visible' }}
                 contentContainerStyle={{
-                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge, paddingTop: header === undefined ? theme.space.sm : theme.space.none,
+                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge, paddingTop: header === undefined ? theme.space.headerTop : theme.space.none,
                   paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
                 }}
                 keyboardShouldPersistTaps="handled"

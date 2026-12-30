@@ -9,7 +9,7 @@ const lightColors = {
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
-  // glass は、茶色を付けないガラスのボタン（「終了」と絞り込み）に付ける色。
+  // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
   glass: '#FFFFFF80',
   text: '#22150D',
   // textMuted は名前と単位。
@@ -74,14 +74,18 @@ const darkColors: ThemeColors = {
 };
 
 // 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示には影がなく、ふちの光で面を見分ける。
+// float は主ボタンの下に落ちる影で、ふちをシステムが描くガラスでは、これだけを足す。
 const rim = (color: string, end = color) => `inset 1px 1px 0 0 ${color}, inset -1px -1px 0 0 ${end}`;
+const float = '0 6px 16px rgba(90,52,29,0.2)';
 const lightShadows = {
   surface: `inset 0 0 8px 1px rgba(255,255,255,0.95), ${rim('#FFFFFF')}, 0 0 0 1px rgba(80,45,20,0.07), 0 10px 28px rgba(90,55,25,0.05)`,
-  primary: `${rim('rgba(255,226,198,0.5)')}, 0 6px 16px rgba(90,52,29,0.2)`,
+  primary: `${rim('rgba(255,226,198,0.5)')}, ${float}`,
+  float,
 };
 const darkShadows: typeof lightShadows = {
   surface: rim('rgba(255,232,212,0.22)', 'rgba(255,232,212,0.14)'),
   primary: rim('rgba(255,232,212,0.4)', 'rgba(255,232,212,0.25)'),
+  float: '',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -97,8 +101,8 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
-const space = { none: 0, hair: 2, xs: 4, inset: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
+// headerTop は、上の安全な範囲と、上端の行（行のない画面では本文）の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
+const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
 // surface は面、fill は面の中の塗り、full はボタンと印。
 const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
 

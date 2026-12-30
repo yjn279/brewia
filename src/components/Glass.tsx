@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useTheme } from '../theme';
 import { concealed, useKept, useProgress, useReduceMotion } from './Fade';
@@ -58,20 +58,25 @@ export function GlassFade({ style, children }: { style?: StyleProp<ViewStyle>; c
 }
 
 // 両端の丸いボタンの面。浮かぶ操作ではガラスに、ガラスを使えないときと本文の中では無地にする。形と大きさは変わらない。
-// height は面の高さ、color は無地の色（なければ面を出さない）、tint はガラスに付ける色。shadow は無地の面のふちと影で、floats ならガラスにも付ける。style は中身の並べ方。
-export function Glass({ height, color, tint, shadow, floats = false, disabled = false, style, children }: {
-  height: number; color?: string; tint?: string; shadow?: string; floats?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode;
+// height は面の高さ、color は無地の色（なければ面を出さない）で、ガラスにも同じ色を付ける（面の色の代わりには glass）。style は中身の並べ方。
+// shadow は無地の面のふちと影。ガラスのふちはシステムが描くので、ガラスに足すのは floats の下に落ちる影だけにする。
+// 影は、ガラスの後ろの別の View が持つ。GlassView は薄くできないが、この View はガラスの親ではないので、中身と一緒に薄くできる。
+export function Glass({ height, color, shadow, floats = false, disabled = false, style, children }: {
+  height: number; color?: string; shadow?: string; floats?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode;
 }) {
-  const { motion, radius, scheme } = useTheme();
+  const { colors, motion, radius, scheme, shadows } = useTheme();
   const glass = useGlass();
   const still = useReduceMotion();
   const shown = useContext(GlassContext) ?? true;
   const opacity = useProgress(shown);
   if (!glass) return <Animated.View style={[{ flexGrow: 1, borderRadius: radius.full, backgroundColor: color, boxShadow: shadow, opacity }, style]}>{children}</Animated.View>;
   return (
-    <GlassView glassEffectStyle={{ style: shown ? 'regular' : 'none', animate: !still, animationDuration: motion.fade / 1000 }} tintColor={tint} colorScheme={scheme} isInteractive={!disabled}
-      style={{ flexGrow: 1, borderRadius: height / 2, boxShadow: floats && shown ? shadow : undefined }}>
-      <Animated.View style={[{ flexGrow: 1, opacity }, style]}>{children}</Animated.View>
-    </GlassView>
+    <>
+      {floats && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: height / 2, boxShadow: shadows.float, opacity }]} />}
+      <GlassView glassEffectStyle={{ style: shown ? 'regular' : 'none', animate: !still, animationDuration: motion.fade / 1000 }} tintColor={color === colors.surface ? colors.glass : color}
+        colorScheme={scheme} isInteractive={!disabled} style={{ flexGrow: 1, borderRadius: height / 2 }}>
+        <Animated.View style={[{ flexGrow: 1, opacity }, style]}>{children}</Animated.View>
+      </GlassView>
+    </>
   );
 }

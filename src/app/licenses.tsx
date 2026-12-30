@@ -12,7 +12,7 @@ export default function LicensesScreen() {
   const { size, space, maxFontScale } = useTheme();
   const { bottom } = useSafeAreaInsets();
   // 一覧を上端の行の後ろまで広げ、同じだけ中身を下げて、行のすぐ下から始める。
-  const header = size.touch + 2 * space.sm;
+  const header = space.headerTop + size.touch + space.sm;
   return (
     <Frame header={<Header title="ライセンス" onBack={() => router.back()} />}>
       <SectionList

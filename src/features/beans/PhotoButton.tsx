@@ -63,7 +63,7 @@ export function PhotoButton({ form }: { form: ReturnType<typeof useBeanForm> }) 
   if (reading) {
     return (
       <View style={{ width: theme.size.touch, height: theme.size.touch }}>
-        <Glass height={theme.size.touch} color={theme.colors.surface} disabled style={{ justifyContent: 'center' }}><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></Glass>
+        <Glass height={theme.size.touch} color={theme.colors.surface} shadow={theme.shadows.surface} disabled style={{ justifyContent: 'center' }}><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></Glass>
       </View>
     );
   }

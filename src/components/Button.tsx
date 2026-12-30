@@ -53,7 +53,7 @@ export function Button({
   const { colors, motion } = theme;
   const height = size === 'large' ? theme.size.button : theme.size.touch;
   const color = quiet ? undefined : disabled ? colors.disabledSurface : colors[tone];
-  // ふちと影。浮かぶ影は主ボタンだけがガラスでも持ち、ほかの面のふちは、ガラスではシステムが描く。
+  // 無地の面のふちと影。下に落ちる影で浮かぶのは主ボタンだけ。
   const shadow = quiet || disabled || tone === 'google' ? undefined : theme.shadows[tone === 'primary' ? 'primary' : 'surface'];
   const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={iconOnly && size === 'large' ? 1 : textScale} />;
   const spins = waiting && size === 'large';
@@ -81,7 +81,7 @@ export function Button({
         transform: [{ scale }],
       }, style]}
     >
-      <Glass height={height} color={color} tint={tone === 'surface' && !disabled ? colors.glass : color} shadow={shadow} floats={tone === 'primary'} disabled={disabled} style={{
+      <Glass height={height} color={color} shadow={shadow} floats={tone === 'primary' && !disabled} disabled={disabled} style={{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
         paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
       }}>

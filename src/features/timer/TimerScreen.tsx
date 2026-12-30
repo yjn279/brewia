@@ -178,12 +178,12 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<View key={round} style={{ paddingTop: theme.space.sm }}>
+      header={<View key={round} style={{ paddingTop: theme.space.headerTop }}>
         <Fade appears={appears}>
           <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
           {!finished && (
             // 時計の地。計測中に本文が後ろを通っても、数字に重なって見えないように、画面の上端の余白から時計の下端まで敷く。
-            <View style={{ marginTop: -theme.space.sm, paddingTop: theme.space.sm, paddingHorizontal: theme.space.edge, backgroundColor: theme.colors.background }}>
+            <View style={{ marginTop: -theme.space.headerTop, paddingTop: theme.space.headerTop, paddingHorizontal: theme.space.edge, backgroundColor: theme.colors.background }}>
               <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
                 uncovers={running !== null && seen.from === 'finished'} />
             </View>
