@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
+import { AppText, Blank, Button, CellGroup, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { describeHistory } from '@/components/taste';
 import { resetTips } from '@/components/tips';
@@ -18,7 +18,7 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// メニュー。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号。
+// メニュー。自分の名前、アカウント、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号。
 export default function MenuScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -53,7 +53,8 @@ function Menu({ people, reload }: { people: Person[]; reload: () => Promise<void
 
   return (
     <View style={{ gap: theme.space.xl }}>
-      <AccountPart><PersonName id={SELF_ID} people={people} reload={reload} /></AccountPart>
+      <CellGroup><PersonName id={SELF_ID} people={people} reload={reload} /></CellGroup>
+      <AccountPart />
       <PersonTastes counts={personOf(people, SELF_ID).counts} />
       {guests.length > 0 && (
         <View style={{ gap: theme.space.sm }}>

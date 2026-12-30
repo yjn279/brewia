@@ -21,6 +21,7 @@ export default function RootLayout() {
         <Stack.Screen name="beans/[id]" options={{ title: '豆の編集' }} />
         <Stack.Screen name="records/[id]" options={{ title: '抽出の記録' }} />
         <Stack.Screen name="people/[id]" options={{ title: 'ゲスト' }} />
+        <Stack.Screen name="account" options={{ title: 'アカウント' }} />
         <Stack.Screen name="licenses" options={{ title: 'ライセンス' }} />
       </Stack>
     </ThemeProvider>
