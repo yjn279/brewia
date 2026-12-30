@@ -1978,7 +1978,7 @@ final class BrewiaUITests: AppTestCase {
         tap("削除する")
         settled(signedOut)
         XCTAssertEqual(server.stored, [:])
-        settled(button("はるか"))
+        XCTAssertTrue(button("はるか").exists)
         logIn()
         XCTAssertEqual(server.stored["brews"], 8)
         server.removeAccount()
