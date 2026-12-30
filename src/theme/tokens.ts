@@ -101,7 +101,7 @@ const roastColors = {
 // headerTop は、上の安全な範囲と、上端の行の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
 const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
 // surface は面、fill は面の中の塗り、full はボタンと印。
-const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
+const radius = { fill: 18, surface: 26, full: 999 } as const;
 
 // iOS の標準書体を使う。大きさは 120・28・17・13 の 4 段階、太さは 400・500・600 の 3 段階。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
