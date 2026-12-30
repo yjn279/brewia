@@ -175,6 +175,13 @@ export type IconName = keyof typeof icons;
 const shared = {
   space,
   icons,
+  // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。wide と narrow（layout.narrowWidth 未満の幅）は左右の余白で、
+  // nameFit は、行に入らない豆の名前を省く前に縮める下限の倍率。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
+  beanRow: {
+    height: 56, rule: 24, nameFit: 0.85,
+    wide: { edge: 18, name: 12, mark: 10, before: 12, after: 14 },
+    narrow: { edge: 16, name: 10, mark: 8, before: 10, after: 10 },
+  },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -247,8 +254,9 @@ const shared = {
     pulseLow: 0.5,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
+  // narrowWidth 未満の画面の幅では、使う豆の行の左右の余白を詰め、しおりの印を省く。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
-  layout: { stackFontScale: 1.4, nameFitLength: 12 },
+  layout: { stackFontScale: 1.4, nameFitLength: 12, narrowWidth: 390 },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; shadows: typeof lightShadows; scheme: 'light' | 'dark' };

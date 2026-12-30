@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
-import { Keyboard, View } from 'react-native';
-import { AppText, beanRow, Button, CellRow, ChoiceCell, confirmDiscard, CountryFlag, Header, HeaderTip, IconButton, ListFooter, OptionList, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
+import { Keyboard, View, useWindowDimensions } from 'react-native';
+import { AppText, beanRow, Button, CellRow, confirmDiscard, CountryFlag, CountryMark, Fade, Header, HeaderTip, IconButton, ListFooter, OptionList, RowChoice, RowMark, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { finishTip } from '@/components/tips';
 import { countryOf } from '@/domain/choices';
@@ -20,25 +20,37 @@ type ChooseBean = {
   onChoose: (bean: Bean | null, beans: Bean[]) => void; onChange: (beans: Bean[], done: () => void) => void;
 };
 
-// 使う豆の面。生産国の国旗と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
-// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
-export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
-  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean;
+// 使う豆の行の、豆の側。生産国の国旗（豆なしと、生産国のない豆は、うすい豆のアイコン）と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
+// previous は、名前の後ろに小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
+// followed は右にプリセットが並ぶときで、山形はプリセットの側だけに出す。
+export function BeanChooser({ previous, landing, disabled, locked = false, followed = false, ...choice }: ChooseBean & {
+  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean;
 }) {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const gaps = width < theme.layout.narrowWidth ? theme.beanRow.narrow : theme.beanRow.wide;
   const { bean } = choice;
   return (
-    <ChoiceCell label="使う豆" name="豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
-      trailing={previous !== undefined && (
-        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
-          style={{ marginLeft: theme.space.sm }}>
-          <TasteMark value={previous} landing={landing} />
-        </View>
-      )}
-      sheet={(state) => <BeanSheet {...state} {...choice} />}>
-      {bean?.country && <CountryFlag country={bean.country} />}
-      <AppText variant="label" oneLine name maxLines={2}>{bean?.name ?? '-'}</AppText>
-    </ChoiceCell>
+    <RowChoice label="使う豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+      start={gaps.edge} end={followed ? gaps.before : gaps.edge} sheet={(state) => <BeanSheet {...state} {...choice} />}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: gaps.name }}>
+        <View><CountryMark country={bean?.country ?? null} /></View>
+        <AppText variant="label" oneLine name maxLines={2} adjustsFontSizeToFit minimumFontScale={theme.beanRow.nameFit}>{bean?.name ?? '-'}</AppText>
+      </View>
+      <Fade>
+        {!locked && (
+          <View>
+            {previous !== undefined && (
+              <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
+                style={{ marginLeft: gaps.mark }}>
+                <TasteMark value={previous} landing={landing} />
+              </View>
+            )}
+          </View>
+        )}
+      </Fade>
+      {!followed && <RowMark name="choose" shown={!locked} style={{ marginLeft: 'auto', paddingLeft: theme.space.sm }} />}
+    </RowChoice>
   );
 }
 

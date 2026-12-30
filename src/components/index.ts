@@ -9,7 +9,7 @@ export { NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
 export { PourTable } from './PourTable';
 export { TextField } from './TextField';
-export { ChoiceCell, OptionList, SelectField } from './SelectField';
+export { OptionList, RowChoice, RowMark, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';
 export { ListRow, RowFacts } from './ListRow';
 export { ListFooter, useListFilter } from './ListFilter';

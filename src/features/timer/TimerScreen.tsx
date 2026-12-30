@@ -21,15 +21,16 @@ import { useTimerParts } from './TimerLayout';
 
 const overlaid = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
 
-// 用意・計測中・抽出の確定で同じ並び。上から、使う豆（用意では前回の味わいの印を添える）、プリセット（1 つもなければ出さない）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
-// 計測に入ると、豆とプリセットと条件の面、前回の味わいの印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
-// 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは場所を詰めて消える。
+// 用意・計測中・抽出の確定で同じ並び。上から、使う豆の行（左が豆で、用意では前回の味わいの印を添える。右がプリセットで、1 つもなければ出さない。大きな文字では 2 行に積む）、条件、その下に用意では提案の反映、計測中と抽出の確定では投目。
+// 計測に入ると、使う豆の行と条件の面、行の印、提案の動きと反映が薄れて消え、文字は同じ位置に残り、投目がその場に薄く現れる。
+// 抽出の確定では、豆と条件と投目が、下書きを書き換える面に戻り、選び直せないプリセットは出さない。
 // 味わいの丸が飛んでいるあいだは、印の残りと提案と吹き出しを出さず、着いてから現す。
 // プリセットや提案による予定があれば、投目の場所に並べる。用意で反映できる提案があれば、予定はその下に続き、「反映」が消えるか計測に入ると、上に詰まって投目の場所に収まる。計測をやめて「反映」が現れるときは、同じ動きで下がる。
 // 条件から下は、選んでいる豆が替わると作り直し、動きなしで入れ替える。豆の面は作り直さないので、選んでいる豆を消しても、開いている豆を選ぶ面は残る。
 // pours は投目の並び、tip は用意の吹き出しを、見える位置まで送るために渡す。
 function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | FinishedState; pours: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null> }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { timer, flight: { flying }, bean, chooseBean, tasting, mark } = useTimerParts();
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
@@ -44,26 +45,27 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const applicable = tips.includes('apply');
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   const presets = state.status === 'finished' ? [] : state.presets;
-  const beanTip = <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />;
+  const listed = presets.length > 0;
+  const stacked = fontScale >= theme.layout.stackFontScale;
+  const beside = listed && !stacked;
   return (
     <View style={{ paddingTop: theme.space.gap, gap: theme.space.gap }}>
       {live && <KeepAwake />}
       <View>
         <CellGroup shown={ready !== null || tasting !== null} pad={theme.space.none}>
-          <View>
-            <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
-              landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
-            {presets.length > 0 && beanTip}
-            <Fold>
-              {presets.length > 0 && (
-                <PresetChooser preset={state.status === 'running' ? state.session.preset : selectedPreset(presets)} presets={presets} locked={!ready} busy={busy}
-                  onChoose={timer.selectPreset} onChange={timer.changePresets} />
-              )}
-            </Fold>
+          <View style={{ flexDirection: stacked ? 'column' : 'row' }}>
+            <View style={!stacked && { flex: 1 }}>
+              <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
+                landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} followed={beside} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
+            </View>
+            {listed && (
+              <PresetChooser preset={state.status === 'running' ? state.session.preset : selectedPreset(presets)} presets={presets} locked={!ready} beside={beside} busy={busy}
+                onChoose={timer.selectPreset} onChange={timer.changePresets} />
+            )}
           </View>
         </CellGroup>
-        {presets.length === 0 && beanTip}
-        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" />
+        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" at={beside ? { left: theme.size.row } : undefined} />
+        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <View>
@@ -170,8 +172,8 @@ export default function TimerScreen() {
     Keyboard.dismiss();
     router.navigate(screen);
   };
-  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆かプリセットの面の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
-  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、豆とプリセットと条件を送り切って投目だけを見せる。豆の面の文字が切れずに送れるのは、その上の余白まで。
+  // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆の行の吹き出しか、吹き出しがなければ上端）、計測中はいま目安にする投目と、入ればその次の予定まで、抽出の確定では上端。
+  // 計測中は時計が本文の上に留まるので、投目が収まらなければ、使う豆の行と条件を送り切って投目だけを見せる。使う豆の行の文字が切れずに送れるのは、その上の余白まで。
   const pours = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
