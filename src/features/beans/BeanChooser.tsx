@@ -7,7 +7,7 @@ import { countryOf } from '@/domain/choices';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { ALL_BEANS, beanChoices, filterBeans, keepBeanFilter } from '@/logic/filter';
 import { useTheme } from '@/theme';
-import { BeanForm, confirmDeleteBean, countryOptions, roastOptions, useBeanForm } from './BeanForm';
+import { BeanForm, countryOptions, roastOptions, useBeanForm } from './BeanForm';
 import { PhotoButton } from './PhotoButton';
 
 const orderOptions = [{ value: 'name', title: '名前順' }, { value: 'roast', title: '焙煎度の浅い順' }] as const;
@@ -27,21 +27,21 @@ export function BeanChooser({ previous, landing, disabled, locked = false, follo
   previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean;
 }) {
   const theme = useTheme();
-  const gaps = theme.chooserRow;
+  const row = theme.chooserRow;
   const { bean } = choice;
   return (
     <ChooserSide label="使う豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
-      start={gaps.edge} end={followed ? gaps.before : gaps.edge} sheet={(state) => <BeanSheet {...state} {...choice} />}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: gaps.name }}>
+      start={row.edge} end={followed ? row.before : row.edge} sheet={(state) => <BeanSheet {...state} {...choice} />}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: row.name }}>
         <View><CountryMark country={bean?.country ?? null} /></View>
-        <AppText variant="label" oneLine name maxLines={2} adjustsFontSizeToFit minimumFontScale={theme.chooserRow.nameFit}>{bean?.name ?? '-'}</AppText>
+        <AppText variant="label" oneLine name maxLines={2} adjustsFontSizeToFit minimumFontScale={row.nameFit}>{bean?.name ?? '-'}</AppText>
       </View>
       <Fade>
         {!locked && (
           <View>
             {previous !== undefined && (
               <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
-                style={{ marginLeft: gaps.mark }}>
+                style={{ marginLeft: row.mark }}>
                 <TasteMark value={previous} landing={landing} />
               </View>
             )}
@@ -79,7 +79,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: Ch
     if (editing) onChange(beans.map((candidate) => (candidate.id === saved.id ? saved : candidate)), showList);
     else choose(saved, [saved, ...beans]);
   };
-  const remove = (target: Bean) => confirmDeleteBean(form, target, () => onChange(beans.filter(({ id }) => id !== target.id), showList));
+  const removed = (target: Bean) => onChange(beans.filter(({ id }) => id !== target.id), showList);
   const header = (
     <>
       <Header title={editing ? '豆' : '新しい豆'} backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
@@ -109,7 +109,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: Ch
   return (
     <Sheet open={open} onClose={close} onClosed={() => { showList(); reset(); }}>
       {/* 欄は開くたびに作り直し、先頭から見せる。 */}
-      <SheetPages next={writing && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDelete={remove} />}>
+      <SheetPages next={writing && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDeleted={removed} />}>
         <OptionList title="豆" value={bean && String(bean.id)} emptyLabel="なし" focus={focus} footer={footer}
           options={shown.map((candidate) => ({
             value: String(candidate.id), ...beanRow(candidate, brews),

@@ -27,17 +27,16 @@ const poursText = (count: number) => (count === 0 ? '-' : `${count} 投`);
 export function PresetChooser({ preset, locked, beside, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country' | 'pours'> | null; locked: boolean; beside: boolean }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  const narrow = width < theme.layout.narrowWidth;
-  const gaps = theme.chooserRow;
+  const row = theme.chooserRow;
   return (
     <ChooserSide label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
-      disabled={choice.busy} locked={locked} start={beside ? gaps.after : gaps.edge} end={gaps.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
+      disabled={choice.busy} locked={locked} start={beside ? row.after : row.edge} end={row.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       {beside && (
         <Fade style={{ position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' }}>
-          {!locked && <View style={{ width: theme.borderWidth.regular, height: theme.chooserRow.rule, backgroundColor: theme.colors.tick }} />}
+          {!locked && <View style={{ width: theme.borderWidth.regular, height: row.rule, backgroundColor: theme.colors.tick }} />}
         </Fade>
       )}
-      {!(beside && narrow) && <ChooserMark name="preset" tone="text" shown={!locked} style={{ marginRight: theme.space.inset }} />}
+      {!(beside && width < theme.layout.narrowWidth) && <ChooserMark name="preset" tone="text" shown={!locked} style={{ marginRight: theme.space.inset }} />}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <AppText variant="label">{preset ? poursText(preset.pours.length) : '-'}</AppText>
       </View>

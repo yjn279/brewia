@@ -57,7 +57,7 @@ export function useBeanForm() {
 }
 
 // 豆を消してよいかを確かめ、消すと onDeleted を呼ぶ。できなければ知らせて、書きかけを残す。
-export function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>, { id, name }: Bean, onDeleted: () => void) {
+function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>, { id, name }: Bean, onDeleted: () => void) {
   async function remove() {
     if (!begin()) return;
     Keyboard.dismiss();
@@ -80,8 +80,8 @@ export function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>
 
 // 豆の登録と編集の欄と「確定」。すべての欄を 1 枚のまとまりの面に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // 写真から入ったままの欄には、名前の横に印を付ける。
-// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。編集では、欄の下に削除のボタンを置き、押すと onDelete を呼ぶ。
-export function BeanForm({ form, header, onSaved, onDelete }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void; onDelete: (bean: Bean) => void }) {
+// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。編集では、欄の下に削除のボタンを置き、消すと onDeleted を呼ぶ。
+export function BeanForm({ form, header, onSaved, onDeleted }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void; onDeleted: (bean: Bean) => void }) {
   const { bean, values, fromPhoto, change, changed, busy, begin, end } = form;
   const { space } = useTheme();
   const result = validateBeanForm(values);
@@ -125,7 +125,7 @@ export function BeanForm({ form, header, onSaved, onDelete }: { form: ReturnType
           <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
           <TextField label="メモ" fromPhoto={fromPhoto.includes('notes')} value={values.notes} onChangeText={(value) => change('notes', value)} memo editable={!busy} />
         </CellGroup>
-        {bean && <Button label="この豆を削除" tone="danger" size="small" busy={busy} onPress={() => onDelete(bean)} style={{ alignSelf: 'center' }} />}
+        {bean && <Button label="この豆を削除" tone="danger" size="small" busy={busy} onPress={() => confirmDeleteBean(form, bean, () => onDeleted(bean))} style={{ alignSelf: 'center' }} />}
       </View>
     </Screen>
   );
