@@ -13,16 +13,18 @@ import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの投目の丸）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。
   header: ReactNode;
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
   footerIdle?: boolean;
   focus?: ScreenFocus;
+  // bodyEnd は本文の終わりの余白で、省くと space.lg。
+  bodyEnd?: number;
 };
 
 // 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
-// latest は下端まで見せたいもの（投目の並び、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
+// latest は下端まで見せたいもの（目安の面、吹き出し）で、枠に入らなければ下端が見えるまで送る。slack は、上にある文字を途中で切らずに送れる量。
 // それを超えるときは、pin があれば並びのどれかの行の上端を枠の上端に合わせて前の文字をすべて送り切り、なければ本文の上端から見せる。
 // pin は、1 行ずつの要素が並ぶ latest のうち、必ず見せる行（終わりに rest 行を残した行）と、入れば一緒に見せる、その先の行の数（ahead）。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null>; slack?: number; pin?: { rest: number; ahead: number } };
@@ -135,7 +137,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
-export function Screen({ children, header, footer, footerIdle = false, focus }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, focus, bodyEnd }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -268,7 +270,7 @@ export function Screen({ children, header, footer, footerIdle = false, focus }: 
               style={{ overflow: 'visible' }}
               contentContainerStyle={{
                 flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge,
-                paddingBottom: theme.space.lg + (banded ? 0 : insets.bottom) + keyboardHeight,
+                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom) + keyboardHeight,
               }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"

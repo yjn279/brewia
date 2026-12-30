@@ -4,8 +4,8 @@ import { useTheme } from '@/theme';
 import { arcShape, type RingArc, type TimerRing } from './progress';
 
 // タイマーの円。白い面のふちの内側に、輪の空きと、その上を走る 1 本の線を描く。diameter は円の直径で、輪の太さと内側の余白はそれに比例する。
-// arc は線の区間（出さなければ null）、phase は線の色を決める。children は円の中心に置く中身。輪は飾りで、読み上げない。
-export function Ring({ diameter, phase, arc, children }: { diameter: number; phase: TimerRing['phase']; arc: RingArc | null; children?: ReactNode }) {
+// line は線（用意では渡さない）で、arc は区間（出さなければ null）、phase は色を決める。children は円の中心に置く中身。輪は飾りで、読み上げない。
+export function Ring({ diameter, line, children }: { diameter: number; line?: RingLine | null; children?: ReactNode }) {
   const { colors, radius, ring, shadows } = useTheme();
   const scale = diameter / ring.diameter;
   const inset = ring.inset * scale;
@@ -14,12 +14,14 @@ export function Ring({ diameter, phase, arc, children }: { diameter: number; pha
     <View style={{ width: diameter, height: diameter, borderRadius: radius.full, backgroundColor: colors.surface, boxShadow: shadows.surface, alignItems: 'center', justifyContent: 'center' }}>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: inset, left: inset, width: size, height: size }}>
         <Circle size={size} width={ring.width * scale} color={colors.ringTrack} />
-        {arc && arc.to > arc.from && <Line arc={arc} size={size} width={ring.width * scale} color={phase === 'pour' ? colors.primary : colors.ringWait} />}
+        {line?.arc && line.arc.to > line.arc.from && <Line arc={line.arc} size={size} width={ring.width * scale} color={line.phase === 'pour' ? colors.primary : colors.ringWait} />}
       </View>
       {children}
     </View>
   );
 }
+
+export type RingLine = Pick<TimerRing, 'phase' | 'arc'>;
 
 type Stroke = { size: number; width: number; color: string };
 

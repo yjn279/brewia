@@ -9,7 +9,7 @@ export function PourButton({ pours, plan, busy, onPress }: { pours: readonly Pou
   const { number, phase } = nextPourStep(pours);
   const starting = phase === 'start';
   return (
-    <Button label={`${number}投目`} accessibilityLabel={`${number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`} accessibilityValue={spokenPlan(pours, plan)}
+    <Button label={starting ? '注ぎ始め' : '注ぎ終わり'} accessibilityLabel={`${number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`} accessibilityValue={spokenPlan(pours, plan)}
       icon={starting ? 'pourStart' : 'pourEnd'} busy={busy} onPress={onPress} />
   );
 }

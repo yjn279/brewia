@@ -33,7 +33,8 @@ type NumberCellProps = {
   error?: string;
   hint?: string;
   // number は投目の表の数字。target は、その中で離れた所からも読む数字で、行の高さを変えずに大きくする。
-  variant?: 'figure' | 'number' | 'target' | 'clock';
+  // total は総抽出時間の大きな数字。
+  variant?: 'figure' | 'number' | 'target' | 'total';
   // look は投目の表での見せ方。live はいま注いでいる投目で強調色、next は次に注ぐ予定で太く、plan はそのほかの予定で控えめな色。
   look?: 'live' | 'next' | 'plan';
   // delta は、面の右上に出す提案の動き。
@@ -106,7 +107,7 @@ export function NumberCell({
   };
   const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : look === 'live' ? 'accent' : look === 'plan' ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
-  const clock = variant === 'clock';
+  const total = variant === 'total';
   const target = variant === 'target';
   const inTable = target || variant === 'number';
   const unset = kind === 'duration' ? '未計測' : '未設定';
@@ -125,9 +126,9 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.inset,
-          alignItems: clock ? 'center' : 'flex-start',
-          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: total || target ? theme.space.none : theme.space.inset,
+          alignItems: total ? 'center' : 'flex-start',
+          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
           paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
           paddingRight: target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
         }}
@@ -154,7 +155,7 @@ export function NumberCell({
               style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
             />
           ) : (
-            <AppText variant={target ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={clock || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
+            <AppText variant={target ? 'figure' : total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total || target} style={(look === 'live' || look === 'next') && { fontWeight: theme.typography.label.fontWeight }}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
@@ -171,7 +172,7 @@ export function NumberCell({
           accessibilityLabel={`${label}を${unset}に戻す`}
           onPress={() => { dial.leave(id); onChange(null); }}
           style={({ pressed }) => ({
-            position: 'absolute', right: 0, top: clock ? 0 : undefined, bottom: clock ? undefined : 0,
+            position: 'absolute', right: 0, top: total ? 0 : undefined, bottom: total ? undefined : 0,
             width: theme.size.touch, height: inTable ? theme.size.touch : theme.size.button, alignItems: 'center', justifyContent: 'center',
             opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           })}
