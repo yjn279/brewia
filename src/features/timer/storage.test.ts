@@ -3,7 +3,7 @@ import { createTestDb } from '@/db/testing';
 import { SELF_ID } from '@/domain/people';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
-import { advanceSession, applySuggestion, completedBrew, plannedPours, restoreTimer, sessionPlan, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
+import { advanceSession, applySuggestion, choosePreset, completedBrew, plannedPours, restoreTimer, sessionPlan, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
@@ -144,6 +144,19 @@ describe('計測の保存と復旧', () => {
     expect(await abandonTimer(repository, running)).toMatchObject({ status: 'ready', bean: running.bean, conditions: { beanWeight: 15, waterWeight: 250 } });
     expect(await repository.loadTimerSession()).toBeNull();
     expect(await repository.listBrews()).toHaveLength(0);
+  });
+  it('プリセットを選んで始めた計測は、開き直してからやめても、選んだときの用意と提案に戻る', async () => {
+    const brew = await repository.createBrew(completedBrew(session, 151_000));
+    await repository.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: { strength: 0, bias: -1 } }] });
+    const { id } = await repository.createPreset({ name: 'いつもの', country: null, beanWeight: 18, waterWeight: 300, grind: 20, waterTemp: 90, pours: [] });
+    await repository.selectPreset(id);
+    const chosen = choosePreset(restoreTimer(await readTimer(repository)), id);
+    if (chosen.status !== 'ready') throw new Error('計測前の表示ではありません');
+    expect(timerSuggestion(chosen)?.conditions).toMatchObject({ beanWeight: 18, waterWeight: 300 });
+    await repository.saveTimerSession(startSession(chosen, 200_000));
+    const running = restoreTimer(await readTimer(repository));
+    if (running.status !== 'running') throw new Error('計測中の表示ではありません');
+    expect(await abandonTimer(repository, running)).toEqual(chosen);
   });
   it('終了を取り消すと、注いでいる途中の計測に戻り、もう一度終了すると抽出は 1 件だけになる', async () => {
     const pouring = advanceSession(advanceSession(session, 12000), 31000);

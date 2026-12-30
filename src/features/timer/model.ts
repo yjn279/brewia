@@ -12,10 +12,11 @@ import { BASICS, type TipId } from '@/components/tips';
 // 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
 type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
 export type TimerSnapshot = TimerData & { people: Person[]; session: TimerSession | null };
-// 提案は用意の時に計算し、数字を手で変えても選び直さない。反映かプリセットの選択で済みになる。
+// origin は、プリセットを選んだ直後の条件で、提案の出発点。なければ、前回の抽出の条件を出発点にする。
+// 提案は用意の時に計算し、数字を手で変えても選び直さない。前回の自分の味わいがないか、反映して済んでいれば null。
 export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
-  defaultsKey: string; suggestion: Suggestion | null; dismissed: boolean; suggestedPours?: Pour[];
+  origin?: BrewConditions; suggestion: Suggestion | null; suggestedPours?: Pour[];
 };
 // presets は、選ばずに始めた計測でも、プリセットの面の場所を保つために持つ。endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どれも端末には残さない。
 export type RunningState = Pick<TimerData, 'presets'> & { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
@@ -45,24 +46,30 @@ export function flightTaste(state: TimerState, { brew }: FinishedState): Taste |
 // 条件が、選んだ豆の初期値から書き換わっているか。
 const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => JSON.stringify(conditions) !== JSON.stringify(defaultConditions(brews, beanIdOf(bean), selectedPreset(presets)));
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
-// 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
-export function prepareTimer({ beans, brews, presets }: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
+// 条件の初期値のもとになる抽出の番号と条件。
+const sourceOf = (brews: Brew[], beanId: number | null) => JSON.stringify([(latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews))?.id, defaultConditions(brews, beanId)]);
+
+// 条件と、提案の出発点を決めた用意。
+function readyWith({ beans, brews, presets }: TimerData, bean: Bean | null, conditions: BrewConditions, origin?: BrewConditions): ReadyState {
   const beanId = beanIdOf(bean);
-  const source = latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews);
-  const defaultsKey = JSON.stringify([source?.id, defaultConditions(brews, beanId)]);
-  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
-  const unchanged = same?.defaultsKey === defaultsKey;
-  const kept = same && (unchanged || isEdited(same)) ? same : null;
+  const suggestion = suggestNext(brews, beanId, origin ?? defaultConditions(brews, beanId), selectedPreset(presets));
+  return { status: 'ready', beans, brews, presets, bean, conditions, origin, suggestion };
+}
+
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を引き継ぐ。書き換えていなければ、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件は変わらない。
+// 提案の出発点は、もとになる抽出の条件が同じあいだだけ保つ。済んだ提案は、さらに自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
+export function prepareTimer(data: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
+  const { brews, presets } = data;
+  const beanId = beanIdOf(bean);
   const preset = selectedPreset(presets);
-  const dismissed = unchanged && same.dismissed && JSON.stringify(previousTaste(same.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
-  const keepPlan = dismissed && !preset && JSON.stringify(source?.pours) === JSON.stringify(previousBrew(same)?.pours);
-  return {
-    status: 'ready', beans, brews, presets, bean, defaultsKey,
-    conditions: kept?.conditions ?? defaultConditions(brews, beanId, preset),
-    suggestion: dismissed ? null : suggestNext(brews, beanId, defaultConditions(brews, beanId), preset), dismissed,
-    suggestedPours: keepPlan ? same.suggestedPours : undefined,
-  };
+  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
+  const unchanged = same !== null && sourceOf(same.brews, beanId) === sourceOf(brews, beanId);
+  const conditions = same && (unchanged || isEdited(same)) ? same.conditions : defaultConditions(brews, beanId, preset);
+  const ready = readyWith(data, bean, conditions, unchanged ? same.origin : undefined);
+  const applied = unchanged && same.suggestion === null && JSON.stringify(previousTaste(same.brews, beanId)) === JSON.stringify(previousTaste(brews, beanId));
+  if (!applied) return ready;
+  const keepPlan = !preset && JSON.stringify(previousBrew(same)?.pours) === JSON.stringify(previousBrew(ready)?.pours);
+  return { ...ready, suggestion: null, suggestedPours: keepPlan ? same.suggestedPours : undefined };
 }
 
 // 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。抽出の確定では一覧だけを替え、選んだ豆は下書きが持つ。
@@ -71,14 +78,15 @@ export function chooseBean(state: TimerState, bean: Bean | null, beans: Bean[]):
   return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer({ ...state, beans }, bean);
 }
 
-// 選ぶプリセットを替える（id が null なら外す）。選ぶと、条件をプリセットの値にし、出ていた提案を済んだことにする。同じプリセットを選び直しても、条件をプリセットの値に戻す。
-// 外すと、条件は選んだ豆の前回の抽出に戻る。もともと選んでいなければ、何も変えない。
+// 選ぶプリセットを替える（id が null なら外す）。選ぶと、条件をプリセットの値にし、そこを出発点に提案する。同じプリセットを選び直しても同じ。
+// 外すと、条件も提案の出発点も、選んだ豆の前回の抽出に戻る。もともと選んでいなければ、何も変えない。
 export function choosePreset(state: TimerState, id: number | null): TimerState {
   if (state.status !== 'ready' || (id === null && selectedPreset(state.presets) === null)) return state;
   const presets = state.presets.map((preset) => ({ ...preset, selected: preset.id === id }));
   const preset = selectedPreset(presets);
   if (preset === null) return prepareTimer({ ...state, presets }, state.bean);
-  return { ...state, presets, conditions: withPreset(state.conditions, preset), suggestion: null, dismissed: true, suggestedPours: undefined };
+  const origin = withPreset(state.conditions, preset);
+  return readyWith({ ...state, presets }, state.bean, origin, origin);
 }
 
 // 反映した予定は毎回もとの配分から計算する。総量が未入力か、丸めると投目が消えるときは使わない。
@@ -94,11 +102,11 @@ export function plannedPours(state: ReadyState): Pour[] {
   return preset ? planPours(preset.pours, preset.waterWeight, waterWeight) : [];
 }
 
-// 計測をやめたあとの用意。豆と条件は、開始する前のまま（計測中の状態の値）にする。
+// 計測をやめたあとの用意。豆と条件と提案の出発点は、開始する前のまま（計測中の状態の値）にする。
 export function abandonedTimer(data: TimerData, { bean, session }: RunningState): ReadyState {
-  const { beanWeight, waterWeight, grind, waterTemp } = session;
-  const ready = { ...prepareTimer(data, bean), conditions: { beanWeight, waterWeight, grind, waterTemp } };
-  return session.suggestedPours ? { ...ready, suggestedPours: session.suggestedPours, suggestion: null, dismissed: true } : ready;
+  const { beanWeight, waterWeight, grind, waterTemp, origin, suggestedPours } = session;
+  const ready = readyWith(data, bean, { beanWeight, waterWeight, grind, waterTemp }, origin);
+  return suggestedPours ? { ...ready, suggestedPours, suggestion: null } : ready;
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
@@ -187,7 +195,7 @@ export function editCondition(state: TimerState, field: ConditionField, value: n
 export function applySuggestion(state: ReadyState): ReadyState {
   const suggestion = timerSuggestion(state);
   if (!suggestion?.applicable) return state;
-  return { ...state, conditions: suggestion.conditions, suggestedPours: suggestion.plan, suggestion: null, dismissed: true };
+  return { ...state, conditions: suggestion.conditions, suggestedPours: suggestion.plan, suggestion: null };
 }
 
 // 投目のボタンを次に押すことを示す吹き出し。
@@ -221,7 +229,7 @@ export function startSession(state: ReadyState, now: number): TimerSession {
   return {
     ...state.conditions, beanId: beanIdOf(state.bean), startedAt: now, pours: [FIRST_POUR],
     preset: preset && { name: preset.name, country: preset.country, pours: planPours(preset.pours, preset.waterWeight, state.conditions.waterWeight) },
-    suggestedPours: state.suggestedPours && plannedPours(state),
+    origin: state.origin, suggestedPours: state.suggestedPours && plannedPours(state),
   };
 }
 
