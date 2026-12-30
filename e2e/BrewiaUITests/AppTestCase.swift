@@ -164,8 +164,10 @@ class AppTestCase: XCTestCase {
 
     /// 本文を、要素の全体が押せるところまで送る。要素が画面の上半分にあれば上へ、そうでなければ下へ送る。
     /// 本文が送られている途中で判定しないよう、要素の位置が止まるのを待ってから見る。
-    /// 上端が上端の行（画面の高さの 13% ほど）に隠れている要素は、真ん中が押せても全体は見えないので、上へ送る。本文の先頭の要素は、送っても動かないので、そこで終える。
+    /// 上端が上端の行（画面の高さの 13% ほど。タイマーでは時計の下端まで）に隠れている要素は、真ん中が押せても全体は見えないので、上へ送る。本文の先頭の要素は、送っても動かないので、そこで終える。
     func reveal(_ element: XCUIElement) {
+        let clock = self.element(containing: "経過時間 ")
+        let top = clock.exists && clock.isHittable ? clock.frame.maxY : app.frame.height * 0.13
         var last = CGRect.null
         for _ in 0..<20 {
             var frame = CGRect.null
@@ -173,7 +175,7 @@ class AppTestCase: XCTestCase {
                 frame = element.frame
                 Thread.sleep(forTimeInterval: 0.2)
             }
-            if element.isHittable && (frame.minY >= app.frame.height * 0.13 || frame == last) { return }
+            if element.isHittable && (frame.minY >= top || frame == last) { return }
             last = frame
             scroll(element.exists && element.frame.midY < app.frame.midY ? -app.frame.height * 0.4 : app.frame.height * 0.4)
         }

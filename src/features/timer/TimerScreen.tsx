@@ -42,7 +42,7 @@ function TimerBody({ state, graph, tip }: { state: ReadyState | RunningState | F
   const last = ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined;
   const presets = state.status === 'finished' ? [] : state.presets;
   return (
-    <View style={{ flexGrow: 1, paddingTop: theme.space.md, gap: theme.space.sm }}>
+    <View style={{ flexGrow: 1, paddingTop: theme.space.sm, gap: theme.space.sm }}>
       {live && <KeepAwake />}
       <View>
         <CellGroup shown={ready !== null || tasting !== null}>
@@ -124,10 +124,11 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 }
 
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
-// 時計は、用意と計測中では上端の行の中央に留まる。抽出の確定では薄れて消え、行のすぐ下に、本文と一緒に送られる総抽出時間の面が開く。
+// 時計は、用意と計測中では上端に留まり、左右の丸いボタンを時計の高さの中に重ねる。抽出の確定では、時計がそのまま総抽出時間の面になって本文と一緒に送られ、幅いっぱいの面に山形が掛からないように、山形の行の分だけ本文ごと下がる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
 // 用意では、時計の左右に、マイページと抽出の記録の入口を置く。計ることと書くことに集中できるように、計測中と抽出の確定では消す。タイマーを読み込めなくても、ほかの画面は開ける。
 export default function TimerScreen() {
+  const theme = useTheme();
   const { timer, flight: { state, leaving, tasted }, tasting } = useTimerParts();
   const { busy, loadFailed } = timer;
   const ready = state.status === 'ready' ? state : null;
@@ -151,13 +152,18 @@ export default function TimerScreen() {
   const currentTip = useTip(null);
   const latest = running ? graph : ready ? tip : undefined;
   const focus = ready && currentTip && presetTips.includes(currentTip) ? { key: currentTip } : { key: state.status, latest };
-  // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。総抽出時間の面は、場所が詰まる動きを付けずに消す。丸の着地の位置を、詰まる途中で測らないためである。
+  // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。上端は、場所が詰まる動きを付けずに戻す。丸の着地の位置を、詰まる途中で測らないためである。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
   return (
     <Screen focus={focus}
       header={<>
-        <Clock key={round} shown={!finished} appears={appears} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />
+        <View key={round} style={{ paddingTop: theme.space.sm }}>
+          <Fade appears={appears}>
+            <Fold>{finished && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
+            {!finished && <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false} />}
+          </Fade>
+        </View>
         <View pointerEvents="box-none" style={overlaid}>
           <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
             leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={() => open('/my-page')} />}>
@@ -166,13 +172,13 @@ export default function TimerScreen() {
         </View>
       </>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
-      <Fold key={round}>
-        {finished && (
-          <NumberCell kind="duration" variant="clock" label="総抽出時間" value={(tasting?.draft ?? finished.brew).durationSec} start={dialStarts.duration}
-            onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={busy || tasting?.busy || loadFailed} />
-        )}
-      </Fold>
       <SurfaceAppears value={finished !== null}>
+        {finished && (
+          <View>
+            <NumberCell kind="duration" variant="clock" label="総抽出時間" value={(tasting?.draft ?? finished.brew).durationSec} start={dialStarts.duration}
+              onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={busy || tasting?.busy || loadFailed} />
+          </View>
+        )}
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
           : <Fade key={round} appears={appears} style={{ flexGrow: 1 }}><TimerBody state={state} graph={graph} tip={tip} /></Fade>}
       </SurfaceAppears>

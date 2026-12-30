@@ -137,7 +137,7 @@ final class BrewiaUITests: AppTestCase {
         tap(element(containing: "経過時間"))
         waitUntil("ダイヤルが閉じる") { !dial("湯量").exists }
         let left = settled(button("マイページ")), right = settled(button("抽出の記録")), clock = settled(element(containing: "経過時間"))
-        XCTAssertEqual(clock.midY, left.midY, accuracy: 1, "時計とアイコンの中央がそろう")
+        XCTAssertEqual(clock.midY, left.midY + 44, accuracy: 1, "時計の中央が、アイコンの中央の 44 pt 下")
         XCTAssertTrue(left.maxX < clock.minX && clock.maxX < right.minX, "時計がアイコンの間にある")
         func assertTimer(_ place: String, line: UInt = #line) {
             assertSameFrame(settled(button("開始"), line: line), start, "\(place) から、タイマーへ戻る", line: line)
@@ -187,12 +187,12 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。
-    /// 計測中の山形も同じ位置にあり、時計は、上端の行の中央の、山形と同じ高さにある。
+    /// 計測中の山形も同じ位置にあり、時計は、画面の中央の、山形より下にある。
     func testHeaders() throws {
         try launch(Sample.full + Sample.running)
         let back = settled(button("計測をやめる"))
         let clock = settled(element(containing: "経過時間"))
-        XCTAssertEqual(clock.midY, back.midY, accuracy: 1, "時計の中央が、山形と同じ高さ")
+        XCTAssertEqual(clock.midY, back.midY + 44, accuracy: 1, "時計の中央が、山形の中央の 44 pt 下")
         XCTAssertEqual(clock.midX, app.frame.midX, accuracy: 1, "時計が画面の中央")
         XCTAssertGreaterThan(clock.minX, back.maxX, "時計の数字が山形の円に掛からない")
         /// title は中央の見出し、label は戻るの山形、first は本文の最初の部品。
@@ -317,7 +317,7 @@ final class BrewiaUITests: AppTestCase {
         assertShown([button("総抽出時間"), button("3 投目の注ぎ始めの時刻")], above: button("確定"))
         XCTAssertFalse(button("どちらもちょうどいい").exists || field("メモ").exists || button("飲んだ人を追加").exists, "抽出の確定に味わいの部分がない")
         for (part, position) in zip(body, running) {
-            XCTAssertEqual(part.frame.midY, position + 72, accuracy: 1, "「終了」で \(part.label) が、総抽出時間の面の分だけ下がる")
+            XCTAssertEqual(part.frame.midY, position + 52, accuracy: 1, "「終了」で \(part.label) が、山形の行の分だけ下がる")
         }
         XCTAssertGreaterThanOrEqual(button("1 投目の注ぎ始めの時刻").frame.minY, button("湯温").frame.maxY + 8, "「終了」で、1 投目の数字の面が条件の下に出る")
         XCTAssertTrue(button("3 投目の注ぎ始めの時刻").exists && !button("4 投目の注ぎ始めの時刻").exists)
@@ -352,7 +352,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 10 分を超えた時間も、縮まずに、計測中は左右の丸いボタンの場所の間に、終了したあとは総抽出時間の面の、未入力に戻す印の左に収まる。
+    /// 10 分を超えた時間も、離れて読める大きさで、計測中は左右の丸いボタンの場所の間に、終了したあとは総抽出時間の面の、未入力に戻す印の左に収まる。
     func testLongBrew() throws {
         try launch(Sample.full + Sample.running + Sample.longAgo)
         let back = settled(button("計測をやめる"))
@@ -360,8 +360,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(element(containing: "経過時間 12:").exists, element(containing: "経過時間").label)
         XCTAssertGreaterThan(clock.minX, back.maxX, "山形の円に掛からない")
         XCTAssertLessThan(clock.maxX, app.frame.maxX - 64, "右の丸いボタンの場所に掛からない")
-        XCTAssertGreaterThan(clock.width, 190, "縮まない")
-        XCTAssertLessThanOrEqual(clock.height, 60, "上端の行に収まる")
+        XCTAssertGreaterThanOrEqual(clock.width, 220, "離れても読める大きさ")
+        XCTAssertLessThanOrEqual(clock.height, 132.1, "時計の高さに収まる")
         shot("long-running")
         finishBrew()
         let duration = button("総抽出時間")
@@ -369,7 +369,7 @@ final class BrewiaUITests: AppTestCase {
         select("総抽出時間")
         // 面の中の数字の枠は読み取れないので、同じ大きさの時計の幅で比べる。
         let cell = settled(duration), clear = settled(button("総抽出時間を未計測に戻す"))
-        XCTAssertEqual(cell.height, 72, accuracy: 1, "数字の収まる高さがある")
+        XCTAssertEqual(cell.height, 132, accuracy: 1, "数字の収まる高さがある")
         XCTAssertLessThan(cell.midX + clock.width / 2, clear.minX, "数字が、未入力に戻す印に掛からない")
         shot("long-finished")
     }
@@ -545,7 +545,7 @@ final class BrewiaUITests: AppTestCase {
         let clock = settled(element(containing: "経過時間"))
         tap("終了して保存")
         settled(button("確定"))
-        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY + 66, accuracy: 1, "「終了」で、時計が上端の行のすぐ下の、総抽出時間の面に替わる")
+        XCTAssertEqual(settled(button("総抽出時間")).midY, clock.midY + 52, accuracy: 1, "「終了」で、時計が総抽出時間の面に替わり、山形の行の分だけ下がる")
     }
 
     /// 「終了」のあと、タイマーの画面のまま、総抽出時間・投目の時刻と累計湯量・条件をダイヤルで直し、「確定」で直した内容を保存して味わいの画面へ移り、そこで「確定」すると次の一杯の用意に戻る。
@@ -2713,12 +2713,12 @@ final class BrewiaUITests: AppTestCase {
         app.terminate()
         try Sample.update(Sample.fivePours + Sample.rated(strength: 0, bias: 1))
         app.launch()
-        /// 本文が送られておらず、左の欄の part（目標か「反映」。目標がなければ nil）とグラフの全体が、時計と下の帯の間にある。時計の枠は、安全な範囲の上端から始まる、上端の行と同じ高さ。
+        /// 本文が送られておらず、左の欄の part（目標か「反映」。目標がなければ nil）とグラフの全体が、時計と下の帯の間にある。時計の枠は、安全な範囲の上端の 8 pt 下から始まる。
         func assertFits(_ moment: String, showing part: XCUIElement?, above footer: XCUIElement, line: UInt = #line) {
             let band = settled(footer, line: line).minY - 12
             let clock = settled(element(containing: "経過時間"), line: line)
-            XCTAssertEqual(clock.height, 60, accuracy: 1, "\(moment)、時計が上端の行と同じ高さ", line: line)
-            XCTAssertEqual(settled(element("使う豆"), line: line).minY, clock.maxY + 12, accuracy: 1, "\(moment)、本文が送られていない", line: line)
+            XCTAssertEqual(clock.height, 132, accuracy: 1, "\(moment)、時計の高さ", line: line)
+            XCTAssertEqual(settled(element("使う豆"), line: line).minY, clock.maxY + 8, accuracy: 1, "\(moment)、本文が送られていない", line: line)
             for frame in ([part].compactMap { $0 } + (1...5).map { pourColumn($0) }).map({ settled($0, line: line) }) {
                 XCTAssertTrue(frame.minY >= clock.maxY && frame.maxY <= band, "\(moment)、左の欄とグラフの全体が見える: \(frame)", line: line)
             }
