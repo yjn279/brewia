@@ -115,9 +115,9 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer({ beans, brews: history, presets: [] }, beans[0]);
     expect(timerSuggestion(state)).toBeNull();
     const tasted = prepareTimer({ ...state, brews: [brew(1, 1, { tastes: own(1, -1) })] }, beans[0], state);
-    expect(timerSuggestion(tasted)).toMatchObject({ spoken: '湯量を 280 g に上げる、前回は濃くて酸っぱかった', applicable: true });
+    expect(timerSuggestion(tasted)).toMatchObject({ spoken: '湯量を 270 g に上げる、前回は濃くて酸っぱかった', applicable: true });
     const applied = applySuggestion(tasted);
-    expect(applied.conditions.waterWeight).toBe(280);
+    expect(applied.conditions.waterWeight).toBe(270);
     expect(applySuggestion(applied)).toBe(applied);
     expect(applySuggestion(editConditions(applied, { waterWeight: 300 })).conditions.waterWeight).toBe(300);
     const refreshed = prepareTimer({ beans, brews: tasted.brews, presets: [] }, beans[0], applied);
@@ -240,7 +240,7 @@ describe('プリセット', () => {
   });
   it('選ぶと、条件がプリセットの値になり、その値から提案し直す。未入力の数字はいまの値を残す', () => {
     const state = ready();
-    expect(timerSuggestion(state)?.spoken).toBe('湯量を 330 g に上げる、前回は濃くて酸っぱかった');
+    expect(timerSuggestion(state)?.spoken).toBe('湯量を 320 g に上げる、前回は濃くて酸っぱかった');
     const first = choose(state, 1);
     expect(picked(first)).toEqual([1]);
     expect(first.conditions).toEqual({ beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85 });

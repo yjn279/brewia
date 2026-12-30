@@ -4,7 +4,7 @@ import { brewsOfBean, defaultConditions } from './defaults';
 import { dialSpecs, dialStarts, POUR_WATER_STEP, type dialText } from './dial';
 import { knownPours, planPours, scalePours, type KnownPour } from './plan';
 import { POUR_STEP_SEC, type PourField } from './pours';
-import { learn, recipeDifference, type Recipe } from './suggestModel';
+import { BASE_BEAN_WEIGHT, learn, recipeDifference, type Recipe } from './suggestModel';
 
 /** 次の一杯の提案。変えるのは、条件の move か、注ぎ方の pour の 1 か所だけ。どちらもなければ、同じ条件を続ける。 */
 export type Suggestion = {
@@ -157,9 +157,9 @@ export function suggestNext(
   const conditions = origin ?? defaultConditions(brews, beanId);
   const { waterWeight } = conditions;
   const pours = knownPours(origin && preset ? planPours(preset.pours, preset.waterWeight, waterWeight) : latest.pours, waterWeight);
-  // 未入力の数字は、始まりの値から動かすとみなす。
+  // 未入力の数字は、始まりの値から動かすとみなす。豆量だけは、湯を数えるときにみなす量にそろえる。
   const start = {
-    beanWeight: conditions.beanWeight ?? dialStarts.beanWeight, waterWeight: waterWeight ?? dialStarts.waterWeight,
+    beanWeight: conditions.beanWeight ?? BASE_BEAN_WEIGHT, waterWeight: waterWeight ?? dialStarts.waterWeight,
     grind: conditions.grind ?? dialStarts.grind, waterTemp: conditions.waterTemp ?? dialStarts.waterTemp, pours,
   };
   const predict = learn(history);

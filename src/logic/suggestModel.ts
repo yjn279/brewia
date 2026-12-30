@@ -31,7 +31,6 @@ const effect = (strength: number, bias: number, variance: number) => ({ strength
 const effects = [ // 並びは x と同じ
   effect(0.15, 0.35, 1 / 20), // 挽き目
   effect(0.15, 0.15, 1 / 20), // 湯温
-  effect(0.16, -0.04, 1 / 20), // 豆量
   effect(0.1, 0.15, 1 / 200), // 注湯時間
   effect(-0.1, -0.1, 1 / 50), // 前半の湯
   effect(-0.3, 0.2, 1 / 50), // 後半の湯
@@ -40,6 +39,12 @@ const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d
 
 /** ε の分散。 */
 const NOISE = 1 / 3;
+
+/** 湯を数えるときの、もとにする豆量（g）。豆量が分からない一杯は、この量とみなす。 */
+export const BASE_BEAN_WEIGHT = 18;
+
+/** 湯（g）を、豆 18 g あたりに直す。豆と湯の比が同じなら、味も同じとみなすため。 */
+const perBeans = (water: number | null, { beanWeight }: Recipe) => water && water * BASE_BEAN_WEIGHT / (beanWeight ?? BASE_BEAN_WEIGHT);
 
 /** 後半に注いだ湯（g）。最後の注ぎ終わりを 1 とした、各投の真ん中の時点 u の後半らしさ S(u) = 1 / (1 + e^(5 − 10u)) で、湯を前半と後半に分ける。 */
 function lateWater(pours: readonly KnownPour[]): number {
@@ -55,16 +60,18 @@ function gap(from: number | null | undefined, to: number | null | undefined): nu
 }
 
 /**
- * x: 細かい向きの挽き目のクリック、湯温の ℃、豆量の 0.5 g、注湯時間（最後の注ぎ終わり）の 10 秒、前半の湯の 10 g、後半の湯の 10 g を単位にした差。
- * 比べられない項目は NaN。どちらかの注ぎ方が分からなければ、むらなく注いだとみなして、湯量の差を前半と後半に半分ずつ分ける。
+ * x: 細かい向きの挽き目のクリック、湯温の ℃、注湯時間（最後の注ぎ終わり）の 10 秒、豆 18 g あたりの前半の湯の 10 g、後半の湯の 10 g を単位にした差。
+ * 比べられない項目は NaN。片方だけ豆量が分からなければ、湯は比べられない。
+ * どちらかの注ぎ方が分からなければ、むらなく注いだとみなして、湯量の差を前半と後半に半分ずつ分ける。
  */
 export function recipeDifference(from: Recipe, to: Recipe): number[] {
-  const water = gap(from.waterWeight, to.waterWeight);
-  const late = from.pours && to.pours ? lateWater(to.pours) - lateWater(from.pours) : water / 2;
+  const waterGap = (before: number | null, after: number | null) =>
+    ((from.beanWeight === null) === (to.beanWeight === null) ? gap(perBeans(before, from), perBeans(after, to)) : NaN);
+  const water = waterGap(from.waterWeight, to.waterWeight);
+  const late = from.pours && to.pours ? waterGap(lateWater(from.pours), lateWater(to.pours)) : water / 2;
   return [
     gap(to.grind, from.grind),
     gap(from.waterTemp, to.waterTemp),
-    gap(from.beanWeight, to.beanWeight) / 0.5,
     gap(from.pours?.at(-1)?.end, to.pours?.at(-1)?.end) / 10,
     (water - late) / 10,
     late / 10,
