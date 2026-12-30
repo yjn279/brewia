@@ -1192,7 +1192,7 @@ final class BrewiaUITests: AppTestCase {
         openTaste()
         tap(used)
         settled(button("豆を追加"))
-        tap(button("最初の豆"))
+        tap(element(containing: "最初の豆。"))
         waitUntil("選んだ豆が欄に出る") { button("抽出に戻る").isHittable && value(used) == "最初の豆" }
         tap(used)
         tap(button("なし"))
@@ -1204,7 +1204,7 @@ final class BrewiaUITests: AppTestCase {
         tap("開始")
         finishBrew()
         tap("使う豆")
-        tap(button("最初の豆"))
+        tap(element(containing: "最初の豆。"))
         waitUntil("選んだ豆が出る") { button("計測に戻る").isHittable && value(element("使う豆")) == "最初の豆" }
         tap("確定")
         settled(button("抽出に戻る"))
@@ -3841,6 +3841,9 @@ final class BrewiaUITests: AppTestCase {
             tap("キャンセル")
             server.isUp = false
             tap("戻る")
+            // マイページは送った位置のまま戻る。画面の上へ外れた欄は見つからず、reveal では送る向きが決まらないので、先頭まで送っておく。
+            settled(account)
+            for _ in 0..<2 { scroll(-app.frame.height * 0.5) }
             type("けんと\n", into: "自分の名前")
             openAccount()
             waitUntil("件数が出る") { unsent.exists }

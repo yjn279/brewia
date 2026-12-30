@@ -146,8 +146,9 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
       return { ...previous, beans, brews, presets, bean, brew: saved, people };
     }
   }
-  // 選んでいた豆が消えていれば、初期値の豆を選び直す。
-  const kept = previous.status === 'ready' ? findBean(beans, beanIdOf(previous.bean)) : undefined;
+  // 選んでいた豆が消えていれば、初期値の豆を選び直す。豆が 1 つもなく、選びようがなかった「豆なし」も、条件を書き換えていなければ選び直す（初めて豆が届いたなど）。
+  const chosen = previous.status === 'ready' && (previous.beans.length > 0 || isEdited(previous));
+  const kept = chosen ? findBean(beans, beanIdOf(previous.bean)) : undefined;
   const bean = kept !== undefined ? kept : findBean(beans, defaultBeanId(beans, brews));
   if (bean === undefined) throw new Error('選ぶ豆が見つかりません。');
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);

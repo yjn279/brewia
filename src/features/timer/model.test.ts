@@ -71,6 +71,14 @@ describe('タイマー画面の状態', () => {
     expect(restoreTimer({ beans: [], brews: [], presets: [], people, gear, session: null }, state)).toMatchObject({ status: 'ready', bean: null });
     expect(restoreTimer({ beans, brews: [], presets: [], people, gear, session: null }, prepareTimer({ beans, brews: [], presets: [], gear }, null))).toMatchObject({ bean: null });
   });
+  it('豆が 1 つもなかった用意に初めて豆が届くと、直近の抽出の豆を選ぶ。自分で選んだ豆なしと、条件を書き換えた用意の豆なしは変えない', () => {
+    const arrived = { beans, brews: [brew(2, 1), brew(1, 2)], presets: [], people, gear, session: null };
+    const empty = prepareTimer({ beans: [], brews: [], presets: [{ ...FIRST_PRESET, id: 1, selected: true }], gear }, null);
+    expect(restoreTimer(arrived, empty)).toMatchObject({ bean: beans[0], conditions });
+    expect(restoreTimer({ ...arrived, brews: [] }, empty)).toMatchObject({ bean: beans[1] });
+    expect(restoreTimer(arrived, editCondition(empty, 'waterWeight', 300))).toMatchObject({ bean: null, conditions: { beanWeight: 10, waterWeight: 300 } });
+    expect(restoreTimer(arrived, prepareTimer({ beans, brews: [], presets: [], gear }, null))).toMatchObject({ bean: null });
+  });
   it('豆なしを選ぶと、豆なしの前回の条件と味わいを使う', () => {
     const brews = [brew(1, null, { waterWeight: 230, tastes: own(1, 0) }), brew(2, 1, { waterWeight: 300 })];
     const state = prepareTimer({ beans, brews, presets: [], gear }, null);
