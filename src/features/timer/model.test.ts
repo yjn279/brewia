@@ -158,7 +158,7 @@ describe('タイマー画面の状態', () => {
   it('終了後の状態は、保存した抽出が残っていれば読み直しで保ち（豆・抽出・人と、選び直すための豆の一覧は今の内容にする）、消えていれば用意に戻る', () => {
     const finished: TimerState = { status: 'finished', beans, brews: [brew(5, 2)], bean: beans[1], brew: brew(5, 2), people: [], session };
     const renamed = { ...beans[1], name: '新しい名前' };
-    const tasted = brew(5, 2, { notes: '記録の画面で書いた' });
+    const tasted = brew(5, 2, { notes: '記録のタブで書いた' });
     expect(restoreTimer({ beans: [beans[0], renamed], brews: [tasted], presets: [], people, session: null }, finished)).toEqual({ ...finished, beans: [beans[0], renamed], brews: [tasted], bean: renamed, brew: tasted, people });
     expect(restoreTimer({ beans: [beans[0]], brews: [brew(5, null)], presets: [], people, session: null }, finished)).toEqual({ ...finished, beans: [beans[0]], brews: [brew(5, null)], bean: null, brew: brew(5, null), people });
     expect(restoreTimer({ beans, brews: [brew(1, 1)], presets: [], people, session: null }, finished)).toMatchObject({ status: 'ready', bean: beans[0] });

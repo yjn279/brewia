@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { Animated, AppState, Keyboard, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, Button, TasteMap, TextField, Tip } from '@/components';
+import { AppText, Button, CellGroup, TasteMap, TextField, Tip } from '@/components';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
@@ -35,8 +35,6 @@ export type Tasting = {
   applySaved: (after: Brew, people?: readonly Person[]) => void;
   draft: RecordDraft;
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
-  // 一覧 beans にない（消した）豆を外す。選び直しただけの豆は保存済みの豆に戻し、保存済みの豆なら、比べの基準ごと豆なしにする。
-  dropMissingBean: (beans: readonly Bean[]) => void;
   // 総抽出時間か条件、投目の 1 つの数字を書き換える。
   setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
   setPour: (index: number, field: PourField, value: number | null) => void;
@@ -59,7 +57,7 @@ export type Tasting = {
   receive: () => Promise<void>;
 };
 
-// beans は、使う側が豆を読み直すときに渡す、いまの豆の一覧。下書きで選んだ豆が消されていれば、保存済みの豆に戻す。
+// beans は、下書きで選んだ豆がほかの画面で消されうるときに渡す、いまの豆の一覧。消されていれば、保存済みの豆に戻す。
 export function useTasting(initial: Brew, initialPeople: readonly Person[], beans?: readonly Bean[]): Tasting {
   const [draft, setDraft] = useState<RecordDraft>(() => recordDraft(initial));
   const [chosen, setPersonId] = useState(SELF_ID);
@@ -103,13 +101,6 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
       return { ...next, tastes: next.tastes.filter((item) => nextPeople.some((person) => person.id === item.personId)) };
     });
   }, []);
-
-  const dropMissingBean = (left: readonly Bean[]) => {
-    const missing = (id: number | null) => id !== null && !left.some((bean) => bean.id === id);
-    const saved = brewRef.current;
-    setDraft((current) => (missing(current.beanId) ? { ...current, beanId: saved.beanId } : current));
-    if (missing(saved.beanId)) applySaved({ ...saved, beanId: null });
-  };
 
   const given = useRef({ initial, initialPeople });
   useEffect(() => {
@@ -206,12 +197,12 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   }
 
   return {
-    brew, people, applySaved, draft, setDraft, dropMissingBean, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
+    brew, people, applySaved, draft, setDraft, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
     personId, setPersonId, addPerson, invites, createInvite, cancelInvite, receive,
   };
 }
 
-// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて茶色の面の上か。
+// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて面が濃いか。
 function WaitingDots({ selected }: { selected: boolean }) {
   const { colors, opacity, radius, waiting: { size, gap, low, period, lag } } = useTheme();
   const loop = useLoop(period, true);
@@ -235,7 +226,7 @@ function WaitingDots({ selected }: { selected: boolean }) {
 // bean は招待に添える豆。bead は、図の自分の丸の位置を測るための枠。
 export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   return (
-    <View style={{ gap: useTheme().space.sm }}>
+    <View style={{ gap: useTheme().space.md }}>
       <TastingPeople tasting={tasting} bean={bean} bead={bead} />
       <TastingNotes tasting={tasting} />
     </View>
@@ -262,7 +253,7 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
     if (taste !== null) finishTip('taste');
   };
   return (
-    <View style={{ gap: theme.space.sm }}>
+    <View style={{ gap: theme.space.md }}>
       <View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
           {drinkers.map((drinker) => {
@@ -300,7 +291,7 @@ function TastingNotes({ tasting }: { tasting: Tasting }) {
   const answered = brew.tastes.find((item) => item.personId === personId)?.notes;
   const label = `${personLabel(personOf(people, personId))}のメモ`;
   return (
-    <View style={{ gap: theme.space.sm }}>
+    <View style={{ gap: theme.space.md }}>
       {answered && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: answered }}
           style={{ paddingHorizontal: theme.space.lg, gap: theme.space.hair }}>
@@ -308,7 +299,9 @@ function TastingNotes({ tasting }: { tasting: Tasting }) {
           <AppText>{answered}</AppText>
         </View>
       )}
-      <TextField label="メモ" value={draft.notes} memo editable={!busy} onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      <CellGroup>
+        <TextField label="メモ" value={draft.notes} memo editable={!busy} onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
+      </CellGroup>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, validateBeanForm } from './form';
+import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, parseBeanId, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -83,6 +83,17 @@ describe('豆の入力検証', () => {
     expect(values.price).toBe('１００');
   });
 });
+
+describe('編集する豆の指定', () => {
+  it('正の整数を受け取る', () => {
+    expect(parseBeanId('12')).toBe(12);
+  });
+
+  it.each([undefined, [], ['1'], ['1', '2'], '', '0', '-1', '1.5', '1e2', '01', '1x', '１２', '9007199254740993'])('不正な指定 %j を拒否する', (value) => {
+    expect(() => parseBeanId(value)).toThrow('豆を指定する情報が正しくありません');
+  });
+});
+
 
 describe('保存を押せる条件', () => {
   it('名前が入っていれば押せる', () => {

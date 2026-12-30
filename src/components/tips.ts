@@ -2,10 +2,10 @@ import { useLayoutEffect, useState } from 'react';
 import TipStorage from 'expo-sqlite/kv-store';
 
 // 初めての操作を教える吹き出し（Tip）の名前。並びは優先の順で、いまの画面に当てはまるもののうち、まだできていない最初の 1 つだけを出す。
-// 下から出る面の中のもの（photo、invite、addBean）を先に置き、後ろの画面の吹き出しより優先する。
+// 下から出る面の中のもの（photo、invite）を先に置き、後ろの画面の吹き出しより優先する。
 const TIPS = [
-  'photo', 'invite', 'addBean',
-  'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'record', 'addRecord', 'filter',
+  'photo', 'invite',
+  'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter',
 ] as const;
 export type TipId = (typeof TIPS)[number];
 

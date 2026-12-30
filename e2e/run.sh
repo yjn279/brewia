@@ -26,11 +26,7 @@ for name in "$@"; do
   selection+=("-only-testing:BrewiaUITests/BrewiaUITests/$name")
 done
 
-# 名前は文字どおりに比べる。かっこを含む機種の名前があり、ある名前が、ほかの名前の始まりになっていることもあるため。
-udid=$(xcrun simctl list devices available | awk -v start="$simulator (" '
-  { sub(/^ +/, "") }
-  !found && index($0, start) == 1 && substr($0, length(start) + 1) ~ /^[0-9A-F-]+\) \(/ { found = 1; print substr($0, length(start) + 1, 36) }
-')
+udid=$(xcrun simctl list devices available | sed -nE "s/^ *$simulator \(([0-9A-F-]{36})\) .*/\1/p" | head -1)
 if [[ -z $udid ]]; then
   echo "シミュレータ「${simulator}」を作ります。"
   udid=$(xcrun simctl create "$simulator" "${simulator#Brewia }")

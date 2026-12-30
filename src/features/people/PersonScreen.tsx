@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Blank, Button, Header, IconButton, Screen } from '@/components';
+import { Blank, Button, CellGroup, Header, IconButton, Screen } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { onImported } from '@/components/imports';
 import { deletePerson, listPeople } from '@/db';
@@ -61,7 +61,7 @@ export function PersonScreen({ id }: { id: number }) {
       }>
       {state.status !== 'ready' ? <Blank message={broken ? 'ゲストを読み込めませんでした。' : undefined} /> : (
         <View style={{ gap: theme.space.xl }}>
-          <PersonName id={id} people={state.people} disabled={busy} reload={load} />
+          <CellGroup><PersonName id={id} people={state.people} disabled={busy} reload={load} /></CellGroup>
           <PersonTastes counts={personOf(state.people, id).counts} />
         </View>
       )}

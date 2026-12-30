@@ -2,9 +2,10 @@ import { useCallback, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, ListRow, Screen, TasteHistoryMark, TextButton, usePageLoad, WebLink } from '@/components';
+import { AppText, Blank, Button, ListRow, Screen, TasteHistoryMark, TextButton, WebLink } from '@/components';
 import { confirm, failed } from '@/components/dialog';
 import { notifyImported } from '@/components/imports';
+import { usePageLoad } from '@/components/TabPager';
 import { describeHistory } from '@/components/taste';
 import { forgetTips, resetTips } from '@/components/tips';
 import { clearAll, listBeans, listBrews, listPeople, listPresets, loadTimerSession } from '@/db';
@@ -21,8 +22,8 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// マイページ。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号、すべてのデータの消去。
-export default function MyPageScreen() {
+// メニュー。自分の名前とログイン、これまでの味わい、ゲストの一覧と、いちばん軽い段に、使い方、お問い合わせ、プライバシーポリシー、ライセンス、版の番号、すべてのデータの消去。
+export default function MenuScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   // 読み直しのあいだは、前の内容を出したままにする。
@@ -35,7 +36,7 @@ export default function MyPageScreen() {
       ].filter((item) => item !== false);
       setState({ status: 'ready', people, data });
     } catch (cause) {
-      console.error('マイページを読み込めませんでした。', cause);
+      console.error('メニューを読み込めませんでした。', cause);
       setState({ status: 'error' });
     }
   }, []);
@@ -43,13 +44,13 @@ export default function MyPageScreen() {
 
   const broken = state.status === 'error';
   return (
-    <Screen header={<Header title="マイページ" onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
-      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} data={state.data} reload={load} />}
+    <Screen edges={['top', 'left', 'right']} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+      {state.status !== 'ready' ? <Blank message={broken ? 'メニューを読み込めませんでした。' : undefined} /> : <Menu people={state.people} data={state.data} reload={load} />}
     </Screen>
   );
 }
 
-function MyPage({ people, data, reload }: { people: Person[]; data: string[]; reload: () => Promise<void> }) {
+function Menu({ people, data, reload }: { people: Person[]; data: string[]; reload: () => Promise<void> }) {
   const theme = useTheme();
   const account = useAccount();
   const stacked = useWindowDimensions().fontScale >= theme.layout.stackFontScale;
@@ -58,13 +59,13 @@ function MyPage({ people, data, reload }: { people: Person[]; data: string[]; re
   // 消去した回数。消去すると名前とログインの欄を作り直し、保存できずに残っている名前を消し、開いた所を閉じる。
   const [clears, setClears] = useState(0);
 
-  // 吹き出しをもう一度すべて出し、タイマーへ戻る。味わいを書いている途中なら、抽出の確定へ移る。
+  // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。味わいを書いている途中なら、抽出の確定へ移る。
   const showTips = () => {
     if (busy) return;
     resetTips();
     router.dismissTo('/');
   };
-  // 終えると、下にあるタイマーにも読み直させ、戻る途中に消えた記録を見せない。
+  // 終えると、隣のタブのページにも読み直させ、スワイプの途中で消えた記録を見せない。
   async function clear() {
     if (busy) return;
     setBusy(true);
@@ -97,12 +98,12 @@ function MyPage({ people, data, reload }: { people: Person[]; data: string[]; re
       {guests.length > 0 && (
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="caption" tone="textMuted" accessibilityRole="header">ゲスト</AppText>
-          <CellGroup>
+          <View>
             {guests.map((guest) => (
               <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />}
                 accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
             ))}
-          </CellGroup>
+          </View>
         </View>
       )}
       {/* いちばん軽い段。2 列に並べ、大きな文字では 1 列に積む。 */}

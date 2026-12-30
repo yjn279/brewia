@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ActionSheetIOS, Keyboard, Linking, View } from 'react-native';
 import { Icon, IconButton, Spinner } from '@/components';
-import { Glass } from '@/components/Glass';
 import { failed, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { finishTip } from '@/components/tips';
@@ -13,7 +12,7 @@ import { hasCamera, mayUseCamera, readPhoto, takePhoto, type PhotoSource } from 
 // カメラのない端末（古い iOS のシミュレータなど）では、写真の中から選ぶだけにする。
 const sources: { from: PhotoSource; label: string }[] = [...(hasCamera ? [{ from: 'camera', label: 'カメラで撮る' } as const] : []), { from: 'library', label: '写真から選ぶ' }];
 
-// 袋か豆の写真を、撮るか選んで読み取り、豆の書きかけの欄を埋めるボタン。上端の行の右に置く。読み取っているあいだは、同じ丸い面の中で印が回る。
+// 袋か豆の写真を、撮るか選んで読み取り、豆の書きかけの欄を埋めるボタン。上端の行の右に置く。読み取っているあいだは、同じ場所で印が回る。
 export function PhotoButton({ form }: { form: ReturnType<typeof useBeanForm> }) {
   const theme = useTheme();
   const [reading, setReading] = useState(false);
@@ -60,12 +59,6 @@ export function PhotoButton({ form }: { form: ReturnType<typeof useBeanForm> }) 
     }
   }
 
-  if (reading) {
-    return (
-      <View style={{ width: theme.size.touch, height: theme.size.touch }}>
-        <Glass height={theme.size.touch} color={theme.colors.surface} disabled style={{ justifyContent: 'center' }}><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></Glass>
-      </View>
-    );
-  }
+  if (reading) return <View style={{ width: theme.size.touch, height: theme.size.touch, justifyContent: 'center' }}><Spinner tone="text"><Icon name="photo" tone="text" /></Spinner></View>;
   return <IconButton icon="photo" label="写真から読み取る" busy={form.busy} onPress={choose} />;
 }
