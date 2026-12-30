@@ -17,16 +17,16 @@ type Operation = Provider | 'signOut' | 'delete';
 type Run = (operation: Operation, work: () => Promise<boolean | void>, done: string, failure: [title: string, message: string]) => Promise<void>;
 
 // アカウントの画面。相手ごとの、紐付けるか外す行、まだ送っていない記録の件数、ログアウト、離してアカウントの削除。
-// 処理を終えるまで、行は押しても受けず、戻れない。ログインしていない状態になれば、メニューへ戻る。
+// 処理を終えるまで、行は押しても受けず、戻れない。ログインしていない状態になれば、マイページへ戻る。
 export default function AccountScreen() {
   const { space } = useTheme();
   const current = useAccount();
   const [operation, setOperation] = useState<Operation | null>(null);
-  // 画面に出すアカウント。処理中は始めたときのまま、ログアウトしてメニューへ移る間は最後のままにする。
+  // 画面に出すアカウント。処理中は始めたときのまま、ログアウトしてマイページへ移る間は最後のままにする。
   const [account, setAccount] = useState(current);
   if (operation === null && current && current !== account) setAccount(current);
   const signedOut = operation === null && !current;
-  useFocusEffect(useCallback(() => { if (signedOut) router.dismissTo('/menu'); }, [signedOut]));
+  useFocusEffect(useCallback(() => { if (signedOut) router.dismissTo('/my-page'); }, [signedOut]));
   const busy = operation !== null || !current;
 
   const run: Run = async (next, work, done, failure) => {

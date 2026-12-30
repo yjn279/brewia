@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { router } from 'expo-router';
-import { AppText, Button, Icon, ListRow, Spinner, useTextScale } from '@/components';
+import { AppText, Button, ListRow, Spinner, useTextScale } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider } from '@/db';
@@ -10,10 +10,9 @@ import { useTheme } from '@/theme';
 import { signIn, useAccount } from './account';
 import { CHECK_CONNECTION, linkedText } from './model';
 
-// メニューのアカウントの所。ログインしていなければログインのボタン、ログイン中はアカウントの画面へ移る行。
+// マイページのアカウントの所。ログインしていなければログインのボタン、ログイン中はアカウントの画面へ移る行。
 export function AccountPart() {
   const account = useAccount();
-  const scale = useTextScale('label');
   // ログインは、初めての同期を終えるまでが 1 つの処理で、終えるまでボタンを出したままにする。
   const [busy, setBusy] = useState(false);
 
@@ -34,7 +33,7 @@ export function AccountPart() {
   if (!account || busy) return <SignInButtons busy={busy} onSignIn={(provider) => { void start(provider); }} />;
   return (
     <ListRow title="アカウント" description={<AppText variant="caption" tone="textMuted">{linkedText(account)}</AppText>} accessibilityValue={linkedText(account)}
-      trailing={<Icon name="next" size="mark" scale={scale} />} onPress={() => router.push('/account')} />
+      mark="next" onPress={() => router.push('/account')} />
   );
 }
 
