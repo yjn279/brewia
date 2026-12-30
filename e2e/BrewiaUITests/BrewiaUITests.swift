@@ -2676,11 +2676,11 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(value(element("次の一杯")).contains("注ぎ終わりを"), "注ぎ方の文が出る: \(value(element("次の一杯")))")
         /// 条件の面の下端。湯温の下に、面の内側の余白が 12 pt ある。
         func cardBottom() -> CGFloat { settled(button("湯温")).maxY + 12 }
-        XCTAssertGreaterThanOrEqual(apply.minY - cardBottom(), 38, "文が「反映」に重ならない")
+        XCTAssertGreaterThanOrEqual(apply.minY - cardBottom(), 50, "文が「反映」に重ならない")
         replayTips()
         openTimer()
         waitForTip("apply")
-        XCTAssertGreaterThanOrEqual(settled(tip("apply")).minY - cardBottom(), 38, "文が吹き出しに重ならない")
+        XCTAssertGreaterThanOrEqual(settled(tip("apply")).minY - cardBottom(), 50, "文が吹き出しに重ならない")
     }
 
     /// 吹き出しは、押すと閉じて、開き直しても二度と出ない。無視しても一杯を終えられ、最初の一杯までのものは、次に同じ場面が来たときにまた出る。
