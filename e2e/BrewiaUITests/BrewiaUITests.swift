@@ -1899,7 +1899,10 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("開き直すと出る") { element(containing: "パナマ").exists }
         openMyPage()
         XCTAssertEqual(server.logins, 1, "ログインが続いている")
-        waitUntil("開いたときの通信は 1 回") { server.synced == before + 1 }
+        waitUntil("開いたときに通信する") { server.synced > before }
+        // 2 回目の通信がないことを、少し待ってから確かめる
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(server.synced, before + 1, "開いたときの通信は 1 回")
     }
 
     /// マイページを開いているだけなら、届いた人がその場で並ぶ。名前を打っているあいだは取り込まず、キーボードを閉じると、名前を保存してから取り込む。

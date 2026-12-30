@@ -485,7 +485,6 @@ export function createRepository(db: Db) {
     async clearTimerSession(): Promise<void> {
       await db.run('DELETE FROM timer_session');
     },
-
   };
 }
 
