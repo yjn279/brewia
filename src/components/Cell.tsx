@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 // 置かれたまとまりの面（CellGroup）が出ているか。まとまりの面の外では null。
 const GroupContext = createContext<boolean | null>(null);
 
-// 何行かを 1 枚に収めた、まとまりの面。行は線で分けず、余白で分ける。shown は中のどれかを押せること。どれも押せなくなると、文字を残して面だけが薄れて消える。
+// 何行かを 1 枚に収めた、まとまりの面。行は線で分けず、余白で分ける。shown は面を出すかどうかで、中のどれかを押せるときと、読むだけの内容をまとまりとして示すときに出す。出さなくなると、文字を残して面だけが薄れて消える。
 // pad は面の上下の内側の余白。
 export function CellGroup({ shown = true, pad, children }: { shown?: boolean; pad?: number; children: ReactNode }) {
   const { space } = useTheme();
@@ -73,7 +73,7 @@ export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolea
   const fill = useFill();
   return (
     <Fade appears={appears} style={StyleSheet.absoluteFill}>
-      {shown && <View style={[fill, !(grouped && tone === 'surface') && { backgroundColor: theme.colors[tone] }, !grouped && { boxShadow: theme.shadows[tone === 'primary' ? 'primary' : 'surface'] }]} />}
+      {shown && <View style={[fill, !(grouped && tone === 'surface') && { backgroundColor: theme.colors[tone] }, !grouped && tone !== 'disabledSurface' && { boxShadow: theme.shadows[tone === 'primary' ? 'primary' : 'surface'] }]} />}
     </Fade>
   );
 }

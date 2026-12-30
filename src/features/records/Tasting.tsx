@@ -253,7 +253,7 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
     if (taste !== null) finishTip('taste');
   };
   return (
-    <View style={{ gap: theme.space.sm }}>
+    <View style={{ gap: theme.space.gap }}>
       <View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
           {drinkers.map((drinker) => {

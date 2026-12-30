@@ -85,11 +85,11 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
     );
   };
   return (
-    <CellGroup shown={editable} pad={theme.space.inset}>
-      <View ref={ref} style={{ paddingRight: theme.space.inset }}>
+    <CellGroup shown={editable} pad={theme.space.none}>
+      <View ref={ref} style={{ paddingTop: theme.space.md, paddingBottom: theme.space.sm, paddingRight: theme.space.inset }}>
         {!stacked && (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-            style={{ flexDirection: 'row', paddingLeft: theme.size.pourNumber, paddingTop: theme.space.inset, paddingBottom: theme.space.xs }}>
+            style={{ flexDirection: 'row', alignItems: 'center', minHeight: theme.size.pourHead, paddingLeft: theme.size.pourNumber }}>
             {(['start', 'end', 'water'] as const).map((field) => (
               <AppText key={field} variant="field" tone="textMuted" style={{ flex: 1, paddingLeft: theme.size.pourInset }}>{field === 'water' && !editable && plan.length === 0 ? '' : names[field]}</AppText>
             ))}

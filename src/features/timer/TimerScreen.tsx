@@ -44,7 +44,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const presets = state.status === 'finished' ? [] : state.presets;
   const beanTip = <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />;
   return (
-    <View style={{ paddingTop: theme.space.md, gap: theme.space.gap }}>
+    <View style={{ paddingTop: theme.space.gap, gap: theme.space.gap }}>
       {live && <KeepAwake />}
       <View>
         <CellGroup shown={ready !== null || tasting !== null} pad={theme.space.none}>
@@ -167,7 +167,7 @@ export default function TimerScreen() {
   const currentTip = useTip(null);
   const watched = running && !loadFailed ? watchedPours(running.session) : null;
   const focus = watched ? {
-    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.md + theme.size.fieldInset,
+    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.gap + theme.size.fieldInset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
   } : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。

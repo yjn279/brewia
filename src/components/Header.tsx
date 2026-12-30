@@ -31,7 +31,7 @@ export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabl
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginTop: space.headerTop, marginBottom: space.sm, paddingHorizontal: space.edge }}>
       <GlassFade>{onBack !== undefined && <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} />}</GlassFade>
       <Fade style={{ position: 'absolute', left: aside, right: aside, height: size.touch, justifyContent: 'center' }}>
-        {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} style={{ textAlign: 'center' }}>{title}</AppText>}
+        {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{title}</AppText>}
       </Fade>
       <View style={{ flexDirection: 'row', gap: space.sm }}><GlassContext value={true}>{children}</GlassContext></View>
     </View>

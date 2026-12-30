@@ -115,7 +115,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
       <View style={{ gap: space.xl }}>
         {groups.map(({ section, rows }, index) => (
           <View key={index} style={{ gap: space.sm }}>
-            {section && <AppText variant="caption" tone="textMuted" accessibilityRole="header">{section}</AppText>}
+            {section && <AppText variant="overline" tone="textMuted" accessibilityRole="header" style={{ paddingLeft: space.face }}>{section}</AppText>}
             <CellGroup>{rows}</CellGroup>
           </View>
         ))}

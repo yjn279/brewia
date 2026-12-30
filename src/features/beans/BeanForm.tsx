@@ -78,7 +78,7 @@ export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof us
 
   return (
     <Screen header={header} footerIdle={bean !== undefined && !changed} footer={<Button label="確定" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
-      <CellGroup pad={space.none}>
+      <CellGroup pad={space.sm}>
         <TextField label="名前" fromPhoto={fromPhoto.includes('name')} accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" fromPhoto={fromPhoto.includes('roaster')} value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
         <CellRow>

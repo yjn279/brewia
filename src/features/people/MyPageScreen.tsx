@@ -56,7 +56,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
     <View style={{ gap: theme.space.xl }}>
       <Section title="自分">
         <View style={{ gap: theme.space.gap }}>
-          <CellGroup><PersonName id={SELF_ID} people={people} reload={reload} /></CellGroup>
+          <CellGroup pad={theme.space.none}><PersonName id={SELF_ID} people={people} reload={reload} /></CellGroup>
           <PersonTastes counts={personOf(people, SELF_ID).counts} />
         </View>
       </Section>
@@ -93,7 +93,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const { space } = useTheme();
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="caption" tone="textMuted" accessibilityRole="header">{title}</AppText>
+      <AppText variant="overline" tone="textMuted" accessibilityRole="header" style={{ paddingLeft: space.face }}>{title}</AppText>
       <View>{children}</View>
     </View>
   );

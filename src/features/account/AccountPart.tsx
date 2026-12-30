@@ -48,7 +48,7 @@ function SignInButtons({ busy, onSignIn }: { busy: boolean; onSignIn: (provider:
   const appleHeight = height / appleButtonFill;
   return (
     <View style={{ gap: space.md }}>
-      <AppText variant="caption" tone="textMuted">この iPhone の豆・記録・プリセットと、自分とゲストの名前を、Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
+      <AppText variant="caption" tone="textMuted" style={{ paddingHorizontal: space.face }}>この iPhone の豆・記録・プリセットと、自分とゲストの名前を、Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
       <AppleAuthenticationButton buttonType={AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthenticationButtonStyle[scheme === 'dark' ? 'WHITE' : 'WHITE_OUTLINE']}
         cornerRadius={height / 2} style={{ height: appleHeight, marginVertical: (height - appleHeight) / 2 }} pointerEvents={busy ? 'none' : 'auto'} onPress={() => { if (!busy) onSignIn('apple'); }} />
       <Button label="Google で続ける" tone="google" busy={busy} waiting={false} style={{ minHeight: height }} onPress={() => onSignIn('google')} />

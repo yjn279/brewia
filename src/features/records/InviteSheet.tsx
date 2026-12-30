@@ -50,7 +50,7 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 
   return (
     <Screen header={<Header title="ゲスト"><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
-      <View style={{ gap: theme.space.sm }}>
+      <View style={{ gap: theme.space.gap }}>
         <View>
           <TextField label="新しい名前" value={name} onChangeText={setName} returnKeyType="done" editable={!busy} error={issue ?? undefined}
             onSubmitEditing={() => { if (issue === null) void choose(name); }}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { AppText, TasteHistory, TextField } from '@/components';
+import { AppText, CellGroup, TasteHistory, TextField } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
@@ -10,7 +10,7 @@ import { nameToSave, personLabel, personOf, sameNameIssue, SELF_ID } from '@/dom
 import type { Person } from '@/domain/types';
 import { useTheme } from '@/theme';
 
-// マイページと、ゲストの画面に共通の、名前の欄。組（CellGroup）の中に置く。
+// マイページと、ゲストの画面に共通の、名前の欄。
 // 名前は、キーボードを閉じると保存する。ほかのタブや画面へ移っても閉じる。保存できない名前なら、元の名前に戻す。reload は、保存したあとの読み直し。
 export function PersonName({ id, people, disabled = false, reload }: { id: number; people: readonly Person[]; disabled?: boolean; reload: () => Promise<void> }) {
   const person = personOf(people, id);
@@ -56,8 +56,12 @@ export function PersonTastes({ counts }: Pick<Person, 'counts'>) {
   if (counts.length === 0) return null;
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="caption" tone="textMuted" accessibilityElementsHidden>これまでの味わい</AppText>
-      <TasteHistory counts={counts} />
+      <AppText variant="field" tone="textMuted" accessibilityElementsHidden style={{ paddingLeft: space.face }}>これまでの味わい</AppText>
+      <CellGroup pad={space.none}>
+        <View style={{ paddingTop: space.md, paddingBottom: space.lg }}>
+          <TasteHistory counts={counts} />
+        </View>
+      </CellGroup>
     </View>
   );
 }
