@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
@@ -95,9 +95,9 @@ type SelectOption<Value extends string> = {
   value: Value; title: string; section?: string | null; description?: ReactNode; leading?: ReactNode; trailing?: ReactNode; action?: ReactNode; accessibilityLabel?: string;
 };
 
-// 選択肢の面の中身。まとまりごとに 1 枚の面に並べる。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）。
-export function OptionList<Value extends string>({ title, value, options, emptyTitle = '-', emptyLabel, footer, onChoose, onClose }: {
-  title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyTitle?: string; emptyLabel: string; footer?: ReactNode;
+// 選択肢の面の中身。まとまりごとに 1 枚の面に並べる。見出しは項目の 1 語、選択中はチェックの印、先頭の行が選ばないことで、emptyTitle がその語、emptyLabel が読み上げのラベル。footer は下の帯（主ボタン）、focus は一覧を送る位置。
+export function OptionList<Value extends string>({ title, value, options, emptyTitle = '-', emptyLabel, footer, focus, onChoose, onClose }: {
+  title: string; value: Value | null; options: readonly SelectOption<Value>[]; emptyTitle?: string; emptyLabel: string; footer?: ReactNode; focus?: ComponentProps<typeof Screen>['focus'];
   onChoose: (value: Value | null) => void; onClose: () => void;
 }) {
   if (new Set(options.map((option) => option.value)).size !== options.length) throw new Error(`${title}の選択肢の値が重複しています。`);
@@ -111,7 +111,7 @@ export function OptionList<Value extends string>({ title, value, options, emptyT
     groups[groups.length - 1].rows.push(<ListRow key={optionValue} {...row} checked={value === optionValue} onPress={() => onChoose(optionValue)} />);
   }
   return (
-    <Screen footer={footer} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
+    <Screen footer={footer} focus={focus} header={<Header title={title}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}>
       <View style={{ gap: space.xl }}>
         {groups.map(({ section, rows }, index) => (
           <View key={index} style={{ gap: space.sm }}>

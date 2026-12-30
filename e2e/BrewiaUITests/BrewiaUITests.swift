@@ -6,7 +6,7 @@ final class BrewiaUITests: AppTestCase {
     let tastes = [["濃い、酸味", "濃い", "濃い、苦味"], ["酸味", "どちらもちょうどいい", "苦味"], ["薄い、酸味", "薄い", "薄い、苦味"]]
 
     var records: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "。豆 ")) }
-    /// 豆の行。豆の一覧、豆を選ぶ面、記録の絞り込みの選択肢で、見本のロースターを持つもの。
+    /// 豆の行。豆を選ぶ面と記録の絞り込みの選択肢で、見本のロースターを持つもの。
     var beans: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店。", "。サンプル焙煎所。")) }
     var selectedTastes: [String] { tastes.joined().filter { button($0).isSelected } }
 
@@ -58,6 +58,38 @@ final class BrewiaUITests: AppTestCase {
         tap(named.allElementsBoundByIndex.first { $0.isHittable }!, file: file, line: line)
     }
 
+    /// タイマーの使う豆を押して、豆を選ぶ面を開く。
+    func openBeans(file: StaticString = #filePath, line: UInt = #line) {
+        openTab("タイマー", file: file, line: line)
+        tap(button("使う豆"), file: file, line: line)
+        settled(button("豆を追加"), file: file, line: line)
+    }
+
+    /// 開いている豆を選ぶ面で、鉛筆を押して、中身をその豆の欄に替える。
+    func editBean(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let edit = button("\(name)を編集")
+        reveal(edit)
+        tap(edit, file: file, line: line)
+        settled(field("名前"), file: file, line: line)
+        XCTAssertEqual(value(field("名前")), name, file: file, line: line)
+    }
+
+    /// 開いている豆を選ぶ面で、鉛筆から豆を消し、一覧に戻って、その豆がなくなるのを待つ。
+    func deleteBean(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        editBean(name, file: file, line: line)
+        reveal(button("この豆を削除"))
+        tap("この豆を削除", file: file, line: line)
+        tap("削除する", file: file, line: line)
+        waitUntil("面の中の一覧に戻り、「\(name)」が消える", file: file, line: line) { button("豆を追加").isHittable && !button("\(name)を編集").exists }
+    }
+
+    /// いちばん手前の面にあるボタン。後ろの面にも同じ名前のボタンがあるとき、押せる方を選ぶ。
+    func frontButton(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        waitUntil("「\(label)」が押せる", file: file, line: line) { named.allElementsBoundByIndex.contains { $0.isHittable } }
+        return named.allElementsBoundByIndex.first { $0.isHittable }!
+    }
+
     /// 要素の高さで、画面の幅の start の所から右へ、seconds 秒で length だけ引く。slant は、横に対する縦の動きの比。
     func swipeBack(from element: XCUIElement, start: CGFloat = 0.4, length: CGFloat = 160, seconds: Double = 0.4, slant: CGFloat = 0) {
         reveal(element)
@@ -67,7 +99,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: タブと計測
 
-    /// タブを移れて、「開始」と、書き換えると出る記録と豆の画面の「確定」が同じ位置と大きさに並ぶ。2 つの「追加」は、右に 14 pt 空けて並ぶ丸い絞り込みのボタンと合わせて、「開始」と同じ範囲に並ぶ。
+    /// タブを移れて、「開始」と、書き換えると出る記録の画面と豆の欄の「確定」が同じ位置と大きさに並ぶ。2 つの「追加」は、右に 14 pt 空けて並ぶ丸い絞り込みのボタンと合わせて、「開始」と同じ範囲に並ぶ。
     func testTabs() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
@@ -77,10 +109,9 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(filter.minX - add.maxX, 14, accuracy: 0.1, "絞り込みのボタンが「追加」の右に並ぶ", line: line)
             assertSameFrame(add.union(filter), start, "「\(label)」と絞り込みのボタンを合わせた範囲が「開始」と同じ", line: line)
         }
-        openTab("豆")
+        openBeans()
         checkAdd("豆を追加")
-        tap(element(containing: "イルガチェフェ"))
-        settled(button("この豆を削除"))
+        editBean("イルガチェフェ G1")
         XCTAssertFalse(button("確定").exists, "書き換えるまで「確定」は出ない")
         type("X", into: "名前")
         closeKeyboard(besides: "名前")
@@ -88,8 +119,9 @@ final class BrewiaUITests: AppTestCase {
         type(XCUIKeyboardKey.delete.rawValue, into: "名前")
         closeKeyboard(besides: "名前")
         waitUntil("元に戻すと「確定」が消える") { !button("確定").exists }
-        tap("戻る")
+        tap("豆の一覧に戻る")
         settled(button("豆を追加"))
+        tap("閉じる")
         openTab("記録")
         checkAdd("記録を追加")
         openRecord("イルガチェフェ")
@@ -112,7 +144,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
     }
 
-    /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。豆と記録の一覧とマイページには上端の行がなく、本文がその上端の高さから始まる。
+    /// どの画面と面でも、上端の行が同じ位置にあり、本文がそのすぐ下の同じ位置から始まる。下から出る面では、× の位置を基準に比べる。記録の一覧とマイページには上端の行がなく、本文がその上端の高さから始まる。
     /// 計測中の山形は、上端の行と同じ位置で時計に重なり、時計は「開始」の前と同じ、行の上端の高さから始まる。
     func testHeaders() throws {
         try launch(Sample.full + Sample.running)
@@ -123,7 +155,7 @@ final class BrewiaUITests: AppTestCase {
         /// title は中央の見出し、label は戻るの山形、first は本文の最初の部品。inset は、first が面の内側の余白の分だけ下がる長さ。
         func check(title: String?, back label: String?, first: XCUIElement, sheet: Bool = false, inset: CGFloat = 0, line: UInt = #line) {
             let start = settled(first, line: line).minY
-            let row = sheet ? settled(button("閉じる"), line: line) : back
+            let row = sheet ? settled(frontButton("閉じる", line: line), line: line) : back
             XCTAssertEqual(start, row.maxY + 8 + inset, accuracy: 1, "本文の始まり", line: line)
             if let label { XCTAssertEqual(settled(button(label), line: line).minY, row.minY, accuracy: 1, "戻るの高さ", line: line) }
             if let label { XCTAssertEqual(button(label).frame.minX, back.minX, accuracy: 1, "戻るの左端", line: line) }
@@ -146,23 +178,15 @@ final class BrewiaUITests: AppTestCase {
         check(title: "豆", back: nil, first: button("なし"), sheet: true, inset: 4)
         tap("豆を追加")
         check(title: "新しい豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true, inset: 8)
+        tap("豆の一覧に戻る")
+        editBean("イルガチェフェ G1")
+        check(title: "豆", back: "豆の一覧に戻る", first: field("名前"), sheet: true, inset: 8)
         tap("閉じる")
         settled(button("開始"))
-        for (tab, first, inset) in [("豆", beans.firstMatch, 4), ("記録", records.firstMatch, 4), ("マイページ", app.staticTexts["自分"].firstMatch, 0)] as [(String, XCUIElement, CGFloat)] {
+        for (tab, first, inset) in [("記録", records.firstMatch, 4), ("マイページ", app.staticTexts["自分"].firstMatch, 0)] as [(String, XCUIElement, CGFloat)] {
             openTab(tab)
             XCTAssertEqual(settled(first).minY, back.minY + inset, accuracy: 1, "\(tab) の本文の始まり")
         }
-        openTab("豆")
-        tap("豆を追加")
-        check(title: "新しい豆", back: "戻る", first: field("名前"), inset: 8)
-        tap(button("生産国"))
-        check(title: "生産国", back: nil, first: button("未選択"), sheet: true, inset: 4)
-        tap("閉じる")
-        tap("戻る")
-        tap(element(containing: "イルガチェフェ"))
-        settled(button("この豆を削除"))
-        check(title: "豆", back: "戻る", first: field("名前"), inset: 8)
-        tap("戻る")
         openTab("記録")
         settled(button("記録を追加"))
         tap(records.firstMatch)
@@ -345,7 +369,7 @@ final class BrewiaUITests: AppTestCase {
                 XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"))
                 XCTAssertFalse(element("前回の味わい").exists || button("提案を反映").exists, "計測中は、印と反映を出さない")
             case "タブ":
-                openTab("豆")
+                openTab("記録")
                 openTab("タイマー")
             case "裏":
                 XCUIDevice.shared.press(.home)
@@ -532,7 +556,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
     }
 
-    /// 豆が読み込めないときは、タイマーと豆と記録の画面の真ん中に 1 文、主ボタンの位置に「もう一度読み込む」だけが出て、読めるようになればそこから続けられる。消された記録は、見つからないと伝える。
+    /// 豆が読み込めないときは、タイマーと記録の画面の真ん中に 1 文、主ボタンの位置に「もう一度読み込む」だけが出て、読めるようになればそこから続けられる。消された記録は、見つからないと伝える。
     func testLoadFailure() throws {
         try launch(Sample.full)
         let start = settled(button("開始"))
@@ -540,7 +564,7 @@ final class BrewiaUITests: AppTestCase {
         try Sample.update("UPDATE beans SET country = 'nowhere' WHERE id = 1;")
         app.launch()
         let retry = button("もう一度読み込む")
-        for (tab, message) in [("タイマー", "タイマーを読み込めませんでした。"), ("豆", "豆を読み込めませんでした。"), ("記録", "記録を読み込めませんでした。")] {
+        for (tab, message) in [("タイマー", "タイマーを読み込めませんでした。"), ("記録", "記録を読み込めませんでした。")] {
             openTab(tab)
             assertSameFrame(settled(retry), start, "\(tab) の「もう一度読み込む」が「開始」と同じ位置と大きさ")
             XCTAssertEqual(element(message).frame.midX, app.frame.midX, accuracy: 1)
@@ -732,22 +756,47 @@ final class BrewiaUITests: AppTestCase {
 
     func testAddAndEditBean() throws {
         try launch(Sample.empty)
-        openTab("豆")
-        tap("豆を追加")
+        openNewBean()
         type("テスト豆", into: "名前")
         closeKeyboard(besides: "名前")
         tap(button("生産国"))
         assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エクアドル", "メキシコ"]), ("アジア・太平洋", ["インド", "ラオス"])])
         tap("エチオピア")
         tap("確定")
-        tap(element(containing: "テスト豆。エチオピア"))
-        settled(button("この豆を削除"))
+        waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "テスト豆" }
+        openBeans()
+        editBean("テスト豆")
         XCTAssertEqual(value(button("生産国")), "エチオピア")
         type("2", into: "名前")
         type("テスト焙煎所", into: "ロースター")
         closeKeyboard(besides: "ロースター")
         tap("確定")
         settled(element(containing: "テスト豆2。テスト焙煎所。エチオピア"))
+    }
+
+    /// 面で豆を直すと、一覧と使う豆に出て、書き換えた条件が残る。ほかの豆を消しても、選んでいる豆は変わらない。選んでいる豆を消すと、面は一覧のまま、別の豆が選ばれる。
+    func testEditSelectedBean() throws {
+        try launch(Sample.full)
+        turn("湯温", by: 1)
+        tap(button("湯温"))
+        let temperature = value(button("湯温"))
+        openBeans()
+        editBean("イルガチェフェ G1")
+        type("2", into: "名前")
+        closeKeyboard(besides: "名前")
+        tap("確定")
+        settled(button("イルガチェフェ G12を編集"))
+        deleteBean("ニエリ AA")
+        tap("閉じる")
+        settled(button("開始"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G12"), value(element("使う豆")))
+        XCTAssertEqual(value(button("湯温")), temperature, "書き換えた条件が残る")
+        openBeans()
+        deleteBean("イルガチェフェ G12")
+        XCTAssertEqual(beans.count, 3)
+        tap("閉じる")
+        settled(button("開始"))
+        XCTAssertFalse(value(element("使う豆")).hasPrefix("イルガチェフェ"), value(element("使う豆")))
     }
 
     /// 生産国の面で、地域の見出しが、そこにある国の初めと終わりを続けて従え、この順で並び、どの地域にも入らないブレンドが最後に来る。
@@ -761,7 +810,7 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    /// 豆の一覧と豆を選ぶ面は、最後に淹れた順（淹れていない豆は登録した時刻で比べる）に並び、行が前回の味わいを持つ。
+    /// 豆を選ぶ面は、最後に淹れた順（淹れていない豆は登録した時刻で比べる）に並び、行が前回の味わいを持つ。
     func testBeanOrder() throws {
         try launch(Sample.full + "DELETE FROM brews WHERE bean_id = 5;")
         let expected = [
@@ -771,12 +820,7 @@ final class BrewiaUITests: AppTestCase {
             "ニエリ AA。サンプル焙煎所。ケニア。シティ。前回の味わい、未記録",
             "ブラジル ショコラ。架空珈琲店。ブラジル。フレンチ",
         ]
-        openTab("豆")
-        settled(button("豆を追加"))
-        XCTAssertEqual(beans.allElementsBoundByIndex.map(\.label), expected)
-        openTab("タイマー")
-        tap(button("使う豆"))
-        settled(button("なし"))
+        openBeans()
         XCTAssertEqual(beans.allElementsBoundByIndex.map(\.label), expected)
         // 前に淹れた豆で淹れると、その豆がいちばん上に来る。
         tap(button(expected[3]))
@@ -784,7 +828,8 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         tap("確定")
         settled(button("抽出に戻る"))
-        openTab("豆")
+        tap("確定")
+        openBeans()
         waitUntil("淹れた豆がいちばん上に来る") { beans.firstMatch.label == expected[3] }
     }
 
@@ -863,7 +908,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(button("新しい豆").isSelected, "登録した豆が一覧で選ばれている")
         tap(element(containing: "ニエリ"))
         waitUntil("ほかの豆にも選び直せる") { button("開始").isHittable && value(element("使う豆")).hasPrefix("ニエリ AA") }
-        openTab("豆")
+        openBeans()
         settled(button("新しい豆"))
     }
 
@@ -942,8 +987,7 @@ final class BrewiaUITests: AppTestCase {
     /// 袋の写真から欄が埋まり、自分で書いた内容は残る。直して確定できる。
     func testReadBagPhoto() throws {
         try launch(Sample.empty)
-        openTab("豆")
-        tap("豆を追加")
+        openNewBean()
         type("行きつけの店", into: "ロースター")
         closeKeyboard(besides: "ロースター")
         readPhoto(2001)
@@ -958,6 +1002,8 @@ final class BrewiaUITests: AppTestCase {
         type("2", into: "名前")
         closeKeyboard(besides: "名前")
         tap("確定")
+        settled(button("開始"))
+        openBeans()
         settled(element(containing: "エチオピア イルガチェフェ コチャレ2。行きつけの店。エチオピア。ライト"))
     }
 
@@ -987,8 +1033,7 @@ final class BrewiaUITests: AppTestCase {
     func testPhotoNotReadable() throws {
         app.resetAuthorizationStatus(for: .camera)
         try launch(Sample.empty)
-        openTab("豆")
-        tap("豆を追加")
+        openNewBean()
         type("手で書く豆", into: "名前")
         tap(button("写真から読み取る"))
         tap(button("カメラで撮る"))
@@ -1001,7 +1046,7 @@ final class BrewiaUITests: AppTestCase {
         tap(app.alerts.buttons["閉じる"])
         XCTAssertEqual(value(field("名前")), "手で書く豆")
         tap("確定")
-        settled(button("手で書く豆"))
+        waitUntil("手で書いた豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "手で書く豆" }
     }
 
     // MARK: 記録
@@ -1208,12 +1253,11 @@ final class BrewiaUITests: AppTestCase {
 
     func testBackFromBean() throws {
         try launch(Sample.full)
-        openTab("豆")
-        tap(element(containing: "イルガチェフェ"))
-        settled(button("この豆を削除"))
+        openBeans()
+        editBean("イルガチェフェ G1")
         type("X", into: "名前")
         closeKeyboard(besides: "名前")
-        tap("戻る")
+        tap("豆の一覧に戻る")
         tap("続ける")
         settled(button("確定"))
         XCTAssertEqual(value(field("名前")), "イルガチェフェ G1X")
@@ -1234,8 +1278,8 @@ final class BrewiaUITests: AppTestCase {
                 redo()
             }
         }
-        func openBean() { tap(element(containing: "イルガチェフェ")); settled(button("この豆を削除")) }
-        openTab("豆")
+        func openBean() { editBean("イルガチェフェ G1") }
+        openBeans()
         openBean()
         swipe("豆の編集", from: button("精製方法"), to: button("豆を追加"), redo: openBean)
         type("X", into: "名前")
@@ -1243,8 +1287,9 @@ final class BrewiaUITests: AppTestCase {
         swipe("書き換えた豆", from: button("精製方法"), to: button("続ける")) { tap("続ける") }
         settled(button("確定"))
         XCTAssertEqual(value(field("名前")), "イルガチェフェ G1X", "書き換えが残る")
-        tap("戻る")
+        tap("豆の一覧に戻る")
         tap("破棄して戻る")
+        tap("閉じる")
         openMyPage()
         openPerson("はるか")
         swipe("ゲスト", from: element("これまでの味わい"), to: button("はるか")) { openPerson("はるか") }
@@ -1463,16 +1508,9 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertLessThanOrEqual(settled(field("メモ")).maxY, button("確定").frame.minY)
     }
 
-    /// 豆のタブの登録でも、豆を選ぶ面の中の登録でも、入力中の欄が隠れない。
+    /// 豆を選ぶ面の中の欄でも、入力中の欄が隠れない。
     func testBeanFieldsAboveKeyboard() throws {
         try launch(Sample.empty)
-        openTab("豆")
-        tap("豆を追加")
-        for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "確定") }
-        tap("戻る")
-        tap("破棄して戻る")
-        settled(button("豆を追加"))
-        openTab("タイマー")
         openNewBean()
         for label in ["価格、円", "メモ"] { checkKeyboard(field: label, button: "確定") }
     }
@@ -1576,9 +1614,8 @@ final class BrewiaUITests: AppTestCase {
     /// 書いて閉じた欄を、名前の上や文字の途中を押して開き直しても、値の末尾から続けて書ける。
     func testTypingContinuesAtEnd() throws {
         try launch(Sample.full)
-        openTab("豆")
-        tap(element(containing: "イルガチェフェ"))
-        settled(button("この豆を削除"))
+        openBeans()
+        editBean("イルガチェフェ G1")
         for (x, y, letter) in [(0.08, 0.25, "X"), (0.08, 0.25, "Y"), (0.2, 0.7, "Z")] {
             let frame = settled(field("名前"))
             tap(x: frame.minX + frame.width * x, y: frame.minY + frame.height * y)
@@ -2312,12 +2349,14 @@ final class BrewiaUITests: AppTestCase {
 
     /// 欄を押し、下から出た面で、option から始まる行を選ぶ。without は、その面に出ないはずの選択肢。
     func filter(_ field: String, by option: String, without absent: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        // 豆を選ぶ面の中の欄なら、後ろの面の × は残る。
+        let behind = app.buttons.matching(NSPredicate(format: "label == %@", "閉じる")).count
         tap(button(field), file: file, line: line)
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", option)).firstMatch
         settled(row, file: file, line: line)
         if let absent { XCTAssertFalse(button(absent).exists, "「\(absent)」は選べない", file: file, line: line) }
         tap(row, file: file, line: line)
-        waitUntil("面が閉じる", file: file, line: line) { !button("閉じる").exists }
+        waitUntil("面が閉じる", file: file, line: line) { app.buttons.matching(NSPredicate(format: "label == %@", "閉じる")).count <= behind }
         settled(button(field), file: file, line: line)
     }
 
@@ -2353,8 +2392,8 @@ final class BrewiaUITests: AppTestCase {
         settledRecord()
         tap("戻る")
         settled(button("記録を追加"))
-        openTab("豆")
-        settled(button("豆を追加"))
+        openBeans()
+        tap("閉じる")
         openTab("記録")
         settled(button("豆"))
         XCTAssertEqual(records.count, 2, "記録を開いて戻っても、タブを移っても、絞り込みは残る")
@@ -2407,7 +2446,7 @@ final class BrewiaUITests: AppTestCase {
     /// 絞り込みの入口は、1 件でもあれば出て、空の一覧には出ない。登録した豆に生産国も焙煎度もなければ、その欄は押せない「-」になる。
     func testFilterSingle() throws {
         try launch(Sample.full + "DELETE FROM brews WHERE id <> 5; DELETE FROM beans WHERE id <> 2; UPDATE beans SET country = NULL, roast = NULL;")
-        openTab("豆")
+        openBeans()
         openFilter()
         for name in ["生産国", "焙煎度"] {
             XCTAssertEqual(value(element(name)), "なし", name)
@@ -2415,16 +2454,18 @@ final class BrewiaUITests: AppTestCase {
         }
         XCTAssertEqual(value(settledButton("並び順")), "最近淹れた順")
         XCTAssertTrue(element(containing: "サンプルブレンド").exists)
+        tap("閉じる")
         openTab("記録")
         openFilter()
         filter("豆", by: "豆なし")
         XCTAssertEqual(records.count, 1)
         try launch(Sample.empty)
-        for (tab, add) in [("豆", "豆を追加"), ("記録", "記録を追加")] {
-            openTab(tab)
-            settled(button(add))
-            XCTAssertFalse(button("絞り込み").exists, "空の一覧には出ない")
-        }
+        openBeans()
+        XCTAssertFalse(button("絞り込み").exists, "豆がなければ出ない")
+        tap("閉じる")
+        openTab("記録")
+        settled(button("記録を追加"))
+        XCTAssertFalse(button("絞り込み").exists, "空の一覧には出ない")
     }
 
     /// 豆を生産国と焙煎度で絞り込み、並び順を替え、絞り込みのボタンを 1 回押して元に戻せる。
@@ -2432,8 +2473,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full + "UPDATE beans SET country = 'ethiopia' WHERE id = 4; UPDATE beans SET name = 'アイス用' WHERE id = 5;")
         func names() -> [String] { beans.allElementsBoundByIndex.map { String($0.label.prefix { $0 != "。" }) } }
         let recent = ["イルガチェフェ G1", "サンタ・ロサ", "サンプルブレンド", "ニエリ AA", "アイス用"]
-        openTab("豆")
-        settled(button("豆を追加"))
+        openBeans()
         XCTAssertEqual(names(), recent)
         openFilter()
         XCTAssertEqual(["生産国", "焙煎度", "並び順"].map { value(button($0)) }, ["すべて", "すべて", "最近淹れた順"])
@@ -2443,7 +2483,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("焙煎度の浅い順に並ぶ") { names() == ["イルガチェフェ G1", "サンプルブレンド", "ニエリ AA", "サンタ・ロサ", "アイス用"] }
         tap(button("生産国"))
         assertAreas([("アフリカ・中東", ["エチオピア", "エチオピア"]), ("中南米", ["コロンビア", "ブラジル"])])
-        tap("閉じる")
+        tap(frontButton("閉じる"))
         filter("生産国", by: "エチオピア", without: "ケニア")
         waitUntil("選んだ国の豆だけになる") { names() == ["イルガチェフェ G1", "ニエリ AA"] }
         filter("焙煎度", by: "シティ", without: "フレンチ")
@@ -2475,15 +2515,13 @@ final class BrewiaUITests: AppTestCase {
 
         filter("豆", by: "サンタ・ロサ。")
         waitUntil("選んだ豆の記録だけになる") { records.count == 2 }
-        openTab("豆")
+        openBeans()
         openFilter()
         filter("生産国", by: "コロンビア")
         waitUntil("選んだ国の豆だけになる") { beans.count == 1 }
-        tap(beans.firstMatch)
-        tap("この豆を削除")
-        tap("削除する")
-        settled(button("豆を追加"))
+        deleteBean("サンタ・ロサ")
         waitUntil("国がすべてに戻る") { beans.count == 4 && value(button("生産国")) == "すべて" }
+        tap("閉じる")
         openTab("記録")
         waitUntil("豆がすべてに戻る") { records.count == 7 && value(button("豆")) == "すべて" }
     }
@@ -2496,11 +2534,11 @@ final class BrewiaUITests: AppTestCase {
         settled(button("終了して保存"))
         XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         XCTAssertGreaterThan(try Sample.version(), 1)
-        openTab("豆")
-        settled(button("豆を追加"))
+        openBeans()
         for bean in ["イルガチェフェ G1。架空珈琲店", "サンプルブレンド。架空珈琲店", "サンタ・ロサ。サンプル焙煎所", "ニエリ AA。サンプル焙煎所", "ブラジル ショコラ。架空珈琲店"] {
             XCTAssertTrue(element(containing: bean).exists, bean)
         }
+        tap("閉じる")
         openTab("記録")
         settled(button("記録を追加"))
         let expected = [
@@ -2709,24 +2747,25 @@ final class BrewiaUITests: AppTestCase {
         openTab("記録")
         read("addRecord")
         assertPoints("addRecord", at: button("記録を追加"), above: true)
-        openTab("豆")
+        openBeans()
         waitForTip("filter")
         // 読む間もなく移ったものは、また出る。
+        tap("閉じる")
         openTab("記録")
         waitForTip("filter")
         assertPoints("filter", at: button("絞り込み"), above: true)
         tap(button("絞り込み"))
         waitForTip(nil)
         tap(button("絞り込み"))
-        openTab("豆")
-        settled(button("豆を追加"))
+        openBeans()
         waitForTip(nil)
         tap("豆を追加")
         waitForTip("photo")
         assertPoints("photo", at: button("写真から読み取る"))
         tap(tip("photo"))
         waitForTip(nil)
-        tap("戻る")
+        tap("豆の一覧に戻る")
+        tap("閉じる")
         openRecord("ニエリ")
         waitForTip("savePreset")
         assertPoints("savePreset", at: button("プリセットに登録"))
@@ -2743,7 +2782,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
     }
 
-    /// 豆が 1 つもなければ、豆の一覧とタイマーの使う豆の面で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
+    /// 豆が 1 つもなければ、豆を選ぶ面とタイマーの使う豆の面で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
     func testBeanTips() throws {
         try launch(Sample.empty, tips: true)
         for id in ["number", "start"] {
@@ -2752,8 +2791,9 @@ final class BrewiaUITests: AppTestCase {
         }
         // 使う豆の面のものは、一杯目を記録するまで出さない。
         waitForTip(nil)
-        openTab("豆")
+        openBeans()
         waitForTip("addBean")
+        tap("閉じる")
         openTab("記録")
         settled(button("記録を追加"))
         waitForTip(nil)
@@ -2824,7 +2864,7 @@ final class BrewiaUITests: AppTestCase {
                 Thread.sleep(forTimeInterval: 1)
                 shot("\(name)-\(look)")
             }
-            /// 一覧から見本の豆の行を開き、その画面のはじめと、last が見える終わりを撮る。
+            /// 一覧から見本の記録の行を開き、その画面のはじめと、last が見える終わりを撮る。
             func captureDetail(_ name: String, delete: String, last: XCUIElement) {
                 let row = element(containing: "イルガチェフェ")
                 reveal(row)
@@ -2902,9 +2942,12 @@ final class BrewiaUITests: AppTestCase {
             capture("invite-cancel", showing: button("招待を残す"))
             app.terminate()
             app.launch()
-            openTab("豆")
+            openBeans()
             capture("beans", showing: button("豆を追加"))
-            captureDetail("bean", delete: "この豆を削除", last: field("メモ"))
+            editBean("イルガチェフェ G1")
+            capture("bean", showing: field("名前"))
+            reveal(button("この豆を削除"))
+            capture("bean-end", showing: button("この豆を削除"))
             reveal(button("生産国"))
             tap(button("生産国"))
             capture("countries", showing: button("未選択"))
@@ -3036,15 +3079,16 @@ final class BrewiaUITests: AppTestCase {
                 Thread.sleep(forTimeInterval: 1)
                 shot("filter-\(name)-\(look)")
             }
-            openTab("豆")
+            openBeans()
             openFilter()
             capture("beans", showing: button("並び順"))
             tap(button("生産国"))
             capture("beans-countries", showing: button("エチオピア"))
-            tap("閉じる")
+            tap(frontButton("閉じる"))
             filter("生産国", by: "エチオピア")
             filter("焙煎度", by: "シティ")
             capture("beans-chosen", showing: button("並び順"))
+            tap("閉じる")
             openTab("記録")
             openFilter()
             capture("records", showing: button("豆"))
@@ -3066,7 +3110,7 @@ final class BrewiaUITests: AppTestCase {
                 UPDATE beans SET country = NULL, roast = NULL;
                 """)
             app.launch()
-            openTab("豆")
+            openBeans()
             openFilter()
             // 淹れたことのない豆の読み上げは、国も焙煎度もなければ、ロースターで終わる。
             let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "。架空珈琲店", "。サンプル焙煎所"))
@@ -3214,11 +3258,12 @@ final class BrewiaUITests: AppTestCase {
             capture("bean")
             // 反映の吹き出しまで本文を送っていた小さな画面でも、指している面が見える。
             settled(button("使う豆"))
-            openTab("豆")
+            openBeans()
             capture("addBean")
             tap("豆を追加")
             capture("photo")
-            tap("戻る")
+            tap("豆の一覧に戻る")
+            tap("閉じる")
             openTab("記録")
             capture("record")
             tap(records.firstMatch)
@@ -3231,7 +3276,7 @@ final class BrewiaUITests: AppTestCase {
             openTab("タイマー")
             capture("preset")
             try launch(Sample.full, tips: true)
-            openTab("豆")
+            openBeans()
             capture("filter")
         }
     }

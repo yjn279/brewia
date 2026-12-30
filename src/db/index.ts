@@ -20,7 +20,6 @@ const edit = async <T>(work: (repo: Repository) => Promise<T>): Promise<T> => {
 export const onEdited = edited.subscribe;
 
 export const listBeans = () => run((r) => r.listBeans());
-export const getBean = (id: number) => run((r) => r.getBean(id));
 export const createBean = (...a: Parameters<Repository['createBean']>) => edit((r) => r.createBean(...a));
 export const updateBean = (...a: Parameters<Repository['updateBean']>) => edit((r) => r.updateBean(...a));
 export const deleteBean = (id: number) => edit((r) => r.deleteBean(id));
