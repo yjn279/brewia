@@ -109,7 +109,7 @@ function Plane({ chosen, children }: { chosen: TasteValue | null; children: (pla
   const measure = useCallback((frame: HostInstance | null) => { if (frame) setSide(frame.getBoundingClientRect().width); }, []);
   const plane = side === null ? null : { side, ...tastePlane({ ...tasteMap, word }, side) };
   return (
-    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.surface, backgroundColor: colors.surface }}>
+    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.outer, backgroundColor: colors.surface }}>
       {plane && (
         <>
           <Axes side={plane.side} half={plane.half} {...tasteMap.arrow} color={colors.tickMajor} />
@@ -284,7 +284,7 @@ function Cup({ plane: { side, disc }, spot: { x, y }, look, shown, behind, movin
   );
 }
 
-// 丸をつかむ範囲。四方に遊びを持つ縦横のスクロールで、触れた指はどの向きに動かしてもこのスクロールが取り、本文の送り・戻るスワイプは始まらない。
+// 丸をつかむ範囲。四方に遊びを持つ縦横のスクロールで、触れた指はどの向きに動かしてもこのスクロールが取り、本文の送り・戻るスワイプ・タブのページ送りは始まらない。
 // スクロールの位置は丸の中心の計算（Ball）に入っているので、丸は指に付いて動く。動かさずに離したら、押した位置を onTap に渡す。
 // onHold は触れているか、onLetGo は指が離れたこと。つかんでいる途中でこの範囲がなくなったときも、手放して onLetGo を呼ぶ（スクロールの終わりは届かない）。
 function Grip({ ball, spot, size, range: { low, high }, still, onHold, onLetGo, onTap, onMove, onDrop }: GripInput & {

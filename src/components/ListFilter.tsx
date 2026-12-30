@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { AccessibilityInfo, useWindowDimensions, View } from 'react-native';
 import { useTheme } from '../theme';
 import { Button } from './Button';
-import { Stand } from './Cell';
+import { CellGroup } from './Cell';
 import { Fold } from './Fade';
 import { Tip } from './Tip';
 import { finishTip, type TipId } from './tips';
@@ -33,7 +33,7 @@ export function useListFilter<Item, Filter extends object>({ items, none, keep, 
 }
 
 // 一覧の画面の下の帯。「追加」のボタン（add）と、絞り込みのボタンを並べる。一覧が空なら、「追加」だけを全幅で出す。
-// そのすぐ上に、絞り込みの欄（children。null なら閉じる）と、ボタンを指す吹き出しを開き、ボタンの位置は変えない。addTip は「追加」を指す吹き出し。
+// そのすぐ上に、絞り込みの欄の組（children。null なら閉じる）と、ボタンを指す吹き出しを開き、ボタンの位置は変えない。addTip は「追加」を指す吹き出し。
 export function ListFooter({ count, open, onToggle, add, addTip, children }: {
   count: number; open: boolean; onToggle: () => void; add: ReactNode; addTip: TipId | null; children: ReactNode;
 }) {
@@ -42,14 +42,7 @@ export function ListFooter({ count, open, onToggle, add, addTip, children }: {
   const filterable = count > 0;
   return (
     <>
-      {/* 開け閉めの途中ではみ出した欄を切る。欄のまわりに広がる台は切らないように、上と左右を台の分だけ広げる。 */}
-      <Fold style={{ overflow: 'hidden', marginHorizontal: -space.sm }}>
-        {children && (
-          <View style={{ paddingTop: space.sm, paddingHorizontal: space.sm, paddingBottom: space.md }}>
-            <Stand><View style={{ gap: space.sm }}>{children}</View></Stand>
-          </View>
-        )}
-      </Fold>
+      <Fold style={{ overflow: 'hidden' }}>{children && <View style={{ paddingBottom: space.md }}><CellGroup>{children}</CellGroup></View>}</Fold>
       <Tip id={addTip} points="down" at={filterable ? { left: (width - 2 * space.edge - space.md - size.button) / 2 } : undefined} />
       <Tip id={count >= MANY ? 'filter' : null} points="down" at={{ right: size.button / 2 }} />
       <View style={{ flexDirection: 'row', gap: space.md }}>

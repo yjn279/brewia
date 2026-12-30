@@ -20,7 +20,7 @@ export function CountryFlag({ country }: { country: CountryId }) {
 export function CountryMark({ country }: { country: CountryId | null }) {
   return (
     <View {...hidden} style={{ minWidth: useTheme().typography.flag.fontSize, alignSelf: 'flex-start', alignItems: 'center' }}>
-      {country ? <AppText variant="flag">{countryOf(country).flag}</AppText> : <Icon name="beans" tone="faintIcon" />}
+      {country ? <AppText variant="flag">{countryOf(country).flag}</AppText> : <Icon name="beans" tone="tab" />}
     </View>
   );
 }
