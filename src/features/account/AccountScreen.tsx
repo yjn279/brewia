@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { AppText, CellGroup, GoogleMark, Header, Icon, Screen, Spinner, useTextScale } from '@/components';
-import { CellSurface, SurfacePressable } from '@/components/Cell';
+import { SurfacePressable } from '@/components/Cell';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
@@ -63,21 +63,18 @@ export default function AccountScreen() {
   );
 }
 
-// まとまりの面の中の、中身を横に並べた行。onPress がなければ、面を消して読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
+// まとまりの面の中の、中身を横に並べた行。onPress がなければ、読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
 function Tile({ label, value, hint, busy, onPress, children }: {
   label: string; value?: string; hint?: string; busy: boolean; onPress?: () => void; children: ReactNode;
 }) {
   const { size, space } = useTheme();
   return (
-    <View>
-      <CellSurface shown={onPress !== undefined} />
-      <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
-        accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
-        accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.face, paddingVertical: space.sm }}>
-        {children}
-      </SurfacePressable>
-    </View>
+    <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
+      accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
+      accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.face, paddingVertical: space.sm }}>
+      {children}
+    </SurfacePressable>
   );
 }
 
