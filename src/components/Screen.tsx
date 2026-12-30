@@ -190,19 +190,18 @@ export function Screen({ children, header, footer, footerIdle = false, focus }: 
     align();
   });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
-  // シートの中では位置がシートの上端からの値になる。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
+  // いまの送り位置は、範囲と同じ時点の配置から読む。onScroll で届く値は、枠が広がって iOS が位置を詰めたときなどに、配置より遅れる。
+  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
   const show = useCallback(() => {
-    const range = target.current;
-    if (!range) return;
-    root.current?.measureInWindow((_rootX, rootY, _rootWidth, rootHeight) => {
-      range.measureInWindow((_x, y, _width, height) => {
-        const visibleBottom = Math.min(rootY + sizes.current.viewport, rootY + rootHeight - keyboardHeightNow.current);
-        const hidden = y + height + theme.space.sm - visibleBottom;
-        if (hidden <= 0) return;
-        offset.current = Math.max(0, Math.min(offset.current + hidden, sizes.current.content - sizes.current.viewport));
-        scroll.current?.scrollTo({ y: offset.current, animated: false });
-      });
-    });
+    const range = target.current?.getBoundingClientRect();
+    const frame = root.current?.getBoundingClientRect();
+    const content = inner.current?.getBoundingClientRect();
+    if (!range || !frame || !content) return;
+    const visible = Math.min(sizes.current.viewport, frame.height - keyboardHeightNow.current);
+    const hidden = range.bottom - frame.top + theme.space.sm - visible;
+    if (hidden <= 0) return;
+    offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - sizes.current.viewport));
+    scroll.current?.scrollTo({ y: offset.current, animated: false });
   }, [theme]);
   // 本文が止まったときに呼ぶ。キーボードが閉じきったあとなら、直前まで入力していた欄を見せて手放す。
   const settle = useCallback(() => {
