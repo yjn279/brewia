@@ -16,21 +16,20 @@ type ListRowProps = {
   onPress: () => void;
   // checked は選ぶ一覧の行で、選択中かどうか。選択中はチェックの印で示す。
   checked?: boolean;
-  // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を行の内側の右端にそろえる。
+  // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を本文の右端にそろえる。
   action?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
   accessibilityHint?: string;
 };
 
-// 一覧の行。まとまりの面（CellGroup）の中に並べる。
-// 押せる要素の中は読み上げが 1 つになるので、action は、行の右端に空けた場所へ重ねる。
+// 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
 export function ListRow({ title, description, leading, trailing, onPress, checked, action, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const scale = useTextScale('label');
   const row = (
     <SurfacePressable
-      look="cell"
+      look="row"
       accessibilityRole="button"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel ?? title}
@@ -40,7 +39,7 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
       onPress={onPress}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.space.md, minHeight: description === undefined ? theme.size.button : theme.size.row,
-        paddingVertical: theme.space.sm, paddingLeft: theme.space.lg, paddingRight: theme.space.lg + (action ? theme.size.iconEdit + theme.space.md : theme.space.none),
+        paddingVertical: theme.space.sm,
       }}
     >
       {leading !== undefined && <View style={{ minWidth: theme.size.leading - theme.space.md }}>{leading}</View>}
@@ -54,9 +53,9 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
   );
   if (!action) return row;
   return (
-    <View>
-      {row}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, right: theme.space.lg - (theme.size.touch - theme.size.iconEdit) / 2, justifyContent: 'center' }}>{action}</View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: (theme.size.iconEdit - theme.size.touch) / 2 }}>
+      <View style={{ flex: 1 }}>{row}</View>
+      {action}
     </View>
   );
 }

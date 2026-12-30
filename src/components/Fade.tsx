@@ -19,39 +19,28 @@ export function useReduceMotion() {
   return reduce;
 }
 
-// shown のあいだは 1、そうでなければ 0 の値。変わるたびに短い動きで進む。start は、部品が現れたときに出ているか。「視差効果を減らす」では動かさずに切り替える。
-export function useProgress(shown: boolean, start = shown) {
-  const { motion } = useTheme();
+// 中身を、短い不透明度の動きで出し入れする。children が空（null か false）になると、直前の中身が場所を残したまま薄れて消える。
+// 消えた中身は押せず、読み上げにも出ない。部品が現れたときの中身は動かさずに出し、appears なら薄く現れる。「視差効果を減らす」では動かさずに切り替える。
+export function Fade({ appears = false, style, children }: { appears?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const theme = useTheme();
   const still = useReduceMotion();
-  const [progress] = useState(() => new Animated.Value(start ? 1 : 0));
-  useEffect(() => {
-    const target = shown ? 1 : 0;
-    if (still) { progress.setValue(target); return; }
-    const animation = Animated.timing(progress, { toValue: target, duration: motion.fade, useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [shown, still, progress, motion]);
-  return progress;
-}
-
-// 出ているか（children が null でも false でもない）と、描く中身。空になっても、直前の中身を描き続ける。
-export function useKept(children: ReactNode): [shown: boolean, content: ReactNode] {
   const shown = children !== null && children !== false;
   const [content, setContent] = useState(children);
   if (shown && content !== children) setContent(children);
-  return [shown, content];
-}
-
-// 見えないまま置いておく中身を、押せず、読み上げにも出ないようにする属性。
-export const concealed = (hidden: boolean) => ({ pointerEvents: hidden ? 'none' : 'auto', accessibilityElementsHidden: hidden, importantForAccessibility: hidden ? 'no-hide-descendants' : 'auto' }) as const;
-
-// 中身を、短い不透明度の動きで出し入れする。children が空（null か false）になると、直前の中身が場所を残したまま薄れて消える。
-// 消えた中身は押せず、読み上げにも出ない。部品が現れたときの中身は動かさずに出し、appears なら薄く現れる。「視差効果を減らす」では動かさずに切り替える。
-// 薄くするとガラスは描かれなくなるので、上端の行と下の帯のボタンは、この中に置かずに GlassFade で出し入れする。
-export function Fade({ appears = false, style, children }: { appears?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const [shown, content] = useKept(children);
-  const opacity = useProgress(shown, shown && !appears);
-  return <Animated.View style={[style, { opacity }]} {...concealed(!shown)}>{content}</Animated.View>;
+  const [opacity] = useState(() => new Animated.Value(shown && !appears ? theme.opacity.resting : theme.opacity.hidden));
+  useEffect(() => {
+    const target = shown ? theme.opacity.resting : theme.opacity.hidden;
+    if (still) { opacity.setValue(target); return; }
+    const animation = Animated.timing(opacity, { toValue: target, duration: theme.motion.fade, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [shown, still, opacity, theme]);
+  return (
+    <Animated.View style={[style, { opacity }]} pointerEvents={shown ? 'auto' : 'none'}
+      accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'}>
+      {content}
+    </Animated.View>
+  );
 }
 
 // 場所を動かしている Fold が、いまの高さが動き終えた高さよりどれだけ大きいかを返す関数を、置かれた Screen に伝える。返る関数で取り消す。

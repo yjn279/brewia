@@ -3,7 +3,6 @@ import { Animated, Image, Pressable, View, type StyleProp, type ViewStyle } from
 import { useTheme, type IconName, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { useReduceMotion } from './Fade';
-import { Glass, useGlass } from './Glass';
 import { Icon, Spinner } from './Icon';
 
 type ButtonProps = {
@@ -35,7 +34,7 @@ type ButtonProps = {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
-// 下の帯ではガラスになり、押したときの反応は iOS の標準に任せる。無地では、押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
+// 押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
   label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, waiting = busy, icon, iconOnly = false, selected, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
@@ -46,13 +45,10 @@ export function Button({
   const variant = quiet ? 'overline' : tone === 'google' ? 'google' : 'button';
   const textScale = useTextScale(variant);
   const still = useReduceMotion();
-  const glass = useGlass();
-  const sinks = !glass && !quiet && !still;
+  const sinks = !quiet && !still;
   const [pressed, setPressed] = useState(false);
   const [scale] = useState(() => new Animated.Value(1));
-  const { colors, motion } = theme;
-  const height = size === 'large' ? theme.size.button : theme.size.touch;
-  const color = quiet ? undefined : disabled ? colors.disabledSurface : colors[tone];
+  const { motion } = theme;
   const symbol = tone === 'google' ? <GoogleMark scale={textScale} /> : icon && <Icon name={icon} tone={textTone} size={iconOnly ? 'regular' : 'mark'} scale={iconOnly && size === 'large' ? 1 : textScale} />;
   const spins = waiting && size === 'large';
   const press = (down: boolean) => {
@@ -74,26 +70,25 @@ export function Button({
       onPressIn={() => press(true)}
       onPressOut={() => press(false)}
       style={[{
-        minHeight: height, minWidth: theme.size.touch,
-        opacity: pressed && !glass && !sinks ? theme.opacity.pressed : theme.opacity.resting,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
+        minHeight: size === 'large' ? theme.size.button : theme.size.touch, minWidth: theme.size.touch,
+        paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
+        borderRadius: theme.radius.full,
+        backgroundColor: quiet ? 'transparent' : disabled ? theme.colors.disabledSurface : theme.colors[tone],
+        opacity: pressed && !sinks ? theme.opacity.pressed : theme.opacity.resting,
         transform: [{ scale }],
       }, style]}
     >
-      <Glass height={height} color={color} tint={tone === 'surface' && !disabled ? colors.surfaceTint : color} disabled={disabled} style={{
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: tone === 'google' ? theme.space.md : size === 'large' ? theme.space.sm : theme.space.xs,
-        paddingHorizontal: iconOnly ? theme.space.none : theme.space.lg,
-      }}>
-        {symbol && spins ? <Spinner tone={textTone}>{symbol}</Spinner> : symbol}
-        {!iconOnly && (
-          <View style={{ flexShrink: 1 }}>
-            {spins && !symbol && (
-              <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
-            )}
-            <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
-          </View>
-        )}
-        {mark}
-      </Glass>
+      {symbol && spins ? <Spinner tone={textTone}>{symbol}</Spinner> : symbol}
+      {!iconOnly && (
+        <View style={{ flexShrink: 1 }}>
+          {spins && !symbol && (
+            <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
+          )}
+          <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
+        </View>
+      )}
+      {mark}
     </AnimatedPressable>
   );
 }

@@ -130,7 +130,7 @@ describe('公開ページ', () => {
     }
   });
 
-  it('サポートのページに、マイページの「お問い合わせ」が開く見出しがある', () => {
+  it('サポートのページに、メニューの「お問い合わせ」が開く見出しがある', () => {
     expect(readFileSync(join(root, 'site', support.pathname, 'index.html'), 'utf8')).toContain('<h2 id="contact">お問い合わせ</h2>');
   });
 });

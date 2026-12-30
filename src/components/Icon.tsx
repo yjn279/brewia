@@ -1,16 +1,15 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
-import { Glass, GlassContext, useGlass } from './Glass';
 
 // scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
-type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'large'; scale?: number };
+type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'tab' | 'large'; scale?: number };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
 export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
-  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, edit: theme.size.iconEdit, regular: theme.size.icon, large: theme.size.iconLarge };
+  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, edit: theme.size.iconEdit, regular: theme.size.icon, tab: theme.size.iconTab, large: theme.size.iconLarge };
   const symbol = theme.icons[name];
   if (symbol === 'coffeeBean') return <CoffeeBean color={theme.colors[tone]} size={sizes[size] * scale} />;
   return <SymbolView name={symbol} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;
@@ -56,11 +55,9 @@ type IconButtonProps = {
   inRow?: boolean;
 };
 
-// アイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。上端の行では、ガラスの丸い面に載せ、押したときの反応は iOS の標準に任せる。ほかの場所では面を持たない。
+// 面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
 export function IconButton({ icon, label, onPress, disabled = false, busy = false, value, inRow = false }: IconButtonProps) {
   const theme = useTheme();
-  const floating = useContext(GlassContext) !== null;
-  const glass = useGlass();
   return (
     <Pressable
       accessibilityRole="button"
@@ -71,13 +68,11 @@ export function IconButton({ icon, label, onPress, disabled = false, busy = fals
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({
-        minWidth: theme.size.touch, minHeight: theme.size.touch,
-        opacity: pressed && !glass ? theme.opacity.pressed : theme.opacity.resting,
+        minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
+        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Glass height={theme.size.touch} color={floating ? theme.colors.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
-      </Glass>
+      <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
     </Pressable>
   );
 }
