@@ -176,9 +176,9 @@ const shared = {
   space,
   icons,
   // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。
-  // nameFit は、行に入らない豆の名前を省く前に縮める下限の倍率。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
-  // 左右の余白は、標準の文字で、幅 390 の画面でも豆の名前が省かれずに収まる大きさ。
-  chooserRow: { height: 56, rule: 24, nameFit: 0.85, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
+  // inset は上下の余白で、名前の 2 行が height に収まる幅。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
+  // 左右の余白は、標準の文字で、幅 375 の画面でもよくある長さの豆の名前（「イルガチェフェ G1」）が 1 行に収まる大きさ。
+  chooserRow: { height: 56, rule: 24, inset: 4, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。

@@ -30,7 +30,7 @@ export function PersonName({ id, people, disabled = false, reload }: { id: numbe
       try {
         await renamePerson(id, name);
       } catch (cause) {
-        failed('名前を保存できませんでした', '名前の欄をもう一度タップして、キーボードを閉じると保存します。', cause);
+        failed('名前を保存できませんでした', 'もう一度名前を入力してください。', cause);
         return;
       }
       succeeded('保存しました');

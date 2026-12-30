@@ -53,11 +53,11 @@ function Choice({ label, spoken, hint = '選択肢を開きます', disabled = f
 
 // 使う豆の行の、左右それぞれの押せる範囲。まとまりの面の中に置く。start と end は左右の内側の余白。
 export function ChooserSide({ start, end, ...props }: ChoiceProps & { start: number; end: number }) {
-  const { chooserRow, size } = useTheme();
+  const { chooserRow } = useTheme();
   return (
     <Choice {...props} contentStyle={{
       flexGrow: 1, flexDirection: 'row', alignItems: 'center',
-      minHeight: chooserRow.height, paddingVertical: size.fieldInset, paddingLeft: start, paddingRight: end,
+      minHeight: chooserRow.height, paddingVertical: chooserRow.inset, paddingLeft: start, paddingRight: end,
     }} />
   );
 }

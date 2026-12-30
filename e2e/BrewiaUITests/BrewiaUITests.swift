@@ -776,7 +776,7 @@ final class BrewiaUITests: AppTestCase {
         assertAreas([("アフリカ・中東", ["イエメン", "ルワンダ"]), ("中南米", ["エクアドル", "メキシコ"]), ("アジア・太平洋", ["インド", "ラオス"])])
         tap("エチオピア")
         tap("確定")
-        waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "テスト豆" }
+        waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "テスト豆、エチオピア" }
         openBeans()
         editBean("テスト豆")
         XCTAssertEqual(value(button("生産国")), "エチオピア")
@@ -2788,7 +2788,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
     }
 
-    /// 豆が 1 つもなければ、豆を選ぶ面とタイマーの使う豆の行で、登録を教える。下から出る面の中では、後ろの画面のものより先に出す。
+    /// 豆が 1 つもなければ、豆を選ぶ面とタイマーの使う豆の行で、登録を教える。下から出る面の中では、面のものを出し、後ろの画面のものは出さない。
     func testBeanTips() throws {
         try launch(Sample.empty, tips: true)
         for id in ["number", "start"] {

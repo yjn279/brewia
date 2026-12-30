@@ -179,7 +179,7 @@ export default function TimerScreen() {
   const currentTip = useTip(null);
   const watched = running && !loadFailed ? watchedPours(running.session) : null;
   const focus = watched ? {
-    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.gap + theme.size.fieldInset,
+    key: `running-${watched.target}-${watched.next}`, latest: pours, slack: theme.space.gap + theme.chooserRow.inset,
     pin: { rest: watched.total - watched.target, ahead: watched.next - watched.target },
   } : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip, slack: Infinity } : { key: state.status };
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。

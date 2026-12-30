@@ -5,7 +5,7 @@ import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { Fold, useReduceMotion } from './Fade';
 import { Icon } from './Icon';
-import { FrontContext } from './Sheet';
+import { FrontContext, SheetDepthContext } from './Sheet';
 import { BASICS, finishTip, useTip, type TipId } from './tips';
 
 // 文。幅 375 pt の画面で、標準の文字なら 1 行に収まる長さ（全角 16 字まで）にする。apply は、前回の味わい（「酸っぱかった」）の後ろに続ける。
@@ -51,11 +51,11 @@ type TipProps = {
 };
 
 // 矢印の付いた吹き出し。指すものの隣に、幅いっぱいの枠で場所を取って置く。何にも重ならず、下のものを押し下げる（down では、上のものを押し上げる）。
-// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだだけ出し、画面全体で 1 度に 1 つだけにする。
+// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだ（下から出る面に隠れていないあいだ）だけ出し、画面全体で 1 度に 1 つだけにする。
 export function Tip({ id, points, at, last, held = false, style, ref }: TipProps) {
   const focused = useIsFocused();
   const wanted = useContext(FrontContext) && focused ? id : null;
-  const current = useTip(wanted);
+  const current = useTip(wanted, useContext(SheetDepthContext));
   // 出す 1 つが決まるまでは何も描かない。決まってから置くので、開いた画面には、場所が開く動きなしで初めから出ている。
   if (current === undefined) return null;
   return (
