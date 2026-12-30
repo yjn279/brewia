@@ -257,7 +257,7 @@ final class BrewiaUITests: AppTestCase {
     /// 条件の 4 つの数字の読み上げの名前。
     let conditionLabels = ["豆量", "湯量", "挽き目", "湯温"]
 
-    /// 「開始」を押しても円の時計は動かず、使う豆の行と条件が消える。予定がなければ目安の面はない。抽出の確定に味わいの部分はなく、「確定」で移る味わいの画面では送らずに図の全体が見え、
+    /// 「開始」を押すと、目安の文の分だけ上にあった円の時計が下がり、使う豆の行と条件が消える。文のない次の用意では、時計は計測中と同じ位置にある。予定がなければ目安の面はない。抽出の確定に味わいの部分はなく、「確定」で移る味わいの画面では送らずに図の全体が見え、
     /// そこで「確定」すると次の一杯の用意が出る。用意では、条件の面が「開始」の 14 pt 上にあり、その 14 pt 上に使う豆の行がある。
     func testBrewWithoutBean() throws {
         try launch(Sample.empty)
@@ -267,7 +267,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(clock.midX, app.frame.midX, accuracy: 1, "時計が画面の中央")
         tap("開始")
         let pour = settled(button("1 投目の注ぎ終わり"))
-        XCTAssertEqual(element(containing: "経過時間").frame.midY, clock.midY, accuracy: 1, "「開始」の前後で時計の位置が変わらない")
+        let running = settled(element(containing: "経過時間")).frame
+        XCTAssertGreaterThan(running.midY, clock.midY + 1, "目安の文がなくなり、時計が下がる")
         XCTAssertFalse((["使う豆"] + conditionLabels + ["目安の累計湯量"]).contains { element($0).exists }, "計測中は、時計とボタンだけ")
         XCTAssertTrue(element("注ぐ").exists)
         assertAligned(pour: pour, finish: settled(button("終了して保存")), start: start)
@@ -293,6 +294,7 @@ final class BrewiaUITests: AppTestCase {
         let next = settled(button("開始"))
         XCTAssertEqual(next.minY - settled(button("湯温")).maxY, 26, accuracy: 1, "条件の面の内側の余白と、面とボタンの間")
         XCTAssertEqual(next.minY - settled(element("使う豆")).minY, 236, accuracy: 1, "使う豆の行は、条件の面の上")
+        XCTAssertEqual(settled(element(containing: "経過時間")).midY, running.midY, accuracy: 1, "文がない用意の時計は、計測中と同じ位置")
         openRecords()
         settled(records.firstMatch)
         XCTAssertEqual(records.count, 1)
@@ -589,6 +591,13 @@ final class BrewiaUITests: AppTestCase {
     /// 計測中の山形で確かめたあとに用意へ戻り、豆と条件は開始する前のまま、記録は増えない。
     func testAbandonBrew() throws {
         try launch(Sample.full)
+        let clock = settled(element(containing: "経過時間")).frame
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        XCTAssertEqual(element(containing: "経過時間").frame.midY, clock.midY, accuracy: 1, "文がなければ、「開始」の前後で時計の位置が変わらない")
+        tap("計測をやめる")
+        tap("やめる")
+        settled(button("開始"))
         tap("使う豆")
         tap(element(containing: "サンタ・ロサ"))
         settled(button("開始"))
@@ -2592,6 +2601,8 @@ final class BrewiaUITests: AppTestCase {
         let number = settled(tip("number"))
         XCTAssertEqual(number.minY - button("湯温").frame.maxY, 24, accuracy: 1, "条件の面のすぐ下に出る")
         XCTAssertEqual(number.midX, app.frame.midX, accuracy: 1)
+        // 目安の文は読み上げから外しているので、文の高さ（14 pt の余白と 18 pt の行）と帯の上の 12 pt が、吹き出しと「開始」の間にあることで確かめる。
+        XCTAssertGreaterThanOrEqual(start.minY - number.maxY, 44, "目安の文が、吹き出しと「開始」に重ならない")
         tap(button("豆量"))
         waitForTip("dial")
         XCTAssertEqual(settled(dial("豆量")).minY - tip("dial").frame.maxY, 12, accuracy: 1, "ダイヤルのすぐ上に出る")
@@ -2611,15 +2622,23 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(pour.minY - pouring.maxY, 12, accuracy: 1, "投目のボタンのすぐ上に出る")
         XCTAssertEqual(pouring.minX, pour.minX, accuracy: 1)
         assertShown([element(containing: "経過時間")], above: tip("pourEnd"))
+        let clock = settled(element(containing: "経過時間")).frame
+        func assertClockStays(line: UInt = #line) {
+            let now = settled(element(containing: "経過時間"), line: line).frame
+            XCTAssertEqual(now.midY, clock.midY, accuracy: 1, "吹き出しが出入りしても、時計は動かない", line: line)
+            XCTAssertEqual(now.height, clock.height, accuracy: 1, "吹き出しが出入りしても、時計の大きさは変わらない", line: line)
+        }
         tap("1 投目の注ぎ終わり")
         waitForTip("pourStart")
         assertSameFrame(settled(button("2 投目の注ぎ始め")), pour, "吹き出しが替わっても、投目のボタンが動かない")
         tap("2 投目の注ぎ始め")
         waitForTip(nil)
         assertSameFrame(settled(button("2 投目の注ぎ終わり")), pour, "吹き出しが消えても、投目のボタンが動かない")
+        assertClockStays()
         tap("2 投目の注ぎ終わり")
         waitForTip("finish")
         XCTAssertEqual(settled(tip("finish")).maxX, start.maxX, accuracy: 1, "「終了」の側に寄せる")
+        assertClockStays()
         tap("終了して保存")
         waitForTip("review")
         // 数字を直している間は、ダイヤルが動かないように出さない。
@@ -2659,6 +2678,25 @@ final class BrewiaUITests: AppTestCase {
         app.launch()
         settled(button("開始"))
         waitForTip(nil)
+    }
+
+    /// 注ぎ方の提案の文は、「反映」の吹き出しが出ていても出ていなくても、条件の面と下の帯の間に収まる。
+    /// 文は読み上げから外しているので、1 行の文の高さ（14 pt の余白と 24 pt の行）と帯の上の 12 pt が、条件の面と下の帯の間にあることで確かめる。
+    func testPlanTextFits() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.fivePours + Sample.rated(strength: -1, bias: 1))
+        app.launch()
+        let apply = settled(button("提案を反映"))
+        XCTAssertTrue(value(element("次の一杯")).contains("投目を"), "注ぎ方の文が出る: \(value(element("次の一杯")))")
+        /// 条件の面の下端。湯温の下に、面の内側の余白が 12 pt ある。
+        func cardBottom() -> CGFloat { settled(button("湯温")).maxY + 12 }
+        XCTAssertGreaterThanOrEqual(apply.minY - cardBottom(), 50, "文が「反映」に重ならない")
+        replayTips()
+        openTimer()
+        waitForTip("apply")
+        XCTAssertGreaterThanOrEqual(settled(tip("apply")).minY - cardBottom(), 50, "文が吹き出しに重ならない")
     }
 
     /// 吹き出しは、押すと閉じて、開き直しても二度と出ない。無視しても一杯を終えられ、最初の一杯までのものは、次に同じ場面が来たときにまた出る。

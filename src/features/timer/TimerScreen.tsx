@@ -18,7 +18,7 @@ import { useTheme } from '@/theme';
 import { Amount } from './Amount';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { cardsHeight, timerLayout } from './layout';
+import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
 import { firstCup, plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
@@ -80,7 +80,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
 }
 
 // 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量の面を出し、ほかは薄れて入れ替わる。
-// 円の大きさと位置は timerLayout が決める。条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。大きな文字では縮めず、本文を送る。
+// 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
 function Measure({ state, footerTip, bottom, tip }: {
   state: Exclude<TimerState, FinishedState>; footerTip: number; bottom: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null>;
@@ -89,11 +89,12 @@ function Measure({ state, footerTip, bottom, tip }: {
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { timer: { loadFailed }, flight: { flying } } = useTimerParts();
-  const [measure, measured] = useHeight();
+  const [cardsArea, cards] = useHeight();
+  const [belowArea, below] = useHeight();
   const ready = state.status === 'ready' && !loadFailed ? state : null;
   const running = state.status === 'running' ? state : null;
-  const extra = fontScale >= theme.layout.stackFontScale ? 0 : Math.max(0, measured - cardsHeight) + footerTip;
-  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra });
+  const { slot, extra } = timerSpace({ running: running !== null, cards, below, footerTip });
+  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
   const water = running && plan && timerRing(running.session.pours, plan, 0).water;
@@ -115,33 +116,31 @@ function Measure({ state, footerTip, bottom, tip }: {
       {loadFailed || state.status === 'loading' ? (
         <View style={{ minHeight: cardsHeight }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
       ) : (
-        <View {...measure}>
-          <View ref={bottom} collapsable={false}>
-            <View style={{ minHeight: cardsHeight, justifyContent: 'flex-end' }}>
-              {/* 薄れて消えるほうの吹き出しは出さない。 */}
-              <FrontContext value={ready !== null}>
-                <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
-              </FrontContext>
-              <Fade style={ready && overlaidBottom}>{running && water != null && <Amount water={water} pouring={phase === 'pour'} />}</Fade>
-            </View>
-            <View>
-              {spoken !== '' && (
-                <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.space.gap }} />
+        <View ref={bottom} collapsable={false}>
+          <View {...cardsArea} style={{ minHeight: slot, justifyContent: 'flex-end' }}>
+            {/* 薄れて消えるほうの吹き出しは出さない。 */}
+            <FrontContext value={ready !== null}>
+              <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
+            </FrontContext>
+            <Fade style={ready && overlaidBottom}>{running && water != null && <Amount water={water} pouring={phase === 'pour'} />}</Fade>
+          </View>
+          <View {...belowArea}>
+            {spoken !== '' && (
+              <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.space.gap }} />
+            )}
+            <Tip ref={tip} id={ready && !flying && timerTips(ready).includes('number') ? 'number' : null} points="up" />
+            <Fold>
+              {starter ? (
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
+                  <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
+                </View>
+              ) : planText !== '' && (
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
+                  <AppText variant="label" tone="accent" style={{ textAlign: 'center' }}>{planText}</AppText>
+                </View>
               )}
-              <Tip ref={tip} id={ready && !flying && timerTips(ready).includes('number') ? 'number' : null} points="up" />
-              <Fold>
-                {starter ? (
-                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
-                    <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
-                  </View>
-                ) : planText !== '' && (
-                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
-                    <AppText variant="label" tone="accent" style={{ textAlign: 'center' }}>{planText}</AppText>
-                  </View>
-                )}
-              </Fold>
-            </View>
+            </Fold>
           </View>
         </View>
       )}

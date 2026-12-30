@@ -191,7 +191,7 @@ const shared = {
   // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
   // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分で、below は、残りのうち円の下に置く割合。
   // phase は、円の中心から「注ぐ」「待つ」の行の中心までの長さ。
-  ring: { diameter: 330, least: 200, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
+  ring: { diameter: 330, least: 125, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
