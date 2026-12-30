@@ -1,0 +1,61 @@
+import type { ReactNode } from 'react';
+import { View, type ViewStyle } from 'react-native';
+import { useTheme } from '@/theme';
+import { arcShape, type RingArc, type TimerRing } from './progress';
+
+// タイマーの円。白い面のふちの内側に、輪の空きと、その上を走る 1 本の線を描く。diameter は円の直径で、輪の太さと内側の余白はそれに比例する。
+// arc は線の区間（出さなければ null）、phase は線の色を決める。children は円の中心に置く中身。輪は飾りで、読み上げない。
+export function Ring({ diameter, phase, arc, children }: { diameter: number; phase: TimerRing['phase']; arc: RingArc | null; children?: ReactNode }) {
+  const { colors, radius, ring, shadows } = useTheme();
+  const scale = diameter / ring.diameter;
+  const inset = ring.inset * scale;
+  const size = diameter - 2 * inset;
+  return (
+    <View style={{ width: diameter, height: diameter, borderRadius: radius.full, backgroundColor: colors.surface, boxShadow: shadows.surface, alignItems: 'center', justifyContent: 'center' }}>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: inset, left: inset, width: size, height: size }}>
+        <Circle size={size} width={ring.width * scale} color={colors.ringTrack} />
+        {arc && arc.to > arc.from && <Line arc={arc} size={size} width={ring.width * scale} color={phase === 'pour' ? colors.primary : colors.ringWait} />}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+type Stroke = { size: number; width: number; color: string };
+
+function Circle({ size, width, color, style }: Stroke & { style?: ViewStyle }) {
+  return <View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: width, borderColor: color }, style]} />;
+}
+
+// 輪の区間を線にする。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。両端は丸い点で丸める。
+function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
+  if (arc.to - arc.from >= 1) return <Circle size={size} width={width} color={color} />;
+  const { turn, first, second, caps } = arcShape(arc, size, width);
+  const stroke = { size, width, color };
+  return (
+    <>
+      <View style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: `${turn}deg` }] }}>
+        <Half side="right" angle={first} {...stroke} />
+        {second > 0 && <Half side="left" angle={second} {...stroke} />}
+      </View>
+      {caps.map(({ x, y }, index) => (
+        <View key={index} style={{ position: 'absolute', left: x - width / 2, top: y - width / 2, width, height: width, borderRadius: width / 2, backgroundColor: color }} />
+      ))}
+    </>
+  );
+}
+
+// 円の side の半分に、真上（右半分）か真下（左半分）から時計回りに angle 度（180 まで）の線を見せる。
+function Half({ side, angle, size, width, color }: Stroke & { side: 'left' | 'right'; angle: number }) {
+  const half = size / 2;
+  const right = side === 'right';
+  return (
+    <View style={{ position: 'absolute', top: 0, left: right ? half : 0, width: half, height: size, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', left: right ? -half : 0, width: size, height: size, transform: [{ rotate: `${angle}deg` }] }}>
+        <View style={{ position: 'absolute', left: right ? 0 : half, width: half, height: size, overflow: 'hidden' }}>
+          <Circle size={size} width={width} color={color} style={{ left: right ? 0 : -half }} />
+        </View>
+      </View>
+    </View>
+  );
+}

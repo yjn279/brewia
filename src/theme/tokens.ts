@@ -30,6 +30,9 @@ const lightColors = {
   tickMajor: '#8D7B6D',
   // faint は、味わいの図の未記録の丸。
   faint: '#E2D8CE',
+  // ringTrack はタイマーの輪の空き、ringWait は待つ間の輪の線。
+  ringTrack: '#F1E7DE',
+  ringWait: '#C9AE98',
   danger: '#A3352B',
   // onDanger は危険色の面の上の文字と印。
   onDanger: '#FFFFFF',
@@ -62,6 +65,8 @@ const darkColors: ThemeColors = {
   tick: '#55463B',
   tickMajor: '#9A897B',
   faint: '#453830',
+  ringTrack: '#2D211A',
+  ringWait: '#685041',
   danger: '#F0A08F',
   onDanger: '#24130A',
   tip: '#EFC964',
@@ -179,6 +184,8 @@ const shared = {
   // inset は上下の余白で、名前の 2 行が height に収まる幅。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
   // 左右の余白は、標準の文字で、幅 375 の画面でもよくある長さの豆の名前（「イルガチェフェ G1」）が 1 行に収まる大きさ。
   chooserRow: { height: 56, rule: 24, inset: 4, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
+  // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
+  ring: { diameter: 330, width: 12, inset: 9.5 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
