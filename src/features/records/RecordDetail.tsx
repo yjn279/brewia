@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, CellGroup, ConditionCells, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
+import { Button, ConditionCells, Header, HeaderTip, IconButton, NumberCell, PourTable, Screen, useConfirmDiscard } from '@/components';
 import { confirm as ask, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { deleteBrew, updateBrew } from '@/db';
@@ -72,14 +72,12 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, preset
       <HeaderTip id={added ? null : 'savePreset'} place={1} />
     </>}>
       <View style={{ gap: theme.space.xl }}>
-        <CellGroup>
-          <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
-            setBeans(all);
-            setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
-          }} />
-        </CellGroup>
+        <BeanChooser bean={bean} beans={beans} brews={brews} disabled={busy} onChoose={(chosen, all) => {
+          setBeans(all);
+          setDraft((current) => ({ ...current, beanId: chosen?.id ?? null }));
+        }} />
         <TastingPart tasting={tasting} bean={bean} />
-        <View style={{ gap: theme.space.md }}>
+        <View style={{ gap: theme.space.gap }}>
           <ConditionCells conditions={draft} onChange={setNumber} disabled={busy}>
             <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
               onChange={(value) => setNumber('durationSec', value)} disabled={busy} />

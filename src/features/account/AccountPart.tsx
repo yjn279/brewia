@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { router } from 'expo-router';
-import { AppText, Button, ListRow, Spinner, useTextScale } from '@/components';
+import { AppText, Button, CellGroup, ListRow, Spinner, useTextScale } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider } from '@/db';
@@ -32,8 +32,10 @@ export function AccountPart() {
 
   if (!account || busy) return <SignInButtons busy={busy} onSignIn={(provider) => { void start(provider); }} />;
   return (
-    <ListRow title="アカウント" description={<AppText variant="caption" tone="textMuted">{linkedText(account)}</AppText>} accessibilityValue={linkedText(account)}
-      mark="next" onPress={() => router.push('/account')} />
+    <CellGroup>
+      <ListRow title="アカウント" description={<AppText variant="caption" tone="textMuted">{linkedText(account)}</AppText>} accessibilityValue={linkedText(account)}
+        mark="next" onPress={() => router.push('/account')} />
+    </CellGroup>
   );
 }
 

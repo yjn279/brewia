@@ -46,7 +46,7 @@ export function PersonName({ id, people, disabled = false, reload }: { id: numbe
 
   return (
     <TextField label={self ? '自分の名前' : '名前'} value={shown} onChangeText={setTyped} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-      returnKeyType="done" large required={!self} editable={!disabled} error={issue ?? undefined} />
+      returnKeyType="done" required={!self} editable={!disabled} error={issue ?? undefined} />
   );
 }
 

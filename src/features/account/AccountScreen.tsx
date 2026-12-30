@@ -49,7 +49,7 @@ export default function AccountScreen() {
     <Screen header={<Header title="アカウント" busy={operation !== null} onBack={() => router.back()} />}>
       {account && (
         <View style={{ gap: space.xl }}>
-          <View style={{ gap: space.md }}>
+          <View style={{ gap: space.gap }}>
             <CellGroup>
               {PROVIDERS.map((provider) => <ProviderRow key={provider} provider={provider} account={account} busy={busy} waiting={operation === provider} run={run} />)}
             </CellGroup>
@@ -74,7 +74,7 @@ function Tile({ label, value, hint, busy, onPress, children }: {
       <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
         accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
         accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.face, paddingVertical: space.sm }}>
         {children}
       </SurfacePressable>
     </View>

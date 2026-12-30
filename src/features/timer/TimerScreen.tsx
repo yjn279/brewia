@@ -44,21 +44,18 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
   const presets = state.status === 'finished' ? [] : state.presets;
   const beanTip = <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />;
   return (
-    <View style={{ paddingTop: theme.space.md, gap: theme.space.md }}>
+    <View style={{ paddingTop: theme.space.md, gap: theme.space.gap }}>
       {live && <KeepAwake />}
       <View>
-        <CellGroup>
-          {/* 面のすき間を、プリセットの面と一緒に出し入れする。 */}
+        <CellGroup shown={ready !== null || tasting !== null} pad={theme.space.none}>
           <View>
             <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
               landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} />
             {presets.length > 0 && beanTip}
             <Fold>
               {presets.length > 0 && (
-                <View style={{ paddingTop: theme.space.hair }}>
-                  <PresetChooser preset={state.status === 'running' ? state.session.preset : selectedPreset(presets)} presets={presets} locked={!ready} busy={busy}
-                    onChoose={timer.selectPreset} onChange={timer.changePresets} />
-                </View>
+                <PresetChooser preset={state.status === 'running' ? state.session.preset : selectedPreset(presets)} presets={presets} locked={!ready} busy={busy}
+                  onChoose={timer.selectPreset} onChange={timer.changePresets} />
               )}
             </Fold>
           </View>
@@ -85,7 +82,7 @@ function TimerBody({ state, pours, tip }: { state: ReadyState | RunningState | F
               <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={timer.apply} />
             </View>
           ) : suggestion && (applicable || !planned) && (
-            <View style={{ paddingBottom: planned ? theme.space.md : theme.space.none }}>
+            <View style={{ paddingBottom: planned ? theme.space.sm : theme.space.none }}>
               {!flying && !!suggestion.planText && (
                 <AppText accessible={false} variant="label" tone="accent" style={{ textAlign: 'center', marginBottom: theme.space.sm }}>{suggestion.planText}</AppText>
               )}
@@ -111,7 +108,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
   const { width } = useWindowDimensions();
   const held = useScreenDial().selected !== null;
   const tips = timerTips(state);
-  const pour = (width - 2 * space.edge - space.md - size.finish) / 2;
+  const pour = (width - 2 * space.edge - space.gap - size.finish) / 2;
   return (
     <>
       <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} held={held} points="down" />
@@ -138,7 +135,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   }
   if (state.saveFailed) return <Button label="保存を再試行" busy={busy} onPress={finish} />;
   return (
-    <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.md }}>
+    <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.gap }}>
       <View style={{ flex: 1 }}><PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} /></View>
       <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
         icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
@@ -181,23 +178,26 @@ export default function TimerScreen() {
   if (seen.status !== state.status) setSeen({ status: state.status, from: seen.status });
   return (
     <Screen edges={['top', 'left', 'right']} focus={focus}
-      header={<Fade key={round} appears={appears} style={{ paddingTop: theme.space.sm }}>
-        <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
-        {!finished && (
-          <View style={{ paddingHorizontal: theme.space.edge }}>
-            <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
-              uncovers={running !== null && seen.from === 'finished'} />
-          </View>
-        )}
+      header={<View key={round} style={{ paddingTop: theme.space.sm }}>
+        <Fade appears={appears}>
+          <Fold>{finished !== null && <View style={{ height: theme.size.touch + theme.space.sm }} />}</Fold>
+          {!finished && (
+            // 時計の地。計測中に本文が後ろを通っても、数字に重なって見えないように、画面の上端の余白から時計の下端まで敷く。
+            <View style={{ marginTop: -theme.space.sm, paddingTop: theme.space.sm, paddingHorizontal: theme.space.edge, backgroundColor: theme.colors.background }}>
+              <Clock startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed ?? false}
+                uncovers={running !== null && seen.from === 'finished'} />
+            </View>
+          )}
+        </Fade>
         <View style={overlaid}><Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy} /></View>
-      </Fade>}
+      </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : state.status !== 'loading' && <><TimerControlsTips state={state} /><TimerControls state={state} /></>}>
       <SurfaceAppears value={finished !== null}>
         {finished && (
-          <CellGroup>
+          <View>
             <NumberCell kind="duration" variant="clock" label="総抽出時間" value={(tasting?.draft ?? finished.brew).durationSec} start={dialStarts.duration}
               onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={busy || tasting?.busy || loadFailed} />
-          </CellGroup>
+          </View>
         )}
         {loadFailed || state.status === 'loading' ? <Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} />
           : <Fade key={round} appears={appears}><TimerBody key={state.bean?.id ?? 'none'} state={state} pours={pours} tip={tip} /></Fade>}

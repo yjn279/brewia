@@ -17,25 +17,37 @@ function contrast(first: string, second: string): number {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
+// ground の上に、color を不透明度 opacity で重ねた色。
+const mixed = (color: string, ground: string, opacity: number) => `#${[1, 3, 5].map((start) => {
+  const [over, under] = [color, ground].map((hex) => parseInt(hex.slice(start, start + 2), 16));
+  return Math.round(over * opacity + under * (1 - opacity)).toString(16).padStart(2, '0');
+}).join('')}`;
+
 describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
-  const { colors } = themes[scheme];
+  const { colors, opacity } = themes[scheme];
 
   it('文字と背景のコントラストが 4.5:1 以上ある', () => {
     const pairs = [
       [colors.text, colors.background], [colors.textMuted, colors.background], [colors.text, colors.surface], [colors.textMuted, colors.surface],
+      [colors.text, colors.surfacePressed], [colors.textMuted, colors.surfacePressed], [colors.danger, colors.surfacePressed], [colors.accent, colors.surfacePressed],
       [colors.onPrimary, colors.primary], [colors.selectedMuted, colors.primary],
       [colors.accent, colors.background], [colors.accent, colors.surface], [colors.accent, colors.accentSurface], [colors.onAccent, colors.accent], [colors.text, colors.accentFaint], [colors.text, colors.faint],
-      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onPrimary, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
+      [colors.danger, colors.background], [colors.danger, colors.surface], [colors.onDanger, colors.danger], [colors.disabledText, colors.disabledSurface], [colors.onGoogle, colors.google],
     ];
     for (const [foreground, background] of pairs) expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('上端の行の見出しは、後ろに本文のどの色が来ても 4.5:1 以上で読める', () => {
+    for (const behind of [colors.text, colors.primary, colors.accent, colors.surface]) {
+      expect(contrast(colors.text, mixed(colors.background, behind, opacity.header))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('吹き出しの文は 7:1 以上で読める', () => {
     expect(contrast(colors.onTip, colors.tip)).toBeGreaterThanOrEqual(7);
   });
 
-  it('タブと、味わいの図の矢印と丸を、地の色から識別できる', () => {
-    expect(contrast(colors.tab, colors.background)).toBeGreaterThanOrEqual(3);
+  it('味わいの図の矢印と丸を、地と面の色から識別できる', () => {
     for (const color of [colors.tickMajor, colors.accent]) for (const ground of [colors.background, colors.surface]) expect(contrast(color, ground)).toBeGreaterThanOrEqual(3);
   });
 
@@ -47,9 +59,8 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     for (const other of [colors.accentFaint, colors.faint]) expect(contrast(colors.accent, other)).toBeGreaterThanOrEqual(3);
   });
 
-  it('押せる面と選んだ面を、色の差で見分けられる', () => {
-    expect(contrast(colors.surface, colors.background)).toBeGreaterThanOrEqual(1.1);
-    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(10);
+  it('選んだ面を、面の色との差で見分けられる', () => {
+    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -76,12 +87,6 @@ describe('焙煎度の色', () => {
 });
 
 describe('これまでの味わいの濃さ', () => {
-  // ground の上に、color を不透明度 opacity で重ねた色。
-  const mixed = (color: string, ground: string, opacity: number) => `#${[1, 3, 5].map((start) => {
-    const [over, under] = [color, ground].map((hex) => parseInt(hex.slice(start, start + 2), 16));
-    return Math.round(over * opacity + under * (1 - opacity)).toString(16).padStart(2, '0');
-  }).join('')}`;
-
   it.each([['light', -1], ['dark', 1]] as const)('%s の表示で、隣り合う段の明るさ（L*）が、同じ向きに 9 以上離れている', (scheme, direction) => {
     const { surfacePressed, accentFaint, accent } = themes[scheme].colors;
     const levels = [surfacePressed, ...Array.from({ length: HISTORY_LEVELS }, (_, index) => mixed(accent, accentFaint, index / (HISTORY_LEVELS - 1)))].map(lightness);

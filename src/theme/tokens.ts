@@ -1,39 +1,43 @@
 import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
-// 明るい表示は温かい白の地にエスプレッソの焦げ茶、暗い表示は茶黒の地にクリーム色。
-// 面（surface）は押せるものだけが持つ。濃い色（primary）は選択と主ボタン、銅色（accent）は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）だけに使う。
+// 明るい表示はミルク色の地に焦げ茶の文字、暗い表示は黒に近い茶の地に生成りの文字。面は、地より少し明るい 1 種類。
+// 濃い茶（primary）は主ボタンと選択、accent は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）で、明るい表示では同じ色。
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
-  background: '#FFFCF8',
+  background: '#F8F4EF',
   // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
-  surface: '#F4EDE3',
-  surfacePressed: '#E9DFD1',
-  text: '#2B1A11',
+  surface: '#FCFAF7',
+  surfacePressed: '#F0E9E1',
+  // glass は、茶色を付けないガラスのボタン（「終了」と絞り込み）に付ける色。
+  glass: '#FFFFFF80',
+  text: '#22150D',
   // textMuted は名前と単位。
-  textMuted: '#746357',
-  primary: '#2B1A11',
-  onPrimary: '#FFF8F0',
-  // selectedMuted は、濃い面（primary）の上の名前・単位・取り消しの印。
-  selectedMuted: '#CDBCAE',
-  accent: '#AD4C18',
-  onAccent: '#FFF8F0',
+  textMuted: '#716156',
+  primary: '#5A341D',
+  onPrimary: '#FFFFFF',
+  // selectedMuted は、濃い茶の面（primary）の上の名前・単位・取り消しの印。
+  selectedMuted: '#DCC9BB',
+  accent: '#5A341D',
+  onAccent: '#FFFFFF',
   // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、これまでの味わいの、いちばんうすいます。
-  accentSurface: '#FAE8DB',
-  accentFaint: '#E5BFA4',
-  disabledSurface: '#EFE6DB',
-  disabledText: '#746357',
+  accentSurface: '#F2E6DA',
+  accentFaint: '#D3B9A4',
+  disabledSurface: '#EEE7DF',
+  disabledText: '#716156',
   // tab は選んでいないタブ。
-  tab: '#968577',
+  tab: '#716156',
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
-  tick: '#CCBDAE',
+  tick: '#D5C8BC',
   tickMajor: '#8D7B6D',
   // faint は、味わいの図の未記録の丸。
-  faint: '#DCCFC1',
+  faint: '#E2D8CE',
   danger: '#A3352B',
+  // onDanger は危険色の面の上の文字と印。
+  onDanger: '#FFFFFF',
   // onTip は吹き出しの文と閉じる印。
-  tip: '#FFD25E',
-  onTip: '#2B1A11',
+  tip: '#F8D775',
+  onTip: '#22150D',
   // google は Google でログインするボタンの面と文字。Google の決まりにある、明暗のどちらでも使える配色。
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
@@ -42,29 +46,42 @@ const lightColors = {
 type ThemeColors = { [Key in keyof typeof lightColors]: string };
 
 const darkColors: ThemeColors = {
-  background: '#15100C',
-  surface: '#2A2019',
-  surfacePressed: '#3A2D23',
-  text: '#F6ECE1',
-  textMuted: '#B7A698',
-  primary: '#F2E4D4',
-  onPrimary: '#24160E',
-  selectedMuted: '#6E5B4E',
-  accent: '#EC9A5E',
+  background: '#15100D',
+  surface: '#241B16',
+  surfacePressed: '#33271F',
+  glass: '#FFDEC410',
+  text: '#F5EDE6',
+  textMuted: '#B5A498',
+  primary: '#98603D',
+  onPrimary: '#FFFFFF',
+  selectedMuted: '#FBF0E7',
+  accent: '#DDAA80',
   onAccent: '#24130A',
-  accentSurface: '#3B2517',
-  accentFaint: '#74503A',
-  disabledSurface: '#241B15',
-  disabledText: '#A89789',
-  tab: '#85766A',
-  tick: '#58493E',
+  accentSurface: '#3B2A1E',
+  accentFaint: '#654632',
+  disabledSurface: '#261D17',
+  disabledText: '#A8978A',
+  tab: '#B5A498',
+  tick: '#55463B',
   tickMajor: '#9A897B',
-  faint: '#4B3D33',
+  faint: '#453830',
   danger: '#F0A08F',
-  tip: '#FFD25E',
-  onTip: '#24160E',
+  onDanger: '#24130A',
+  tip: '#EFC964',
+  onTip: '#22150D',
   google: '#F2F2F2',
   onGoogle: '#1F1F1F',
+};
+
+// 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示には影がなく、ふちの光で面を見分ける。
+const rim = (color: string, end = color) => `inset 1px 1px 0 0 ${color}, inset -1px -1px 0 0 ${end}`;
+const lightShadows = {
+  surface: `inset 0 0 8px 1px rgba(255,255,255,0.95), ${rim('#FFFFFF')}, 0 0 0 1px rgba(80,45,20,0.07), 0 10px 28px rgba(90,55,25,0.05)`,
+  primary: `${rim('rgba(255,226,198,0.5)')}, 0 6px 16px rgba(90,52,29,0.2)`,
+};
+const darkShadows: typeof lightShadows = {
+  surface: rim('rgba(255,232,212,0.22)', 'rgba(255,232,212,0.14)'),
+  primary: rim('rgba(255,232,212,0.4)', 'rgba(255,232,212,0.25)'),
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -80,25 +97,26 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// 本文の組は 3 つの間で並べる。hair は組の中の面のすき間、md は同じ話の組どうし、xl は話が変わる所。sm は見出し語と中身の間と、上端の行の上下、lg は面の内側、edge は画面の左右。
-const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24 } as const;
-// inner は組の割れ目の角、outer は組の外側の角、full はボタンと印。
-const radius = { none: 0, inner: 4, outer: 20, full: 999 } as const;
+// sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
+const space = { none: 0, hair: 2, xs: 4, inset: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
+// surface は面、fill は面の中の塗り、full はボタンと印。
+const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
+// iOS の標準書体を使う。大きさは 120・28・17・13 の 4 段階、太さは 400・500・600 の 3 段階。
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
-// 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
+// 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
 // flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
-  clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
-  figure: { fontSize: 32, lineHeight: 38, fontWeight: '400', marginLeft: -1 },
+  clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -3 },
+  figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
   button: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
   google: { fontSize: 23, lineHeight: 30, fontWeight: '500' },
   number: { fontSize: 17, lineHeight: 24, fontWeight: '400', fontVariant: ['tabular-nums'] },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
+  field: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   flag: { fontSize: 28, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
@@ -117,6 +135,7 @@ const maxFontScale: Record<TypographyName, number> = {
   google: 1.5,
   number: 2,
   caption: 2,
+  field: 2,
   overline: 2,
   flag: 1,
 };
@@ -175,8 +194,8 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの大きさ（pt）。tile はますの一辺、markCorner は、一覧の小さな印の、外側でない角の丸み。
-  tasteHistory: { tile: 72, markCorner: 1.5 },
+  // これまでの味わいの大きさ（pt）。tile はますの一辺、gap はますの間、radius はますの角丸。mark は一覧の小さな印の、ますの間と角丸。
+  tasteHistory: { tile: 72, gap: 4, radius: 4, mark: { gap: 2, radius: 2 } },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
@@ -184,7 +203,7 @@ const shared = {
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
   // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
-  qr: { side: 248, inset: 20, radius: 28, plate: '#FFFCF8', module: '#2B1A11' },
+  qr: { side: 248, inset: 20, radius: 28, plate: '#FCFAF7', module: '#22150D' },
   // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸みと、根元を本体に沈める長さ、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
   // corner は、矢印の真ん中から本体の端までの、いちばん短い長さ。read は、文を読めるだけの長さ（ミリ秒）。
   tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2, root: 1 }, inset: 10, between: 10, from: 0.8, corner: 23, read: 3000 },
@@ -193,27 +212,28 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件とマイページとゲストの名前・文字と選択の欄・時計の面の高さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の面の内側の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // condition・field・clock は、条件の数字 1 つ・文字と選択の欄・時計の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の行の丸いボタンに数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 56,
+    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, clock: 140, clockInset: 48, row: 66,
+    pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
   // appleButtonFill は、標準の Apple のボタンが、枠の高さのうち面を描く割合。残りは、上下に同じだけ空く。割合は大きいボタンほど小さい（0.94〜0.955）ので、文字が標準でも最大でも、見える面と Google のボタンの高さの差が 0.5pt に収まる値にする。
   appleButtonFill: 0.94,
-  // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。
-  opacity: { pressed: 0.6, resting: 1, hidden: 0 },
+  // pressed は、アイコンだけと文字だけのボタン（「視差効果を減らす」では端の丸いボタンも）を押しているあいだの薄さ。ガラスのボタンには使わない。
+  // header は、上端の行の後ろに敷く背景色の濃さ。後ろを通る本文が透けても、見出しが読める値にする。
+  opacity: { pressed: 0.6, resting: 1, hidden: 0, header: 0.8 },
   // spring は、丸が移るときや、押したボタンが戻るときなど、動きのすべてに使うばね（Animated.spring の stiffness・damping・mass）。行き過ぎが目に見えない硬さで、0.3 秒ほどで止まる。
   // flight は、味わいを確定して選んだ丸が次の一杯の用意へ飛ぶばね。rest の 2 つは、着いたとみなす残りの距離（全体に対する比）と速さ（1 秒あたり）。
   // tone は、味わいの丸と、その中の名前と、軸の言葉の色が変わる長さ（ミリ秒）。
-  // press は、端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
-  // fade は、計測に入るときなどに、面や文字がその場で薄れて消えたり現れたりする長さ（ミリ秒）。
+  // press は、無地の端の丸いボタンが押しているあいだに縮む大きさの倍率と、縮む長さ（ミリ秒）。離すと spring で戻る。
+  // fade は、面や文字やガラスがその場で消えたり現れたりする長さと、下から出る面の中身が横に替わる長さ（ミリ秒）。
   // wait は、処理や読み込みが始まってから回る印を出すまでの間（ミリ秒）。これより早く終われば、待たせていると見せない。
   // pulse は、招待を作っている間に QR の見本が薄くなり、また戻る片道の長さ（ミリ秒）、pulseLow はその薄さ。
   motion: {
@@ -231,10 +251,10 @@ const shared = {
   layout: { stackFontScale: 1.4, nameFitLength: 12 },
 } as const;
 
-type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+type Theme = typeof shared & { colors: ThemeColors; shadows: typeof lightShadows; scheme: 'light' | 'dark' };
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
-  light: { ...shared, colors: lightColors, scheme: 'light' },
-  dark: { ...shared, colors: darkColors, scheme: 'dark' },
+  light: { ...shared, colors: lightColors, shadows: lightShadows, scheme: 'light' },
+  dark: { ...shared, colors: darkColors, shadows: darkShadows, scheme: 'dark' },
 };

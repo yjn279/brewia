@@ -7,6 +7,7 @@ import { createBean, updateBean } from '@/db';
 import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import type { LabelBean } from '@/logic/label';
+import { useTheme } from '@/theme';
 import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, validateBeanForm, type BeanDraft, type BeanFormValues } from './form';
 
 // 生産国と焙煎度の選択肢。豆の一覧の絞り込みでも使う。
@@ -49,11 +50,12 @@ export function useBeanForm(bean?: Bean) {
   return { bean, ...draft, change, fill, session, changed: beanFormChanged(draft.values, bean), busy, begin, end, reset };
 }
 
-// 豆の登録と編集の欄と「確定」。すべての欄を 1 つの組に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
+// 豆の登録と編集の欄と「確定」。すべての欄を 1 枚のまとまりの面に並べ、1 画面に収める。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // 写真から入ったままの欄には、名前の横に印を付ける。
 // header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。
 export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void }) {
   const { bean, values, fromPhoto, change, changed, busy, begin, end } = form;
+  const { space } = useTheme();
   const result = validateBeanForm(values);
   const savable = canSaveBean(values);
   const priceError = result.valid ? undefined : result.errors.price;
@@ -76,7 +78,7 @@ export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof us
 
   return (
     <Screen header={header} footerIdle={bean !== undefined && !changed} footer={<Button label="確定" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
-      <CellGroup>
+      <CellGroup pad={space.none}>
         <TextField label="名前" fromPhoto={fromPhoto.includes('name')} accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
         <TextField label="ロースター" fromPhoto={fromPhoto.includes('roaster')} value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
         <CellRow>

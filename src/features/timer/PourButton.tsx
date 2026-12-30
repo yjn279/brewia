@@ -10,6 +10,6 @@ export function PourButton({ pours, plan, busy, onPress }: { pours: readonly Pou
   const starting = phase === 'start';
   return (
     <Button label={`${number}投目`} accessibilityLabel={`${number} 投目の${starting ? '注ぎ始め' : '注ぎ終わり'}`} accessibilityValue={spokenPlan(pours, plan)}
-      icon={starting ? 'pourStart' : 'pourEnd'} tone={starting ? 'primary' : 'accent'} busy={busy} onPress={onPress} />
+      icon={starting ? 'pourStart' : 'pourEnd'} busy={busy} onPress={onPress} />
   );
 }

@@ -99,7 +99,7 @@ type PlaneSpace = Pick<ReturnType<typeof tastePlane>, 'disc' | 'centers' | 'edge
 // 味わいの平面。幅いっぱいの面の上に、2 本の両端矢印と、その先の脇の軸の言葉を描く。chosen は選んでいる味わいで、その側の言葉を濃くする。
 // 中身には、左上を基準にした、一辺 side、丸の直径 disc、3 つの行（か列）の中心 centers、押せる範囲の境目 edges を渡す。
 function Plane({ chosen, children }: { chosen: TasteValue | null; children: (plane: PlaneSpace) => ReactNode }) {
-  const { colors, radius, tasteMap, typography } = useTheme();
+  const { shadows, colors, radius, tasteMap, typography } = useTheme();
   const still = useReduceMotion();
   const { fontScale } = useWindowDimensions();
   const scale = Math.min(fontScale, tasteMap.word.scale);
@@ -109,7 +109,7 @@ function Plane({ chosen, children }: { chosen: TasteValue | null; children: (pla
   const measure = useCallback((frame: HostInstance | null) => { if (frame) setSide(frame.getBoundingClientRect().width); }, []);
   const plane = side === null ? null : { side, ...tastePlane({ ...tasteMap, word }, side) };
   return (
-    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.outer, backgroundColor: colors.surface }}>
+    <View ref={measure} onLayout={({ nativeEvent: { layout } }) => setSide(layout.width)} style={{ aspectRatio: 1, borderRadius: radius.surface, backgroundColor: colors.surface, boxShadow: shadows.surface }}>
       {plane && (
         <>
           <Axes side={plane.side} half={plane.half} {...tasteMap.arrow} color={colors.tickMajor} />
