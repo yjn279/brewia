@@ -343,11 +343,15 @@ describe('提案する範囲', () => {
     ['各投の湯は 10 g までは減らす', { ...empty, waterWeight: 300, pours: [pour(0, 30, 255), pour(60, 90, 270), pour(330, 360, 300)] }, t(1, -1), { field: 'water', index: 1, up: false }],
     ['各投の湯は 10 g より減らさない', { ...empty, waterWeight: 300, pours: [pour(0, 30, 255), pour(60, 90, 269), pour(330, 360, 300)] }, t(1, -1), { waterWeight: 10 }],
     ['1 投目の時刻は動かさない', { ...empty, waterWeight: 300, pours: [pour(0, 150, 200), pour(170, 180, 300)] }, t(1, -1), { waterWeight: 20 }],
+    ['各投は 1 秒より短くしない', { ...empty, waterWeight: 300, pours: [pour(0, 15, 60), pour(65, 70, 180), pour(90, 110, 300)] }, t(0, 1), { field: 'start', index: 1, up: false }],
     ['投の間は 5 秒までは詰める', { ...empty, waterWeight: 300, pours: [pour(0, 15, 60), pour(40, 60, 180), pour(70, 105, 300)] }, t(1, -1), { field: 'start', index: 1, up: true }],
     ['投の間は 5 秒より詰めない', { ...empty, waterWeight: 300, pours: [pour(0, 15, 60), pour(40, 60, 180), pour(65, 105, 300)] }, t(1, -1), { waterWeight: 20 }],
     ['注ぎ終わりは 6:00 までは延ばす', { ...empty, waterWeight: 300, pours: [pour(0, 30, 60), pour(60, 350, 300)] }, t(0, -1), { field: 'end', index: 1, up: true }],
     ['注ぎ終わりは 6:00 を越えない', { ...empty, waterWeight: 300, pours: [pour(0, 30, 60), pour(60, 355, 300)] }, t(0, -1), { waterWeight: 10 }],
+    ['湯量は 5 g より減らさない', { ...empty, beanWeight: 3.5, waterWeight: 14, pours: [] }, t(-1, 1), { beanWeight: 0.5 }],
+    ['湯量は 1000 g までしか増やさない', { ...empty, waterWeight: 990, pours: [] }, t(1, 0), { waterWeight: 10 }],
     ['豆量以下の湯量にしない', { ...empty, beanWeight: 18, waterWeight: 25, pours: [] }, t(-1, 0), { waterTemp: 2 }],
+    ['湯量と豆量の差を 0.5 g より小さくしない', { ...empty, beanWeight: 14.6, waterWeight: 25, pours: [] }, t(-1, 0), { waterTemp: 2 }],
   ])('%s', (_, over, taste, change) => {
     expect(changeOf([brew(1, taste, over)])).toEqual(change);
   });

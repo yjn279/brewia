@@ -20,7 +20,7 @@ import type { KnownPour } from './plan';
  */
 
 /** 淹れ方。pours は、注ぎ方が分からなければ null。 */
-export type Recipe = BrewConditions & { pours: KnownPour[] | null }
+type Recipe = BrewConditions & { pours: KnownPour[] | null }
 export type Sample = Recipe & { tastes: readonly PersonTaste[] }
 /** 値がすべて決まっている淹れ方。注ぎ方だけは、分からなければ null。 */
 export type FullRecipe = Recipe & Record<keyof BrewConditions, number>
