@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { AppText } from '@/components';
+import { AppText, ClockText } from '@/components';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 import { useElapsed } from './useElapsed';
@@ -17,7 +17,7 @@ export function Clock({ startedAt, endedAt, failed }: { startedAt: number | null
         {text === null ? <AppText tone="danger" accessibilityRole="alert">{elapsed} 端末の日時を確認してください。</AppText> : (
           // 文字の枠は面の高さより大きいので、読み上げと指の範囲は、面の高さの枠が受け持つ。
           <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`経過時間 ${text}`} pointerEvents="box-only" style={{ height: size.clock, justifyContent: 'center' }}>
-            <AppText variant="clock" numberOfLines={1} adjustsFontSizeToFit>{text}</AppText>
+            <ClockText>{text}</ClockText>
           </View>
         )}
         {failed && text !== null && <AppText variant="caption" tone="textMuted" style={{ position: 'absolute', bottom: space.xs }}>終了時の経過時間</AppText>}

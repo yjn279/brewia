@@ -1,4 +1,5 @@
 export { AppText, useTextScale } from './AppText';
+export { ClockText } from './ClockText';
 export { Frame, NoSwipeBack, Screen } from './Screen';
 export { Header } from './Header';
 export { Blank } from './Blank';

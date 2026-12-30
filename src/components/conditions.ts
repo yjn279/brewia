@@ -3,7 +3,7 @@ import { isUsable } from '@/logic/defaults';
 
 export type ConditionField = keyof BrewConditions;
 
-// 抽出条件の項目。並びは画面の並び（左から右）で、name は数字の上に出す名前、unit は名前に添える単位。
+// 抽出条件の項目。並びは画面の並び（左上から右、次の段）で、name は数字の上に出す名前、unit は数字に添える単位。
 export const conditionFields: readonly { field: ConditionField; name: string; unit: string; hint?: string }[] = [
   { field: 'beanWeight', name: '豆量', unit: 'g' },
   { field: 'waterWeight', name: '湯量', unit: 'g' },

@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, Pressable, TextInput, View, useWindowDimensions, type HostInstance, type TextInputInstance } from 'react-native';
+import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
+import { ClockText } from './ClockText';
 import { spokenDelta, type Delta } from './conditions';
-import { Fade, useProgress } from './Fade';
+import { Fade } from './Fade';
 import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
@@ -18,7 +19,7 @@ type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
   kind: DialKind;
   label: string;
-  // name は数字の上に出す名前、unit は数字の右（condition では名前の側）に小さく出す単位。
+  // name は数字の上に出す名前、unit は数字の右に小さく出す単位。
   name?: string;
   unit?: string;
   // 未入力は null で、「-」と出す。start は、未入力の数字を選んだときに入れる始まりの値。
@@ -32,35 +33,34 @@ type NumberCellProps = {
   // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
   error?: string;
   hint?: string;
-  // condition は条件の数字で、横に並ぶ狭い面に、名前・単位・数字を 3 行に積む。number は投目の表の数字で、隣の列に掛かっても縮めない。clock は総抽出時間の、時計と同じ大きさの数字。
-  variant?: 'figure' | 'condition' | 'number' | 'clock';
-  // delta は提案の動きで、condition の単位の行の右端に、単位の代わりに出す。
+  // number は投目の表の数字で、隣の列に掛かっても縮めない。clock は総抽出時間の、時計と同じ大きさの数字。
+  variant?: 'figure' | 'number' | 'clock';
+  // delta は、面の右上に出す提案の動き。
   delta?: Delta;
 };
 
 // 提案の矢印と数字。反映できる変更は強調色、条件に入れられない変更は名前と同じ色で出す。
 function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: string; unit: string; selected: boolean }) {
   const theme = useTheme();
-  const scale = useTextScale('overline');
+  const scale = useTextScale('button');
   const pending = delta.look === 'pending';
   const tone: TextTone = selected ? (pending ? 'onPrimary' : 'selectedMuted') : pending ? 'accent' : 'textMuted';
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit) }}
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.hair }}>
       <Icon name={delta.direction} tone={tone} size="mark" scale={scale} />
-      <AppText variant="overline" tone={tone}>{delta.amount}</AppText>
+      <AppText variant="button" tone={tone}>{delta.amount}</AppText>
     </View>
   );
 }
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
-// 選んでいる間は、右端（condition では名前の行の右端）の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
+// 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
 export function NumberCell({
   kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', delta,
 }: NumberCellProps) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const id = useId();
   const cell = useRef<HostInstance>(null);
   const input = useRef<TextInputInstance>(null);
@@ -107,12 +107,7 @@ export function NumberCell({
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const clock = variant === 'clock';
   const inTable = variant === 'number';
-  const condition = variant === 'condition';
-  // 大きな文字では、条件の面は横に並ばずに 1 列に積まれ、名前と単位を 1 行にする。
-  const narrow = condition && fontScale < theme.layout.stackFontScale;
-  const captionScale = useTextScale('caption');
   const figureScale = useTextScale('figure');
-  const unitShown = useProgress(delta === undefined);
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
@@ -128,23 +123,15 @@ export function NumberCell({
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
-        // iOS では文字の 1 行ごとの高さが 1 画素ずつ切り上がる。narrow の 3 行は、下の余白を足さずに、標準の文字で minHeight に収める。
         style={{
-          flexGrow: 1, justifyContent: narrow ? 'flex-start' : 'center',
-          paddingTop: clock ? theme.space.none : narrow ? theme.space.xs : theme.space.sm, paddingBottom: clock || narrow ? theme.space.none : theme.space.sm,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: clock ? theme.space.none : theme.space.sm,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
-          paddingLeft: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : narrow ? theme.space.sm : theme.space.lg,
-          paddingRight: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : narrow ? theme.space.sm : theme.space.lg,
+          paddingHorizontal: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : theme.space.lg,
         }}
       >
-        {name !== undefined && (
-          <View style={{ flexDirection: narrow ? 'column' : 'row', columnGap: theme.space.xs }}>
-            <AppText variant="caption" tone={mutedTone}>{name}</AppText>
-            {condition && <Animated.View style={{ opacity: unitShown }}><AppText variant="caption" tone={mutedTone} numberOfLines={1} adjustsFontSizeToFit>{unit}</AppText></Animated.View>}
-          </View>
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', alignSelf: typing ? 'stretch' : undefined, gap: theme.space.xs }}>
+        {name !== undefined && <AppText variant="caption" tone={mutedTone}>{name}</AppText>}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
           {typed !== null && typing ? (
             <TextInput
               autoFocus
@@ -162,19 +149,17 @@ export function NumberCell({
               maxFontSizeMultiplier={theme.maxFontScale.figure}
               selectionColor={theme.colors[tone]}
               keyboardAppearance={theme.scheme}
-              style={[theme.typography.figure, { color: theme.colors[tone], flex: 1, height: theme.typography.figure.lineHeight * figureScale, padding: 0 }]}
+              style={[theme.typography.figure, { color: theme.colors[tone], flexShrink: 1, minWidth: theme.space.lg, height: theme.typography.figure.lineHeight * figureScale, padding: 0 }]}
             />
-          ) : (
-            <AppText variant={condition ? 'figure' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={!inTable} style={inTable && { flexShrink: 0 }}>
+          ) : variant === 'clock' && value !== null ? <ClockText tone={tone}>{dialText(spec, value)}</ClockText> : (
+            <AppText variant={variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={!inTable} style={inTable && { flexShrink: 0 }}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && !condition && value !== null && <AppText variant="caption" tone={mutedTone} style={inTable && { flexShrink: 0 }}>{unit}</AppText>}
+          {unit !== undefined && value !== null && <AppText variant="caption" tone={mutedTone} style={{ flexShrink: 0 }}>{unit}</AppText>}
         </View>
       </SurfacePressable>
-      <View pointerEvents="none" style={{
-        position: 'absolute', top: narrow ? theme.space.xs + theme.typography.caption.lineHeight * captionScale : theme.space.sm, right: narrow ? theme.space.sm : theme.space.lg,
-      }}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.sm, right: theme.space.lg }}>
         <Fade>{delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}</Fade>
       </View>
       {selected && !required && (
@@ -184,10 +169,8 @@ export function NumberCell({
           accessibilityLabel={`${label}を${unset}に戻す`}
           onPress={() => { dial.leave(id); onChange(null); }}
           style={({ pressed }) => ({
-            position: 'absolute', right: 0, width: theme.size.touch,
-            ...(narrow
-              ? { top: 0, height: theme.size.conditionClear, alignItems: 'flex-end', paddingTop: theme.space.xs, paddingRight: theme.space.md }
-              : { bottom: 0, height: inTable ? theme.size.touch : clock ? theme.size.clock : theme.size.button, alignItems: 'center', justifyContent: 'center' }),
+            position: 'absolute', right: 0, bottom: 0, width: theme.size.touch, height: inTable ? theme.size.touch : clock ? theme.size.clock : theme.size.button,
+            alignItems: 'center', justifyContent: 'center',
             opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           })}
         >

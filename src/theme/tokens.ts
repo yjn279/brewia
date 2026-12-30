@@ -205,15 +205,15 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタン、touch は押せる大きさの下限で、上端の行・タイマーの豆とプリセット・投目の行・提案を反映するボタン・人の名前の高さも同じ。
-  // condition・field・clock は、条件とマイページとゲストの名前・文字と選択の欄・時計と総抽出時間の面の高さ。conditionClear は、条件を未入力に戻す印の押せる高さで、面の真ん中を、もう一度押して数字を打つために残す長さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の丸いボタンと、未入力に戻す印に数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、choiceName は名前と値を 1 行に並べる面の名前の列の幅（いちばん長い「プリセット」が入る長さ）、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // button は主ボタン、touch は押せる大きさの下限で、上端の行・投目の行・提案を反映するボタン・人の名前の高さも同じ。
+  // condition・field・clock は、条件とマイページとゲストの名前・文字と選択の欄・時計と総抽出時間の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の丸いボタンと、未入力に戻す印に数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, conditionClear: 36, field: 64, fieldInset: 10, clock: 132, clockInset: 48, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, choiceName: 61, leading: 44, date: 76, fact: 46,
+    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 132, clockInset: 48, row: 66,
+    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24,
   },

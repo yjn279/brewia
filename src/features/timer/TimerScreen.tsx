@@ -48,7 +48,7 @@ function TimerBody({ state, graph, tip }: { state: ReadyState | RunningState | F
         <CellGroup shown={ready !== null || tasting !== null}>
           {/* 豆との間の線を、プリセットの行と一緒に出し入れする。 */}
           <View>
-            <BeanChooser inline bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
+            <BeanChooser bean={bean} beans={state.status === 'running' ? [] : state.beans} brews={state.status === 'running' ? [] : state.brews} previous={last}
               landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
             <Fold>
               {presets.length > 0 && (

@@ -1691,9 +1691,9 @@ final class BrewiaUITests: AppTestCase {
             waitForKeyboard(true, file: file, line: line)
             waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
             field(label).typeText(text)
-            // 打っている間は面の枠を読めないので、同じ高さで隣に並ぶ湯温の面で比べる。数字のキーボードの見える上端は、XCUITest の返す枠より高く、いちばん上のキーの 24 pt 上。
+            // 打っている間は面の枠を読めないので、同じ段の隣の面で比べる。数字のキーボードの見える上端は、XCUITest の返す枠より高く、いちばん上のキーの 24 pt 上。
             settled(field(label), file: file, line: line)
-            XCTAssertLessThanOrEqual(button("湯温").frame.maxY, app.keyboards.keys.firstMatch.frame.minY - 24, "打っている「\(label)」の面の全体が、キーボードの上に見える", file: file, line: line)
+            XCTAssertLessThanOrEqual(button(label == "豆量" ? "湯量" : "豆量").frame.maxY, app.keyboards.keys.firstMatch.frame.minY - 24, "打っている「\(label)」の面の全体が、キーボードの上に見える", file: file, line: line)
             closeKeyboard(besides: label, file: file, line: line)
             waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
         }
@@ -1803,14 +1803,17 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertEqual(value(mark), after, label)
             let cell = settled(button(label))
             XCTAssertTrue(cell.contains(mark.frame) && mark.frame.minX > cell.midX && mark.frame.midY < cell.midY, "\(label) の数字の上の、右半分に出る")
-            XCTAssertEqual(cell.maxX - mark.frame.maxX, 8, accuracy: 1, "\(label) の面の右端に寄せる")
+            XCTAssertEqual(cell.maxX - mark.frame.maxX, 16, accuracy: 1, "\(label) の面の右端に寄せる")
         }
         let cells = conditionLabels.map { settled(button($0)) }
         for (index, cell) in cells.enumerated() {
-            XCTAssertEqual(cell.minY, cells[0].minY, accuracy: 0.1, "\(conditionLabels[index]) の上端がそろう")
+            XCTAssertEqual(cell.minY, cells[index / 2 * 2].minY, accuracy: 0.1, "\(conditionLabels[index]) の上端が、同じ段でそろう")
+            XCTAssertEqual(cell.minX, cells[index % 2].minX, accuracy: 0.1, "\(conditionLabels[index]) の左端が、同じ列でそろう")
             XCTAssertEqual(cell.height, 80, accuracy: 0.5, "\(conditionLabels[index]) の高さ")
             XCTAssertEqual(cell.width, cells[0].width, accuracy: 1, "\(conditionLabels[index]) の幅がそろう")
         }
+        XCTAssertEqual(cells[1].minX - cells[0].maxX, 8, accuracy: 0.5, "左右の面の間")
+        XCTAssertEqual(cells[2].minY - cells[0].maxY, 8, accuracy: 0.5, "上下の面の間")
         func assertSteady(_ moment: String, line: UInt = #line) {
             for (label, cell) in zip(conditionLabels, cells) { assertSameFrame(settled(button(label), line: line), cell, "\(moment)、\(label) の面が動かない", line: line) }
         }
@@ -1863,17 +1866,20 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("豆量")), "16 グラム", "書き換えた値で計測に入る")
     }
 
-    /// 持っていない道具の数字は、値がなければ出さず、残りが同じ幅で並ぶ。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。タイマーでは、次の一杯の用意に移ると消える。
+    /// 持っていない道具の数字は、値がなければ出さず、残りが 2 列に並び、3 つめは下の段の幅いっぱいになる。計測し、終了しても変わらない。値があれば出し、消しても、その画面では残る。タイマーでは、次の一杯の用意に移ると消える。
     /// マイページで道具をオンにすると、タイマーに出る。
     func testWithoutGear() throws {
         func assertShown(_ shown: [String], line: UInt = #line) {
             waitUntil("条件が \(shown) だけになる", line: line) { conditionLabels.filter { element($0).exists } == shown }
             let frames = shown.map { settled(element($0), line: line) }
-            for frame in frames {
-                XCTAssertEqual(frame.width, frames[0].width, accuracy: 1, "同じ幅", line: line)
-                XCTAssertEqual(frame.minY, frames[0].minY, accuracy: 1, "同じ段", line: line)
+            let half = (app.frame.width - 40 - 8) / 2
+            for (index, frame) in frames.enumerated() {
+                let first = index / 2 * 2, alone = first == frames.count - 1
+                XCTAssertEqual(frame.width, alone ? app.frame.width - 40 : half, accuracy: 1, alone ? "段の幅いっぱい" : "段を同じ幅で分け合う", line: line)
+                XCTAssertEqual(frame.minX, index % 2 == 0 ? 20 : 20 + half + 8, accuracy: 1, "同じ列", line: line)
+                XCTAssertEqual(frame.minY, frames[first].minY, accuracy: 1, "同じ段", line: line)
             }
-            XCTAssertEqual(frames.map(\.width).reduce(0, +), app.frame.width - 40, accuracy: 1, "面の幅を分け合う", line: line)
+            for first in stride(from: 2, to: frames.count, by: 2) { XCTAssertEqual(frames[first].minY - frames[0].maxY, 8, accuracy: 1, "上の段のすぐ下", line: line) }
         }
         let basic = ["豆量", "湯量"]
         try launch(Sample.empty, gear: Sample.Gear(grinder: false, thermometer: false))

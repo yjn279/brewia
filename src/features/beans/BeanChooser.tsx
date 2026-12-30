@@ -18,15 +18,15 @@ type ChooseBean = {
 };
 
 // 使う豆の面。生産国の国旗と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
-// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。inline は名前と値を 1 行に並べる低い面で、locked は選び直せない間。
+// previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
 // used は、淹れ終えた一杯で使った豆を聞くとき。欄の名前が変わり、豆が 1 つもなければ、一覧を飛ばして登録から始まる。
-export function BeanChooser({ previous, landing, inline, disabled, locked, ...choice }: ChooseBean & {
-  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; inline?: boolean; disabled?: boolean; locked?: boolean;
+export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
+  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean;
 }) {
   const theme = useTheme();
   const { bean, used } = choice;
   return (
-    <ChoiceCell inline={inline} label={used ? '使った豆' : '使う豆'} name={used ? '使った豆' : '豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+    <ChoiceCell label={used ? '使った豆' : '使う豆'} name={used ? '使った豆' : '豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
       trailing={previous !== undefined && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="前回の味わい" accessibilityValue={{ text: describeTaste(previous) }}
           style={{ marginLeft: theme.space.sm }}>
@@ -35,7 +35,7 @@ export function BeanChooser({ previous, landing, inline, disabled, locked, ...ch
       )}
       sheet={(state) => <BeanSheet {...state} {...choice} />}>
       {bean?.country && <CountryFlag country={bean.country} />}
-      <AppText variant="label" oneLine name maxLines={2}>{bean?.name ?? '-'}</AppText>
+      <AppText variant="label" name maxLines={2}>{bean?.name ?? '-'}</AppText>
     </ChoiceCell>
   );
 }

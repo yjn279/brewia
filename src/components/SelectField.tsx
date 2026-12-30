@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellGroup, CellSurface, FieldName, FROM_PHOTO, OutsideGroup, SurfacePressable } from './Cell';
@@ -14,9 +14,8 @@ type ChoiceCellProps = {
   // label は読み上げの名前、spoken は選んでいる値の読み上げ。
   label: string;
   spoken: string;
-  // name は値の上に出す名前。inline なら、値を名前の右に並べた低い面にする。大きな文字では、どちらも上に出す。
+  // name は値の上に出す名前。
   name: string;
-  inline?: boolean;
   // hint は、押すと何が起きるかの読み上げ。
   hint?: string;
   // fromPhoto は、値が写真から入ったままの欄。
@@ -39,12 +38,9 @@ type ChoiceCellProps = {
 
 // 押すと選択肢の面が開く面。名前と、選んでいる値（children）を置き、右の上下の山形で、選び直せることを示す。
 // 押せる要素の中は読み上げが 1 つになるので、印を別に読めるように、面いっぱいの押せる要素の上に、指を受けない文字と印を重ねる。
-export function ChoiceCell({ label, spoken, name, inline = false, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked: reading = false, barren = false, clear, maxScale, sheet, children }: ChoiceCellProps) {
+export function ChoiceCell({ label, spoken, name, hint = '選択肢を開きます', fromPhoto = false, trailing, disabled = false, locked: reading = false, barren = false, clear, maxScale, sheet, children }: ChoiceCellProps) {
   const theme = useTheme();
   const scale = useTextScale('body', maxScale);
-  const nameScale = useTextScale('caption');
-  const { fontScale } = useWindowDimensions();
-  const beside = inline && fontScale < theme.layout.stackFontScale;
   const [open, setOpen] = useState(false);
   const locked = reading || barren;
   return (
@@ -64,11 +60,11 @@ export function ChoiceCell({ label, spoken, name, inline = false, hint = '選択
       />
       <View pointerEvents="none" style={{
         flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.xs,
-        minHeight: beside ? theme.size.touch : theme.size.field, paddingVertical: beside ? theme.space.sm : theme.size.fieldInset, paddingHorizontal: theme.space.lg,
+        minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.lg,
       }}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ flex: 1 }, beside ? { flexDirection: 'row', alignItems: 'center', gap: theme.space.sm } : { gap: theme.space.hair }]}>
-          <View style={beside && { minWidth: theme.size.choiceName * nameScale }}><FieldName label={name} selected={clear !== undefined} disabled={barren} fromPhoto={fromPhoto} /></View>
-          <View style={[{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }, beside && { flex: 1 }]}>{children}</View>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flex: 1, gap: theme.space.hair }}>
+          <FieldName label={name} selected={clear !== undefined} disabled={barren} fromPhoto={fromPhoto} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>{children}</View>
         </View>
         <Fade>
           {!locked && (

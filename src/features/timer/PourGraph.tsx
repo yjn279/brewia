@@ -29,8 +29,9 @@ function Line({ path, width, color }: { path: Path; width: number; color: string
 function Labels({ labels, scale, over = false }: { labels: readonly GraphLabel[]; scale: number; over?: boolean }) {
   const { colors, pourGraph: { label, labelScale, mark } } = useTheme();
   return labels.map(({ text, left, top, width }, index) => (
-    <View key={index} style={{ position: 'absolute', left, top, width, height: label * scale - mark, backgroundColor: over ? colors.background : undefined }}>
-      <AppText variant="caption" tone="textMuted" numberOfLines={1} maxScale={labelScale} style={{ textAlign: 'center', flexShrink: 0 }}>{text}</AppText>
+    <View key={index} style={{ position: 'absolute', left, top, width, height: label * scale }}>
+      {over && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: mark, backgroundColor: colors.background }} />}
+      <AppText variant="caption" tone="textMuted" numberOfLines={1} maxScale={labelScale} style={{ textAlign: 'center' }}>{text}</AppText>
     </View>
   ));
 }
