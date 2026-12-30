@@ -118,6 +118,12 @@ enum Sample {
       1, unixepoch() * 1000);
     """
 
+    /// 1 行に入らない豆の名前とプリセットの名前。いまの版に移したあとのデータに使う。
+    static let longNames = """
+    UPDATE beans SET name = 'エチオピア イルガチェフェ コンガ農協 ナチュラル G1 スペシャルロット' WHERE id = 1;
+    UPDATE presets SET name = '朝にゆっくり淹れる 4:6 メソッドの 5 投、やや粗挽きで甘め';
+    """
+
     /// 見本のいちばん新しい記録（イルガチェフェ G1）の、自分の味わいを変える。いまの版に移したあとのデータに使う。
     static func rated(strength: Int, bias: Int) -> String {
         "UPDATE tastes SET strength = \(strength), bias = \(bias) WHERE brew_id = 1 AND person_id = 1;"

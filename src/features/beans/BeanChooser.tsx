@@ -17,7 +17,7 @@ type ChooseBean = {
   onChoose: (bean: Bean | null, beans: Bean[]) => void; onChange: (beans: Bean[], done: () => void) => void;
 };
 
-// 使う豆の面。生産国の国旗と豆の名前（大きな文字でも 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
+// 使う豆の面。生産国の国旗と豆の名前（1 行に収め、入らなければ末尾を省く。大きな文字では 2 行まで。豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
 // previous は、右端に小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間。
 // used は、淹れ終えた一杯で使った豆を聞くとき。欄の名前が変わり、豆が 1 つもなければ、一覧を飛ばして登録から始まる。
 export function BeanChooser({ previous, landing, disabled, locked, ...choice }: ChooseBean & {
@@ -35,7 +35,7 @@ export function BeanChooser({ previous, landing, disabled, locked, ...choice }: 
       )}
       sheet={(state) => <BeanSheet {...state} {...choice} />}>
       {bean?.country && <CountryFlag country={bean.country} />}
-      <AppText variant="label" name maxLines={2}>{bean?.name ?? '-'}</AppText>
+      <AppText variant="label" name numberOfLines={1} maxLines={2}>{bean?.name ?? '-'}</AppText>
     </ChoiceCell>
   );
 }

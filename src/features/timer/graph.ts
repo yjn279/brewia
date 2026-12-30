@@ -20,6 +20,9 @@ const MINUTE = 60;
 const WIDTHS: Record<string, number> = { ':': 4.6, '.': 4.6, ' ': 4.6, g: 8.8 };
 const DIGIT_WIDTH = 8.4;
 
+// 描く順。先のものほど後ろになる。早く注ぐと、進んだ線が累計湯量の数字の所を通るので、数字を線の手前に、いまの位置の点をさらに手前に描く。
+export const LAYERS = ['planned', 'poured', 'current', 'labels', 'dot'] as const;
+
 const lastSecond = (pours: readonly Pour[]) => Math.max(0, ...pours.map(({ start, end }) => end ?? start));
 const textWidth = (text: string, scale: number) => scale * [...text].reduce((sum, letter) => sum + (WIDTHS[letter] ?? DIGIT_WIDTH), 0);
 const within = (value: number, most: number) => Math.max(0, Math.min(value, most));

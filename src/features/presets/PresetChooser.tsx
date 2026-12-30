@@ -24,7 +24,7 @@ export function PresetChooser({ preset, locked, ...choice }: ChoosePreset & { pr
     <ChoiceCell label="プリセット" name="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
       disabled={choice.busy} locked={locked} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       {preset?.country && <CountryFlag country={preset.country} />}
-      <AppText variant="label" name maxLines={2}>{preset?.name ?? '-'}</AppText>
+      <AppText variant="label" name numberOfLines={1} maxLines={2}>{preset?.name ?? '-'}</AppText>
     </ChoiceCell>
   );
 }

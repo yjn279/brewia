@@ -2717,13 +2717,13 @@ final class BrewiaUITests: AppTestCase {
         settled(pourColumn(1), file: file, line: line).union(settled(pourColumn(count), file: file, line: line))
     }
 
-    /// 5 投のプリセットは、注ぎ方の提案と「反映」が出ている用意でも、反映したあとの用意でも、計測中でも、本文を送らずにグラフの全体が見える。幅 375 pt・高さ 667 pt の画面でも同じ。
+    /// 5 投のプリセットは、注ぎ方の提案と「反映」が出ている用意でも、反映したあとの用意でも、計測中でも、本文を送らずにグラフの全体が見える。幅 375 pt・高さ 667 pt の画面でも、豆とプリセットの名前が長くても同じ。
     /// 最後の投目を注ぎ終えるまで、どの操作のあとも、グラフの位置と大きさが変わらない。目標は、注いでいる投目の注ぎ終わりか、次の注ぎ始めを告げる。
     func testFivePours() throws {
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
-        try Sample.update(Sample.fivePours + Sample.rated(strength: 0, bias: 1))
+        try Sample.update(Sample.fivePours + Sample.rated(strength: 0, bias: 1) + Sample.longNames)
         app.launch()
         /// 本文が送られておらず、左の欄の part（目標か「反映」。目標がなければ nil）とグラフの全体が、時計と下の帯の間にある。時計の枠は、安全な範囲の上端の 8 pt 下から始まる。
         func assertFits(_ moment: String, showing part: XCUIElement?, above footer: XCUIElement, line: UInt = #line) {
@@ -2772,6 +2772,29 @@ final class BrewiaUITests: AppTestCase {
             if number < 5 { XCTAssertEqual(value(target), value(button("\(number + 1) 投目の注ぎ始め")), "目標は、投目のボタンと同じ") }
         }
         XCTAssertFalse(target.exists, "予定を注ぎ終えたら、目標を出さない")
+    }
+
+    /// ダイヤルを出して本文の枠が縮むと、グラフも縮んで全体が見え、閉じると元の高さに戻る。
+    func testGraphAboveDial() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.fivePours)
+        app.launch()
+        settled(button("開始"))
+        let graph = graphFrame(5)
+        select("湯量")
+        let small = graphFrame(5)
+        XCTAssertEqual(small.minY, graph.minY, accuracy: 0.1, "グラフの上端が動かない")
+        XCTAssertGreaterThanOrEqual(small.height, 103.9, "いちばん低い高さは保つ")
+        if graph.height > 200 {
+            XCTAssertLessThan(small.height, graph.height - 40, "ダイヤルの分だけ縮む")
+            XCTAssertLessThanOrEqual(small.maxY, dial("湯量").frame.minY, "ダイヤルに隠れない")
+        }
+        tap(button("湯温"))
+        tap(button("湯温"))
+        waitUntil("ダイヤルが閉じる") { !dial("湯温").exists }
+        assertSameFrame(graphFrame(5), graph, "閉じると、グラフが元に戻る")
     }
 
     /// 投目の多い予定でも、計測中はすべての投目がいつも見え、グラフの位置と大きさが変わらない。予定より多く注いでも同じ。

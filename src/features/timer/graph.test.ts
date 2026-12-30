@@ -1,6 +1,6 @@
 import type { Pour } from '@/domain/types';
 import { themes } from '@/theme/tokens';
-import { currentBand, currentPath, graphHeight, graphParts, graphSeconds, isCurve, spokenPours, type GraphPlace } from './graph';
+import { currentBand, currentPath, graphHeight, graphParts, graphSeconds, isCurve, LAYERS, spokenPours, type GraphPlace } from './graph';
 
 const rule = themes.light.pourGraph;
 const pour = (start: number, end: number | null, water: number | null): Pour => ({ start, end, water });
@@ -10,6 +10,36 @@ const five = even(5);
 const PLACE: GraphPlace = { width: 191, height: 104, scale: 1, seconds: 200 };
 const place = (plan: Pour[], pours: Pour[] = [], extra: Partial<GraphPlace> = {}, elapsed = 0): GraphPlace => ({ ...PLACE, seconds: graphSeconds(plan, pours, elapsed), ...extra });
 const texts = (labels: { text: string }[]) => labels.map(({ text }) => text);
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+// 線分が、数字の枠の中を通るか。線の太さの分だけ枠を広げて見る。
+function crosses(from: { x: number; y: number }, to: { x: number; y: number }, { left, top, right, bottom }: Box, half: number): boolean {
+  let [start, end] = [0, 1];
+  for (const [at, move, low, high] of [[from.x, to.x - from.x, left - half, right + half], [from.y, to.y - from.y, top - half, bottom + half]]) {
+    if (move === 0) { if (at <= low || at >= high) return false; continue; }
+    const [near, far] = [(low - at) / move, (high - at) / move].sort((a, b) => a - b);
+    [start, end] = [Math.max(start, near), Math.min(end, far)];
+  }
+  return start < end;
+}
+
+// 累計湯量の数字に重なる、線と点。
+function overlaps(plan: Pour[], pours: Pour[], at: GraphPlace, elapsed: number) {
+  const parts = graphParts(rule, at, plan, pours);
+  if (parts.kind !== 'curve') return [];
+  const path = currentPath(rule, at, plan, pours, elapsed);
+  const { x, y } = path[path.length - 1];
+  const boxes = parts.labels.map(({ left, top, width }): Box => ({ left, top, right: left + width, bottom: top + rule.label * at.scale - rule.mark }));
+  const over = (line: { x: number; y: number }[], width: number) => boxes.some((box) => line.slice(1).some((to, index) => crosses(line[index], to, box, width / 2)));
+  return [
+    ...(over(parts.planned, rule.line.planned) ? ['planned' as const] : []), ...(over(parts.poured, rule.line.poured) ? ['poured' as const] : []),
+    ...(over(path, rule.line.poured) || over([{ x, y }, { x, y: at.height - rule.label * at.scale }], rule.line.now) ? ['current' as const] : []),
+    ...(boxes.some((box) => Math.hypot(x - within(x, box.left, box.right), y - within(y, box.top, box.bottom)) < rule.dot / 2) ? ['dot' as const] : []),
+  ];
+}
+const within = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high));
+const layer = (name: (typeof LAYERS)[number]) => LAYERS.indexOf(name);
 
 // 数字が場所からはみ出さず、決めた間を空けて並ぶ。線と帯も、場所の中にある。
 function check(plan: Pour[], pours: Pour[], at: GraphPlace, elapsed: number) {
@@ -27,6 +57,11 @@ function check(plan: Pour[], pours: Pour[], at: GraphPlace, elapsed: number) {
         expect(Math.max(beside, above)).toBeGreaterThanOrEqual(apart - 1e-9);
       }
     }
+  }
+  // 数字に重なる線は数字の後ろに、点は手前に描く。
+  for (const name of overlaps(plan, pours, at, elapsed)) {
+    if (name === 'dot') expect(layer(name)).toBeGreaterThan(layer('labels'));
+    else expect(layer(name)).toBeLessThan(layer('labels'));
   }
   for (const label of parts.labels) expect(label.top + height).toBeLessThanOrEqual(parts.times[0].top + 1e-9);
   if (parts.kind === 'curve') {
@@ -70,6 +105,18 @@ describe('数字と線が、場所の中に重ならずに収まる', () => {
       const height = isCurve(plan) ? extra.height ?? PLACE.height : graphHeight(rule, false, extra.scale ?? 1);
       check(plan, pours, place(plan, pours, { ...extra, height }, elapsed), elapsed);
     }
+  });
+});
+
+describe('線と点と、累計湯量の数字の重なり', () => {
+  it('予定の線は、数字に重ならない', () => {
+    for (const plan of [five, even(10), even(3)]) expect(overlaps(plan, [], place(plan), 0)).not.toContain('planned');
+  });
+  it('早く注ぐと、進んだ線も、いまの線と点も、数字に重なる', () => {
+    const early = [pour(0, 10, 50), pour(15, 25, 100), pour(30, 40, 150), pour(45, 55, 200), pour(60, null, null)];
+    expect(overlaps(five, early, place(five, early), 70)).toContain('poured');
+    const seen = Array.from({ length: 60 }, (_, elapsed) => overlaps(five, [pour(0, 5, 50), pour(5, null, null)], PLACE, elapsed + 5)).flat();
+    expect(seen).toEqual(expect.arrayContaining(['current', 'dot']));
   });
 });
 
