@@ -1072,43 +1072,6 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
-    func testClearAllData() throws {
-        try launch(Sample.full + Sample.running)
-        settled(button("終了して保存"))
-        openTab("記録")
-        settled(button("記録を追加"))
-        let count = records.count
-        openMenu()
-        let clear = button("すべてのデータを消去")
-        reveal(clear)
-        tap(clear)
-        tap("キャンセル")
-        settled(clear)
-        openTab("記録")
-        settled(button("記録を追加"))
-        XCTAssertEqual(records.count, count)
-        openTab("メニュー")
-        reveal(clear)
-        tap(clear)
-        tap("消去する")
-        waitUntil("ゲストがいない") { button("使い方").exists && !clear.exists && !button("はるか").exists }
-        for relaunched in [false, true] {
-            if relaunched {
-                app.terminate()
-                app.launch()
-                settled(button("開始"))
-            }
-            openTab("記録")
-            waitUntil("記録がない") { button("記録を追加").exists && records.count == 0 }
-            openTab("豆")
-            settled(button("豆を追加"))
-            XCTAssertFalse(element(containing: "珈琲店").exists)
-            openTab("タイマー")
-            settled(button("開始"))
-            waitForTip("number")
-        }
-    }
-
     /// 記録の画面で、総抽出時間・条件・投目の時刻と累計湯量をダイヤルで書き換えて確定すると、開き直したときにその値が出る。
     func testEditBrewInRecord() throws {
         try launch(Sample.full)
@@ -1665,7 +1628,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(account.maxY < guide.minY && guide.midY < policy.midY && policy.midY < version.midY, "ログイン、使い方、プライバシーポリシー、版の番号の順に並ぶ")
         assertSameFrame(contact, guide.offsetBy(dx: guide.width, dy: 0), "お問い合わせは、使い方の右")
         assertSameFrame(licenses, policy.offsetBy(dx: policy.width, dy: 0), "ライセンスは、プライバシーポリシーの右")
-        XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists || button("すべてのデータを消去").exists)
+        XCTAssertFalse(element("これまでの味わい").exists || element("ゲスト").exists)
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         for page in ["お問い合わせ", "プライバシーポリシー"] {
             tap(page)
@@ -1873,7 +1836,7 @@ final class BrewiaUITests: AppTestCase {
         ])
     }
 
-    /// ログインすると端末の記録が送られ、すべてのデータを消去しても、ログインし直すと戻る。ログインするまでは通信しない。
+    /// ログインすると端末の記録が送られ、ログアウトして端末の記録がなくなっても、ログインし直すと戻る。ログインするまでは通信しない。
     func testLogin() throws {
         try launch(Sample.full)
         openMenu()
@@ -1885,15 +1848,15 @@ final class BrewiaUITests: AppTestCase {
         let stored = ["people": 4, "beans": 5, "brews": 8, "tastes": 10]
         XCTAssertEqual(server.stored, stored)
         openAccount(showing: "ログアウト")
-        let clear = button("すべてのデータを消去")
-        reveal(clear)
-        tap(clear)
-        XCTAssertTrue(element(containing: "サーバーの記録は残り、ログインすると戻ります。").exists)
-        tap("消去する")
-        waitUntil("ログアウトの状態になる") { value(account) == signedOut && !clear.exists && !button("はるか").exists }
-        XCTAssertFalse(button("ログアウト").exists || button("Google で続ける").exists, "開いた所は閉じる")
+        tap("ログアウト")
+        waitUntil("ログアウトの状態になる") { value(account) == signedOut }
+        waitForClose("ログアウト")
         waitUntil("サーバーでも鍵が無効になる") { server.logins == 0 }
         XCTAssertEqual(server.stored, stored)
+        // アプリを入れ直した端末には、記録がない
+        try launch(Sample.empty)
+        openMenu()
+        XCTAssertFalse(button("はるか").exists)
         logIn()
         settled(button("はるか"))
         XCTAssertEqual(server.stored, stored)
@@ -2337,12 +2300,6 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("プリセット")), "アイス、コロンビア")
         XCTAssertEqual(value(element("2 投目の予定")), "0:40 から 0:55、累計 125 g")
         XCTAssertEqual(value(button("湯温")), "92 度", "用意の条件は変わらない")
-        openMenu()
-        reveal(button("すべてのデータを消去"))
-        tap("すべてのデータを消去")
-        settled(element(containing: "プリセット 1 件"))
-        tap("キャンセル")
-        openTab("タイマー")
         tap(button("プリセット"))
         tap("アイスを編集")
         tap("アイスを削除")
@@ -2918,8 +2875,6 @@ final class BrewiaUITests: AppTestCase {
             tap(button("はるか"))
             capture("person", showing: button("はるかを削除"))
             tap("戻る")
-            reveal(button("すべてのデータを消去"))
-            capture("menu-end", showing: button("すべてのデータを消去"))
             openTab("記録")
             captureDetail("record", delete: "この抽出の記録を削除", last: button("2 投目の累計湯量"))
             reveal(button("飲んだ人を追加"))

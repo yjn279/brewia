@@ -76,15 +76,6 @@ describe('もう出さない吹き出し', () => {
     expect(leftOf(tips)).toEqual(some);
     expect(stored('doneTips')).toEqual([]);
   });
-  it('すべてのデータを消すと、次の読み込みで決め直す', async () => {
-    const tips = launch();
-    await tips.loadTips(some);
-    await tips.forgetTips();
-    expect(leftOf(tips)).toEqual([]);
-    expect(mockItems.size).toBe(0);
-    await tips.loadTips([]);
-    expect(leftOf(tips)).toEqual(some);
-  });
   it('印を読めなければ決めずに、次に読めたときに決める', async () => {
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
     const tips = launch();
@@ -95,13 +86,6 @@ describe('もう出さない吹き出し', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
     await tips.loadTips([]);
-    expect(leftOf(tips)).toEqual(some);
-  });
-  it('印を消せなければ、その失敗を伝え、いまの印を変えない', async () => {
-    const tips = launch();
-    await tips.loadTips([]);
-    mockStorage.removeItemAsync.mockRejectedValueOnce(new Error('消せません'));
-    await expect(tips.forgetTips()).rejects.toThrow('消せません');
     expect(leftOf(tips)).toEqual(some);
   });
 });

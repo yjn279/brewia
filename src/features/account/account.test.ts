@@ -418,17 +418,6 @@ describe('ログアウトとアカウントの削除', () => {
     expect(signedIn()).toBe(false);
   });
 
-  it('すべてのデータを消去してログアウトしても、サーバーの記録は残り、ログインし直すと戻る', async () => {
-    await app.db.createBean(bean('ケニア'));
-    await app.account.signIn('google');
-    await app.db.clearAll();
-    await app.account.signOut();
-    await settle();
-    expect(server.keys.size).toBe(0);
-    expect(await beans()).toEqual([]);
-    await app.account.signIn('google');
-    expect(await beans()).toEqual(['ケニア']);
-  });
 });
 
 describe('Apple のログイン', () => {
@@ -617,17 +606,14 @@ describe('紐付け', () => {
     expect(server.keys.size).toBe(1);
   });
 
-  it.each<[string, () => Promise<void>]>([
-    ['すべてのデータを消去', async () => { await app.db.clearAll(); }],
-    ['ログアウト', () => app.account.signOut()],
-  ])('いまのアカウントへ送り終える前に%sをすると、まとめずに終わり、相手のアカウントの記録は残る', async (_, leave) => {
+  it('いまのアカウントへ送り終える前にログアウトをすると、まとめずに終わり、相手のアカウントの記録は残る', async () => {
     server.addBean('ブラジル', 'apple');
     await app.account.signIn('google');
     const { handle } = server;
     let syncs = 0;
     server.handle = async (url, init) => {
       // 3 回目は、相手のアカウントの記録を取り込んだあとの、いまのアカウントとの同期
-      if (url.endsWith('api/sync') && (syncs += 1) === 3) await leave();
+      if (url.endsWith('api/sync') && (syncs += 1) === 3) await app.account.signOut();
       return handle(url, init);
     };
     await expect(app.account.link('apple')).rejects.toThrow();

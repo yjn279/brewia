@@ -13,13 +13,13 @@ import { deletionText, linkedText, PROVIDER_NAMES, PROVIDERS, syncNote } from '.
 const CHECK_CONNECTION = '通信の状態を確かめて、もう一度押してください。';
 
 // メニューの、自分の名前の欄（children）とログインの欄の組。ログインの欄を押すと、すぐ下に、ログインしていなければログインのボタン、ログイン中はアカウントの操作が開き、もう一度押すと閉じる。
-export function AccountPart({ disabled, children }: { disabled: boolean; children: ReactNode }) {
+export function AccountPart({ children }: { children: ReactNode }) {
   const current = useAccount();
   const [open, setOpen] = useState(false);
   // 処理中は、始めたときのアカウントを持ち、終えるまで、欄も開いた所も替えない。
   const [kept, setKept] = useState<{ account: SyncStatus | null } | null>(null);
   const account = kept ? kept.account : current;
-  const busy = disabled || kept !== null;
+  const busy = kept !== null;
 
   // work が false を返したら、利用者がやめたか、結果を知らせてあるので、ここでは知らせない。stays は、終えても開いたままにする操作。
   async function run(work: () => Promise<boolean | void>, done: string, failure: [title: string, message: string], stays = false) {
@@ -42,7 +42,7 @@ export function AccountPart({ disabled, children }: { disabled: boolean; childre
       <CellGroup>
         {children}
         <View>
-          <AccountCell account={account} open={open} disabled={disabled} working={kept !== null} onPress={() => { Keyboard.dismiss(); setOpen(!open); }} />
+          <AccountCell account={account} open={open} working={busy} onPress={() => { Keyboard.dismiss(); setOpen(!open); }} />
           <Fold style={{ overflow: 'hidden' }}>{open && account && <AccountActions account={account} busy={busy} run={run} />}</Fold>
         </View>
       </CellGroup>
@@ -77,7 +77,7 @@ function Tile({ label, value, hint, busy, onPress, style, children }: {
 
 // 「ログイン」の欄。紐付いている相手と、最後の同期か送れていない件数を出し、右端の山形で、すぐ下が開いているかを示す。ログインしていなければ、ログインすると何ができるかを出す。
 // 処理（working）が長引いたら、山形の場所に回る印を出す。
-function AccountCell({ account, open, disabled, working, onPress }: { account: SyncStatus | null; open: boolean; disabled: boolean; working: boolean; onPress: () => void }) {
+function AccountCell({ account, open, working, onPress }: { account: SyncStatus | null; open: boolean; working: boolean; onPress: () => void }) {
   const { layout, maxFontScale, size, space } = useTheme();
   // 文字と印の拡大は、下に開く行と同じ倍率で止める。
   const maxScale = maxFontScale.button;
@@ -88,7 +88,7 @@ function AccountCell({ account, open, disabled, working, onPress }: { account: S
   const mark = <Icon name={open ? 'collapse' : 'expand'} size="mark" scale={useTextScale('body', maxScale)} />;
   return (
     <Tile label="ログイン" value={[!account && 'ログインしていません', text, note, open && '開いています'].filter(Boolean).join('、')}
-      hint={open ? undefined : account ? 'アカウントの操作を開きます' : 'ログインのボタンを開きます'} busy={disabled || working} onPress={onPress}
+      hint={open ? undefined : account ? 'アカウントの操作を開きます' : 'ログインのボタンを開きます'} busy={working} onPress={onPress}
       style={{ gap: space.md, minHeight: size.field, paddingVertical: size.fieldInset }}>
       <View style={{ flex: 1, gap: space.hair }}>
         <FieldName label="ログイン" />
