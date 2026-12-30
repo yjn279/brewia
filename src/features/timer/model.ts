@@ -12,7 +12,7 @@ import { BASICS, type TipId } from '@/components/tips';
 // 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
 type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
 export type TimerSnapshot = TimerData & { people: Person[]; session: TimerSession | null };
-// origin は、プリセットを選んだ直後の条件で、提案の出発点。なければ、前回の抽出の条件を出発点にする。
+// origin は、プリセットを選んだ直後の条件。提案の出発点は、あればこの条件とプリセットの予定、なければ前回の抽出の実績。
 // 提案は用意の時に計算し、数字を手で変えても選び直さない。前回の自分の味わいがないか、反映して済んでいれば null。
 export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
@@ -53,12 +53,11 @@ const sourceOf = (brews: Brew[], beanId: number | null) => [(latestBrew(brewsOfB
 
 // 条件と、提案の出発点を決めた用意。
 function readyWith({ beans, brews, presets }: TimerData, bean: Bean | null, conditions: BrewConditions, origin?: BrewConditions): ReadyState {
-  const beanId = beanIdOf(bean);
-  const suggestion = suggestNext(brews, beanId, origin ?? defaultConditions(brews, beanId), selectedPreset(presets));
+  const suggestion = suggestNext(brews, beanIdOf(bean), selectedPreset(presets), origin);
   return { status: 'ready', beans, brews, presets, bean, conditions, origin, suggestion };
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と出発点は変わらない。
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。
 // 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
 export function prepareTimer(data: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const { brews, presets } = data;
@@ -159,16 +158,14 @@ export function timerSuggestion(state: ReadyState) {
   const { basis, move, pour } = suggestion;
   const deltas: Partial<Record<ConditionField, Delta>> = {};
   let { conditions } = state;
-  let { text } = suggestion;
+  let { text = '' } = suggestion;
   if (move) {
     const { field, delta } = move;
     const current = conditions[field];
     const target = suggestion.conditions[field];
     if (target === null) {
       deltas[field] = { direction: delta > 0 ? 'up' : 'down', amount: Math.abs(delta), look: 'manual' };
-    } else if (current === null || current === target) {
-      text = '';
-    } else {
+    } else if (current !== null && current !== target) {
       const pending: Delta = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
       const { name, unit } = conditionFields.find((condition) => condition.field === field)!;
       deltas[field] = pending;

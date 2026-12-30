@@ -3043,8 +3043,8 @@ final class BrewiaUITests: AppTestCase {
             capture("first-used", showing: button("湯温"))
             try launch(Sample.full)
             capture("conditions", showing: button("提案を反映"))
-            // 注ぎ終わりが 6:00 なら、それより遅らせず、投の湯を移す。
-            try prepare(strength: -1, bias: -1, "UPDATE brews SET pours = replace(pours, '180,\"end\":200', '340,\"end\":360') WHERE id = 1;")
+            // 二人とも濃くて酸っぱく、最後の 20 g だけを 6:00 まで待って注いでいれば、投の湯を移す。
+            try prepare(strength: 1, bias: -1, #"UPDATE tastes SET bias = -1 WHERE brew_id = 1; UPDATE brews SET pours = '[{"start":0,"end":30,"water":60},{"start":60,"end":90,"water":230},{"start":330,"end":360,"water":250}]' WHERE id = 1;"#)
             capture("share", showing: button("提案を反映"))
             try prepare(strength: 0, bias: 1)
             capture("pours", showing: button("提案を反映"))

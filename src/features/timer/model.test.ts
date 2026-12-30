@@ -115,7 +115,7 @@ describe('タイマー画面の状態', () => {
     const state = prepareTimer({ beans, brews: history, presets: [] }, beans[0]);
     expect(timerSuggestion(state)).toBeNull();
     const tasted = prepareTimer({ ...state, brews: [brew(1, 1, { tastes: own(1, -1) })] }, beans[0], state);
-    expect(timerSuggestion(tasted)).toMatchObject({ text: '湯量を 30 g 増やします', basis: '前回は濃くて酸っぱかった', applicable: true });
+    expect(timerSuggestion(tasted)).toMatchObject({ spoken: '湯量を 280 g に上げる、前回は濃くて酸っぱかった', applicable: true });
     const applied = applySuggestion(tasted);
     expect(applied.conditions.waterWeight).toBe(280);
     expect(applySuggestion(applied)).toBe(applied);
@@ -216,7 +216,7 @@ describe('プリセット', () => {
     expect(firstCup(ready({ brews: [], presets: [selected] }))).toBeNull();
     // 選んでいなければ注ぎ方の変更を提案する抽出でも、注ぎ方は変えない。
     const sour = [{ ...latest, tastes: own(0, -1) }];
-    expect(timerSuggestion(ready({ presets: [], brews: sour }))?.planText).toBe('2 投目を 0:50 に遅らせます');
+    expect(timerSuggestion(ready({ presets: [], brews: sour }))?.planText).toBe('注ぎ終わりを 1:55 に遅らせます');
     expect(timerSuggestion(ready({ presets: [selected], brews: sour }))?.planText).toBe('');
     const state = ready({ presets: [selected], brews: [latest] });
     expect(timerSuggestion(state)).toMatchObject({ planText: '', plan: undefined, spoken: '湯量を 270 g に上げる、前回は濃かった' });
@@ -244,7 +244,7 @@ describe('プリセット', () => {
     const first = choose(state, 1);
     expect(picked(first)).toEqual([1]);
     expect(first.conditions).toEqual({ beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85 });
-    expect(timerSuggestion(first)?.spoken).toBe('挽き目を 12 クリック に下げる、前回は濃くて酸っぱかった');
+    expect(timerSuggestion(first)?.spoken).toBe('挽き目を 11 クリック に下げる、前回は濃くて酸っぱかった');
     const second = choose(first, 2);
     expect(picked(second)).toEqual([2]);
     expect(second.conditions).toEqual({ beanWeight: 20, waterWeight: 180, grind: 30, waterTemp: 85 });
@@ -305,6 +305,17 @@ describe('プリセット', () => {
     expect(timerSuggestion(next)).not.toBeNull();
     expect(plannedPours(next).map(({ water }) => water)).toEqual([70, 180, 300]);
     expect(chooseBean(next, beans[1], beans)).toMatchObject({ conditions: { beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85 } });
+  });
+  it('選んだまま予定より遅れて淹れても、ちょうどよければ次の一杯も同じ条件を続ける', () => {
+    const chosen = choose(ready(), 1);
+    // 予定は 0:15、0:45、1:00、1:30、1:45。どの投も 10 秒遅れて押す。
+    const session = [25_000, 55_000, 70_000, 100_000].reduce(advanceSession, startSession(chosen, 0));
+    const brewed = { ...brew(2, 1), ...completedBrew(session, 115_000), startedAt: 5000, tastes: own(0, 0) };
+    const next = restoreTimer({ beans, brews: [brewed, ...brews], presets: chosen.presets, people, session: null });
+    if (next.status !== 'ready') throw new Error('準備の状態になりません');
+    expect(next.conditions).toEqual(chosen.conditions);
+    expect(timerSuggestion(next)).toMatchObject({ spoken: 'この条件を続けます、前回はちょうどよかった', applicable: false });
+    expect(plannedPours(next)).toEqual(pours);
   });
   it('予定は湯量に合わせて変わり、戻すと元の値になる。条件を変えても、プリセットは変わらない', () => {
     const chosen = choose(ready(), 1);
@@ -371,10 +382,12 @@ describe('提案の見せ方と反映', () => {
     return { deltas: suggestion?.deltas ?? {}, spoken: suggestion?.spoken ?? '' };
   };
 
+  /** 豆量だけを入れて、同じ味わいが 2 杯続いた用意。 */
+  const beansOnly = (strength: number, bias: number) => read([2, 1].map((id) => brew(id, 1, { tastes: own(strength, bias), waterWeight: null })));
   it('豆量も、反映したあとの値と両軸の根拠を示す', () => {
-    expect(shown(ready(own(1, -1), { waterWeight: null, grind: null, waterTemp: null }))).toEqual({
-      deltas: { beanWeight: { direction: 'down', amount: 14, look: 'pending' } },
-      spoken: '豆量を 14 g に下げる、前回は濃くて酸っぱかった',
+    expect(shown(beansOnly(1, -1))).toEqual({
+      deltas: { beanWeight: { direction: 'down', amount: 14.5, look: 'pending' } },
+      spoken: '豆量を 14.5 g に下げる、前回は濃くて酸っぱかった',
     });
   });
   it('動きと読み上げは、いまの値から反映したあとの値へ向き、同じ値と未入力の項目には出さない', () => {
@@ -442,23 +455,23 @@ describe('提案の見せ方と反映', () => {
     expect(next([second])).toBe('注ぎ終わりを 3 分 20 秒 に遅らせます、前回は薄くて酸っぱかった');
   });
   it('豆量の提案は、手で変えた湯量が豆量以下なら出さない', () => {
-    const state = ready(own(-1, 0), { waterWeight: null, grind: null, waterTemp: null });
+    const state = beansOnly(-1, 1);
     expect(applySuggestion(state).conditions.beanWeight).toBe(15.5);
     const invalid = editConditions(state, { waterWeight: 15 });
     expect(applySuggestion(invalid)).toBe(invalid);
   });
   it('注ぎ方の提案は、手で変えた湯量に予告も予定も合わせる', () => {
-    const late = [{ start: 0, end: 30, water: 60 }, { start: 60, end: 90, water: 160 }, { start: 330, end: 360, water: 300 }];
-    const state = ready(own(0, -1), { beanWeight: null, waterWeight: 300, grind: null, waterTemp: null, pours: late });
-    expect(timerSuggestion(state)?.planText).toBe('2 投目を 95 g に減らし、3 投目を増やします');
+    const late = [{ start: 0, end: 30, water: 60 }, { start: 60, end: 90, water: 280 }, { start: 330, end: 360, water: 300 }];
+    const state = ready(own(1, -1), { beanWeight: null, waterWeight: 300, grind: null, waterTemp: null, pours: late });
+    expect(timerSuggestion(state)?.planText).toBe('2 投目を 215 g に減らし、3 投目を増やします');
     const missing = editConditions(state, { waterWeight: null });
     expect(applySuggestion(missing)).toBe(missing);
     const edited = editConditions(state, { waterWeight: 192, waterTemp: 86 });
-    expect(shown(edited)).toEqual({ deltas: {}, spoken: '2 投目を 61 g に減らし、3 投目を増やします、前回は酸っぱかった' });
+    expect(shown(edited)).toEqual({ deltas: {}, spoken: '2 投目を 138 g に減らし、3 投目を増やします、前回は濃くて酸っぱかった' });
     const applied = applySuggestion(edited);
     expect(applied.conditions).toEqual({ beanWeight: null, waterWeight: 192, grind: null, waterTemp: 86 });
-    expect(plannedPours(applied).map((p) => p.water)).toEqual([38, 99, 192]);
-    expect(plannedPours(editConditions(applied, { waterWeight: 300 })).map((p) => p.water)).toEqual([60, 155, 300]);
+    expect(plannedPours(applied).map((p) => p.water)).toEqual([38, 176, 192]);
+    expect(plannedPours(editConditions(applied, { waterWeight: 300 })).map((p) => p.water)).toEqual([60, 275, 300]);
     expect(plannedPours(editConditions(applied, { waterWeight: null }))).toEqual([]);
   });
   it('総湯量だけの変更に、時間や配分を変える予告を付けない', () => {

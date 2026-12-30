@@ -112,7 +112,7 @@ export type TimerSession = BrewConditions & {
   pours: Pour[]
   /** 開始したときに選んでいたプリセットの名前と生産国と、そのときの湯量に合わせた投目の予定。選んでいなければ null */
   preset: Pick<PresetInput, 'name' | 'country' | 'pours'> | null
-  /** 開始する前にプリセットを選んだ直後の条件で、計測をやめたあとの提案の出発点。なければ、前回の抽出の条件を出発点にする。 */
+  /** 開始する前に、プリセットを選んだ直後の条件。計測をやめたあとの提案は、あればこの条件とプリセットの予定から、なければ前回の抽出の実績から始める。 */
   origin?: BrewConditions
   /** この一杯にだけ反映した投目の予定。計測した pours と、選んでいるプリセットとは分ける。 */
   suggestedPours?: Pour[]

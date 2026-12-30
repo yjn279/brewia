@@ -15,7 +15,7 @@ import type { KnownPour } from './plan';
  *
  * B、c、d_p を 1 つのベクトル θ = (B, c, d_1, d_2, …) にまとめると y = h·θ + ε（h は row）になる。
  * どれも正規分布とみなし、評価 1 件ごとにベイズ更新する。学ぶ抽出 1 杯ごとに、項目の残す割合 k_i で初めの状態へ戻す。
- *   平均 ← 初めの平均 + k_i (平均 − 初めの平均)、共分散 C_ij ← k_i k_j C_ij（対角は + (1 − k_i²) × 初めの分散）
+ *   平均 ← 初めの平均 + k_i (平均 − 初めの平均)、共分散 P_ij ← k_i k_j P_ij（対角は + (1 − k_i²) × 初めの分散）
  */
 
 /** 淹れ方。pours は、注ぎ方が分からなければ null。 */
@@ -24,13 +24,17 @@ export type Sample = Recipe & { tastes: readonly PersonTaste[] }
 
 /**
  * θ の項目ごとの、初めの平均（濃さ strength、酸味から苦味 bias）、初めの分散 variance、一杯ごとに残す割合 keep（残りは初めの状態へ戻る）。
- * B の初めの平均は実測値ではなく、少ない記録から極端な推定をしないための一般的な知識の値。
+ * B の初めの平均は実測値ではなく、少ない記録から極端な推定をしないための仮の値。
  * 淹れ方と味の関係は変わらないので B はすべて残す。評価は相対的で、好みも豆も少しずつ変わるので、c と d_p は少しずつ戻す。
  */
 const effect = (strength: number, bias: number, variance: number) => ({ strength, bias, variance, keep: 1 });
 const effects = [ // 並びは x と同じ
-  effect(0.15, 0.35, 1 / 20), effect(0.15, 0.15, 1 / 20), effect(0.2, -0.05, 1 / 20),
-  effect(0.1, 0.15, 1 / 200), effect(-0.1, -0.1, 1 / 50), effect(-0.3, 0.2, 1 / 50),
+  effect(0.15, 0.35, 1 / 20), // 挽き目
+  effect(0.15, 0.15, 1 / 20), // 湯温
+  effect(0.16, -0.04, 1 / 20), // 豆量
+  effect(0.1, 0.15, 1 / 200), // 注湯時間
+  effect(-0.1, -0.1, 1 / 50), // 前半の湯
+  effect(-0.3, 0.2, 1 / 50), // 後半の湯
 ];
 const offset = { strength: 0, bias: 0, variance: 1 / 2, keep: 0.97 }; // c と d_p
 
