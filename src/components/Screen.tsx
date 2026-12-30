@@ -190,11 +190,13 @@ export function Screen({ children, header, footer, footerIdle = false, focus }: 
     align();
   });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
+  // いまの送りの量は、範囲と同じときの本文の位置から求める。offset は、ダイヤルが閉じて枠が広がったときなどに、iOS が本文を戻した知らせが届くまで古い。
   // シートの中では位置がシートの上端からの値になる。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
   const show = useCallback(() => {
     const range = target.current;
     if (!range) return;
     root.current?.measureInWindow((_rootX, rootY, _rootWidth, rootHeight) => {
+      inner.current?.measureInWindow((_innerX, innerY) => { offset.current = rootY - innerY; });
       range.measureInWindow((_x, y, _width, height) => {
         const visibleBottom = Math.min(rootY + sizes.current.viewport, rootY + rootHeight - keyboardHeightNow.current);
         const hidden = y + height + theme.space.sm - visibleBottom;

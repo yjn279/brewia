@@ -1687,7 +1687,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 豆量と湯量は、選んでいる面をもう一度押すと数字のキーボードで直接打てる。キーボードを閉じると、打った値が確定してダイヤルに戻る。
-    /// 範囲の外の値は確定せず元の値のままで、端数の値は別の数字を動かしても、保存して開き直しても丸まらず、ダイヤルを動かすとその向きの隣の目盛りへ動く。
+    /// 打っている間は、面の全体がキーボードの上に見える。範囲の外の値は確定せず元の値のままで、端数の値は別の数字を動かしても、保存して開き直しても丸まらず、ダイヤルを動かすとその向きの隣の目盛りへ動く。
     func testTypeNumbers() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
@@ -1697,6 +1697,9 @@ final class BrewiaUITests: AppTestCase {
             waitForKeyboard(true, file: file, line: line)
             waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
             field(label).typeText(text)
+            // 打っている間は面の枠を読めないので、同じ高さで隣に並ぶ湯温の面で比べる。数字のキーボードの見える上端は、XCUITest の返す枠より高く、いちばん上のキーの 24 pt 上。
+            settled(field(label), file: file, line: line)
+            XCTAssertLessThanOrEqual(button("湯温").frame.maxY, app.keyboards.keys.firstMatch.frame.minY - 24, "打っている「\(label)」の面の全体が、キーボードの上に見える", file: file, line: line)
             closeKeyboard(besides: label, file: file, line: line)
             waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
         }
