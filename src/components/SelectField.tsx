@@ -52,18 +52,18 @@ function Choice({ label, spoken, hint = '選択肢を開きます', disabled = f
 }
 
 // 使う豆の行の、左右それぞれの押せる範囲。まとまりの面の中に置く。start と end は左右の内側の余白。
-export function RowChoice({ start, end, ...props }: ChoiceProps & { start: number; end: number }) {
-  const { beanRow, size } = useTheme();
+export function ChooserSide({ start, end, ...props }: ChoiceProps & { start: number; end: number }) {
+  const { chooserRow, size } = useTheme();
   return (
     <Choice {...props} contentStyle={{
       flexGrow: 1, flexDirection: 'row', alignItems: 'center',
-      minHeight: beanRow.height, paddingVertical: size.fieldInset, paddingLeft: start, paddingRight: end,
+      minHeight: chooserRow.height, paddingVertical: size.fieldInset, paddingLeft: start, paddingRight: end,
     }} />
   );
 }
 
 // 使う豆の行の、文字に添える印。読むだけになると、場所を残して薄れて消える。
-export function RowMark({ name, tone, shown, style }: { name: IconName; tone?: TextTone; shown: boolean; style?: StyleProp<ViewStyle> }) {
+export function ChooserMark({ name, tone, shown, style }: { name: IconName; tone?: TextTone; shown: boolean; style?: StyleProp<ViewStyle> }) {
   const { size } = useTheme();
   const scale = useTextScale('body');
   return (

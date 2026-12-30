@@ -107,7 +107,7 @@ const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
 // clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
 // 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
-// flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
+// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -3 },
   figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
@@ -119,7 +119,7 @@ const typography = {
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   field: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  flag: { fontSize: 28, lineHeight: 36 },
+  flag: { fontSize: 22, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
@@ -175,13 +175,10 @@ export type IconName = keyof typeof icons;
 const shared = {
   space,
   icons,
-  // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。wide と narrow（layout.narrowWidth 未満の幅）は左右の余白で、
+  // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。
   // nameFit は、行に入らない豆の名前を省く前に縮める下限の倍率。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
-  beanRow: {
-    height: 56, rule: 24, nameFit: 0.85,
-    wide: { edge: 18, name: 12, mark: 10, before: 12, after: 14 },
-    narrow: { edge: 16, name: 10, mark: 8, before: 10, after: 10 },
-  },
+  // 左右の余白は、標準の文字で、幅 390 の画面でも豆の名前が省かれずに収まる大きさ。
+  chooserRow: { height: 56, rule: 24, nameFit: 0.85, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -227,7 +224,7 @@ const shared = {
   size: {
     touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, clock: 140, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
-    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56, liveDot: 10,
+    flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
@@ -254,7 +251,7 @@ const shared = {
     pulseLow: 0.5,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
-  // narrowWidth 未満の画面の幅では、使う豆の行の左右の余白を詰め、しおりの印を省く。
+  // narrowWidth 未満の画面の幅では、使う豆の行のしおりの印を省く。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
   layout: { stackFontScale: 1.4, nameFitLength: 12, narrowWidth: 390 },
 } as const;

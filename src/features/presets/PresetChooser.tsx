@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { AppText, CountryMark, Fade, Header, IconButton, OptionList, RowChoice, RowFacts, RowMark, Sheet, SheetPages } from '@/components';
+import { AppText, CountryMark, Fade, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -28,21 +28,21 @@ export function PresetChooser({ preset, locked, beside, ...choice }: ChoosePrese
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const narrow = width < theme.layout.narrowWidth;
-  const gaps = narrow ? theme.beanRow.narrow : theme.beanRow.wide;
+  const gaps = theme.chooserRow;
   return (
-    <RowChoice label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
+    <ChooserSide label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
       disabled={choice.busy} locked={locked} start={beside ? gaps.after : gaps.edge} end={gaps.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       {beside && (
         <Fade style={{ position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' }}>
-          {!locked && <View style={{ width: theme.borderWidth.regular, height: theme.beanRow.rule, backgroundColor: theme.colors.tick }} />}
+          {!locked && <View style={{ width: theme.borderWidth.regular, height: theme.chooserRow.rule, backgroundColor: theme.colors.tick }} />}
         </Fade>
       )}
-      {!(beside && narrow) && <RowMark name="preset" tone="text" shown={!locked} style={{ marginRight: theme.space.inset }} />}
+      {!(beside && narrow) && <ChooserMark name="preset" tone="text" shown={!locked} style={{ marginRight: theme.space.inset }} />}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <AppText variant="label">{preset ? poursText(preset.pours.length) : '-'}</AppText>
       </View>
-      <RowMark name="choose" shown={!locked} style={{ marginLeft: beside ? theme.space.none : 'auto', paddingLeft: theme.space.sm }} />
-    </RowChoice>
+      <ChooserMark name="choose" shown={!locked} style={{ marginLeft: beside ? theme.space.none : 'auto', paddingLeft: theme.space.xs }} />
+    </ChooserSide>
   );
 }
 

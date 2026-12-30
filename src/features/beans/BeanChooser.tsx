@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
-import { Keyboard, View, useWindowDimensions } from 'react-native';
-import { AppText, beanRow, Button, CellRow, confirmDiscard, CountryFlag, CountryMark, Fade, Header, HeaderTip, IconButton, ListFooter, OptionList, RowChoice, RowMark, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
+import { Keyboard, View } from 'react-native';
+import { AppText, beanRow, Button, CellRow, confirmDiscard, CountryFlag, CountryMark, Fade, Header, HeaderTip, IconButton, ListFooter, OptionList, ChooserSide, ChooserMark, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { finishTip } from '@/components/tips';
 import { countryOf } from '@/domain/choices';
@@ -27,15 +27,14 @@ export function BeanChooser({ previous, landing, disabled, locked = false, follo
   previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean;
 }) {
   const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const gaps = width < theme.layout.narrowWidth ? theme.beanRow.narrow : theme.beanRow.wide;
+  const gaps = theme.chooserRow;
   const { bean } = choice;
   return (
-    <RowChoice label="使う豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+    <ChooserSide label="使う豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
       start={gaps.edge} end={followed ? gaps.before : gaps.edge} sheet={(state) => <BeanSheet {...state} {...choice} />}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: gaps.name }}>
         <View><CountryMark country={bean?.country ?? null} /></View>
-        <AppText variant="label" oneLine name maxLines={2} adjustsFontSizeToFit minimumFontScale={theme.beanRow.nameFit}>{bean?.name ?? '-'}</AppText>
+        <AppText variant="label" oneLine name maxLines={2} adjustsFontSizeToFit minimumFontScale={theme.chooserRow.nameFit}>{bean?.name ?? '-'}</AppText>
       </View>
       <Fade>
         {!locked && (
@@ -49,8 +48,8 @@ export function BeanChooser({ previous, landing, disabled, locked = false, follo
           </View>
         )}
       </Fade>
-      {!followed && <RowMark name="choose" shown={!locked} style={{ marginLeft: 'auto', paddingLeft: theme.space.sm }} />}
-    </RowChoice>
+      {!followed && <ChooserMark name="choose" shown={!locked} style={{ marginLeft: 'auto', paddingLeft: theme.space.xs }} />}
+    </ChooserSide>
   );
 }
 
