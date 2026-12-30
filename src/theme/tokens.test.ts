@@ -47,8 +47,8 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.onTip, colors.tip)).toBeGreaterThanOrEqual(7);
   });
 
-  it('タブと、味わいの図の矢印と丸を、地の色から識別できる', () => {
-    expect(contrast(colors.tab, colors.background)).toBeGreaterThanOrEqual(3);
+  it('うすい豆のアイコンと、味わいの図の矢印と丸を、地の色から識別できる', () => {
+    expect(contrast(colors.faintIcon, colors.background)).toBeGreaterThanOrEqual(3);
     for (const color of [colors.tickMajor, colors.accent]) for (const ground of [colors.background, colors.surface]) expect(contrast(color, ground)).toBeGreaterThanOrEqual(3);
   });
 

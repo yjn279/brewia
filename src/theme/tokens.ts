@@ -27,8 +27,8 @@ const lightColors = {
   accentFaint: '#E3BCA4',
   disabledSurface: '#E7E2DF',
   disabledText: '#675C56',
-  // tab は選んでいないタブ。
-  tab: '#8A7F79',
+  // faintIcon は、一覧の、国旗のない行のうすい豆のアイコン。
+  faintIcon: '#8A7F79',
   // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#C9C1BC',
   tickMajor: '#857A74',
@@ -64,7 +64,7 @@ const darkColors: ThemeColors = {
   accentFaint: '#74503A',
   disabledSurface: '#2A2726',
   disabledText: '#A89F9A',
-  tab: '#857C77',
+  faintIcon: '#857C77',
   tick: '#554E4A',
   tickMajor: '#968C87',
   faint: '#4A4441',
@@ -95,13 +95,13 @@ const space = { none: 0, hair: 2, xs: 4, sm: 8, md: 12, lg: 16, edge: 20, xl: 24
 // どの面も、四隅を同じ丸みにする。surface は面、fill は面の中の行の塗りと、これまでの味わいのます、full はボタンと印。
 const radius = { surface: 20, fill: 16, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 120・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
-// clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
+// iOS の標準書体を使う。大きさは 80・32・17・13 の 4 段階。階層は大きさと余白で作り、太めは名前と操作の文字に絞る。
+// clock の行の高さは、数字が切れずに上下の中央に来る、書体の高さより大きい値にする。場所は、負の余白で上端の行と同じ 60 pt にする。
 // 数字は等幅にする。figure だけは、1 つずつ離れて並ぶので等幅にせず、左端を上の名前とそろえる。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
 // flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
-  clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -3 },
+  clock: { fontSize: 80, lineHeight: 96, marginVertical: -18, fontWeight: '300', fontVariant: ['tabular-nums'], letterSpacing: -2 },
   figure: { fontSize: 32, lineHeight: 38, fontWeight: '400', marginLeft: -1 },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
@@ -133,7 +133,6 @@ const maxFontScale: Record<TypographyName, number> = {
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
 const icons = {
-  timer: 'timer',
   records: 'cup.and.saucer',
   beans: 'coffeeBean',
   pourStart: 'play.fill',
@@ -156,7 +155,7 @@ const icons = {
   filter: 'line.3.horizontal.decrease',
   preset: 'bookmark',
   edit: 'pencil',
-  menu: 'person',
+  myPage: 'person',
   photo: 'camera',
   apple: 'apple.logo',
 } as const;
@@ -202,16 +201,16 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件とメニューとゲストの名前・文字と選択の欄・時計の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の行の丸いボタンに数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // button は主ボタン、touch は押せる大きさの下限で、上端の行・タイマーの豆とプリセット・投目の行・提案を反映するボタン・人の名前の高さも同じ。
+  // condition・field・clock は、条件とマイページとゲストの名前・文字と選択の欄・総抽出時間の面の高さ。conditionClear は、条件を未入力に戻す印の押せる高さで、面の真ん中を、もう一度押して数字を打つために残す長さ。clockInset は、総抽出時間の数字の左右に空ける幅で、未入力に戻す印に数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、apply は注ぎ方の文の右に並ぶ「反映」の幅、choiceName は名前と値を 1 行に並べる面の名前の列の幅（いちばん長い「プリセット」が入る長さ）、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 80, field: 64, fieldInset: 10, clock: 140, clockInset: 48, row: 66,
-    pourNumber: 42, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
-    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    touch: 44, button: 56, condition: 80, conditionClear: 36, field: 64, fieldInset: 10, clock: 72, clockInset: 48, row: 66,
+    pourNumber: 42, pourInset: 14, finish: 116, apply: 64, choiceName: 61, leading: 44, date: 76, fact: 46,
+    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56, liveDot: 10,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
@@ -243,7 +242,7 @@ const shared = {
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; scheme: 'light' | 'dark' };
-export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'tab' | 'tickMajor' | 'onTip' | 'onGoogle';
+export type TextTone = 'text' | 'textMuted' | 'accent' | 'onAccent' | 'onPrimary' | 'selectedMuted' | 'danger' | 'onDanger' | 'disabledText' | 'faintIcon' | 'tickMajor' | 'onTip' | 'onGoogle';
 
 export const themes: Record<'light' | 'dark', Theme> = {
   light: { ...shared, colors: lightColors, scheme: 'light' },

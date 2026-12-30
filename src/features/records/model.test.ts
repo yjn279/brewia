@@ -262,6 +262,13 @@ describe('ほかの画面で確定した内容の反映', () => {
       pours: [{ start: 0, end: 25, water: 50 }, { start: 40, end: 45, water: 250 }],
     });
   });
+  it('保存済みの豆が消えて豆なしになると、選び直していなければ豆なしになり、書き換えには数えない。選び直した豆は残る', () => {
+    const beanless = { ...brew, beanId: null };
+    const dropped = withSaved(recordDraft(brew), brew, beanless);
+    expect(dropped.beanId).toBeNull();
+    expect(checkRecord(beanless, dropped).changed).toBe(false);
+    expect(withSaved({ ...recordDraft(brew), beanId: 99 }, brew, beanless).beanId).toBe(99);
+  });
   it('投目の数が合わなければ例外', () => {
     expect(() => withSaved(recordDraft(brew), brew, { ...brew, pours: [brew.pours[0]] })).toThrow('投目の数');
   });
