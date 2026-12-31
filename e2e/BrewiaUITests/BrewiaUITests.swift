@@ -16,6 +16,9 @@ final class BrewiaUITests: AppTestCase {
         settledRecord(file: file, line: line)
     }
 
+    /// 記録の一覧の先頭の行が、suffix で終わる。一覧は読み直すまで前の内容を出しているので、書き換えのあとは、これで待ってから押す。
+    func firstRecordEnds(_ suffix: String) -> Bool { records.firstMatch.exists && records.firstMatch.label.hasSuffix(suffix) }
+
     /// 記録の画面が開いて止まるのを待つ。書き換えるまで「確定」はない。
     func settledRecord(file: StaticString = #filePath, line: UInt = #line) {
         settled(button("この抽出の記録を削除"), file: file, line: line)
@@ -296,9 +299,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(next.minY - settled(element("使う豆")).minY, 236, accuracy: 1, "使う豆の行は、条件の面の上")
         XCTAssertEqual(settled(element(containing: "経過時間")).midY, running.midY, accuracy: 1, "文がない用意の時計は、計測中と同じ位置")
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 1)
-        XCTAssertTrue(records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい"), records.firstMatch.label)
+        waitUntil("豆なしの記録が、味わい「ちょうどいい」で 1 件だけ並ぶ") { records.count == 1 && records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい") }
     }
 
     /// 投目が増えても、円の時計は同じ位置で、送らずに見える。
@@ -349,8 +350,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(element("前回の味わい")), "未記録")
         XCTAssertTrue(element("前回の味わいを入力すると、次の一杯を提案します").exists)
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
+        waitUntil("終了した抽出が、味わい未記録で先頭に並ぶ") { firstRecordEnds("味わい、未記録") }
         tap(records.firstMatch)
         tap(button("どちらもちょうどいい"))
         tap("確定")
@@ -388,8 +388,7 @@ final class BrewiaUITests: AppTestCase {
                 XCTAssertTrue(value(element("次の一杯")).contains("前回は濃かった"), value(element("次の一杯")))
             }
             openRecords()
-            settled(records.firstMatch)
-            XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
+            waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
             XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
         }
     }
@@ -404,7 +403,7 @@ final class BrewiaUITests: AppTestCase {
         tap(x: 6, y: settled(button("酸味")).midY)
         waitForKeyboard(false)
         openRecordsByLink()
-        settled(records.firstMatch)
+        waitUntil("終了した抽出が、味わい未記録で先頭に並ぶ") { firstRecordEnds("味わい、未記録") }
         tap(records.firstMatch)
         tap(button("濃い"))
         tap("確定")
@@ -431,7 +430,7 @@ final class BrewiaUITests: AppTestCase {
         tap(element(containing: "サンタ・ロサ"))
         waitUntil("選び直した豆が出る") { button("確定").isHittable && value(element("使う豆")).hasPrefix("サンタ・ロサ") }
         openRecordsByLink()
-        settled(records.firstMatch)
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
         XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1"), "確定するまで保存されない")
         tap(records.firstMatch)
         turn("湯温", by: -3)
@@ -440,7 +439,7 @@ final class BrewiaUITests: AppTestCase {
         openTimer()
         settled(button("確定"))
         XCTAssertTrue(value(element("使う豆")).hasPrefix("サンタ・ロサ"))
-        XCTAssertEqual(value(button("湯温")), "89 度")
+        waitUntil("記録の画面で書き換えた湯温が出る") { value(button("湯温")) == "89 度" }
         tap("確定")
         settled(button("抽出に戻る"))
         tap(button("濃い"))
@@ -457,9 +456,8 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("次の一杯が、登録した豆から始まる") { value(element("使う豆")) == "登録した豆" && value(element("前回の味わい")) == "濃い" }
         XCTAssertEqual(value(button("湯温")), "89 度")
         openRecords()
-        settled(records.firstMatch)
+        waitUntil("登録した豆と味わいが一覧に出る") { firstRecordEnds("味わい、濃い") && records.firstMatch.label.contains("登録した豆") }
         XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
-        XCTAssertTrue(records.firstMatch.label.contains("登録した豆") && records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
     }
 
     /// 味わいを書いている抽出を記録の画面で削除すると、タイマーは次の一杯の用意に戻っている。
@@ -469,7 +467,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("抽出に戻る"))
         openRecordsByLink()
-        settled(records.firstMatch)
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
         tap(records.firstMatch)
         tap("この抽出の記録を削除")
         tap("削除する")
@@ -508,7 +506,10 @@ final class BrewiaUITests: AppTestCase {
         settled(button("抽出に戻る"))
         tap("確定")
         settled(button("開始"))
-        openRecord("イルガチェフェ")
+        openRecords()
+        waitUntil("終了した抽出が、味わい未記録で先頭に並ぶ") { firstRecordEnds("味わい、未記録") }
+        tap(records.firstMatch)
+        settledRecord()
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
     }
 
@@ -557,8 +558,7 @@ final class BrewiaUITests: AppTestCase {
         tap("終了して保存")
         settled(button("総抽出時間"))
         openRecordsByLink()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
     }
 
     /// 豆が読み込めないときは、タイマーと記録の画面の真ん中に 1 文、主ボタンの位置に「もう一度読み込む」だけが出て、読めるようになればそこから続けられる。消された記録は、見つからないと伝える。
@@ -662,8 +662,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("開始"))
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
     }
 
     /// 「終了」のあと、投目の時刻の前後を逆にするか、累計湯量を湯量より多くすると、「確定」を押せない。直すと押せる。
@@ -697,9 +696,7 @@ final class BrewiaUITests: AppTestCase {
         app.launch()
         settled(button("開始"))
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
-        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わり、先頭が味わい未記録") { records.count == 9 && firstRecordEnds("味わい、未記録") && records.firstMatch.label.contains("イルガチェフェ G1") }
         tap(records.firstMatch)
         settledRecord()
         XCTAssertEqual(value(button("湯温")), "92 度")
@@ -717,9 +714,7 @@ final class BrewiaUITests: AppTestCase {
         app.launch()
         settled(button("開始"))
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 9, "見本の 8 件に、終了した抽出の 1 件が加わる")
-        XCTAssertTrue(records.firstMatch.label.contains("イルガチェフェ G1") && records.firstMatch.label.hasSuffix("味わい、未記録"), records.firstMatch.label)
+        waitUntil("見本の 8 件に、終了した抽出の 1 件が加わり、先頭が味わい未記録") { records.count == 9 && firstRecordEnds("味わい、未記録") && records.firstMatch.label.contains("イルガチェフェ G1") }
         tap(records.firstMatch)
         settledRecord()
         XCTAssertEqual(value(button("湯温")), "89 度")
@@ -758,7 +753,10 @@ final class BrewiaUITests: AppTestCase {
         settled(button("抽出に戻る"))
         tap("確定")
         settled(button("開始"))
-        openRecord("イルガチェフェ")
+        openRecords()
+        waitUntil("終了した抽出が、味わい「濃い」で先頭に並ぶ") { firstRecordEnds("味わい、濃い") }
+        tap(records.firstMatch)
+        settledRecord()
         XCTAssertEqual(value(button("湯温")), "88 度")
         XCTAssertEqual(selectedTastes, ["濃い"])
         XCTAssertEqual(value(field("メモ")), "戻っても残る")
@@ -946,7 +944,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(selectedTastes, ["薄い"])
         tap("確定")
         settled(button("記録を追加"))
-        XCTAssertTrue(element(containing: "新しい豆").label.hasSuffix("味わい、薄い"), element(containing: "新しい豆").label)
+        waitUntil("登録した豆の記録が、味わい「薄い」で一覧に出る") { element(containing: "新しい豆").exists && element(containing: "新しい豆").label.hasSuffix("味わい、薄い") }
     }
 
     /// 豆が 1 つもなくても、豆を選ぶ面に「-」の行と「追加」が出て、最初の豆を登録して選べる。
@@ -2731,8 +2729,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         waitForTip(nil)
         openRecords()
-        settled(records.firstMatch)
-        XCTAssertEqual(records.count, 2)
+        waitUntil("2 杯の記録が並ぶ") { records.count == 2 }
     }
 
     /// 豆か記録がすでにある人には、最初の一杯までのものを出さず、まだ使っていない機能のものだけを、その画面で出す。読んだら、使わなくても二度と出ない。
