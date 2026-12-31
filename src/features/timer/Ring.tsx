@@ -51,14 +51,17 @@ function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
 }
 
 // 円の side の半分に、真上（右半分）か真下（左半分）から時計回りに angle 度（180 まで）の線を見せる。
+// 切り抜く枠は、円の外側に余白を取る。円に接していると、接した所の線のふちが欠ける。
 function Half({ side, angle, size, width, color }: Stroke & { side: 'left' | 'right'; angle: number }) {
   const half = size / 2;
   const right = side === 'right';
+  const margin = 1;
+  const clip: ViewStyle = { position: 'absolute', top: -margin, width: half + margin, height: size + 2 * margin, overflow: 'hidden' };
   return (
-    <View style={{ position: 'absolute', top: 0, left: right ? half : 0, width: half, height: size, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', left: right ? -half : 0, width: size, height: size, transform: [{ rotate: `${angle}deg` }] }}>
-        <View style={{ position: 'absolute', left: right ? 0 : half, width: half, height: size, overflow: 'hidden' }}>
-          <Circle size={size} width={width} color={color} style={{ left: right ? 0 : -half }} />
+    <View style={[clip, { left: right ? half : -margin }]}>
+      <View style={{ position: 'absolute', top: margin, left: right ? -half : margin, width: size, height: size, transform: [{ rotate: `${angle}deg` }] }}>
+        <View style={[clip, { left: right ? -margin : half }]}>
+          <Circle size={size} width={width} color={color} style={{ top: margin, left: right ? margin : -half }} />
         </View>
       </View>
     </View>
