@@ -3,15 +3,22 @@ import XCTest
 /// 画面の操作の土台。要素は読み上げのラベルで探し、座標は要素か画面の枠から求める。
 class AppTestCase: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.yjn279.brewia")
-    let server = FakeServer()
+    /// サーバーの代わり。startServer() を呼んだテストだけが使える。
+    var server: FakeServer!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
-        try server.start()
     }
 
-    override func tearDown() { server.stop() }
+    override func tearDown() { server?.stop() }
+
+    /// サーバーの代わりを動かす。招待かログインでアプリが通信するテストは、本文の先頭で呼ぶ。
+    /// 待ち受けるポートは Mac 全体で 1 つなので、e2e/run.sh はこの呼び出しを読んで、呼ぶテストを 1 台のシミュレータに集める。
+    func startServer() throws {
+        server = FakeServer()
+        try server.start()
+    }
 
     /// 失敗したときの画面を failed-<テスト名>.png に残す。
     override func record(_ issue: XCTIssue) {

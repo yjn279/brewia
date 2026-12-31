@@ -292,6 +292,7 @@ final class BrewiaUITests: AppTestCase {
     /// 終了して抽出を確定したら、味わいの画面で飲んだ人を足せる。図の上を左へ引いても、味わいもタブも変わらない。
     /// 何も書かずに「確定」すると次の一杯の用意に戻り、味わいはあとから記録の画面で書ける。
     func testTasteAfterFinish() throws {
+        try startServer()
         try launch(Sample.full + Sample.running)
         finishBrew()
         tap("確定")
@@ -1231,6 +1232,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 山形のあるすべての画面と面で、始める位置と速さと傾きを変えた右へのスワイプが、山形と同じように戻す。始めた所のボタンは押されない。確認を「続ける」で閉じると画面と書き換えが残り、次のスワイプでまた確認が出る。
     func testSwipeBack() throws {
+        try startServer()
         try launch(Sample.full)
         /// element の上で、位置と速さと傾きを変えてスワイプし、毎回 result になるのを確かめる。redo は、次のスワイプができる所まで戻す。
         func swipe(_ place: String, from element: XCUIElement, to result: XCUIElement, redo: () -> Void) {
@@ -1591,6 +1593,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 新しい名前で足した人も、これまでの人も、招待の面を閉じると、飲んだ人に加わって選ばれていて、味わいを代わりに選んで確定すると残る。自分と同じ名前は足せない。
     func testAddPeople() throws {
+        try startServer()
         try launch(Sample.full)
         openRecord("ニエリ")
         tap(button("どちらもちょうどいい"))
@@ -1703,6 +1706,7 @@ final class BrewiaUITests: AppTestCase {
     /// 人を決めると、そのまま招待ができて、QR コードとリンクを送るボタンが出る。作れなければ、同じ面に理由とやり直すボタンが出る。
     /// 期限内の招待は作り直さず、同じものをもう一度出す。回答を待っていて、まだ味わいのない人だけが並びで分かる。
     func testInvite() throws {
+        try startServer()
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
@@ -1741,6 +1745,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 招待を取り消すと、待っている人は並びから外れ、味わいの届いた人は味わいを残して招待だけがなくなる。取り消すのをやめれば何も変わらず、書きかけも残る。
     func testCancelInvite() throws {
+        try startServer()
         try launch(Sample.full)
         settled(button("開始"))
         app.terminate()
@@ -1835,6 +1840,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// ログインすると端末の記録が送られ、ログアウトして端末の記録がなくなっても、ログインし直すと戻る。ログインするまでは通信しない。
     func testLogin() throws {
+        try startServer()
         try launch(Sample.full)
         openMyPage()
         settled(signedOut)
@@ -1864,6 +1870,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// ほかの iPhone が足した記録は、アプリを開き直すか前面に戻ると、開いている一覧に出る。計測中は取り込まず、やめると出る。
     func testSyncFromOtherPhone() throws {
+        try startServer()
         try launch(Sample.full)
         openMyPage()
         logIn()
@@ -1903,6 +1910,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// マイページを開いているだけなら、届いた人がその場で並ぶ。名前を打っているあいだは取り込まず、キーボードを閉じると、名前を保存してから取り込む。
     func testSyncWhileTypingName() throws {
+        try startServer()
         func addPerson(_ name: String, number: Int) {
             server.add("people", String(format: "%032x", 0xa000 + number), ["name": name, "created_at": Int(Date().timeIntervalSince1970 * 1000)])
         }
@@ -1931,6 +1939,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 送れなければ、知らせを出さずに、アカウントの画面に「未送信」の件数を出し、つながると送る。電波がなくても、ログアウトはできる。
     func testUnsent() throws {
+        try startServer()
         try launch(Sample.full)
         openMyPage()
         logIn()
@@ -1955,6 +1964,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// アカウントを削除すると、サーバーの記録だけが消える。確認でやめるか、サーバーが受け付けなければ、何も変わらない。ほかの iPhone で削除していれば、次に開いたときに知らせる。
     func testDeleteAccount() throws {
+        try startServer()
         try launch(Sample.full)
         openMyPage()
         logIn()
@@ -1990,6 +2000,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// ログインをやめても何も出ず、失敗したときだけ知らせる。どちらも、もう一度押せる。
     func testCancelLogin() throws {
+        try startServer()
         try launch(Sample.full)
         openMyPage()
         openGoogle(cancel: true)
@@ -2012,6 +2023,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 紐付けていない相手の行を押すと紐付き、両方が紐付いていれば、確認のあとに外せる。最後の 1 つは押せない。やめても何も出ず、失敗すると知らせる。どれも、アカウントの画面のまま行が変わる。
     func testLinkAndUnlink() throws {
+        try startServer()
         func assertRow(_ name: String, _ state: String, pressable: Bool, line: UInt = #line) {
             waitUntil("\(name) の行が「\(state)」", line: line) { value(element(name)) == state && button(name).exists == pressable }
         }
@@ -2799,6 +2811,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 主な画面を、明るい表示と暗い表示で撮る。長い画面は終わりも撮る。
     func testScreens() throws {
+        try startServer()
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
             try launch(Sample.full + Sample.asked)
@@ -3063,6 +3076,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// マイページのログインの前と後、アカウントの画面、処理が長引いたとき、外す確認と削除の確認、送れていないときを、明るい表示と暗い表示で撮る。
     func testAccountScreens() throws {
+        try startServer()
         for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
             server.removeAccount()
