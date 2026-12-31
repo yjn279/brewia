@@ -32,7 +32,7 @@ function Circle({ size, width, color, style }: Stroke & { style?: ViewStyle }) {
 // 輪の区間を線にする。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。丸い点で、両端を丸め、半分どうしの切り口を隠す。
 function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
   if (arc.to - arc.from >= 1) return <Circle size={size} width={width} color={color} />;
-  const { turn, first, second, caps } = arcShape(arc, size, width);
+  const { turn, first, second, caps } = arcShape(arc);
   const stroke = { size, width, color };
   return (
     <>
@@ -40,8 +40,11 @@ function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
         <Half side="right" angle={first} {...stroke} />
         {second > 0 && <Half side="left" angle={second} {...stroke} />}
       </View>
-      {caps.map(({ x, y }, index) => (
-        <View key={index} style={{ position: 'absolute', left: x - width / 2, top: y - width / 2, width, height: width, borderRadius: width / 2, backgroundColor: color }} />
+      {/* 丸は真上に置いて回す。座標で置くと画素に丸められ、線からはみ出す。 */}
+      {caps.map((angle, index) => (
+        <View key={index} style={{ position: 'absolute', width: size, height: size, alignItems: 'center', transform: [{ rotate: `${angle}deg` }] }}>
+          <View style={{ width, height: width, borderRadius: width / 2, backgroundColor: color }} />
+        </View>
       ))}
     </>
   );

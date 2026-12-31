@@ -51,17 +51,13 @@ export function pourDots(pours: readonly Pour[], plan: readonly Pour[]): PourDot
 }
 
 /**
- * 区間 arc の線を、View で描くための角度と位置。size は線の外側の直径、width は線の太さ。
- * turn は線の始点の角度。first は始点から半周まで、second は半周を超えた分の角度。
- * caps は、線の上に重ねる丸の中心（左上が原点）。線の両端と、半周を超える線では、左右の半分の切り口が合う始点から 180 度の所（切り口の端がぼけて下地が透けるのを隠す）。
+ * 区間 arc の線を、View で描くための角度。どれも度で、turn と caps は真上から時計回り。
+ * turn は線の始点。first は始点から半周まで、second は半周を超えた分の角度。
+ * caps は、線の上に重ねる丸の位置。線の両端と、半周を超える線では、左右の半分の切り口が合う始点から 180 度の所（切り口の端がぼけて下地が透けるのを隠す）。
  */
-export function arcShape({ from, to }: RingArc, size: number, width: number) {
+export function arcShape({ from, to }: RingArc) {
+  const turn = from * 360;
   const sweep = (to - from) * 360;
-  const radius = (size - width) / 2;
-  const cap = (turns: number) => ({
-    x: size / 2 + radius * Math.sin(turns * 2 * Math.PI),
-    y: size / 2 - radius * Math.cos(turns * 2 * Math.PI),
-  });
   const second = Math.max(sweep - 180, 0);
-  return { turn: from * 360, first: Math.min(sweep, 180), second, caps: [cap(from), cap(to), ...(second > 0 ? [cap(from + 0.5)] : [])] };
+  return { turn, first: Math.min(sweep, 180), second, caps: [turn, turn + sweep, ...(second > 0 ? [turn + 180] : [])] };
 }
