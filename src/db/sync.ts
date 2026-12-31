@@ -262,7 +262,7 @@ export function createSync(db: Db) {
 
     /**
      * サーバーの返事を、1 つのトランザクションで取り込む。送るものも受け取るものもなくなれば true。
-     * 送ったあとに直した記録は、まだ送っていないままにする。待つ間にログアウトしたか、データを消去していれば、返事を捨てて終わる。
+     * 送ったあとに直した記録は、まだ送っていないままにする。待つ間にログアウトしていれば、返事を捨てて終わる。
      */
     async receive(request: SyncRequest, { accepted, cursor, news, links }: SyncResponse): Promise<boolean> {
       // 進まない返事を取り込むと、同じやり取りが終わらない

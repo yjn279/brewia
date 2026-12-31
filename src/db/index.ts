@@ -51,8 +51,6 @@ export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']
 export const loadTimerSession = () => run((r) => r.loadTimerSession());
 export const clearTimerSession = () => run((r) => r.clearTimerSession());
 
-export const clearAll = () => run((r) => r.clearAll());
-
 // 同期。ログインと同期は、前の同期が終わってから始める。前のログインで待っていた返事を、次のログインのものとして取り込まないためである。
 const inTurn = createQueue();
 const step = <T>(work: (sync: Sync) => Promise<T>): Promise<T> => inOrder(async () => work(createSync(await getDb())));

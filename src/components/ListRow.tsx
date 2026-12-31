@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { useTheme } from '../theme';
+import { useTheme, type IconName } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { SurfacePressable } from './Cell';
 import { Icon } from './Icon';
@@ -13,7 +13,10 @@ type ListRowProps = {
   // leading が null の行も目印の幅を空け、同じ一覧の名前の左端をそろえる。省略すると幅を空けない。
   leading?: ReactNode;
   trailing?: ReactNode;
-  onPress: () => void;
+  // onPress がなければ、読むだけの行にする。
+  onPress?: () => void;
+  // mark は右端の印。next はアプリの中の次の画面へ移る行、outside はブラウザで開く行。
+  mark?: Extract<IconName, 'next' | 'outside'>;
   // checked は選ぶ一覧の行で、選択中かどうか。選択中はチェックの印で示す。
   checked?: boolean;
   // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を本文の右端にそろえる。
@@ -24,18 +27,18 @@ type ListRowProps = {
 };
 
 // 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
-export function ListRow({ title, description, leading, trailing, onPress, checked, action, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, description, leading, trailing, onPress, mark, checked, action, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const scale = useTextScale('label');
   const row = (
     <SurfacePressable
-      look="row"
-      accessibilityRole="button"
+      look={onPress ? 'row' : 'none'}
+      accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityValue={accessibilityValue === undefined ? undefined : { text: accessibilityValue }}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected: checked }}
+      accessibilityState={onPress && { selected: checked }}
       onPress={onPress}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.space.md, minHeight: description === undefined ? theme.size.button : theme.size.row,
@@ -48,6 +51,7 @@ export function ListRow({ title, description, leading, trailing, onPress, checke
         {description}
       </View>
       {trailing}
+      {mark && <Icon name={mark} size="mark" scale={scale} />}
       {checked !== undefined && <View style={{ minWidth: theme.size.iconSmall * scale }}>{checked && <Icon name="selected" tone="text" size="small" scale={scale} />}</View>}
     </SurfacePressable>
   );

@@ -281,7 +281,7 @@ async function moveRecords(used: string, other: string, provider: Provider): Pro
     notifyImported();
     await syncAll(used);
   }
-  // 待つ間にログアウトするか、データを消去していれば、送り終えていない
+  // 待つ間にログアウトしていれば、送り終えていない
   const status = await syncStatus();
   if (key !== used || status === null || status.syncedAt === null) throw new Error('記録を送り終える前に、ログアウトしました。');
   return cursor;
