@@ -395,7 +395,8 @@ final class BrewiaUITests: AppTestCase {
                 waitUntil("前回の味わいの印と提案が出る") { value(element("前回の味わい")) == "濃い" && button("提案を反映").isHittable }
                 XCTAssertTrue(value(element("次の一杯")).contains("前回は濃かった"), value(element("次の一杯")))
             }
-            openRecords()
+            // 計測中は記録への入口がないので、リンクで開く。
+            if interruption == "開始" { openRecordsByLink() } else { openRecords() }
             waitUntil("見本の 8 件に、終了した抽出の 1 件が加わる") { records.count == 9 }
             XCTAssertTrue(records.firstMatch.label.hasSuffix("味わい、濃い"), records.firstMatch.label)
         }
@@ -2519,8 +2520,12 @@ final class BrewiaUITests: AppTestCase {
     func testMigrationFromVersion1() throws {
         try launch(Sample.full + Sample.asked + Sample.running)
         settled(button("終了して保存"))
-        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         XCTAssertGreaterThan(try Sample.version(), 1)
+        // 計測をやめた用意には、計測中の豆が残る。ほかの画面への入口も、用意にある。
+        tap("計測をやめる")
+        tap("やめる")
+        settled(button("開始"))
+        XCTAssertTrue(value(element("使う豆")).hasPrefix("イルガチェフェ G1"), value(element("使う豆")))
         openBeans()
         for bean in ["イルガチェフェ G1。架空珈琲店", "サンプルブレンド。架空珈琲店", "サンタ・ロサ。サンプル焙煎所", "ニエリ AA。サンプル焙煎所", "ブラジル ショコラ。架空珈琲店"] {
             XCTAssertTrue(element(containing: bean).exists, bean)
