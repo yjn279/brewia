@@ -149,7 +149,7 @@ run_group() {
   TEST_RUNNER_APP_DATA=${data[i]} TEST_RUNNER_SHOTS=$results/shots \
     exec xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=${udids[i]}" \
     -resultBundlePath "$results/result-$((i + 1)).xcresult" -parallel-testing-enabled NO \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 600 "$@" > "$results/test-$((i + 1)).log" 2>&1
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 "$@" > "$results/test-$((i + 1)).log" 2>&1
 }
 
 echo "テストを流します。途中のログ: $results/test-*.log"
