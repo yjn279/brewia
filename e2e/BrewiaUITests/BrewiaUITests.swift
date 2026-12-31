@@ -296,7 +296,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         let next = settled(button("開始"))
         XCTAssertEqual(next.minY - settled(button("湯温")).maxY, 26, accuracy: 1, "条件の面の内側の余白と、面とボタンの間")
-        XCTAssertEqual(next.minY - settled(element("使う豆")).minY, 236, accuracy: 1, "使う豆の行は、条件の面の上")
+        XCTAssertEqual(settled(button("豆量")).minY - settled(element("使う豆")).maxY, 26, accuracy: 1, "使う豆の行は、条件の面の上に、面どうしの余白を空けて並ぶ")
         XCTAssertEqual(settled(element(containing: "経過時間")).midY, running.midY, accuracy: 1, "文がない用意の時計は、計測中と同じ位置")
         openRecords()
         waitUntil("豆なしの記録が、味わい「ちょうどいい」で 1 件だけ並ぶ") { records.count == 1 && records.firstMatch.label.contains("豆なし") && records.firstMatch.label.hasSuffix("ちょうどいい") }

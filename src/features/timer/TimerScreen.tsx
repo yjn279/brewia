@@ -125,12 +125,13 @@ function Measure({ state, footerTip, bottom, tip }: {
               <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
             </FrontContext>
             <Fade style={ready && overlaidBottom}>{running && water != null && <Amount water={water} pouring={phase === 'pour'} />}</Fade>
-          </View>
-          <View {...belowArea}>
+            {/* 次の一杯の読み上げは、条件の面の下の余白に置く。条件の下は、文も吹き出しもなければ高さがなく、高さのない親に置いた要素は読み上げに出ない。 */}
             {spoken !== '' && (
               <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
-                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: theme.space.gap }} />
+                style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: theme.space.md }} />
             )}
+          </View>
+          <View {...belowArea}>
             <Tip ref={tip} id={ready && !flying && timerTips(ready).includes('number') ? 'number' : null} points="up" />
             <Fold>
               {starter ? (
