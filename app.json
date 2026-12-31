@@ -63,10 +63,10 @@
         {
           "image": "./assets/splash.png",
           "imageWidth": 200,
-          "backgroundColor": "#FFFCF8",
+          "backgroundColor": "#F8F4EF",
           "dark": {
             "image": "./assets/splash-dark.png",
-            "backgroundColor": "#15100C"
+            "backgroundColor": "#15100D"
           }
         }
       ],

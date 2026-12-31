@@ -55,28 +55,34 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
   return (
     <View style={{ gap: theme.space.xl }}>
       <Section title="自分">
-        <View style={{ gap: theme.space.md }}>
-          <CellGroup><PersonName id={SELF_ID} people={people} reload={reload} /></CellGroup>
+        <View style={{ gap: theme.space.gap }}>
+          <CellGroup pad={theme.space.none}><PersonName id={SELF_ID} people={people} reload={reload} /></CellGroup>
           <PersonTastes counts={personOf(people, SELF_ID).counts} />
         </View>
       </Section>
       <Section title="アカウント"><AccountPart /></Section>
       {guests.length > 0 && (
         <Section title="ゲスト">
-          {guests.map((guest) => (
-            <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />} mark="next"
-              accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
-          ))}
+          <CellGroup>
+            {guests.map((guest) => (
+              <ListRow key={guest.id} title={guest.name} trailing={<TasteHistoryMark counts={guest.counts} />} mark="next"
+                accessibilityValue={describeHistory(guest.counts)} onPress={() => router.push({ pathname: '/people/[id]', params: { id: guest.id } })} />
+            ))}
+          </CellGroup>
         </Section>
       )}
       <Section title="サポート">
-        <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
-        <WebRow title="お問い合わせ" path="#contact" />
+        <CellGroup>
+          <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />
+          <WebRow title="お問い合わせ" path="#contact" />
+        </CellGroup>
       </Section>
       <Section title="このアプリについて">
-        <WebRow title="プライバシーポリシー" path="privacy/" />
-        <ListRow title="ライセンス" mark="next" onPress={() => router.push('/licenses')} />
-        <ListRow title="バージョン" accessibilityLabel={`バージョン ${version}`} trailing={<AppText tone="textMuted">{version}</AppText>} />
+        <CellGroup>
+          <WebRow title="プライバシーポリシー" path="privacy/" />
+          <ListRow title="ライセンス" mark="next" onPress={() => router.push('/licenses')} />
+          <ListRow title="バージョン" accessibilityLabel={`バージョン ${version}`} trailing={<AppText tone="textMuted">{version}</AppText>} />
+        </CellGroup>
       </Section>
     </View>
   );
@@ -87,7 +93,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const { space } = useTheme();
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="caption" tone="textMuted" accessibilityRole="header">{title}</AppText>
+      <AppText variant="overline" tone="textMuted" accessibilityRole="header" style={{ paddingLeft: space.face }}>{title}</AppText>
       <View>{children}</View>
     </View>
   );

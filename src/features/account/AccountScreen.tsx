@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { AppText, CellGroup, GoogleMark, Header, Icon, Screen, Spinner, useTextScale } from '@/components';
-import { CellSurface, SurfacePressable } from '@/components/Cell';
+import { SurfacePressable } from '@/components/Cell';
 import { confirm, failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider, SyncStatus } from '@/db';
@@ -49,11 +49,11 @@ export default function AccountScreen() {
     <Screen header={<Header title="アカウント" busy={operation !== null} onBack={() => router.back()} />}>
       {account && (
         <View style={{ gap: space.xl }}>
-          <View style={{ gap: space.md }}>
+          <View style={{ gap: space.gap }}>
             <CellGroup>
               {PROVIDERS.map((provider) => <ProviderRow key={provider} provider={provider} account={account} busy={busy} waiting={operation === provider} run={run} />)}
             </CellGroup>
-            {account.unsent > 0 && <AppText variant="caption" tone="textMuted">{`未送信 ${account.unsent} 件`}</AppText>}
+            {account.unsent > 0 && <AppText variant="caption" tone="textMuted" style={{ paddingHorizontal: space.face }}>{`未送信 ${account.unsent} 件`}</AppText>}
             <CellGroup><ActionRow label="ログアウト" busy={busy} waiting={operation === 'signOut'} onPress={leave} /></CellGroup>
           </View>
           <CellGroup><ActionRow label="アカウントを削除" danger busy={busy} waiting={operation === 'delete'} onPress={() => confirmDelete(account)} /></CellGroup>
@@ -63,21 +63,18 @@ export default function AccountScreen() {
   );
 }
 
-// 組の中の、中身を横に並べた面。onPress がなければ、面を消して読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
+// まとまりの面の中の、中身を横に並べた行。onPress がなければ、読むだけにする。busy は処理中で、見た目を変えずに、押しても受けない。
 function Tile({ label, value, hint, busy, onPress, children }: {
   label: string; value?: string; hint?: string; busy: boolean; onPress?: () => void; children: ReactNode;
 }) {
   const { size, space } = useTheme();
   return (
-    <View>
-      <CellSurface shown={onPress !== undefined} />
-      <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
-        accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
-        accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
-        {children}
-      </SurfacePressable>
-    </View>
+    <SurfacePressable look={onPress ? 'cell' : 'none'} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLanguage="ja-JP"
+      accessibilityLabel={label} accessibilityValue={value === undefined ? undefined : { text: value }} accessibilityHint={hint}
+      accessibilityState={onPress && { busy }} disabled={onPress && busy} onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: size.button, paddingHorizontal: space.face, paddingVertical: space.sm }}>
+      {children}
+    </SurfacePressable>
   );
 }
 

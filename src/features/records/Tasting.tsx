@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { Animated, AppState, Keyboard, View, type HostInstance } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { AppText, Button, CellGroup, TasteMap, TextField, Tip } from '@/components';
+import { AppText, Button, TasteMap, TextField, Tip } from '@/components';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
@@ -202,7 +202,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   };
 }
 
-// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて面が濃いか。
+// 招待の回答を待っていて、まだ味わいのない人の名前の右に並び、左から順に濃くなる 3 つの点。selected は、その人を選んでいて茶色の面の上か。
 function WaitingDots({ selected }: { selected: boolean }) {
   const { colors, opacity, radius, waiting: { size, gap, low, period, lag } } = useTheme();
   const loop = useLoop(period, true);
@@ -226,7 +226,7 @@ function WaitingDots({ selected }: { selected: boolean }) {
 // bean は招待に添える豆。bead は、図の自分の丸の位置を測るための枠。
 export function TastingPart({ tasting, bean, bead }: { tasting: Tasting; bean: Bean | null; bead?: Ref<HostInstance> }) {
   return (
-    <View style={{ gap: useTheme().space.md }}>
+    <View style={{ gap: useTheme().space.gap }}>
       <TastingPeople tasting={tasting} bean={bean} bead={bead} />
       <TastingNotes tasting={tasting} />
     </View>
@@ -253,7 +253,7 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
     if (taste !== null) finishTip('taste');
   };
   return (
-    <View style={{ gap: theme.space.md }}>
+    <View style={{ gap: theme.space.gap }}>
       <View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: theme.space.sm }}>
           {drinkers.map((drinker) => {
@@ -291,17 +291,15 @@ function TastingNotes({ tasting }: { tasting: Tasting }) {
   const answered = brew.tastes.find((item) => item.personId === personId)?.notes;
   const label = `${personLabel(personOf(people, personId))}のメモ`;
   return (
-    <View style={{ gap: theme.space.md }}>
+    <View style={{ gap: theme.space.sm }}>
       {answered && (
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: answered }}
-          style={{ paddingHorizontal: theme.space.lg, gap: theme.space.hair }}>
+          style={{ paddingHorizontal: theme.space.face, gap: theme.space.hair }}>
           <AppText variant="caption" tone="textMuted">{label}</AppText>
           <AppText>{answered}</AppText>
         </View>
       )}
-      <CellGroup>
-        <TextField label="メモ" value={draft.notes} memo editable={!busy} onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
-      </CellGroup>
+      <TextField label="メモ" value={draft.notes} memo editable={!busy} onChangeText={(notes) => setDraft((current) => ({ ...current, notes }))} />
     </View>
   );
 }

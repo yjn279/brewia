@@ -19,20 +19,21 @@ type ListRowProps = {
   mark?: Extract<IconName, 'next' | 'outside'>;
   // checked は選ぶ一覧の行で、選択中かどうか。選択中はチェックの印で示す。
   checked?: boolean;
-  // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を本文の右端にそろえる。
+  // action は行の右端に置く、行とは別に押せるアイコンのボタン。アイコンの右端を行の内側の右端にそろえる。
   action?: ReactNode;
   accessibilityLabel?: string;
   accessibilityValue?: string;
   accessibilityHint?: string;
 };
 
-// 一覧の行。線で区切らず、行の高さと余白でまとまりを作る。
+// 一覧の行。まとまりの面（CellGroup）の中に並べる。
+// 押せる要素の中は読み上げが 1 つになるので、action は、行の右端に空けた場所へ重ねる。
 export function ListRow({ title, description, leading, trailing, onPress, mark, checked, action, accessibilityLabel, accessibilityValue, accessibilityHint }: ListRowProps) {
   const theme = useTheme();
   const scale = useTextScale('label');
   const row = (
     <SurfacePressable
-      look={onPress ? 'row' : 'none'}
+      look={onPress ? 'cell' : 'none'}
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLanguage="ja-JP"
       accessibilityLabel={accessibilityLabel ?? title}
@@ -42,7 +43,7 @@ export function ListRow({ title, description, leading, trailing, onPress, mark, 
       onPress={onPress}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: theme.space.md, minHeight: description === undefined ? theme.size.button : theme.size.row,
-        paddingVertical: theme.space.sm,
+        paddingVertical: theme.space.sm, paddingLeft: theme.space.face, paddingRight: theme.space.face + (action ? theme.size.iconEdit + theme.space.md : theme.space.none),
       }}
     >
       {leading !== undefined && <View style={{ minWidth: theme.size.leading - theme.space.md }}>{leading}</View>}
@@ -57,9 +58,9 @@ export function ListRow({ title, description, leading, trailing, onPress, mark, 
   );
   if (!action) return row;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: (theme.size.iconEdit - theme.size.touch) / 2 }}>
-      <View style={{ flex: 1 }}>{row}</View>
-      {action}
+    <View>
+      {row}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, right: theme.space.face - (theme.size.touch - theme.size.iconEdit) / 2, justifyContent: 'center' }}>{action}</View>
     </View>
   );
 }

@@ -184,7 +184,7 @@ function TabPagerContent({ state, descriptors, actions, routeNames, preload }: P
                 // 押した時点で選択中の印が移るので、押している間に薄くしない（移った印が薄く見えないように）。
                 style={{ flex: 1, height: theme.size.touch, alignItems: 'center', justifyContent: 'center' }}
               >
-                <Icon name={icon} tone={marked ? 'text' : 'tab'} size="tab" />
+                <Icon name={icon} tone={marked ? 'text' : 'textMuted'} size="tab" />
               </Pressable>
             );
           })}

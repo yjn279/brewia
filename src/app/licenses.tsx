@@ -9,14 +9,18 @@ declare const __LICENSES__: { names: string[]; data: string[] }[];
 
 // ライセンスの画面。長いので、見えている所の近くだけを描く。
 export default function LicensesScreen() {
-  const { space, maxFontScale } = useTheme();
+  const { size, space, maxFontScale } = useTheme();
   const { bottom } = useSafeAreaInsets();
+  // 一覧を上端の行の後ろまで広げ、同じだけ中身を下げて、行のすぐ下から始める。
+  const header = space.headerTop + size.touch + space.sm;
   return (
     <Frame header={<Header title="ライセンス" onBack={() => router.back()} />}>
       <SectionList
         sections={__LICENSES__}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingHorizontal: space.edge, paddingBottom: space.lg + bottom }}
+        style={{ marginTop: -header }}
+        scrollIndicatorInsets={{ top: header }}
+        contentContainerStyle={{ paddingHorizontal: space.edge, paddingTop: header, paddingBottom: space.lg + bottom }}
         renderSectionHeader={({ section }) => (
           <AppText variant="label" maxScale={maxFontScale.caption} accessibilityRole="header" accessibilityLanguage="en-US" style={{ marginTop: section === __LICENSES__[0] ? space.none : space.xl }}>
             {section.names.join('、')}

@@ -4,7 +4,7 @@ Brewia は、コーヒーの抽出を投目ごとに計り、終わったら続�
 
 - 画面、データ構造、提案の考え方は [docs/app.md](docs/app.md) にあります。
 - 提案の数理モデルは [docs/suggest.md](docs/suggest.md) にあります。図を動かしながら読める説明は [docs/suggest/next-cup.html](docs/suggest/next-cup.html) で、ブラウザで開きます。
-- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker`、ログインは `expo-apple-authentication`（標準の Apple のボタンと画面）、`expo-web-browser`（標準のログイン用ブラウザ）と `expo-crypto`、ログインの鍵の保管は `expo-secure-store` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
+- 技術は Expo（React Native、TypeScript）と Expo Router、`expo-sqlite` です。アイコンは `expo-symbols`（SF Symbols）、上端と下の帯のボタンのガラスは `expo-glass-effect`、触覚は `expo-haptics`、計測中の画面の点灯は `expo-keep-awake`、写真を撮る・選ぶのは `expo-image-picker`、ログインは `expo-apple-authentication`（標準の Apple のボタンと画面）、`expo-web-browser`（標準のログイン用ブラウザ）と `expo-crypto`、ログインの鍵の保管は `expo-secure-store` を使います。写真の文字と色は、手元の Expo モジュール（`modules/photo-reader`、Swift）が Apple の Vision で、端末の中だけで読みます。右へのスワイプで戻る動きも、手元の Expo モジュール（`modules/back-swipe`、Swift）で作っています。タブの横のページ送り、数字のダイヤル、味わいの図の動きは React Native の標準の部品（横のスクロール、`Animated`）で作り、依存を足していません。対象は iPhone（縦向き、明るい表示と暗い表示）です。
 
 ## 開発手順
 

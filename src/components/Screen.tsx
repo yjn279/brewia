@@ -4,17 +4,19 @@ import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-ar
 import { requireNativeView } from 'expo';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
+import { Stand } from './Cell';
 import { Dial } from './Dial';
-import { Fade, FoldContext } from './Fade';
+import { FoldContext } from './Fade';
+import { GlassContext, GlassFade, useClear } from './Glass';
 import { Tip } from './Tip';
 import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。header がなければ、本文は上端から space.sm 空けて始まり、送ると上端まで動く。
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの時計）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。header がなければ、本文は上端から space.headerTop 空けて始まる。
   header?: ReactNode;
   footer?: ReactNode;
-  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を消し、本文を下端まで広げる。
+  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
   footerIdle?: boolean;
   edges?: Edge[];
   focus?: ScreenFocus;
@@ -63,7 +65,24 @@ export function useSwipeBack(back: Back) {
 
 type FrameProps = Pick<ScreenProps, 'children' | 'header' | 'edges'> & Pick<ViewProps, 'onTouchEnd'>;
 
-// 画面の枠。header を本文（children）の上に固定し、上端の行に山形があれば、右へのスワイプでも同じ操作をする。
+// 上端の地。本文が後ろを通っても、端末の時刻と、上端の行（row のとき）の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm（行のない画面では space.headerTop）で消す。
+// 本文に触れないように、安全な範囲では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
+function TopGround({ row }: { row: boolean }) {
+  const { colors, opacity, size, space } = useTheme();
+  const { top } = useSafeAreaInsets();
+  const clear = useClear();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: -top, left: 0, right: 0 }}>
+      <View style={{ height: top, backgroundColor: colors.background }} />
+      <View pointerEvents="none" style={{ opacity: row && clear ? opacity.header : opacity.resting }}>
+        {row && <View style={{ height: space.headerTop + size.touch, backgroundColor: colors.background }} />}
+        <View style={{ height: row ? space.sm : space.headerTop, experimental_backgroundImage: `linear-gradient(to bottom, ${colors.background}, ${colors.background}00)` }} />
+      </View>
+    </View>
+  );
+}
+
+// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。
 // ナビゲーションが安全領域を確保する辺は edges から外す。下の安全な範囲は、本文がそこまで続くように空けず、本文の終わりで空ける。
 export function Frame({ children, header, edges = ['top', 'right', 'bottom', 'left'], onTouchEnd }: FrameProps) {
   const theme = useTheme();
@@ -73,8 +92,11 @@ export function Frame({ children, header, edges = ['top', 'right', 'bottom', 'le
   return (
     <BackContext value={setBack}>
       <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
-        <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
-          {header}
+        <SafeAreaView edges={edges.filter((edge) => edge !== 'bottom')} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
+          <View style={{ zIndex: 1 }}>
+            <TopGround row={header !== undefined} />
+            {header}
+          </View>
           {children}
         </SafeAreaView>
       </BackSwipe>
@@ -111,7 +133,7 @@ function useFolds() {
 const MAX_TEXT_HEIGHT = 100_000;
 
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
-// 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。用のない footer（footerIdle）は薄く消え、用ができると薄く現れる。そのあいだも、帯の下には本文が続いて見える。
+// 主ボタンは、下のタブの帯のある画面とない画面で同じ位置に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。ボタンの後ろに地はなく、本文が続いて見える。帯のすき間を押した指は、本文に渡さない。
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
@@ -173,19 +195,18 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     align();
   });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
-  // シートの中では位置がシートの上端からの値になるので、キーボードの上端も、この画面の下端から、その下にある高さ（BelowScreenContext）を差し引いて求める。
+  // いまの送り位置は、範囲と同じ時点の配置から読む。onScroll で届く値は、枠が広がって iOS が位置を詰めたときなどに、配置より遅れる。
+  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数え、キーボードの重なりは、この画面の下端より下にある高さ（BelowScreenContext）を差し引いて求める。
   const show = useCallback(() => {
-    const range = target.current;
-    if (!range) return;
-    root.current?.measureInWindow((_rootX, rootY, _rootWidth, rootHeight) => {
-      range.measureInWindow((_x, y, _width, height) => {
-        const visibleBottom = Math.min(rootY + sizes.current.viewport, rootY + rootHeight - Math.max(0, keyboardHeightNow.current - below));
-        const hidden = y + height + theme.space.sm - visibleBottom;
-        if (hidden <= 0) return;
-        offset.current = Math.max(0, Math.min(offset.current + hidden, sizes.current.content - sizes.current.viewport));
-        scroll.current?.scrollTo({ y: offset.current, animated: false });
-      });
-    });
+    const range = target.current?.getBoundingClientRect();
+    const frame = root.current?.getBoundingClientRect();
+    const content = inner.current?.getBoundingClientRect();
+    if (!range || !frame || !content) return;
+    const visible = Math.min(sizes.current.viewport, frame.height - Math.max(0, keyboardHeightNow.current - below));
+    const hidden = range.bottom - frame.top + theme.space.sm - visible;
+    if (hidden <= 0) return;
+    offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - sizes.current.viewport));
+    scroll.current?.scrollTo({ y: offset.current, animated: false });
   }, [theme, below]);
   // 本文が止まったときに呼ぶ。キーボードが閉じきったあとなら、直前まで入力していた欄を見せて手放す。
   const settle = useCallback(() => {
@@ -246,14 +267,14 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
     <FocusContext value={reportFocus}>
       <DialContext value={dial}>
         <BelowScreenContext value={0}>
-          <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} edges={edges} onTouchEnd={release}>
-            <View ref={root} style={{ flex: 1, overflow: 'hidden' }}>
+          <Frame header={header !== undefined ? <FoldContext value={reportAbove}>{header}</FoldContext> : undefined} edges={edges} onTouchEnd={release}>
+            <View ref={root} style={{ flex: 1 }}>
               <ScrollView
                 ref={scroll}
                 innerViewRef={inner}
                 style={{ overflow: 'visible' }}
                 contentContainerStyle={{
-                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge, paddingTop: header === undefined ? theme.space.sm : theme.space.none,
+                  flexGrow: 1, minHeight: reach, paddingHorizontal: theme.space.edge, paddingTop: header === undefined ? theme.space.headerTop : theme.space.none,
                   paddingBottom: theme.space.lg + (toEdge && !banded ? insets.bottom : 0) + Math.max(0, keyboardHeight - below),
                 }}
                 keyboardShouldPersistTaps="handled"
@@ -282,29 +303,32 @@ export function Screen({ children, header, footer, footerIdle = false, edges = [
                 onMomentumScrollEnd={() => { scrolling.current = false; settle(); }}
                 onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
               >
-                {/* 帯の下に続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
+                {/* 上端の行と帯の後ろに続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
                 <View style={{ height: MAX_TEXT_HEIGHT }} />
-                <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><FoldContext value={reportInside}>{children}</FoldContext></View>
+                <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><GlassContext value={null}><FoldContext value={reportInside}>{children}</FoldContext></GlassContext></View>
               </ScrollView>
               {turning && (
-                <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, backgroundColor: theme.colors.background }}>
-                  <Tip id="dial" points="down" />
-                  <View onTouchEnd={dial.keep}>
-                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
-                  </View>
+                // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。
+                <View collapsable={false} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md }}>
+                  {/* 吹き出しの矢印を、ダイヤルの台の手前に出す。 */}
+                  <Tip id="dial" points="down" style={{ zIndex: 1 }} />
+                  <Stand>
+                    <View onTouchEnd={dial.keep}>
+                      <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
+                    </View>
+                  </Stand>
                 </View>
               )}
               {footer && (
-                <Fade style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-                  {banded && (
-                    <View style={{
-                      paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0),
-                      backgroundColor: theme.colors.background,
-                    }}>
-                      {footer}
-                    </View>
-                  )}
-                </Fade>
+                <View pointerEvents={banded ? 'auto' : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                  <GlassFade>
+                    {banded && (
+                      <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: theme.space.md + (toEdge ? theme.size.touch + insets.bottom : 0) }}>
+                        {footer}
+                      </View>
+                    )}
+                  </GlassFade>
+                </View>
               )}
             </View>
           </Frame>

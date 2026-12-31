@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Keyboard, View } from 'react-native';
-import { Button, CellGroup, ConditionCells, confirmDiscard, Header, IconButton, PourTable, Screen, Sheet, TextField } from '@/components';
+import { Button, ConditionCells, confirmDiscard, Header, IconButton, PourTable, Screen, Sheet, TextField } from '@/components';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { finishTip } from '@/components/tips';
@@ -40,10 +40,8 @@ export function PresetForm({ form, others, adding = false, busy, header, onSave 
     <Screen header={header} footerIdle={idle} footer={
       <Button label="確定" busy={busy} disabled={idle || !valid} onPress={() => { Keyboard.dismiss(); onSave(values); }} />
     }>
-      <View style={{ gap: theme.space.md }}>
-        <CellGroup>
-          <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(name) => change({ name })} returnKeyType="done" error={nameIssue ?? undefined} editable={!busy} />
-        </CellGroup>
+      <View style={{ gap: theme.space.gap }}>
+        <TextField label="名前" accessibilityHint="必須" required value={values.name} onChangeText={(name) => change({ name })} returnKeyType="done" error={nameIssue ?? undefined} editable={!busy} />
         <ConditionCells conditions={values} onChange={(field, value) => change({ [field]: value })} disabled={busy} />
         {values.pours.length > 0 && (
           <PourTable pours={values.pours} waterWeight={values.waterWeight} issue={issue} disabled={busy}

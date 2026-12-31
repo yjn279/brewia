@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme, type IconName, type TextTone } from '../theme';
+import { Glass, GlassContext, useGlass } from './Glass';
 
 // scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
 type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'tab' | 'large'; scale?: number };
@@ -42,6 +43,17 @@ function CoffeeBean({ color, size }: { color: string; size: number }) {
   );
 }
 
+// アイコンだけのボタンの面。上端の行では丸い面で、ほかの場所では面を持たない。
+export function IconFace({ disabled, children }: { disabled?: boolean; children: ReactNode }) {
+  const { colors, shadows, size } = useTheme();
+  const floating = useContext(GlassContext) !== null;
+  return (
+    <Glass height={size.touch} color={floating ? colors.surface : undefined} shadow={floating ? shadows.surface : undefined} disabled={disabled} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      {children}
+    </Glass>
+  );
+}
+
 type IconButtonProps = {
   icon: IconName;
   label: string;
@@ -55,9 +67,10 @@ type IconButtonProps = {
   inRow?: boolean;
 };
 
-// 面のないアイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。
+// アイコンだけのボタン。押せる大きさを保ち、意味は読み上げのラベルで伝える。上端の行では、ガラスの丸い面に載せ、押したときの反応は iOS の標準に任せる。ほかの場所では面を持たない。
 export function IconButton({ icon, label, onPress, disabled = false, busy = false, value, inRow = false }: IconButtonProps) {
   const theme = useTheme();
+  const glass = useGlass();
   return (
     <Pressable
       accessibilityRole="button"
@@ -68,11 +81,13 @@ export function IconButton({ icon, label, onPress, disabled = false, busy = fals
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => ({
-        minWidth: theme.size.touch, minHeight: theme.size.touch, alignItems: 'center', justifyContent: 'center',
-        opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
+        minWidth: theme.size.touch, minHeight: theme.size.touch,
+        opacity: pressed && !glass ? theme.opacity.pressed : theme.opacity.resting,
       })}
     >
-      <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
+      <IconFace disabled={disabled}>
+        <Icon name={icon} tone={disabled ? 'disabledText' : inRow ? 'textMuted' : 'text'} size={inRow ? 'edit' : 'regular'} />
+      </IconFace>
     </Pressable>
   );
 }

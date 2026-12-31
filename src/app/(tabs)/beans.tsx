@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
-import { beanRow, Blank, Button, CellRow, CountryFlag, ListFooter, ListRow, Screen, SelectField, useListFilter } from '@/components';
+import { beanRow, Blank, Button, CellGroup, CellRow, CountryFlag, ListFooter, ListRow, Screen, SelectField, useListFilter } from '@/components';
 import { usePageLoad } from '@/components/TabPager';
 import { finishTip } from '@/components/tips';
 import { listBeans, listBrews } from '@/db';
@@ -54,7 +54,7 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
             <CellRow>
               <SelectField label="生産国" empty="すべて" filters maxScale={maxScale} value={filter.country} mark={filter.country && <CountryFlag country={filter.country} />}
                 options={countryOptions.filter(({ value }) => countries.includes(value))} onChange={(country) => change({ ...filter, country })} />
-              {/* 深煎りの色は濃い面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
+              {/* 深煎りの色は茶色の面に紛れるので、選んだ焙煎度には色の丸を添えない。 */}
               <SelectField label="焙煎度" empty="すべて" filters maxScale={maxScale} value={filter.roast}
                 options={roastOptions.filter(({ value }) => roasts.includes(value))} onChange={(roast) => change({ ...filter, roast })} />
             </CellRow>
@@ -68,9 +68,13 @@ function BeansList({ onRetry }: { onRetry: () => void }) {
     <Screen edges={['top', 'left', 'right']} footer={footer} focus={focus}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '豆を読み込めませんでした。' : undefined} />
         : state.beans.length === 0 ? <Blank icon="beans" />
-        : shown.map((bean) => (
-          <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
-        ))}
+        : (
+          <CellGroup>
+            {shown.map((bean) => (
+              <ListRow key={bean.id} {...beanRow(bean, state.brews)} accessibilityHint="豆の情報を編集します" onPress={() => router.push({ pathname: '/beans/[id]', params: { id: bean.id } })} />
+            ))}
+          </CellGroup>
+        )}
     </Screen>
   );
 }
