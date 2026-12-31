@@ -24,6 +24,8 @@ type ButtonProps = {
   iconOnly?: boolean;
   // selected があると、選ぶボタン（飲んだ人）であることを読み上げに伝える。
   selected?: boolean;
+  // maxScale は文字の拡大の上限を、ほかのボタンより低く止めるとき。幅の決まったボタンの長い語を、省かず 1 行に収める。
+  maxScale?: number;
   // mark は文字の右に添える印。読み上げからは隠したもの。
   mark?: ReactNode;
   accessibilityLabel?: string;
@@ -37,7 +39,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
 // 下の帯ではガラスになり、押したときの反応は iOS の標準に任せる。無地では、押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
-  label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, waiting = busy, icon, iconOnly = false, selected, mark,
+  label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, waiting = busy, icon, iconOnly = false, selected, maxScale, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
@@ -91,7 +93,7 @@ export function Button({
             {spins && !symbol && (
               <View style={{ position: 'absolute', top: 0, bottom: 0, right: '100%', marginRight: theme.space.sm, justifyContent: 'center' }}><Spinner tone={textTone} /></View>
             )}
-            <AppText variant={variant} tone={textTone} numberOfLines={1}>{label}</AppText>
+            <AppText variant={variant} tone={textTone} numberOfLines={1} maxScale={maxScale}>{label}</AppText>
           </View>
         )}
         {mark}

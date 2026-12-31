@@ -29,7 +29,7 @@ function Circle({ size, width, color, style }: Stroke & { style?: ViewStyle }) {
   return <View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: width, borderColor: color }, style]} />;
 }
 
-// 輪の区間を線にする。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。両端は丸い点で丸める。
+// 輪の区間を線にする。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。丸い点で、両端を丸め、半分どうしの切り口を隠す。
 function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
   if (arc.to - arc.from >= 1) return <Circle size={size} width={width} color={color} />;
   const { turn, first, second, caps } = arcShape(arc, size, width);

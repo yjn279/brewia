@@ -105,4 +105,12 @@ describe('輪の線の形', () => {
     expect(end.x).toBeCloseTo(95);
     expect(end.y).toBeCloseTo(50);
   });
+
+  it('半周を超える線だけ、始点から 180 度の切り口にも丸を置く', () => {
+    expect(arcShape({ from: 0, to: 0.5 }, 100, 10).caps).toHaveLength(2);
+    const { caps } = arcShape({ from: 0.25, to: 1 }, 100, 10);
+    expect(caps).toHaveLength(3);
+    expect(caps[2].x).toBeCloseTo(5);
+    expect(caps[2].y).toBeCloseTo(50);
+  });
 });

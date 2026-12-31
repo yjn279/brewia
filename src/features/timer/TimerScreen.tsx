@@ -163,8 +163,11 @@ function Confirmation({ state }: { state: FinishedState }) {
   const disabled = busy || tasting?.busy;
   return (
     <View style={{ flexGrow: 1, gap: space.gap }}>
-      <NumberCell kind="duration" variant="total" label="総抽出時間" value={brew.durationSec} start={dialStarts.duration}
-        onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={disabled || loadFailed} />
+      {/* 数字の面は置かれた場所の余りへ伸びるので、伸びない枠に置き、決まった高さにする。 */}
+      <View>
+        <NumberCell kind="duration" variant="total" label="総抽出時間" value={brew.durationSec} start={dialStarts.duration}
+          onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={disabled || loadFailed} />
+      </View>
       {loadFailed ? <Blank message="タイマーを読み込めませんでした。" /> : (
         <>
           <Cards state={state} />
@@ -214,6 +217,9 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
+  // 「目安を使う」は、決まった幅に全部の字（全角は 1 字が文字の大きさと同じ幅）が入るところで、拡大を止める。
+  const guide = '目安を使う';
+  const guideScale = (theme.size.guide - 2 * theme.space.lg) / (guide.length * theme.typography.button.fontSize);
   if (state.status === 'ready') {
     const starter = firstCup(state);
     return (
@@ -221,7 +227,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
         <View style={{ flex: 1 }}><Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" /></View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
-            {starter ? <Button label="目安を使う" accessibilityValue={starter.label} tone="surface" onPress={apply} />
+            {starter ? <Button label={guide} maxScale={guideScale} accessibilityValue={starter.label} tone="surface" onPress={apply} />
               : !flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
           </GlassFade>
         )}
