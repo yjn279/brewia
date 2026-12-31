@@ -2544,7 +2544,7 @@ final class BrewiaUITests: AppTestCase {
     // MARK: 吹き出し
 
     /// 吹き出しの印と文。
-    let tips = [
+    var tips = [
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
         "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので試します", "record": "タップするとあとから直せます",
         "people": "ゲストにも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",
@@ -2683,6 +2683,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertGreaterThanOrEqual(apply.minY - cardBottom(), 50, "文が「反映」に重ならない")
         replayTips()
         openTimer()
+        tips["apply"] = "苦かったので試します"
         waitForTip("apply")
         XCTAssertGreaterThanOrEqual(settled(tip("apply")).minY - cardBottom(), 50, "文が吹き出しに重ならない")
     }
