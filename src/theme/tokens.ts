@@ -108,16 +108,16 @@ const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, 
 // surface は面、fill は面の中の塗り、full はボタンと印。
 const radius = { fill: 14, surface: 20, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 96・80・32・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
-// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は、目安の累計湯量と総抽出時間の数字、amountUnit はその単位。
-// clock と amount の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
+// iOS の標準書体を使う。大きさは 96・80・44・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
+// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は総抽出時間の数字、readout は計測中の下の面の累計湯量と残り時間。
+// clock と amount と readout の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
 // 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
 // flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、6 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 96, lineHeight: 116, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2.4 },
   amount: { fontSize: 80, lineHeight: 96, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2 },
-  amountUnit: { fontSize: 32, lineHeight: 40, fontWeight: '500' },
+  readout: { fontSize: 44, lineHeight: 54, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -1 },
   figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
@@ -138,7 +138,7 @@ export type TypographyName = keyof typeof typography;
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
   amount: 1,
-  amountUnit: 1,
+  readout: 1,
   figure: 1.4,
   body: 0,
   label: 0,

@@ -74,7 +74,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
   );
 }
 
-// 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量の面を出し、ほかは薄れて入れ替わる。
+// 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量と残り時間の面を出し、ほかは薄れて入れ替わる。
 // 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
 // 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
@@ -98,7 +98,8 @@ function Measure({ state, footerTip, bottom, tip }: {
   const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, listed, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
-  const water = running && plan && timerRing(running.session.pours, plan, 0).water;
+  // 下の面の目安。湯量も行き先の秒も、経過時間によらない。
+  const aim = running && plan ? timerRing(running.session.pours, plan, 0) : null;
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
@@ -123,7 +124,9 @@ function Measure({ state, footerTip, bottom, tip }: {
             <FrontContext value={ready !== null}>
               <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
             </FrontContext>
-            <Fade style={ready && overlaidBottom}>{running && water != null && <Amount water={water} pouring={phase === 'pour'} />}</Fade>
+            <Fade style={ready && overlaidBottom}>
+              {running && aim && (aim.water !== null || aim.target !== null) && <Amount {...aim} startedAt={running.session.startedAt} endedAt={running.endedAt} />}
+            </Fade>
             {/* 次の一杯の読み上げは、条件の面の下の余白に置く。条件の下は、文も吹き出しもなければ高さがなく、高さのない親に置いた要素は読み上げに出ない。 */}
             {spoken !== '' && (
               <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"

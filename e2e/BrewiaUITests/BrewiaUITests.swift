@@ -612,7 +612,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯量")), "240 グラム", "手で変えた湯量は残る")
         tap("開始")
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 48 グラムまで")
-        XCTAssertEqual(value(element("目安の累計湯量")), "48 グラム")
+        XCTAssertTrue(value(element("目安の累計湯量")).hasPrefix("48 グラム"))
     }
 
     /// 記録から登録したプリセットを選ぶと条件と予定が入り、予定を見ながら注げる。開き直しても予定が続き、次の一杯でも選ばれたままになる。
@@ -626,7 +626,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 50 グラムまで")
         shot("preset-running")
         tap("1 投目の注ぎ終わり")
-        XCTAssertEqual(value(element("目安の累計湯量")), "120 グラム", "待つ間は、次の投目の累計")
+        XCTAssertTrue(value(element("目安の累計湯量")).hasPrefix("次は 120 グラム"), "待つ間は、次の投目の累計")
         app.terminate()
         app.launch()
         XCTAssertEqual(value(settledButton("2 投目の注ぎ始め")), "40 秒、累計 120 グラムまで", "開き直しても、予定が続く")
@@ -666,7 +666,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(value(button("プリセット")).hasPrefix("アイス"), value(button("プリセット")))
         tap("開始")
         tap("1 投目の注ぎ終わり")
-        XCTAssertEqual(value(element("目安の累計湯量")), "125 グラム", "新しい予定になる")
+        XCTAssertTrue(value(element("目安の累計湯量")).hasPrefix("次は 125 グラム"), "新しい予定になる")
         tap("計測をやめる")
         tap("やめる")
         settled(button("開始"))
@@ -740,7 +740,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertFalse(button("はじめる").exists, "開き直しても出ない")
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
-        XCTAssertEqual(value(element("目安の累計湯量")), "30 グラム")
+        XCTAssertTrue(value(element("目安の累計湯量")).hasPrefix("30 グラム"))
         shot("running-one-row")
 
         app.terminate()
