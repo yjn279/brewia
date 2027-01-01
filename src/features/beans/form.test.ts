@@ -1,5 +1,5 @@
 import type { BeanInput } from '@/domain/types';
-import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, validateBeanForm } from './form';
+import { beanFormChanged, beanFormValues, fillFromPhoto, validateBeanForm } from './form';
 
 const minimum = { ...beanFormValues(), name: 'いつもの豆', roaster: '近所のロースター' };
 const fullBean: BeanInput = {
@@ -86,8 +86,8 @@ describe('豆の入力検証', () => {
 
 describe('保存を押せる条件', () => {
   it('名前が入っていれば押せる', () => {
-    expect(canSaveBean(minimum)).toBe(true);
-    expect(canSaveBean({ ...beanFormValues(), name: 'いつもの豆' })).toBe(true);
+    expect(validateBeanForm(minimum).valid).toBe(true);
+    expect(validateBeanForm({ ...beanFormValues(), name: 'いつもの豆' }).valid).toBe(true);
   });
   it.each([
     ['新規の空の欄', beanFormValues()],
@@ -96,7 +96,7 @@ describe('保存を押せる条件', () => {
     ['ロースターだけ入っている', { ...beanFormValues(), roaster: '近所のロースター' }],
     ['価格が整数でない', { ...minimum, price: '1.5' }],
   ])('%s では押せない', (_, values) => {
-    expect(canSaveBean(values)).toBe(false);
+    expect(validateBeanForm(values).valid).toBe(false);
   });
 });
 

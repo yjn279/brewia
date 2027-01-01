@@ -113,7 +113,7 @@ const radius = { fill: 18, surface: 26, full: 999 } as const;
 // clock と amount の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
 // 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
-// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
+// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、6 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 96, lineHeight: 116, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2.4 },
   amount: { fontSize: 80, lineHeight: 96, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2 },

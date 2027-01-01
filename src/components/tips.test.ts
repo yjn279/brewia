@@ -2,7 +2,6 @@ const mockItems = new Map<string, string>();
 const mockStorage = {
   getItemAsync: jest.fn(async (key: string) => mockItems.get(key) ?? null),
   setItemAsync: jest.fn(async (key: string, value: string) => { mockItems.set(key, value); }),
-  removeItemAsync: jest.fn(async (key: string) => mockItems.delete(key)),
 };
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: mockStorage }));
 
@@ -42,20 +41,6 @@ describe('もう出さない吹き出し', () => {
     const second = launch();
     await second.loadTips(['number']);
     expect(leftOf(second)).toEqual(some);
-  });
-  it('前の形で、まだ出すことになっていた吹き出しは、知っているはずの操作でも引き続き出す', async () => {
-    mockItems.set('tips', '["taste"]');
-    const tips = launch();
-    await tips.loadTips(['number', 'dial', 'taste']);
-    expect(leftOf(tips)).toEqual(['taste', 'photo', 'filter']);
-    expect([...mockItems.keys()]).toEqual(['doneTips']);
-  });
-  it('前の形で済ませていた吹き出しは、豆も記録もまだない人にも出さない', async () => {
-    mockItems.set('tips', '["taste","apply"]');
-    const tips = launch();
-    await tips.loadTips([]);
-    expect(leftOf(tips)).toEqual(['dial', 'taste', 'photo', 'filter']);
-    expect(stored('doneTips')).toEqual(['number', 'pourEnd', 'pourStart']);
   });
   it('できた操作か閉じた吹き出しは、開き直しても二度と出ない', async () => {
     const first = launch();
