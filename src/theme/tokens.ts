@@ -212,8 +212,13 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // 味わいの傾向の、一覧の小さな印の大きさ（pt）。side は一辺、centers は 3 つの行（か列）の中心、disc は丸の直径、point は選んだことのない所の点の直径。
-  tasteHistory: { side: 36, centers: [6, 18, 30], disc: 10, point: 3 },
+  // 味わいの傾向の大きさ（pt）。figure は図、mark は一覧の小さな印で、side は一辺、centers は 3 つの行（か列）の中心、disc は丸の直径、point は選んだことのない所の点の直径。
+  // line は図の軸の線の太さで、線は図の一辺の長さを持ち、端の丸の外まで伸びる。wordScale は軸の言葉の拡大の上限で、幅 375 の画面の引き出しに収まる値。
+  tasteHistory: {
+    figure: { side: 176, centers: [33, 88, 143], disc: 44, point: 8 },
+    mark: { side: 36, centers: [6, 18, 30], disc: 10, point: 3 },
+    line: 1.5, wordScale: 1.4,
+  },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
