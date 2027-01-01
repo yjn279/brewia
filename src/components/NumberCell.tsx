@@ -14,6 +14,14 @@ import { useScreenDial, useScreenFocus } from './Screen';
 // キーボードを閉じたあと、ダイヤルに戻すまでの待ち。
 const RETURN_DELAY_MS = 100;
 
+// 打っている欄が預ける、数字を確定する処理。
+let commitTyping: (() => void) | null = null;
+
+// 打っている途中の数字を、欄を離れる前に値へ入れる。範囲の外なら値は変わらない。打っていなければ何もしない。
+export function commitTypedNumber() {
+  commitTyping?.();
+}
+
 type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
   kind: DialKind;
@@ -70,6 +78,8 @@ export function NumberCell({
   const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
   const spec = dialSpecs[kind];
   const [typed, setTyped] = useState<string | null>(null);
+  // 打った文字のうち、まだ確定していないもの。確定は 1 回だけにする。
+  const uncommitted = useRef<string | null>(null);
   const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(returning.current), []);
   const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
@@ -85,9 +95,21 @@ export function NumberCell({
     };
   }, [active, reportFocus, dial, id]);
 
+  const commit = () => {
+    const next = uncommitted.current === null ? null : parseDirect(spec, uncommitted.current);
+    uncommitted.current = null;
+    if (next !== null && next !== value) onChange?.(next);
+  };
+  useLayoutEffect(() => {
+    if (!typing) return;
+    commitTyping = commit;
+    return () => { if (commitTyping === commit) commitTyping = null; };
+  });
+
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
+      uncommitted.current = null;
       setTyped('');
       return;
     }
@@ -98,9 +120,8 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    const next = typed === null ? null : parseDirect(spec, typed);
+    commit();
     setTyped(null);
-    if (next !== null && next !== value) onChange?.(next);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
@@ -141,7 +162,11 @@ export function NumberCell({
               placeholder={dialText(spec, value)}
               placeholderTextColor={theme.colors[mutedTone]}
               value={typed}
-              onChangeText={(text) => setTyped(sanitizeDirect(spec, text))}
+              onChangeText={(text) => {
+                const next = sanitizeDirect(spec, text);
+                uncommitted.current = next;
+                setTyped(next);
+              }}
               onBlur={finishTyping}
               inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
               maxLength={7}
