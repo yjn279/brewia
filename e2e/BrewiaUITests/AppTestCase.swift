@@ -3,15 +3,24 @@ import XCTest
 /// 画面の操作の土台。要素は読み上げのラベルで探し、座標は要素か画面の枠から求める。
 class AppTestCase: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.yjn279.brewia")
-    let server = FakeServer()
+    /// 画面の枠。向きも大きさも変わらないので、アプリへの問い合わせはテストごとに 1 回で済ませる。
+    lazy var screen = app.frame
+    /// サーバーの代わり。startServer() を呼んだテストだけが使える。
+    var server: FakeServer!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = .light
-        try server.start()
     }
 
-    override func tearDown() { server.stop() }
+    override func tearDown() { server?.stop() }
+
+    /// サーバーの代わりを動かす。招待かログインでアプリが通信するテストは、本文の先頭で呼ぶ。
+    /// 待ち受けるポートは Mac 全体で 1 つなので、e2e/run.sh はこの呼び出しを読んで、呼ぶテストを 1 台のシミュレータに集める。
+    func startServer() throws {
+        server = FakeServer()
+        try server.start()
+    }
 
     /// 失敗したときの画面を failed-<テスト名>.png に残す。
     override func record(_ issue: XCTIssue) {
@@ -73,7 +82,7 @@ class AppTestCase: XCTestCase {
             guard element.exists else { return false }
             let last = frame
             frame = element.frame
-            if frame == last { return app.frame.intersects(frame) && element.isHittable }
+            if frame == last { return screen.intersects(frame) && element.isHittable }
             Thread.sleep(forTimeInterval: 0.2)
             return false
         }
@@ -155,7 +164,7 @@ class AppTestCase: XCTestCase {
 
     /// 本文を distance だけ上へ送る（負なら下へ）。押せる部品のない左の余白を引く。
     func scroll(_ distance: CGFloat) {
-        let middle = app.frame.height * 0.45
+        let middle = screen.height * 0.45
         drag(from: CGPoint(x: 12, y: middle + distance / 2), to: CGPoint(x: 12, y: middle - distance / 2), seconds: 0.6)
     }
 
@@ -170,9 +179,9 @@ class AppTestCase: XCTestCase {
                 frame = element.frame
                 Thread.sleep(forTimeInterval: 0.2)
             }
-            if element.isHittable && (frame.minY >= app.frame.height * 0.13 || frame == last) { return }
+            if element.isHittable && (frame.minY >= screen.height * 0.13 || frame == last) { return }
             last = frame
-            scroll(element.exists && element.frame.midY < app.frame.midY ? -app.frame.height * 0.4 : app.frame.height * 0.4)
+            scroll(element.exists && element.frame.midY < screen.midY ? -screen.height * 0.4 : screen.height * 0.4)
         }
     }
 
