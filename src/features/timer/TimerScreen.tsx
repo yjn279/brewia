@@ -2,7 +2,7 @@ import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
 import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useIsFocused } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip, useDrawer } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
@@ -269,13 +269,8 @@ export default function TimerScreen() {
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
   const entrance = ready !== null || (state.status === 'loading' && loadFailed);
-  const [myPage, setMyPage] = useState(false);
-  const showMyPage = (shown: boolean) => {
-    Keyboard.dismiss();
-    setMyPage(shown);
-  };
-  const openMyPage = () => showMyPage(true);
-  const closeMyPage = () => showMyPage(false);
+  const myPage = useDrawer();
+  const openMyPage = () => myPage.show(true);
   const openRecords = () => {
     Keyboard.dismiss();
     router.navigate('/records');
@@ -296,8 +291,8 @@ export default function TimerScreen() {
   // 抽出の確定に重ねて薄れて消えるときも、用意と計測中の本文の高さを保つ。
   const { body } = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: 0 });
   return (
-    <Drawer open={myPage} onClose={closeMyPage} panel={<MyPageScreen open={myPage} onClose={closeMyPage} />}>
-      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
+    <Drawer drawer={myPage} panel={<MyPageScreen drawer={myPage} />}>
+      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords, drag: myPage.drag } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
         header={<View>
           <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
             leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>

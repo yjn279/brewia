@@ -22,7 +22,7 @@ type ScreenProps = {
   // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
   footerThrough?: boolean;
   focus?: ScreenFocus;
-  // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。数字を選んでいる間は働かない。
+  // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。drag はその指の動き。数字を選んでいる間は働かない。
   entrances?: Entrances;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
@@ -32,7 +32,10 @@ type ScreenProps = {
 // latest は下端まで見せたいもの（目安の面、吹き出し）で、枠に入らなければ下端が見えるまで送る。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null> };
 
-type Entrances = { right?: () => void; left: () => void };
+type Entrances = { right?: () => void; left: () => void; drag?: Drag };
+
+// 横のスワイプの指の動き。moved は始めた位置からの横の長さ（右が正）で、指が離れるか取り消されると null。
+export type Drag = (moved: number | null) => void;
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
 type ReportFocus = (focused: boolean, view: HostInstance) => void;
@@ -56,8 +59,11 @@ export function useScreenReveal() {
 }
 
 // modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
-// 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
-export const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
+// 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。画面を外さないスワイプの指の動きは、onDrag と onDrop で届く。
+export const BackSwipe = requireNativeView<ViewProps & {
+  enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void;
+  onDrag?: (event: { nativeEvent: { moved: number } }) => void; onDrop?: () => void;
+}>('BackSwipe');
 
 // 中で始めた指では、横のスワイプが働かない View。押した指が横へずれても、押したことが消えない。
 export function NoSwipeBack(props: ViewProps) {
@@ -105,10 +111,20 @@ export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   const back = useRef<Back>(null);
   const [swipes, setSwipes] = useState(false);
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
+  // 指の動きの渡し先。引いている間に entrances がなくなっても、指が離れたことは同じ所に届ける。
+  const dragged = useRef<Drag>(undefined);
   return (
     <BackContext value={setBack}>
       <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances?.right !== undefined} forward={entrances !== undefined}
-        onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}>
+        onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}
+        onDrag={({ nativeEvent: { moved } }) => {
+          dragged.current ??= entrances?.drag;
+          dragged.current?.(moved);
+        }}
+        onDrop={() => {
+          dragged.current?.(null);
+          dragged.current = undefined;
+        }}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
           <View style={{ zIndex: 1, paddingTop: lead }}>
             <TopGround lead={lead} />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
+import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, Section, TasteHistoryMark, useDrawer, usePageLoad } from '@/components';
 import { failed } from '@/components/dialog';
 import { loadGear, saveGear, useGear } from '@/components/gear';
 import { describeHistory } from '@/components/taste';
@@ -21,8 +21,8 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 const version = Constants.expoConfig?.version;
 
 // マイページ。自分、利用するツール、ゲスト、アカウント、サポート、このアプリについてを、見出しで分けた一覧にする。
-// タイマーの画面の引き出しの中身で、open は引き出しが開いていること。左へのスワイプと「使い方」は onClose で閉じる。
-export function MyPageScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
+// タイマーの画面の引き出し（drawer）の中身。左へのスワイプ（指に付く）と「使い方」で閉じる。
+export function MyPageScreen({ drawer: { open, show, drag } }: { drawer: ReturnType<typeof useDrawer> }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   // 読み直しのあいだは、前の内容を出したままにする。
@@ -38,9 +38,10 @@ export function MyPageScreen({ open, onClose }: { open: boolean; onClose: () => 
   useEffect(() => { if (open) void load(); }, [open, load]);
 
   const broken = state.status === 'error';
+  const close = () => show(false);
   return (
-    <Screen entrances={{ left: onClose }} header={<Header title="マイページ" />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
-      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} reload={load} close={onClose} />}
+    <Screen entrances={{ left: close, drag }} header={<Header title="マイページ" />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} reload={load} close={close} />}
     </Screen>
   );
 }
