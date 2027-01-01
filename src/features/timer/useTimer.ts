@@ -84,7 +84,6 @@ export function useTimer() {
     enqueue(async () => {
       await db.selectPreset(id);
       update(choosePreset(current.current, id));
-      if (id !== null) finishTip('preset');
     }, (cause) => failed('プリセットを選べませんでした', 'もう一度選んでください。', cause));
   };
   // プリセットを書き換え（write。直すか消す）、用意の一覧と予定をその内容にして done を行う。条件は変えない。
@@ -113,7 +112,7 @@ export function useTimer() {
     const session = startSession(value, Date.now());
     enqueue(async () => {
       await db.saveTimerSession(session);
-      update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
+      update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false, listed: value.presets.length > 0 });
       for (const id of ['follow', 'ownWay', 'start'] as const) finishTip(id);
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));

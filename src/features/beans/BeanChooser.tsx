@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react';
 import { Keyboard, View } from 'react-native';
-import { AppText, beanRow, Button, CellRow, confirmDiscard, CountryFlag, CountryMark, Fade, Header, HeaderTip, IconButton, ListFooter, OptionList, ChooserSide, ChooserMark, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
+import { AppText, beanRow, Button, CellRow, confirmDiscard, CountryFlag, CountryMark, Fade, Header, HeaderTip, IconButton, ListFooter, OptionList, ChooserRow, ChooserMark, SelectField, Sheet, SheetPages, TasteMark, useListFilter } from '@/components';
 import { describeTaste } from '@/components/taste';
 import { finishTip } from '@/components/tips';
 import { countryOf } from '@/domain/choices';
@@ -20,19 +20,18 @@ type ChooseBean = {
   onChoose: (bean: Bean | null, beans: Bean[]) => void; onChange: (beans: Bean[], done: () => void) => void;
 };
 
-// 使う豆の行の、豆の側。生産国の国旗（豆なしと、生産国のない豆は、うすい豆のアイコン）と豆の名前（豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
+// 使う豆の行。生産国の国旗（豆なしと、生産国のない豆は、うすい豆のアイコン）と豆の名前（豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
 // previous は、名前の後ろに小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間（抽出の確定で、下書きを始めるまで）。
-// followed は右にプリセットが並ぶときで、山形はプリセットの側だけに出す。
 // used は淹れ終えた一杯で使った豆を聞くときで、読み上げの名前が替わり、豆なしは選ぶことをうすい文字で促し、豆が 1 つもなければ登録の欄から始まる。
-export function BeanChooser({ previous, landing, disabled, locked = false, followed = false, used = false, ...choice }: ChooseBean & {
-  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean; used?: boolean;
+export function BeanChooser({ previous, landing, disabled, locked = false, used = false, ...choice }: ChooseBean & {
+  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; used?: boolean;
 }) {
   const theme = useTheme();
   const row = theme.chooserRow;
   const { bean } = choice;
   return (
-    <ChooserSide label={used ? '使った豆' : '使う豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
-      start={row.edge} end={followed ? row.before : row.edge} sheet={(state) => <BeanSheet {...state} {...choice} used={used} />}>
+    <ChooserRow height={row.height} label={used ? '使った豆' : '使う豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+      sheet={(state) => <BeanSheet {...state} {...choice} used={used} />}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: row.name }}>
         <View><CountryMark country={bean?.country ?? null} /></View>
         <AppText variant="label" tone={used && !bean ? 'textMuted' : undefined} name>{bean?.name ?? (used ? '使った豆を選ぶ' : '-')}</AppText>
@@ -49,8 +48,8 @@ export function BeanChooser({ previous, landing, disabled, locked = false, follo
           </View>
         )}
       </Fade>
-      {!followed && <ChooserMark name="choose" shown={!locked} style={{ marginLeft: 'auto', paddingLeft: theme.space.xs }} />}
-    </ChooserSide>
+      <ChooserMark name="choose" shown={!locked} style={{ marginLeft: 'auto', paddingLeft: theme.space.xs }} />
+    </ChooserRow>
   );
 }
 

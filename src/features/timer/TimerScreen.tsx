@@ -40,12 +40,11 @@ function useHeight() {
   return [{ ref, onLayout, collapsable: false }, height] as const;
 }
 
-// 使う豆の行と条件の面。使う豆の行は、左が豆（用意では前回の味わいの印を添える）、右がプリセット（用意だけ。1 つもなければ出さない）で、大きな文字では 2 行に積む。
+// 使う豆の行と条件の面。使う豆の行（用意では前回の味わいの印を添える）の下に、プリセットの行（用意だけ。1 つもなければ出さない）を続ける。
 // 抽出の確定では、下書きを書き換える面になる。
 // 条件は、選んでいる豆が替わると作り直し、動きなしで入れ替える。豆の面は作り直さないので、選んでいる豆を消しても、開いている豆を選ぶ面は残る。
 function Cards({ state }: { state: ReadyState | FinishedState }) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const { timer, flight: { flying }, bean, chooseBean, tasting, mark } = useTimerParts();
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
@@ -53,27 +52,19 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
   const brew = state.status === 'ready' ? state.conditions : tasting?.draft ?? state.brew;
   const tips = timerTips(state, gear);
   const presets = ready?.presets ?? [];
-  const listed = presets.length > 0;
-  const stacked = fontScale >= theme.layout.stackFontScale;
-  const beside = listed && !stacked;
   return (
     <View style={{ gap: theme.space.gap }}>
       <View>
         <CellGroup shown={ready !== null || tasting !== null} pad={theme.space.none}>
-          <View style={{ flexDirection: stacked ? 'column' : 'row' }}>
-            <View style={!stacked && { flex: 1 }}>
-              <BeanChooser bean={bean} beans={state.beans} brews={state.brews} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
-                landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} followed={beside} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
-            </View>
-            {listed && (
-              <PresetChooser preset={selectedPreset(presets)} presets={presets} beside={beside} busy={busy}
-                onChoose={timer.selectPreset} onChange={timer.changePresets} />
-            )}
-          </View>
+          <BeanChooser bean={bean} beans={state.beans} brews={state.brews} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
+            landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
+          {presets.length > 0 && (
+            <PresetChooser preset={selectedPreset(presets)} presets={presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
+          )}
         </CellGroup>
-        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" at={beside ? { left: theme.size.row } : undefined} />
-        {(['follow', 'ownWay', 'preset'] as const).map((id) => (
-          <Tip key={id} id={!flying && tips.includes(id) ? id : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
+        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />
+        {(['follow', 'ownWay'] as const).map((id) => (
+          <Tip key={id} id={!flying && tips.includes(id) ? id : null} points="up" />
         ))}
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
@@ -103,8 +94,9 @@ function Measure({ state, footerTip, bottom, tip }: {
   const gear = useGear();
   const conditions = ready?.conditions ?? running?.session;
   const rows = conditions ? conditionRows(gear, conditions) : 2;
-  const { slot, extra } = timerSpace({ running: running !== null, rows, cards, below, footerTip });
-  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
+  const listed = ready ? ready.presets.length > 0 : running?.listed ?? false;
+  const { slot, extra } = timerSpace({ running: running !== null, rows, listed, cards, below, footerTip });
+  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, listed, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
   const water = running && plan && timerRing(running.session.pours, plan, 0).water;
@@ -278,7 +270,7 @@ export default function TimerScreen() {
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
   const focus = running && !loadFailed ? { key: 'running', latest: bottom }
-    : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
+    : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const count = ready && !loadFailed ? pourCount([], plannedPours(ready)) : running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。

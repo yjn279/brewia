@@ -18,7 +18,8 @@ export type ReadyState = TimerData & {
   origin?: BrewConditions; applied: boolean; suggestedPours?: Pour[];
 };
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
-export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
+// listed はプリセットが 1 つ以上あることで、用意のプリセットの行の分だけ小さい円を、計測中もそのままにする。
+export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean; listed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
 // bean は brew の豆で、beans と brews は豆を選び直すための一覧。presets はプリセットの登録で名前の重なりを調べる一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
 export type FinishedState = TimerData & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
@@ -132,7 +133,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     const bean = findBean(beans, session.beanId);
     if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
     const same = previous.status === 'running' && previous.session.startedAt === session.startedAt;
-    return { status: 'running', bean, session, endedAt: same ? previous.endedAt : null, saveFailed: same && previous.saveFailed };
+    return { status: 'running', bean, session, endedAt: same ? previous.endedAt : null, saveFailed: same && previous.saveFailed, listed: presets.length > 0 };
   }
   // 終了後の状態は、保存した抽出が残っていればその今の内容で保ち、消されていれば用意に戻す。
   if (previous.status === 'finished') {
@@ -200,7 +201,7 @@ export function applySuggestion(state: ReadyState, gear: Gear): ReadyState {
 export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
 
 // いまの状態に当てはまる吹き出し。どれを先に出すかは、吹き出しの優先の順で決まる。
-// 用意では、反映できる提案があればその反映、なければ、プリセットを選んでいないときに数字を決めること。開始は、いつも当てはまる。一杯目を記録する前にプリセットを選んでいれば、それに沿って淹れることと、自分の淹れ方でも始められること。豆とプリセットの選び方は、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定と、プリセットを選ばずに始めた一杯なら味わいの画面のプリセットの登録。
+// 用意では、反映できる提案があればその反映、なければ、プリセットを選んでいないときに数字を決めること。開始は、いつも当てはまる。一杯目を記録する前にプリセットを選んでいれば、それに沿って淹れることと、自分の淹れ方でも始められること。豆の選び方は、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定と、プリセットを選ばずに始めた一杯なら味わいの画面のプリセットの登録。
 export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
   if (state.status === 'ready') {
     const preset = selectedPreset(state.presets);
@@ -210,7 +211,6 @@ export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
       return tips;
     }
     if (state.beans.length === 0) tips.push('bean');
-    if (state.presets.length > 0 && !preset) tips.push('preset');
     return tips;
   }
   if (state.status === 'finished') return state.session.preset ? ['review'] : ['review', 'savePreset'];
@@ -222,7 +222,7 @@ export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
 // 吹き出しの印がまだない人が、もう知っているはずの操作。豆も記録もない人は、何も知らない。ほかの人は、最初の一杯までのことと、使ったことのある機能を知っている。
 export function knownTips({ beans, brews, people, presets }: TimerSnapshot): readonly TipId[] {
   if (beans.length === 0 && brews.length === 0) return [];
-  return [...BASICS, ...(people.length > 1 ? ['people', 'invite'] as const : []), ...(presets.length > 0 ? ['savePreset', 'preset'] as const : [])];
+  return [...BASICS, ...(people.length > 1 ? ['people', 'invite'] as const : []), ...(presets.length > 0 ? ['savePreset'] as const : [])];
 }
 
 // 開始。1 投目の注ぎ始めを兼ねる。投目の予定は計測の中に写し、計測の途中では変えない。
