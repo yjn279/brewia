@@ -2,7 +2,7 @@ import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
 import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
@@ -24,7 +24,6 @@ import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
 import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
-import { PourCountLabel } from './PourCountLabel';
 import { pourCount, timerRing } from './progress';
 import { Ring } from './Ring';
 import { useTimerParts } from './TimerLayout';
@@ -293,7 +292,7 @@ export default function TimerScreen() {
           <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={() => open('/records')} />}</GlassFade>
         </Header>
         <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
-          <Fade key={round} appears={appears}>{count && <PourCountLabel count={count} />}</Fade>
+          <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>
         </View>
       </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />
