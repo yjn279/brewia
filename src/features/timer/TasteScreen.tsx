@@ -28,7 +28,7 @@ export default function TasteScreen() {
     <Screen
       header={<>
         <Header title={finished ? '味わい' : undefined} backLabel="抽出に戻る" busy={busy} onBack={finished ? () => router.back() : undefined}>
-          <GlassFade>{finished && <NewPreset recipe={finished.tasting.draft} bean={bean} presets={finished.state.presets} busy={busy} onAdded={timer.refresh} />}</GlassFade>
+          <GlassFade>{finished && <NewPreset recipe={finished.tasting.draft} bean={bean} busy={busy} onAdded={timer.refresh} />}</GlassFade>
         </Header>
         <HeaderTip id={finished && timerTips(finished.state, gear).includes('savePreset') ? 'savePreset' : null} icons={1} />
       </>}

@@ -4,7 +4,7 @@ import { Button, ConditionCells, confirmDiscard, Header, IconButton, PourTable, 
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import { finishTip } from '@/components/tips';
-import { createPreset } from '@/db';
+import { createPreset, listPresets } from '@/db';
 import type { Bean, BrewConditions, Pour, Preset, PresetInput } from '@/domain/types';
 import { EMPTY_CONDITIONS } from '@/logic/defaults';
 import { useTheme } from '@/theme';
@@ -56,24 +56,38 @@ export function PresetForm({ form, others, adding = false, busy, header, onSave,
 }
 
 // 記録の画面と味わいの画面の上端のしおりと、押すと下から出る登録の面。画面の条件と投目（書きかけを含む recipe）から書き始め、その書きかけには触れない。
-// presets は画面が読んだプリセットで、onAdded は登録したあとに画面の側で読み直すとき。
-export function NewPreset({ recipe, bean, presets: saved, busy: outerBusy, onAdded }: {
-  recipe: BrewConditions & { pours: Pour[] }; bean: Bean | null; presets: Preset[]; busy: boolean; onAdded?: () => void;
+// 名前の初めの値と「同じ名前」の確認には、押したときに読んだプリセットを使う。onAdded は登録したあとに画面の側で読み直すとき。
+export function NewPreset({ recipe, bean, busy: outerBusy, onAdded }: {
+  recipe: BrewConditions & { pours: Pour[] }; bean: Bean | null; busy: boolean; onAdded?: () => void;
 }) {
   const form = usePresetForm();
-  // 画面の一覧に入るまでは、ここで登録したものを加える。
-  const [added, setAdded] = useState<Preset[]>([]);
-  const presets = [...added.filter(({ id }) => saved.every((preset) => preset.id !== id)), ...saved];
+  const [presets, setPresets] = useState<Preset[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const close = () => { if (!busy) form.leave(() => setOpen(false)); };
+
+  async function start() {
+    if (busy) return;
+    Keyboard.dismiss();
+    finishTip('savePreset');
+    setBusy(true);
+    try {
+      const saved = await listPresets();
+      setPresets(saved);
+      form.start(presetFrom(recipe, bean, saved));
+      setOpen(true);
+    } catch (cause) {
+      failed('プリセットを読み込めませんでした', 'もう一度しおりを押してください。', cause);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save(input: PresetInput) {
     if (busy) return;
     setBusy(true);
     try {
-      const created = await createPreset(input);
-      setAdded((current) => [created, ...current]);
+      await createPreset(input);
     } catch (cause) {
       failed('プリセットに登録できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。', cause);
       return;
@@ -87,12 +101,7 @@ export function NewPreset({ recipe, bean, presets: saved, busy: outerBusy, onAdd
 
   return (
     <>
-      <IconButton icon="preset" label="プリセットに登録" busy={outerBusy} onPress={() => {
-        Keyboard.dismiss();
-        finishTip('savePreset');
-        form.start(presetFrom(recipe, bean, presets));
-        setOpen(true);
-      }} />
+      <IconButton icon="preset" label="プリセットに登録" busy={outerBusy} onPress={() => { void start(); }} />
       <Sheet open={open} onClose={close}>
         <PresetForm adding form={form} others={presets} busy={busy} onSave={(input) => { void save(input); }}
           header={<Header title="新しいプリセット"><IconButton icon="close" label="閉じる" busy={busy} onPress={close} /></Header>} />

@@ -2653,7 +2653,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// アプリが動いていても止まっていても、リンクからレシピの中身が出る。「追加」を押すまでプリセットは増えず、続けて 2 回押しても 1 つだけ足され、選ばれない。同じ名前には番号が付く。
-    /// 挽き目は、切り替えたときだけ入る。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。足したあとは、開いたもとの画面へ戻る。
+    /// 挽き目は、切り替えたときだけ入り、挽き目のないレシピには切り替えが出ない。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。足したあとは、開いたもとの画面へ戻る。
     func testRecipeFromLink() throws {
         try launch(Sample.full)
         settled(button("開始"))
@@ -2669,6 +2669,11 @@ final class BrewiaUITests: AppTestCase {
             settled(button("開始"))
             XCTAssertFalse(element("プリセット").exists, "開いただけでは、プリセットが増えない")
         }
+        openRecipe(recipeCode(["grind": NSNull()]))
+        settled(addRecipe)
+        XCTAssertFalse(grindSwitch.exists, "挽き目がなければ、切り替えは出ない")
+        tap("戻る")
+        settled(button("開始"))
         openRecipe(recipeCode())
         settled(addRecipe)
         addRecipe.doubleTap()
@@ -2703,24 +2708,32 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 書きかけの記録の上でレシピを開いて、戻っても「追加」しても、レシピの画面だけが閉じて、記録の画面に書きかけが残り、確定できる。
+    /// 足したレシピと同じ名前になるはずの登録は、後ろに番号が付いて通る。
     func testRecipeOverRecord() throws {
         try launch(Sample.full)
         openRecord("ニエリ")
         tap(button("薄い"))
         settled(button("確定"))
+        let bean = "ニエリ AA"
         for leave in ["戻る", "プリセットに追加"] {
-            openRecipe(recipeCode())
+            openRecipe(recipeCode(["name": bean]))
             settled(addRecipe)
             tap(button(leave))
             settled(button("この抽出の記録を削除"))
             XCTAssertFalse(addRecipe.exists || button("破棄して戻る").exists, "「\(leave)」で、レシピの画面だけが閉じる")
             XCTAssertEqual(selectedTastes, ["薄い"], "書きかけが残る")
         }
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "\(bean) 2", "足したレシピと同じ名前には番号が付く")
+        tap(frontButton("確定"))
+        waitUntil("登録の面が閉じる") { !field("名前").exists }
+        settled(button("この抽出の記録を削除"))
         tap("確定")
         settled(button("記録を追加"))
         tap("戻る")
         settled(button("開始"))
-        XCTAssertEqual(presetNames(), [recipeName])
+        XCTAssertEqual(presetNames(), ["\(bean) 2", bean])
         openRecord("ニエリ")
         XCTAssertEqual(selectedTastes, ["薄い"])
     }
