@@ -60,6 +60,12 @@ describe('タイマー画面の状態', () => {
       bean: edited, conditions: { waterWeight: 252, waterTemp: 90 },
     });
   });
+  it('条件の書き換えは、用意の状態でだけ受け止める', () => {
+    const running: TimerState = { status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false };
+    expect(editCondition(running, 'waterWeight', 300)).toBe(running);
+    const loading: TimerState = { status: 'loading' };
+    expect(editCondition(loading, 'waterWeight', 300)).toBe(loading);
+  });
   it('条件を書き換えていれば、もっと新しい抽出が加わっても（ほかの iPhone から届いたなど）書き換えを残す', () => {
     const state = prepareTimer({ beans, brews: [brew(1, 1)], presets: [] }, beans[0]);
     const added = { beans, brews: [brew(2, 1, { waterWeight: 300 }), brew(1, 1)], presets: [], people, session: null };
