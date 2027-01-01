@@ -292,7 +292,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.empty)
         XCTAssertEqual(value(element("使う豆")), "なし")
         shot("brew-ready")
-        tap("開始")
+        tap(button("経過時間 0:00"))
         settled(button("1 投目の注ぎ終わり"))
         shot("brew-running")
         tap("1 投目の注ぎ終わり")
@@ -876,6 +876,23 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertTrue(button("開始").isHittable && !field("自分の名前").exists && !button("記録を追加").exists, "「開始」の上から引いても、開かず、始まらない")
         }
 
+        // 円は押すと始まるが、数字を選んでいる間は閉じるだけで、横に引いた指では始まらずにマイページか記録が開く。
+        let circle = button("経過時間 0:00")
+        select("湯量")
+        tap(circle)
+        waitUntil("円を押すとダイヤルが閉じる") { !button("完了").exists }
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertTrue(button("開始").exists && circle.exists, "選んでいる間に円を押しても、始まらない")
+        swipeBack(from: circle)
+        settled(field("自分の名前"))
+        swipeBack(from: element("道具"))
+        settled(button("開始"))
+        swipeBack(from: circle, length: -160)
+        settled(button("記録を追加"))
+        swipeBack(from: records.firstMatch)
+        settled(button("開始"))
+        XCTAssertTrue(circle.exists, "円から引いても、始まらない")
+
         openBeans()
         editBean("イルガチェフェ G1")
         type("X", into: "名前")
@@ -992,7 +1009,9 @@ final class BrewiaUITests: AppTestCase {
         closeUntouchedThenEmpty("200")
         openInput("湯量")
         shot("number-timer")
-        closeKeyboard(besides: "湯量")
+        tap(button("経過時間 0:00"))
+        waitForKeyboard(false)
+        waitUntil("打っている間に円を押すと、入力が終わるだけ") { !dial("湯量").exists && button("開始").exists && button("経過時間 0:00").exists }
         turn("湯量", by: 1)
         XCTAssertEqual(value(button("湯量")), "205 グラム", "湯量は 5 g ごとに動く")
         let frame = settled(dial("湯量"))

@@ -56,6 +56,11 @@ export function useScreenReveal() {
   return reveal;
 }
 
+// 本文の中の部品が、入力中かどうかを知り、終わらせる。入力中でなければ null。
+const EndInputContext = createContext<(() => void) | null>(null);
+
+export const useScreenEndInput = () => useContext(EndInputContext);
+
 // modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
 // 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
 const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
@@ -354,7 +359,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
             >
               {/* 上端の行と帯の後ろに続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
               <View style={{ height: MAX_TEXT_HEIGHT }} />
-              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></View>
+              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><EndInputContext value={input ? done : null}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></EndInputContext></View>
             </ScrollView>
             {turning && (
               // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。
