@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance, type TextStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
+import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, unsetText, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
@@ -21,7 +21,7 @@ type NumberCellProps = {
   // name は数字の上に出す名前、unit は数字の右に小さく出す単位。
   name?: string;
   unit?: string;
-  // 未入力は null で、「-」と出す。start は、未入力の数字を選んだときに入れる始まりの値。
+  // 未入力は null で、「-」と出す。start は、未入力の数字のダイヤルが目盛りを置く始まりの値。
   value: number | null;
   start: number;
   // onChange がなければ読むだけの数字になり、面が消える。数字の位置は変わらない。disabled は、保存中などに面を残したまま押せなくする。
@@ -60,6 +60,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 選んでいる間は、右端の「消す」で未入力に戻せる。「消す」は数字の行に下端をそろえ、右端は提案にそろえる。入りきらない数字は縮める。
 // 総抽出時間は数字が中央なので、「消す」を右上に置く。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
+// 未入力の数字は、選んでも値が入らず、打つ欄は空で始まる。
 // 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに範囲の中の数字だけを値にする。
 // キーボードを閉じると、選んだ状態のダイヤルに戻る。
 export function NumberCell({
@@ -73,17 +74,17 @@ export function NumberCell({
   const reportFocus = useScreenFocus();
   // 「消す」を押しているあいだ。
   const [clearing, setClearing] = useState(false);
-  const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
+  const selected = dial.selected === id && onChange !== undefined && !disabled;
   const spec = dialSpecs[kind];
   // 打っている文字 text と、打つ前の値 from。
-  const [typed, setTyped] = useState<{ text: string; from: number } | null>(null);
+  const [typed, setTyped] = useState<{ text: string; from: number | null } | null>(null);
   // 打った最新の文字。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
   const latest = useRef('');
   const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(returning.current), []);
-  const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
+  const typing = typed !== null && onChange !== undefined && !disabled;
   const active = selected || typing;
-  useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, onChange }); });
+  useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, start, onChange }); });
   useLayoutEffect(() => {
     const view = cell.current;
     if (!active || !view) return;
@@ -95,7 +96,7 @@ export function NumberCell({
   }, [active, reportFocus, dial, id]);
 
   const press = () => {
-    if (selected && spec.direct !== null && value !== null) {
+    if (selected && spec.direct !== null) {
       dial.leave(id);
       latest.current = '';
       setTyped({ text: '', from: value });
@@ -103,7 +104,6 @@ export function NumberCell({
     }
     if (selected) { dial.leave(id); return; }
     Keyboard.dismiss();
-    if (value === null) onChange?.(start);
     dial.select(id);
     haptic(Haptics.selectionAsync());
   };
@@ -118,12 +118,14 @@ export function NumberCell({
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
   const inTable = variant === 'number';
-  const clearable = selected && !required;
+  const clearable = selected && !required && value !== null;
   // 「消す」の文字。押せる範囲は、この上に重ねる。押せる範囲に収まるよう、端末の文字の大きさでは変えない。
   const clearText = (style: TextStyle) => (
     <AppText variant="overline" tone={mutedTone} maxScale={1} style={[style, { opacity: clearing ? theme.opacity.pressed : theme.opacity.resting }]}>消す</AppText>
   );
-  const unset = kind === 'duration' ? '未計測' : '未設定';
+  const unset = unsetText(kind);
+  // 打っている間、空の欄にうすく出す打つ前の値。未入力なら出さない。
+  const before = commitOnClose ? value : typed?.from ?? null;
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!active ? 'surface' : error ? 'danger' : 'primary'} />
@@ -154,7 +156,7 @@ export function NumberCell({
             <TextInput
               autoFocus
               ref={input}
-              placeholder={dialText(spec, commitOnClose ? value : typed.from)}
+              placeholder={before === null ? undefined : dialText(spec, before)}
               placeholderTextColor={theme.colors[mutedTone]}
               value={typed.text}
               onChangeText={(raw) => {

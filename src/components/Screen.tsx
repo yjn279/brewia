@@ -122,7 +122,7 @@ export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
 }
 
 // ダイヤルで決めている数字。id は数字の面ごとの印。
-type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'onChange'>;
+type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'start' | 'onChange'>;
 // 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ばれている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
 // keep は、指を離したのが数字の面の上なので、画面が選択を外さないようにする。
 type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void; keep: () => void };
@@ -322,7 +322,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
                 <Tip id="dial" points="down" style={{ zIndex: 1 }} />
                 <Stand>
                   <View onTouchEnd={dial.keep}>
-                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
+                    <Dial kind={turning.kind} label={turning.label} value={turning.value} start={turning.start} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
                   </View>
                 </Stand>
               </View>

@@ -26,7 +26,7 @@ export const dialSpecs: Record<DialKind, DialSpec> = {
   pourWater: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム', direct: null },
 };
 
-/** 未入力の数字を選んだときに入れる、始まりの値。投目の数字は、前後の投目から pourEndStart と pourWaterStart で決める。 */
+/** 未入力の数字のダイヤルが目盛りを置き、目盛りに触れると入る、始まりの値。投目の数字は、前後の投目から pourEndStart と pourWaterStart で決める。 */
 export const dialStarts = { beanWeight: 15, waterWeight: 250, grind: 20, waterTemp: 90, duration: 180 } as const satisfies Partial<Record<DialKind, number>>;
 
 /** 注ぎ始めから注ぎ終わりまでの、始まりの値の秒数。 */
@@ -126,6 +126,11 @@ export function spokenDial({ unit }: DialSpec, value: number): string {
   if (unit !== null) return `${value} ${unit}`;
   const minutes = Math.floor(value / 60);
   return minutes === 0 ? `${value} 秒` : `${minutes} 分 ${value % 60} 秒`;
+}
+
+/** 未入力の数字の読み上げ。 */
+export function unsetText(kind: DialKind): string {
+  return kind === 'duration' ? '未計測' : '未設定';
 }
 
 /** 直接打てる値の小数点以下の桁数。 */
