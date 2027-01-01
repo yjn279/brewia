@@ -203,7 +203,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 }
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
-// 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
+// 用意は「開始」と、その右に「反映」。数字を選んでいる間は、「開始」の場所に、選択を外す「完了」を出す。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
 // 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
 // 注いでいる手元はぶれるので、計測中のボタンの上で始めた指では戻らない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
@@ -212,10 +212,17 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
+  const dial = useScreenDial();
   if (state.status === 'ready') {
+    const { selected } = dial;
     return (
       <View style={{ flexDirection: 'row', gap: theme.space.gap }}>
-        <View style={{ flex: 1 }}><Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" /></View>
+        <View style={{ flex: 1 }}>
+          {/* 別のボタンに替える。同じボタンの中身を替えると、「完了」に触れた指が「開始」を押すことがある。 */}
+          {selected !== null
+            ? <Button key="done" label="完了" tone="surface" onPress={() => dial.leave(selected)} />
+            : <Button key="start" label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />}
+        </View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
             {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
