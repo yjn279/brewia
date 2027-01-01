@@ -101,13 +101,6 @@ enum Sample {
     UPDATE people SET name = 'けんと' WHERE id = 1;
     """
 
-    /// 10 投のプリセットを選んでいるデータ。いまの版に移したあとのデータに使う。
-    static let manyPlanned = """
-    INSERT INTO presets (name, bean_weight, water_weight, pours, selected, created_at) VALUES ('多い', 15, 250, '[' || (
-      WITH RECURSIVE pour(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM pour WHERE n < 9)
-      SELECT group_concat(json_object('start', n * 20, 'end', n * 20 + 10, 'water', n * 25 + 25)) FROM pour) || ']', 1, unixepoch() * 1000);
-    """
-
     private static let pourList = """
     [{"start":0,"end":20,"water":50},{"start":45,"end":65,"water":100},{"start":90,"end":110,"water":150},{"start":135,"end":155,"water":200},{"start":180,"end":200,"water":250}]
     """
@@ -115,37 +108,13 @@ enum Sample {
     /// 見本のいちばん新しい記録（イルガチェフェ G1）を、250 g を 5 投で注いだ実績にし、挽き目と湯温を未入力にする。この 2 つが入っていると、注ぎ方より先に提案される。
     static let fivePoured = "UPDATE brews SET duration_sec = 210, grind = NULL, water_temp = NULL, pours = '\(pourList)' WHERE id = 1;"
 
-    /// 5 投のプリセットを選んでいるデータ。いまの版に移したあとのデータに使う。
-    static let fivePours = """
-    INSERT INTO presets (name, bean_weight, water_weight, grind, water_temp, pours, selected, created_at) VALUES ('5 投', 15, 250, 20, 92,
-      '\(pourList)',
-      1, unixepoch() * 1000);
-    """
-
     /// 見本のいちばん新しい記録（イルガチェフェ G1）の、自分の味わいを変える。いまの版に移したあとのデータに使う。
     static func rated(strength: Int, bias: Int) -> String {
         "UPDATE tastes SET strength = \(strength), bias = \(bias) WHERE brew_id = 1 AND person_id = 1;"
     }
 
-    /// 自分と「はるか」が、味わいごとに違う回数だけ選んだ、豆なしの古い記録を足す。これまでの味わいが、どの濃さの段も持つ。いまの版に移したあとのデータに使う。
-    static let tasted = """
-    WITH RECURSIVE cup(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM cup WHERE n < 27)
-    INSERT INTO brews (id, started_at, duration_sec, pours) SELECT 100 + n, (unixepoch() - (300 + n) * 3600) * 1000, 150, '[]' FROM cup;
-    INSERT INTO tastes (brew_id, person_id, strength, bias)
-    SELECT brews.id, people.id, column4, column5
-    FROM (VALUES (1, 100, 114, 0, 0), (1, 114, 123, 0, -1), (1, 123, 128, 1, -1), ('はるか', 100, 103, 0, 0), ('はるか', 103, 104, 0, 1))
-      JOIN people ON column1 IN (people.id, people.name) JOIN brews ON brews.id >= column2 AND brews.id < column3;
-    """
-
     private static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APP_DATA"]!)
         .appendingPathComponent("Documents/SQLite/brewia.db")
-
-    /// 持っている道具の答え。
-    struct Gear {
-        let grinder: Bool
-        let thermometer: Bool
-        static let all = Gear(grinder: true, thermometer: true)
-    }
 
     /// データベースの外の置き場所（kv-store）の、空の表。
     private static let storage = """
@@ -159,15 +128,15 @@ enum Sample {
       'photo', 'invite', 'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
     """
 
-    /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。gear は、持っている道具の答えで、nil なら書かない。アプリは止めておく。
-    static func install(_ sql: String, tips: Bool, gear: Gear?) throws {
+    /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。gear は、ミルも温度計も持っていると答えたことにするか。アプリは止めておく。
+    static func install(_ sql: String, tips: Bool, gear: Bool) throws {
         let folder = file.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if !sql.isEmpty { try update(sql) }
         var stored = storage
         if !tips { stored += noTips }
-        if let gear { stored += "INSERT INTO storage VALUES ('gear', '{\"grinder\":\(gear.grinder),\"thermometer\":\(gear.thermometer)}');" }
+        if gear { stored += "INSERT INTO storage VALUES ('gear', '{\"grinder\":true,\"thermometer\":true}');" }
         try update(stored, in: folder.appendingPathComponent("ExpoSQLiteStorage"))
     }
 

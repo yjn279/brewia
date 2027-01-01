@@ -16,7 +16,6 @@ class AppTestCase: XCTestCase {
     override func tearDown() { server?.stop() }
 
     /// サーバーの代わりを動かす。招待かログインでアプリが通信するテストは、本文の先頭で呼ぶ。
-    /// 待ち受けるポートは Mac 全体で 1 つなので、e2e/run.sh はこの呼び出しを読んで、呼ぶテストを 1 台のシミュレータに集める。
     func startServer() throws {
         server = FakeServer()
         try server.start()
@@ -28,8 +27,8 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。gear は持っている道具の答えで、nil は答えていないこと。
-    func launch(_ sample: String, tips: Bool = false, gear: Sample.Gear? = .all) throws {
+    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。gear は、ミルも温度計も持っていると答えたことにするか。false は、答えていないこと。
+    func launch(_ sample: String, tips: Bool = false, gear: Bool = true) throws {
         app.terminate()
         try Sample.install(sample, tips: tips, gear: gear)
         app.launch()
@@ -147,12 +146,6 @@ class AppTestCase: XCTestCase {
         settled(button("記録を追加"), file: file, line: line)
     }
 
-    /// 入口のアイコンがない計測中、抽出の確定、味わいの上に、アプリの外からのリンクでマイページを開く。
-    func openMyPageByLink(file: StaticString = #filePath, line: UInt = #line) {
-        app.open(URL(string: "brewia://my-page")!)
-        settled(field("自分の名前"), file: file, line: line)
-    }
-
     /// from から to へ、seconds 秒で引く。
     func drag(from: CGPoint, to: CGPoint, seconds: Double) {
         func point(_ p: CGPoint) -> XCUICoordinate {
@@ -225,13 +218,6 @@ class AppTestCase: XCTestCase {
         let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label)を")).firstMatch
         tap(clear, file: file, line: line)
         waitUntil("「\(label)」のダイヤルが閉じる", file: file, line: line) { !clear.exists && !dial(label).exists }
-    }
-
-    /// 画面の明るさの平均（0 が黒、1 が白）。
-    func brightness() -> Double {
-        let gray = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        gray.draw(XCUIScreen.main.screenshot().image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return Double(gray.data!.load(as: UInt8.self)) / 255
     }
 
     /// 画面の画像を <名前>.png に残す。
