@@ -24,8 +24,8 @@ import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
 import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
-import { PourDots } from './PourDots';
-import { pourDots, timerRing } from './progress';
+import { PourCountLabel } from './PourCountLabel';
+import { pourCount, timerRing } from './progress';
 import { Ring } from './Ring';
 import { useTimerParts } from './TimerLayout';
 
@@ -251,7 +251,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
-// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。タイマーを読み込めなくても、ほかの画面は開ける。中央には投目の丸を重ねる。
+// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
@@ -280,7 +280,7 @@ export default function TimerScreen() {
   const focus = running && !loadFailed ? { key: 'running', latest: bottom }
     : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
-  const dots = ready && !loadFailed ? pourDots([], plannedPours(ready)) : running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
+  const count = ready && !loadFailed ? pourCount([], plannedPours(ready)) : running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -294,7 +294,7 @@ export default function TimerScreen() {
           <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={() => open('/records')} />}</GlassFade>
         </Header>
         <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
-          <Fade key={round} appears={appears}><PourDots dots={dots} /></Fade>
+          <Fade key={round} appears={appears}>{count && <PourCountLabel count={count} />}</Fade>
         </View>
       </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />

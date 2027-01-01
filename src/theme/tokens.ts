@@ -231,14 +231,14 @@ const shared = {
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
   // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
-  // dot は投目の丸の直径、dotCurrent はいまの投目の丸の幅。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」と「反映」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
-    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
+    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24,
   },

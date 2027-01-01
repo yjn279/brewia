@@ -28,19 +28,19 @@ export function timerRing(pours: readonly Pour[], plan: readonly Pour[], elapsed
   return { phase: pouring ? 'pour' : 'wait', arc, water: plan[pouring ? index : index + 1]?.water ?? null };
 }
 
-/** 投目の丸 1 つ。done は注いだ投、current はいまの投（横に長い丸）、upcoming はこれからの投。 */
-export type PourDot = 'done' | 'current' | 'upcoming';
+/** 上端の行に出す投の数。text は見える文字、spoken は読み上げ。 */
+export type PourCount = { text: string; spoken: string };
 
 /**
- * 投目の丸の並び。数は、予定と注いだ数の多いほう。いまの投は、最後に注ぎ始めた投で、待っている間も変わらない。
- * 予定の投をすべて注ぎ終えたら、いまの投はない。
+ * 記録 pours が空（用意）なら、予定の投の数。予定がなければ null。
+ * 計測中は、いまの投（最後に注ぎ始めた投）と、全部の数（予定と注いだ数の多いほう）。予定がなければ、いまの投だけ。
  */
-export function pourDots(pours: readonly Pour[], plan: readonly Pour[]): PourDot[] {
-  const finished = plan.length > 0 && pours.length >= plan.length && pours.at(-1)?.end !== null;
-  return Array.from({ length: Math.max(pours.length, plan.length) }, (_, index) => {
-    if (!finished && index === pours.length - 1) return 'current';
-    return index < pours.length ? 'done' : 'upcoming';
-  });
+export function pourCount(pours: readonly Pour[], plan: readonly Pour[]): PourCount | null {
+  const current = pours.length;
+  if (current === 0) return plan.length === 0 ? null : { text: `${plan.length} 投`, spoken: `${plan.length} 投` };
+  if (plan.length === 0) return { text: `${current} 投目`, spoken: `${current} 投目` };
+  const total = Math.max(current, plan.length);
+  return { text: `${current} / ${total} 投目`, spoken: `${total} 投のうち ${current} 投目` };
 }
 
 /**

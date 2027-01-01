@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { arcShape, pourDots, timerRing } from './progress';
+import { arcShape, pourCount, timerRing } from './progress';
 
 const pour = (start: number, end: number | null, water: number | null = null): Pour => ({ start, end, water });
 const plan = [pour(0, 15, 60), pour(45, 60, 120), pour(90, 105, 180), pour(130, 145, 240), pour(165, 180, 300)];
@@ -54,29 +54,24 @@ describe('輪', () => {
   });
 });
 
-describe('投目の丸', () => {
-  it.each([1, 10])('予定が %i 投なら、始める前はすべてこれからの投', (count) => {
-    const planned = Array.from({ length: count }, (_, index) => pour(index * 30, index * 30 + 10));
-    expect(pourDots([], planned)).toEqual(Array(count).fill('upcoming'));
-    expect(pourDots(planned, planned)).toEqual(Array(count).fill('done'));
-    expect(pourDots([pour(0, null)], planned)).toEqual(['current', ...Array(count - 1).fill('upcoming')]);
+describe('投の数', () => {
+  it('用意では、予定があれば投の数を出し、なければ出さない', () => {
+    expect(pourCount([], plan)).toEqual({ text: '5 投', spoken: '5 投' });
+    expect(pourCount([], [])).toBeNull();
   });
 
-  it('いまの投は、注いでいる間も待っている間も、最後に注ぎ始めた投', () => {
-    const third = ['done', 'done', 'current', 'upcoming', 'upcoming'];
-    expect(pourDots([plan[0], plan[1], pour(90, null)], plan)).toEqual(third);
-    expect(pourDots(plan.slice(0, 3), plan)).toEqual(third);
+  it('計測中は、最後に注ぎ始めた投と全部の数を出し、待つ間も変わらない', () => {
+    const third = { text: '3 / 5 投目', spoken: '5 投のうち 3 投目' };
+    expect(pourCount([plan[0], plan[1], pour(90, null)], plan)).toEqual(third);
+    expect(pourCount(plan.slice(0, 3), plan)).toEqual(third);
   });
 
-  it('予定より多く注いだら丸を足し、注いでいる間はその投が長い丸、注ぎ終えたらすべて済み', () => {
-    expect(pourDots([...plan, pour(200, null)], plan)).toEqual([...Array(5).fill('done'), 'current']);
-    expect(pourDots([...plan, pour(200, 210)], plan)).toEqual(Array(6).fill('done'));
+  it('予定より多く注いだら、全部の数も増える', () => {
+    expect(pourCount([...plan, pour(200, null)], plan)?.text).toBe('6 / 6 投目');
   });
 
-  it('予定がなければ、注いだ数だけ並び、最後の投が長い丸', () => {
-    expect(pourDots([], [])).toEqual([]);
-    expect(pourDots([pour(0, 15), pour(45, null)], [])).toEqual(['done', 'current']);
-    expect(pourDots([pour(0, 15), pour(45, 60)], [])).toEqual(['done', 'current']);
+  it('予定がなければ、いまの投だけを出す', () => {
+    expect(pourCount([pour(0, 15), pour(45, null)], [])).toEqual({ text: '2 投目', spoken: '2 投目' });
   });
 });
 
