@@ -23,7 +23,7 @@ pnpm test
 pnpm exec expo-doctor
 ```
 
-主な操作の流れ（約 20 件）は、`e2e/run.sh` がシミュレータ 1 台で全部を流して確かめます。使い方は [e2e/README.md](e2e/README.md) にあります。
+画面テストは [e2e/README.md](e2e/README.md) にあります。
 
 シミュレータでの起動は、手元でネイティブビルドを作って行います。シェルに UTF-8 の言語設定がないと CocoaPods が失敗するため、`LANG=en_US.UTF-8` を付けます。
 
