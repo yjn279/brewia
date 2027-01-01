@@ -34,6 +34,7 @@ export default function RootLayout() {
           <Stack.Screen name="my-page" options={{ title: 'マイページ' }} />
           <Stack.Screen name="people/[id]" options={{ title: 'ゲスト' }} />
           <Stack.Screen name="account" options={{ title: 'アカウント' }} />
+          <Stack.Screen name="recipe" options={{ title: 'レシピ' }} />
           <Stack.Screen name="licenses" options={{ title: 'ライセンス' }} />
         </Stack>
       </View>

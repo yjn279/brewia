@@ -2582,6 +2582,186 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("2 投目の累計湯量")), "120 グラム", "記録は変わらない")
     }
 
+    // MARK: レシピの共有
+
+    let recipeName = "👩‍🍳 朝のグアテマラ☕️"
+    /// レシピの画面の「追加」。
+    var addRecipe: XCUIElement { button("プリセットに追加") }
+    var grindSwitch: XCUIElement { app.switches["挽き目も追加"].firstMatch }
+
+    func base64url(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    /// レシピのリンクの「#」のあと。changes で、見本の項目を替えるか足す。
+    func recipeCode(_ changes: [String: Any] = [:]) -> String {
+        let sample: [String: Any] = ["v": 1, "name": recipeName, "bean": 15, "water": 250, "grind": 18, "temp": 92.5, "pours": [[0, 10, 50], [40, 55, 250]]]
+        return base64url(try! JSONSerialization.data(withJSONObject: sample.merging(changes) { $1 }))
+    }
+
+    /// レシピのリンクを開く。アプリが止まっていれば、起動する。
+    func openRecipe(_ code: String) { app.open(URL(string: "brewia://recipe#\(code)")!) }
+
+    /// 用意の画面から開く選ぶ面に並ぶ、プリセットの名前。上から順。
+    func presetNames(file: StaticString = #filePath, line: UInt = #line) -> [String] {
+        tap(button("プリセット"), file: file, line: line)
+        settled(button("なし"), file: file, line: line)
+        let names = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "を編集")).allElementsBoundByIndex.map { String($0.label.dropLast("を編集".count)) }
+        tap("閉じる", file: file, line: line)
+        settled(button("開始"), file: file, line: line)
+        return names
+    }
+
+    /// アプリが動いていても止まっていても、リンクからレシピの中身が出る。「追加」を押すまでプリセットは増えず、続けて 2 回押しても 1 つだけ足され、選ばれない。同じ名前には番号が付く。
+    /// 挽き目は、切り替えたときだけ入る。開いたまま別のリンクを開くと、中身も切り替えも新しくなる。足したあとは、開いたもとの画面へ戻る。
+    func testRecipeFromLink() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        for running in [true, false] {
+            if !running { app.terminate() }
+            openRecipe(recipeCode())
+            settled(addRecipe)
+            XCTAssertEqual(value(element("名前")), recipeName)
+            XCTAssertEqual(conditionLabels.map { value(element($0)) }, ["15 グラム", "250 グラム", "18 クリック", "92.5 度"])
+            XCTAssertEqual((1...2).map { value(element("\($0) 投目の予定")) }, ["0:00 から 0:10、累計 50 g", "0:40 から 0:55、累計 250 g"])
+            XCTAssertEqual(value(grindSwitch), "0")
+            tap("戻る")
+            settled(button("開始"))
+            XCTAssertFalse(element("プリセット").exists, "開いただけでは、プリセットが増えない")
+        }
+        openRecipe(recipeCode())
+        settled(addRecipe)
+        addRecipe.doubleTap()
+        settled(button("開始"))
+        waitUntil("足しただけでは選ばれない") { value(button("プリセット")) == "なし" }
+        XCTAssertEqual(presetNames(), [recipeName])
+        openRecords()
+        openRecipe(recipeCode(["name": "夜の一杯"]))
+        settled(addRecipe)
+        tap(grindSwitch)
+        waitUntil("切り替えがオンになる") { value(grindSwitch) == "1" }
+        openRecipe(recipeCode())
+        waitUntil("中身が替わる") { value(element("名前")) == recipeName }
+        XCTAssertEqual(value(grindSwitch), "0", "切り替えも、初めに戻る")
+        tap(grindSwitch)
+        waitUntil("切り替えがオンになる") { value(grindSwitch) == "1" }
+        tap(addRecipe)
+        settled(button("記録を追加"))
+        tap("戻る")
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "なし")
+        XCTAssertEqual(presetNames(), ["\(recipeName) 2", recipeName])
+        for (name, grind) in [("\(recipeName) 2", "18 クリック"), (recipeName, "未設定")] {
+            tap(button("プリセット"))
+            tap("\(name)を編集")
+            settled(field("名前"))
+            XCTAssertEqual(value(field("名前")), name)
+            XCTAssertEqual(value(frontButton("挽き目")), grind)
+            tap("閉じる")
+            settled(button("開始"))
+        }
+    }
+
+    /// 書きかけの記録の上でレシピを開いて、戻っても「追加」しても、レシピの画面だけが閉じて、記録の画面に書きかけが残り、確定できる。
+    func testRecipeOverRecord() throws {
+        try launch(Sample.full)
+        openRecord("ニエリ")
+        tap(button("薄い"))
+        settled(button("確定"))
+        for leave in ["戻る", "プリセットに追加"] {
+            openRecipe(recipeCode())
+            settled(addRecipe)
+            tap(button(leave))
+            settled(button("この抽出の記録を削除"))
+            XCTAssertFalse(addRecipe.exists || button("破棄して戻る").exists, "「\(leave)」で、レシピの画面だけが閉じる")
+            XCTAssertEqual(selectedTastes, ["薄い"], "書きかけが残る")
+        }
+        tap("確定")
+        settled(button("記録を追加"))
+        tap("戻る")
+        settled(button("開始"))
+        XCTAssertEqual(presetNames(), [recipeName])
+        openRecord("ニエリ")
+        XCTAssertEqual(selectedTastes, ["薄い"])
+    }
+
+    /// 決まりから外れたリンクと、新しい版のリンクでは、文だけが出て、足せない。戻ると、プリセットは増えていない。
+    func testBadRecipeLink() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        var broken = try JSONSerialization.data(withJSONObject: ["v": 1, "name": "?", "bean": 15, "water": 250, "grind": 18, "temp": 92, "pours": []] as [String: Any])
+        broken.replaceSubrange(broken.firstIndex(of: UInt8(ascii: "?"))!..<(broken.firstIndex(of: UInt8(ascii: "?"))! + 1), with: [0xe3, 0x81])
+        let bad = [
+            "中身なし": "", "壊れた base64url": String(recipeCode().dropLast()), "壊れた UTF-8": base64url(broken), "範囲の外の数": recipeCode(["bean": 101]),
+            "並びの逆の投目": recipeCode(["pours": [[40, 55, 250], [0, 10, 50]]]), "余分な項目": recipeCode(["country": "ethiopia"]),
+            "見えない文字の名前": recipeCode(["name": "朝\u{3164}"]), "分解した形の名前": recipeCode(["name": "\u{30AB}\u{3099}テマラ"]),
+        ].map { ($0, $1, "このレシピは開けません。") }
+        for (what, code, message) in bad + [("新しい版", recipeCode(["v": 2]), "アプリを更新すると開けます。")] {
+            openRecipe(code)
+            settled(element(message))
+            XCTAssertFalse(addRecipe.exists || element("名前").exists, "\(what)では、中身も「追加」も出ない")
+            tap("戻る")
+            settled(button("開始"))
+            XCTAssertFalse(element("プリセット").exists, "\(what)では、プリセットが増えない")
+        }
+    }
+
+    /// 計測中、抽出の確定、味わいの上にレシピを開いて、戻っても「追加」しても、開いたときの続きになる。止めたアプリをリンクで開いても、計測が続く。
+    func testRecipeWhileBrewing() throws {
+        try launch(Sample.full + Sample.running)
+        func clock() -> Int { Int(element(containing: "経過時間 ").label.filter(\.isNumber))! }
+        tap("1 投目の注ぎ終わり")
+        settled(button("2 投目の注ぎ始め"))
+        let started = clock()
+        openRecipe(recipeCode())
+        settled(addRecipe)
+        tap("戻る")
+        settled(button("2 投目の注ぎ始め"))
+        XCTAssertGreaterThan(clock(), started, "時計は進み続けている")
+        tap("2 投目の注ぎ始め")
+        for running in [true, false] {
+            settled(button("2 投目の注ぎ終わり"))
+            if !running { app.terminate() }
+            openRecipe(recipeCode())
+            tap(addRecipe)
+        }
+        settled(button("2 投目の注ぎ終わり"))
+        tap("2 投目の注ぎ終わり")
+        finishBrew()
+        turn("湯温", by: -3)
+        openRecipe(recipeCode())
+        tap(addRecipe)
+        settled(button("総抽出時間"))
+        XCTAssertEqual(value(button("湯温")), "89 度", "抽出の確定の書きかけが残る")
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("濃い"))
+        openRecipe(recipeCode())
+        tap(addRecipe)
+        settled(button("抽出に戻る"))
+        XCTAssertEqual(selectedTastes, ["濃い"], "味わいの書きかけが残る")
+        tap("確定")
+        settled(button("開始"))
+        XCTAssertEqual(presetNames(), ["\(recipeName) 4", "\(recipeName) 3", "\(recipeName) 2", recipeName])
+    }
+
+    /// 入れたばかりのアプリをリンクで開くと、最初のページのあとにレシピが出る。足すと、用意されたプリセットと合わせて 2 つになり、同じ名前には番号が付く。ミルがなければ、挽き目を足す切り替えは出ない。
+    func testRecipeAfterInstall() throws {
+        app.terminate()
+        try Sample.install(Sample.empty, tips: false, gear: nil)
+        openRecipe(recipeCode(["name": "はじめの一杯"]))
+        settled(button("はじめる"))
+        XCTAssertFalse(addRecipe.exists, "下の画面は読み上げない")
+        tap("はじめる")
+        settled(addRecipe)
+        XCTAssertEqual(value(element("挽き目")), "18 クリック", "ミルがなくても、送られた数字は出る")
+        XCTAssertFalse(grindSwitch.exists)
+        tap(addRecipe)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "はじめの一杯")
+        XCTAssertEqual(presetNames(), ["はじめの一杯 2", "はじめの一杯"])
+    }
+
     // MARK: 一覧の絞り込み
 
     /// 絞り込みの欄を開く。
@@ -3321,6 +3501,10 @@ final class BrewiaUITests: AppTestCase {
             tap("サンタ・ロサを編集")
             capture("edit", showing: button("サンタ・ロサを削除"))
             tap("閉じる")
+            settled(button("開始"))
+            openRecipe(recipeCode())
+            capture("recipe", showing: addRecipe)
+            tap("戻る")
             tap("開始")
             tap("1 投目の注ぎ終わり")
             capture("waiting", showing: button("2 投目の注ぎ始め"))
