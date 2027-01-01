@@ -13,7 +13,7 @@ import { finishTip } from './tips';
 
 type ScreenProps = {
   children: ReactNode;
-  // header は本文の上に固定する部分（上端の行 Header と、タイマーの投目の丸）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。
+  // header は本文の上に固定する部分（上端の行 Header と、タイマーの投の数）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。
   header: ReactNode;
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。

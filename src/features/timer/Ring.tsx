@@ -1,20 +1,20 @@
 import type { ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { useTheme } from '@/theme';
-import { arcShape, type RingArc, type TimerRing } from './progress';
+import { arcShape, type TimerRing } from './progress';
 
-// タイマーの円。白い面のふちの内側に、輪の空きと、その上を走る 1 本の線を描く。diameter は円の直径で、輪の太さと内側の余白はそれに比例する。
-// line は線（用意では渡さない）で、arc は区間（出さなければ null）、phase は色を決める。children は円の中心に置く中身。輪は飾りで、読み上げない。
+// タイマーの円。地の上に、輪の空きと、その上を走る 1 本の線を描く。押せるものではないので、面と影は持たない。diameter は円の直径で、輪の太さと内側の余白はそれに比例する。
+// line は線（用意では渡さない）で、arc は線の長さ（出さなければ null）、phase は色を決める。children は円の中心に置く中身。輪は飾りで、読み上げない。
 export function Ring({ diameter, line, children }: { diameter: number; line?: RingLine | null; children?: ReactNode }) {
-  const { colors, radius, ring, shadows } = useTheme();
+  const { colors, ring } = useTheme();
   const scale = diameter / ring.diameter;
   const inset = ring.inset * scale;
   const size = diameter - 2 * inset;
   return (
-    <View style={{ width: diameter, height: diameter, borderRadius: radius.full, backgroundColor: colors.surface, boxShadow: shadows.surface, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: diameter, height: diameter, alignItems: 'center', justifyContent: 'center' }}>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: inset, left: inset, width: size, height: size }}>
         <Circle size={size} width={ring.width * scale} color={colors.ringTrack} />
-        {line?.arc && line.arc.to > line.arc.from && <Line arc={line.arc} size={size} width={ring.width * scale} color={line.phase === 'pour' ? colors.primary : colors.ringWait} />}
+        {line?.arc != null && line.arc > 0 && <Line arc={line.arc} size={size} width={ring.width * scale} color={line.phase === 'pour' ? colors.primary : colors.ringWait} />}
       </View>
       {children}
     </View>
@@ -29,17 +29,15 @@ function Circle({ size, width, color, style }: Stroke & { style?: ViewStyle }) {
   return <View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: width, borderColor: color }, style]} />;
 }
 
-// 輪の区間を線にする。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。丸い点で、両端を丸め、半分どうしの切り口を隠す。
-function Line({ arc, size, width, color }: Stroke & { arc: RingArc }) {
-  if (arc.to - arc.from >= 1) return <Circle size={size} width={width} color={color} />;
-  const { turn, first, second, caps } = arcShape(arc);
+// 長さ arc の線を描く。左右の半分で切り抜いた中で、反対側の半円を回して、角度の分だけを見せる。丸い点で、両端を丸め、半分どうしの切り口を隠す。
+function Line({ arc, size, width, color }: Stroke & { arc: number }) {
+  if (arc >= 1) return <Circle size={size} width={width} color={color} />;
+  const { first, second, caps } = arcShape(arc);
   const stroke = { size, width, color };
   return (
     <>
-      <View style={{ position: 'absolute', width: size, height: size, transform: [{ rotate: `${turn}deg` }] }}>
-        <Half side="right" angle={first} {...stroke} />
-        {second > 0 && <Half side="left" angle={second} {...stroke} />}
-      </View>
+      <Half side="right" angle={first} {...stroke} />
+      {second > 0 && <Half side="left" angle={second} {...stroke} />}
       {/* 丸は真上に置いて回す。座標で置くと画素に丸められ、線からはみ出す。 */}
       {caps.map((angle, index) => (
         <View key={index} style={{ position: 'absolute', width: size, height: size, alignItems: 'center', transform: [{ rotate: `${angle}deg` }] }}>

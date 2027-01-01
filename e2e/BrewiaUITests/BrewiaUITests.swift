@@ -916,6 +916,10 @@ final class BrewiaUITests: AppTestCase {
         drag(from: CGPoint(x: frame.midX + 60, y: frame.midY), to: CGPoint(x: frame.midX - 60, y: frame.midY), seconds: 0.3)
         settled(dial("湯量"))
         XCTAssertGreaterThan(Int(value(button("湯量")).prefix { $0.isNumber }) ?? 0, 205, "左へ払うと増える")
+        waitUntil("選んでいる間は「開始」の代わりに「完了」が出る") { button("完了").exists && !button("開始").exists }
+        tap("完了")
+        waitUntil("ダイヤルが閉じて「開始」に戻る") { !dial("湯量").exists && button("開始").exists && !button("完了").exists }
+        XCTAssertFalse(button("終了して保存").exists, "計測は始まらない")
     }
 
     // MARK: 人と招待

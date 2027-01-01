@@ -29,7 +29,6 @@ const texts: Record<TipId, string> = {
   record: 'タップするとあとから直せます',
   addRecord: 'タイマーなしの一杯も記録できます',
   savePreset: 'この淹れ方をプリセットに残せます',
-  preset: '登録した淹れ方を選べます',
   filter: '絞り込みと並べ替えができます',
 };
 

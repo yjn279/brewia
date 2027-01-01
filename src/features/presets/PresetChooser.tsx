@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Keyboard, View, useWindowDimensions } from 'react-native';
-import { AppText, CountryMark, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
+import { Keyboard, View } from 'react-native';
+import { AppText, CountryMark, Header, IconButton, OptionList, ChooserRow, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -24,26 +24,18 @@ type ChoosePreset = {
 
 const poursText = (count: number) => (count === 0 ? '-' : `${count} 投`);
 
-// 使う豆の行の、プリセットの側。しおりと、選んでいるプリセット preset の投目の数（選んでいなければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。
-// beside は豆の右に並べるときで、左端に区切りの線を引き、幅の狭い画面ではしおりを省く。
-export function PresetChooser({ preset, beside, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country' | 'pours'> | null; beside: boolean }) {
+// 使う豆の行の下の、プリセットの行。しおりと、選んでいるプリセット preset の名前（選んでいなければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。
+export function PresetChooser({ preset, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country'> | null }) {
   const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const row = theme.chooserRow;
   return (
-    <ChooserSide label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
-      disabled={choice.busy} start={beside ? row.after : row.edge} end={row.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
-      {beside && (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' }}>
-          <View style={{ width: theme.borderWidth.regular, height: row.rule, backgroundColor: theme.colors.tick }} />
-        </View>
-      )}
-      {!(beside && width < theme.layout.narrowWidth) && <ChooserMark name="preset" tone="text" style={{ marginRight: theme.space.inset }} />}
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <AppText variant="label">{preset ? poursText(preset.pours.length) : '-'}</AppText>
+    <ChooserRow label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
+      disabled={choice.busy} sheet={(state) => <PresetSheet {...state} {...choice} />}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: theme.chooserRow.name }}>
+        <ChooserMark name="preset" tone="text" style={{ minWidth: theme.size.flag, alignItems: 'center' }} />
+        <AppText variant="label" name>{preset?.name ?? '-'}</AppText>
       </View>
-      <ChooserMark name="choose" style={{ marginLeft: beside ? theme.space.none : 'auto', paddingLeft: theme.space.xs }} />
-    </ChooserSide>
+      <ChooserMark name="choose" style={{ marginLeft: 'auto', paddingLeft: theme.space.xs }} />
+    </ChooserRow>
   );
 }
 
@@ -77,7 +69,7 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
     if (url === null) inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。');
     else void shareLink(url);
   };
-  // 最後の 1 つを消すと、行のプリセットの側ごと外れ、この面はいまの見た目のまま下がって閉じる。
+  // 最後の 1 つを消すと、プリセットの行ごと外れ、この面はいまの見た目のまま下がって閉じる。
   const remove = ({ id, name }: Preset) => confirm({
     title: 'このプリセットを削除しますか？', message: `「${name}」を削除します。抽出の記録は残ります。元に戻すことはできません。`, action: '削除する',
     onConfirm: () => onChange(() => deletePreset(id), () => { if (presets.length > 1) showList(); }, ['削除できませんでした', 'もう一度削除してください。']),

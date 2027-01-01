@@ -1,6 +1,6 @@
 export { AppText, useTextScale } from './AppText';
 export { Frame, NoSwipeBack, Screen } from './Screen';
-export { Header } from './Header';
+export { Header, HeaderTitle } from './Header';
 export { Blank } from './Blank';
 export { Button, GoogleMark } from './Button';
 export { Icon, IconButton, Spinner } from './Icon';
@@ -12,7 +12,7 @@ export { GearSwitches } from './GearSwitches';
 export { SwitchRow } from './SwitchRow';
 export { Section } from './Section';
 export { TextField } from './TextField';
-export { OptionList, ChooserSide, ChooserMark, SelectField } from './SelectField';
+export { OptionList, ChooserRow, ChooserMark, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';
 export { ListRow, RowFacts } from './ListRow';
 export { ListFooter, useListFilter } from './ListFilter';

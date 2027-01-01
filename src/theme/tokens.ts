@@ -31,7 +31,7 @@ const lightColors = {
   // faint は、味わいの図の未記録の丸。
   faint: '#E2D8CE',
   // ringTrack はタイマーの輪の空き、ringWait は待つ間の輪の線。
-  ringTrack: '#F1E7DE',
+  ringTrack: '#EDE1D7',
   ringWait: '#C9AE98',
   danger: '#A3352B',
   // onDanger は危険色の面の上の文字と印。
@@ -185,14 +185,14 @@ export type IconName = keyof typeof icons;
 const shared = {
   space,
   icons,
-  // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。
-  // inset は上下の余白で、名前の 2 行が height に収まる幅。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
+  // 使う豆の行とプリセットの行の大きさ（pt）。height は行の高さ。
+  // inset は上下の余白で、名前の 2 行が height に収まる幅。edge は面の端、name は国旗（かしおり）と名前の間、mark は名前と前回の味わいの印の間。
   // 左右の余白は、標準の文字で、幅 375 の画面でもよくある長さの豆の名前（「イルガチェフェ G1」）が 1 行に収まる大きさ。
-  chooserRow: { height: 56, rule: 24, inset: 4, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
+  chooserRow: { height: 56, inset: 4, edge: 16, name: 8, mark: 8 },
   // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
   // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分で、below は、残りのうち円の下に置く割合。
-  // phase は、円の中心から「注ぐ」「待つ」の行の中心までの長さ。
-  ring: { diameter: 330, least: 125, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
+  // phase は、円の中心から、上の「注ぐ」「待つ」と下の「経過」の行の中心までの長さ。
+  ring: { diameter: 330, least: 93, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -231,14 +231,14 @@ const shared = {
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
   // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
-  // dot は投目の丸の直径、dotCurrent はいまの投目の丸の幅。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」と「反映」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
-    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
+    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
@@ -266,9 +266,8 @@ const shared = {
     pulseLow: 0.5,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
-  // narrowWidth 未満の画面の幅では、使う豆の行のしおりの印を省く。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
-  layout: { stackFontScale: 1.4, nameFitLength: 12, narrowWidth: 390 },
+  layout: { stackFontScale: 1.4, nameFitLength: 12 },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; shadows: typeof lightShadows; scheme: 'light' | 'dark' };
