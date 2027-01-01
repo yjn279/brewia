@@ -1605,7 +1605,7 @@ final class BrewiaUITests: AppTestCase {
         XCUIDevice.shared.appearance = .light
 
         tap(start)
-        waitUntil("最初のプリセットの条件になる") { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+        waitUntil("最初のプリセットの条件になる") { button("プリセット").exists && value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
         XCTAssertEqual(value(button("豆量")), "10 グラム")
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
         waitForTip("number")
@@ -1620,7 +1620,7 @@ final class BrewiaUITests: AppTestCase {
             waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
         }
         tap(start)
-        waitUntil("最初のプリセットの条件になる") { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+        waitUntil("最初のプリセットの条件になる") { button("プリセット").exists && value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
         XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["10 グラム", "160 グラム", "未設定", "90 度"])
     }
 
@@ -1630,7 +1630,7 @@ final class BrewiaUITests: AppTestCase {
         tap("はじめる")
         /// 選ばれた「はじめの一杯」の条件で、挽き目と湯温の欄がない。
         func assertFirstPreset(line: UInt = #line) {
-            waitUntil("最初のプリセットの条件になる", line: line) { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+            waitUntil("最初のプリセットの条件になる", line: line) { button("プリセット").exists && value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
             XCTAssertEqual(value(button("豆量")), "10 グラム", line: line)
             XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない", line: line)
         }
