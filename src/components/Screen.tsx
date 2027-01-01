@@ -8,6 +8,7 @@ import { Stand } from './Cell';
 import { Dial } from './Dial';
 import { FoldContext } from './Fade';
 import { GlassContext, GlassFade, useClear } from './Glass';
+import { SheetDepthContext } from './Sheet';
 import { Tip } from './Tip';
 import { finishTip } from './tips';
 
@@ -62,14 +63,15 @@ export function useSwipeBack(back: Back) {
 type FrameProps = Pick<ScreenProps, 'children' | 'header'> & Pick<ViewProps, 'onTouchEnd'>;
 
 // 上端の地。本文が後ろを通っても、端末の時刻と、上端の行の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm で消す。
-// 本文に触れないように、安全な範囲では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
-function TopGround() {
+// lead は行の上に足した余白で、安全な範囲と同じく透かさない。
+// 本文に触れないように、安全な範囲と lead では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
+function TopGround({ lead }: { lead: number }) {
   const { colors, opacity, size, space } = useTheme();
   const { top } = useSafeAreaInsets();
   const clear = useClear();
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: -top, left: 0, right: 0 }}>
-      <View style={{ height: top, backgroundColor: colors.background }} />
+      <View style={{ height: top + lead, backgroundColor: colors.background }} />
       <View pointerEvents="none" style={{ opacity: clear ? opacity.header : opacity.resting }}>
         <View style={{ height: space.headerTop + size.touch, backgroundColor: colors.background }} />
         <View style={{ height: space.sm, experimental_backgroundImage: `linear-gradient(to bottom, ${colors.background}, ${colors.background}00)` }} />
@@ -80,8 +82,10 @@ function TopGround() {
 
 // 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。
 // 下の安全な範囲は、本文がそこまで続くように空けず、本文の終わりで空ける。
+// 下から出る面には上の安全な範囲がないので、上端の行の上の余白を、左右の端と同じ幅にする。
 export function Frame({ children, header, onTouchEnd }: FrameProps) {
   const theme = useTheme();
+  const lead = useContext(SheetDepthContext) > 0 ? theme.space.edge - theme.space.headerTop : theme.space.none;
   const back = useRef<Back>(null);
   const [swipes, setSwipes] = useState(false);
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
@@ -89,8 +93,8 @@ export function Frame({ children, header, onTouchEnd }: FrameProps) {
     <BackContext value={setBack}>
       <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
-          <View style={{ zIndex: 1 }}>
-            <TopGround />
+          <View style={{ zIndex: 1, paddingTop: lead }}>
+            <TopGround lead={lead} />
             {header}
           </View>
           {children}
