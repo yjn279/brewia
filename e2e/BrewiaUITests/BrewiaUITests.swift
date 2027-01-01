@@ -1599,7 +1599,7 @@ final class BrewiaUITests: AppTestCase {
 
         tap(start)
         settled(button("開始"))
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        waitUntil("目安に湯温がない") { value(button("目安を使う")) == "豆量 12 g、湯量 192 g" }
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
         app.terminate()
         app.launch()
