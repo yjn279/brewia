@@ -51,13 +51,13 @@ function Choice({ label, spoken, hint = '選択肢を開きます', disabled = f
   );
 }
 
-// 使う豆の行と、その下のプリセットの行の押せる範囲。まとまりの面の中に置く。height は行のいちばん低い高さ。
-export function ChooserRow({ height, ...props }: ChoiceProps & { height: number }) {
+// 使う豆の行と、その下のプリセットの行の押せる範囲。まとまりの面の中に置く。
+export function ChooserRow(props: ChoiceProps) {
   const { chooserRow } = useTheme();
   return (
     <Choice {...props} contentStyle={{
       flexGrow: 1, flexDirection: 'row', alignItems: 'center',
-      minHeight: height, paddingVertical: chooserRow.inset, paddingHorizontal: chooserRow.edge,
+      minHeight: chooserRow.height, paddingVertical: chooserRow.inset, paddingHorizontal: chooserRow.edge,
     }} />
   );
 }

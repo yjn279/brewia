@@ -30,7 +30,7 @@ export function BeanChooser({ previous, landing, disabled, locked = false, used 
   const row = theme.chooserRow;
   const { bean } = choice;
   return (
-    <ChooserRow height={row.height} label={used ? '使った豆' : '使う豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+    <ChooserRow label={used ? '使った豆' : '使う豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
       sheet={(state) => <BeanSheet {...state} {...choice} used={used} />}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: row.name }}>
         <View><CountryMark country={bean?.country ?? null} /></View>

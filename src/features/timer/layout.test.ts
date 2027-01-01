@@ -45,6 +45,6 @@ describe('用意と計測中の並び', () => {
   });
 
   it('下に加わるものが多くても、円は読める大きさより小さくしない', () => {
-    expect(timerLayout({ ...small, extra: 300, listed: true }).diameter).toBe(105);
+    expect(timerLayout({ ...small, extra: 300, listed: true }).diameter).toBe(93);
   });
 });

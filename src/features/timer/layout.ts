@@ -3,7 +3,7 @@ import { themes } from '../../theme/tokens';
 const { ring, size, space } = themes.light;
 
 /** 使う豆の行（listed ならプリセットの行も）と条件の面を重ねた高さ。rows は条件の面の段の数。 */
-export const cardsHeight = (rows: 1 | 2 = 2, listed = false) => size.chooserRow + (listed ? size.touch : 0) + space.gap + (rows === 2 ? size.card : size.condition + 2 * space.md);
+export const cardsHeight = (rows: 1 | 2 = 2, listed = false) => size.chooserRow + (listed ? size.chooserRow : 0) + space.gap + (rows === 2 ? size.card : size.condition + 2 * space.md);
 
 /**
  * 円より下の場所。cards は使う豆の行と条件の面の実際の高さ、below はその下の吹き出しと文の高さ、footerTip は下の帯の吹き出しの高さ。
@@ -32,6 +32,6 @@ export function timerLayout({ width, height, top, bottom, extra, rows, listed = 
   const full = Math.max(ring.least, Math.min(ring.diameter, width - 2 * space.edge, room - ring.clearance));
   const under = Math.max(space.md, Math.round((room - full) * ring.below));
   const above = Math.max(space.md, room - full - under);
-  const diameter = listed ? Math.max(ring.least, Math.min(full, room - size.touch - above - space.md)) : full;
+  const diameter = listed ? Math.max(ring.least, Math.min(full, room - size.chooserRow - above - space.md)) : full;
   return { diameter, top: head + above, body: button - space.gap - head - space.sm };
 }

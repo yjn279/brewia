@@ -176,11 +176,12 @@ describe('計測の保存と復旧', () => {
   it('終了を取り消すと、注いでいる途中の計測に戻り、もう一度終了すると抽出は 1 件だけになる', async () => {
     const pouring = advanceSession(advanceSession(session, 12000), 31000);
     await repository.saveTimerSession(pouring);
+    await repository.createPreset({ name: 'いつもの', country: null, beanWeight: 15, waterWeight: 250, grind: null, waterTemp: null, pours: [] });
     const [bean] = await repository.listBeans();
     const brew = await finishTimer(repository, pouring, 60000);
     await repository.updateBrew(brew.id, { ...brew, notes: '消えるメモ' });
     const resumed = await resumeTimer(repository, { status: 'finished', beans: [bean], brews: [brew], presets: [], bean, brew, people: [], session: pouring });
-    expect(resumed).toEqual({ status: 'running', bean, session: pouring, endedAt: null, saveFailed: false, listed: false });
+    expect(resumed).toEqual({ status: 'running', bean, session: pouring, endedAt: null, saveFailed: false, listed: true });
     expect(restoreTimer(await readTimer(repository))).toEqual(resumed);
     expect(await repository.listBrews()).toHaveLength(0);
     if (resumed.status !== 'running') throw new Error('計測中の表示ではありません');

@@ -89,6 +89,8 @@ describe('タイマー画面の状態', () => {
     const restored = restoreTimer({ beans, brews: [], presets: [], people, session });
     expect(restored).toEqual({ status: 'running', bean: beans[1], session, endedAt: null, saveFailed: false, listed: false });
     expect(elapsedSeconds(session.startedAt, 12000)).toBe(11);
+    const saved: Preset = { id: 1, name: 'いつもの', country: null, ...conditions, pours: [], selected: false };
+    expect(restoreTimer({ beans, brews: [], presets: [saved], people, session })).toMatchObject({ listed: true });
     expect(restoreTimer({ beans, brews: [], presets: [], people, session }, { status: 'running', bean: beans[1], session, endedAt: 11000, saveFailed: true, listed: false })).toMatchObject({ endedAt: 11000, saveFailed: true });
   });
   it('存在しない豆の計測状態は黙って別の豆にしない', () => {

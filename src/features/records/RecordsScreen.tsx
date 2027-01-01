@@ -130,7 +130,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     ),
   }[state.status];
   return (
-    <Screen footer={footer} focus={focus} header={<>
+    <Screen footer={footer} footerThrough focus={focus} header={<>
       <Header title="記録" busy={adding} onBack={() => router.back()}>
         {state.status === 'ready' && <IconButton icon="increase" label="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />}
       </Header>
