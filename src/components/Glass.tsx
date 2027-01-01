@@ -44,8 +44,9 @@ export function useGlass() {
 }
 
 // 浮かぶ操作の出し入れ。children が空（null か false）になると、直前の中身が場所を残したまま消える。消えた操作は押せず、読み上げにも出ない。
+// through は、出ているあいだ、中の操作のない所を押した指を後ろに渡すこと。
 // ガラスは、自身か親を薄くすると描かれなくなるので、ここでは薄くせず、中の Glass がガラスと中身を別々に消す。
-export function GlassFade({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+export function GlassFade({ style, through = false, children }: { style?: StyleProp<ViewStyle>; through?: boolean; children: ReactNode }) {
   const [shown, content] = useKept(children);
   // 中身を置いた次の描画で出し始め、現れるときも動きを付ける。
   const [lit, setLit] = useState(shown);
@@ -54,7 +55,7 @@ export function GlassFade({ style, children }: { style?: StyleProp<ViewStyle>; c
     return () => cancelAnimationFrame(frame);
   }, [shown]);
   // collapsable を切るのは、出し入れでネイティブの View が作り直されて、ガラスの動きが途切れないようにするため。
-  return <View collapsable={false} style={style} {...concealed(!shown)}><GlassContext value={lit}>{content}</GlassContext></View>;
+  return <View collapsable={false} style={style} {...concealed(!shown)} {...(shown && through && { pointerEvents: 'box-none' })}><GlassContext value={lit}>{content}</GlassContext></View>;
 }
 
 // 両端の丸いボタンの面。浮かぶ操作ではガラスに、ガラスを使えないときと本文の中では無地にする。形と大きさは変わらない。
