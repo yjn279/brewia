@@ -106,7 +106,7 @@ const roastColors = {
 // headerTop は、上の安全な範囲と、上端の行の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
 const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
 // surface は面、fill は面の中の塗り、full はボタンと印。
-const radius = { fill: 18, surface: 26, full: 999 } as const;
+const radius = { fill: 14, surface: 20, full: 999 } as const;
 
 // iOS の標準書体を使う。大きさは 96・80・32・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
 // clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は、目安の累計湯量と総抽出時間の数字、amountUnit はその単位。
@@ -219,9 +219,9 @@ const shared = {
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
   // period は 1 周の長さ（ミリ秒）、lag は点ごとの遅れ（1 周に対する比）。
   waiting: { size: 5, gap: 4, low: 0.3, period: 1400, lag: 1 / 7 },
-  // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白、radius は板の角丸。
+  // QR コードの大きさ（pt）と色。side は地の板の一辺、inset は板の内側の余白。板の角丸は面と同じ。
   // 暗い表示でも、濃いますと明るい地の向きを変えない（逆にすると読み取れないカメラがある）ので、明暗で同じ色を使う。
-  qr: { side: 248, inset: 20, radius: 28, plate: '#FCFAF7', module: '#22150D' },
+  qr: { side: 248, inset: 20, plate: '#FCFAF7', module: '#22150D' },
   // 吹き出しの大きさ（pt）。gap は指すものから矢印の先まで、arrow は矢印の幅と高さと先の丸みと、根元を本体に沈める長さ、inset は文の上下の余白、between は文と閉じる印の間。from は、現れ始めるときの大きさの倍率。
   // corner は、矢印の真ん中から本体の端までの、いちばん短い長さ。read は、文を読めるだけの長さ（ミリ秒）。
   tip: { gap: 3, arrow: { width: 18, height: 9, radius: 2, root: 1 }, inset: 10, between: 10, from: 0.8, corner: 23, read: 3000 },
