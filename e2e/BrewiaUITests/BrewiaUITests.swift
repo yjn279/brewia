@@ -837,6 +837,14 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
         }
         if button("完了").exists { tap("完了") }
+        // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
+        for length: CGFloat in [160, -160] {
+            let start = settled(button("開始"))
+            let from = CGPoint(x: start.midX - length / 2, y: start.midY)
+            drag(from: from, to: CGPoint(x: from.x + length, y: from.y - 120), seconds: 0.4)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(button("開始").isHittable && !field("自分の名前").exists && !button("記録を追加").exists, "「開始」の上から引いても、開かず、始まらない")
+        }
 
         openBeans()
         editBean("イルガチェフェ G1")
