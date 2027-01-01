@@ -1,7 +1,7 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
-import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
+import { dialText, spokenDial } from '@/logic/dial';
 import { knownPours, planPours, scalePours, type KnownPour } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
 import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
@@ -144,23 +144,6 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   const bean = kept !== undefined ? kept : findBean(beans, defaultBeanId(beans, brews));
   if (bean === undefined) throw new Error('選ぶ豆が見つかりません。');
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
-}
-
-// 初めての目安。手入力した数字を残し、ミルによって違う挽き目は決めない。温度計がなければ、湯温も決めない。
-export function firstCup(state: ReadyState, gear: Gear) {
-  if (state.brews.length || selectedPreset(state.presets)) return null;
-  const { beanWeight, waterWeight, waterTemp } = state.conditions;
-  const values: Partial<BrewConditions> = {};
-  const beans = waterWeight === null ? 12 : Math.round(waterWeight / 16 / dialSpecs.beanWeight.step) * dialSpecs.beanWeight.step;
-  const water = Math.round((beanWeight ?? beans) * 16);
-  if (beanWeight === null && beans >= dialSpecs.beanWeight.min && beans <= dialSpecs.beanWeight.max) values.beanWeight = beans;
-  if (waterWeight === null && water > (beanWeight ?? beans) && water <= dialSpecs.waterWeight.max) values.waterWeight = water;
-  if (waterTemp === null && gear.thermometer) values.waterTemp = 90;
-  const label = conditionFields.flatMap(({ field, name, unit }) => {
-    const value = values[field];
-    return value === undefined ? [] : [`${name} ${value} ${unit}`];
-  }).join('、');
-  return label ? { values, label } : null;
 }
 
 // 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。

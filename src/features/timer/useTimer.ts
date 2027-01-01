@@ -6,12 +6,12 @@ import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
-import { currentGear, useAsking } from '@/components/gear';
+import { currentGear, setReloadBeforeAnswer } from '@/components/gear';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
 import { usePageLoad } from '@/components/usePageLoad';
-import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
+import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
 export function useTimer() {
@@ -54,13 +54,8 @@ export function useTimer() {
   }), [load]);
 
   usePageLoad(refresh);
-  // 最初のページで答えても画面は移らないので、聞き終えたら読み直して、最初のプリセットを用意に及ぼす。
-  const asking = useAsking();
-  const asked = useRef(false);
-  useEffect(() => {
-    if (asked.current && !asking) refresh();
-    asked.current = asking;
-  }, [asking, refresh]);
+  // 最初のページは、閉じる前にここで読み直して、入れた最初のプリセットを下の用意に及ぼす。読み直せなくても閉じて、読み込みの失敗を出す。
+  useEffect(() => setReloadBeforeAnswer(() => { refresh(); return queue.current; }), [refresh]);
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 
@@ -105,14 +100,12 @@ export function useTimer() {
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const gear = currentGear();
-    const starter = firstCup(value, gear);
-    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value, gear);
+    const next = applySuggestion(value, currentGear());
     if (next === value) return;
     update(next);
-    finishTip(starter ? 'number' : 'apply');
+    finishTip('apply');
     haptic(Haptics.selectionAsync());
-    AccessibilityInfo.announceForAccessibility(starter ? '目安を反映しました' : '提案を反映しました');
+    AccessibilityInfo.announceForAccessibility('提案を反映しました');
   };
   const start = () => {
     const value = current.current;

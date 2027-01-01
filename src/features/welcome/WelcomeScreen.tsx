@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText, Button, GearSwitches, Header, Screen, Section } from '@/components';
 import { failed } from '@/components/dialog';
-import { answerGear } from '@/components/gear';
+import { answerGear, reloadBeforeAnswer } from '@/components/gear';
 import { addFirstPreset } from '@/db';
 import type { Gear } from '@/domain/types';
 import { useTheme } from '@/theme';
@@ -17,8 +17,8 @@ export function WelcomeScreen() {
   const [busy, setBusy] = useState(false);
   const start = () => {
     setBusy(true);
-    // 答えを残すとタイマーが読み直すので、プリセットを先に入れる。
-    addFirstPreset(gear).then(() => answerGear(gear)).catch((cause: unknown) => {
+    // 答えを残すと閉じるので、プリセットを入れて下のタイマーに読み直させてから残す。
+    addFirstPreset(gear).then(reloadBeforeAnswer).then(() => answerGear(gear)).catch((cause: unknown) => {
       setBusy(false);
       failed('始められませんでした', 'もう一度「はじめる」を押してください。', cause);
     });

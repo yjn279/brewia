@@ -7,7 +7,7 @@ import { createSignal } from '@/logic/signal';
 // 持っている道具の答え。端末の中だけに JSON で置き、同期には入れない。
 const KEY = 'gear';
 
-// 画面に使う答え。欄、円の位置、目安、提案は、どれもこれを見る。端末から読むまでは、どの欄も隠さない。
+// 画面に使う答え。欄、円の位置、提案は、どれもこれを見る。端末から読むまでは、どの欄も隠さない。
 let gear: Readonly<Gear> = ALL_GEAR;
 // 端末に残っている答え。残せなかったときは、画面をここに戻す。
 let stored: Readonly<Gear> = ALL_GEAR;
@@ -68,6 +68,11 @@ export const decideGear = (used: boolean) => inTurn(async () => {
   adopt(saved ?? ALL_GEAR);
   changed.notify();
 });
+
+// 最初のページの下にある画面の読み直し。最初のページは、これが済んでから答えを残して閉じる。
+let reload: () => Promise<void> = () => Promise.resolve();
+export const setReloadBeforeAnswer = (task: () => Promise<void>) => { reload = task; };
+export const reloadBeforeAnswer = () => reload();
 
 // 最初のページの答え。端末に残せたら、画面に及ぼして聞き終える。残せなければ例外で、聞いたままにする。
 export const answerGear = (next: Readonly<Gear>) => inTurn(async () => {
