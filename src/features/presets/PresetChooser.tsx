@@ -28,7 +28,7 @@ const poursText = (count: number) => (count === 0 ? '-' : `${count} 投`);
 export function PresetChooser({ preset, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country'> | null }) {
   const theme = useTheme();
   return (
-    <ChooserRow height={theme.size.touch} label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
+    <ChooserRow label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
       disabled={choice.busy} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: theme.chooserRow.name }}>
         <ChooserMark name="preset" tone="text" style={{ minWidth: theme.size.flag, alignItems: 'center' }} />
