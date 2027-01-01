@@ -286,6 +286,44 @@ describe('持っていない道具', () => {
   });
 });
 
+describe('湯温の上限', () => {
+  it.each([null, 18])('90 ℃ で酸っぱく、92 ℃ で苦ければ、湯温を 2 ℃ 下げる（挽き目 %j）', (grind) => {
+    const brews = [brew(1, t(0, -1), { grind }), brew(2, t(0, 1), { grind, waterTemp: 92 })];
+    expect(suggest(brews)).toEqual({
+      basis: '前回は苦かった', conditions: { beanWeight: 18, waterWeight: 300, grind, waterTemp: 90 }, move: { field: 'waterTemp', delta: -2 },
+    });
+    // 温度計がなければ下げない。
+    expect(suggest(brews, null, 1, { grinder: true, thermometer: false })?.move?.field).not.toBe('waterTemp');
+  });
+
+  it('ゲストだけが濃いと評価しても、湯温は上げない', () => {
+    const cup = (guest: Taste) => changeOf([brew(1, [t(0, -1), guest], { ...empty, waterTemp: 90, pours: [] })]);
+    expect(cup(t(0, -1))).toMatchObject({ waterTemp: expect.any(Number) });
+    expect(cup(t(1, 0))).not.toHaveProperty('waterTemp');
+  });
+
+  it('濃いか苦い一杯のあとは、湯温の高いプリセットを選ぶと下げ、低いプリセットからは上げない', () => {
+    const cup = [brew(1, t(0, 1))];
+    expect(suggest(cup, { ...fiveCups, waterTemp: 96 })?.move).toEqual({ field: 'waterTemp', delta: -6 });
+    expect(suggest(cup, { ...fiveCups, waterTemp: 84 })!.conditions.waterTemp).toBeLessThanOrEqual(84);
+  });
+
+  it('湯温が未入力なら、上げる文を出さない', () => {
+    const only = { ...empty, waterWeight: 300 };
+    const textOf = (tastes: Taste[]) => suggest([brew(1, tastes, only)], { ...only, pours: fivePours }, 1, { grinder: false, thermometer: true })?.text;
+    expect(textOf([t(0, -1)])).toBe('湯温を 2 ℃ 上げてください');
+    // 2 人の真ん中は酸っぱい側でも、1 人が濃いと評価していれば上げない。
+    expect(textOf([t(-1, -1), t(1, 0)])).not.toMatch('湯温');
+  });
+
+  it('出発点の湯温が未入力で、前回が 85 ℃ で苦ければ、手元で下げる文にして、未入力のまま残す', () => {
+    const origin = { ...fiveCups, waterTemp: null };
+    expect(suggestNext([brew(1, t(0, 1), { waterTemp: 85 })], 1, { waterWeight: 300, pours: fivePours }, ALL_GEAR, origin)).toEqual({
+      basis: '前回は苦かった', conditions: origin, move: { field: 'waterTemp', delta: -5 }, text: '湯温を 5 ℃ 下げてください',
+    });
+  });
+});
+
 describe('注ぎ方の変更', () => {
   /** 湯量だけが決まっていて、ほかの条件は動かせない記録。 */
   const only = (taste: Taste, pours: Pour[]) => suggest([brew(1, taste, { ...empty, waterWeight: 300, pours })])!;
