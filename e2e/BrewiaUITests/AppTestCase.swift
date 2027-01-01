@@ -212,7 +212,7 @@ class AppTestCase: XCTestCase {
         for _ in 0..<abs(steps) { tap(x: steps < 0 ? frame.minX + 26 : frame.maxX - 26, y: frame.midY) }
     }
 
-    /// 数字を選び、右端の印で未入力に戻す。ダイヤルは閉じる。
+    /// 数字を選び、右端の「消す」で未入力に戻す。ダイヤルは閉じる。
     func clear(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         if !button(label).isSelected { select(label, file: file, line: line) }
         let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label)を")).firstMatch

@@ -58,7 +58,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 }
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
-// 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
+// 選んでいる間は、右端の「消す」で未入力に戻せる。「消す」の場所は数字から空け、入りきらない数字は縮める。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
 // 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに範囲の中の数字だけを値にする。
 // キーボードを閉じると、選んだ状態のダイヤルに戻る。
 export function NumberCell({
@@ -115,6 +115,7 @@ export function NumberCell({
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
   const inTable = variant === 'number';
+  const clearable = selected && !required;
   const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
@@ -136,7 +137,8 @@ export function NumberCell({
           alignItems: total ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
           paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
-          paddingRight: inTable ? theme.size.pourInset : theme.space.face,
+          // 「消す」は、幅 size.touch の押せる範囲の中央に置く。中央に置く総抽出時間は、面が広く重ならない。
+          paddingRight: clearable && !total ? theme.size.touch - theme.space.sm : inTable ? theme.size.pourInset : theme.space.face,
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
@@ -167,17 +169,17 @@ export function NumberCell({
               style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
             />
           ) : (
-            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total}>
+            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total || clearable}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && value !== null && <AppText variant="field" tone={mutedTone}>{unit}</AppText>}
+          {unit !== undefined && value !== null && <AppText variant="field" tone={mutedTone} style={{ flexShrink: 0 }}>{unit}</AppText>}
         </View>
       </SurfacePressable>
       <Fade style={{ position: 'absolute', top: theme.space.inset, right: theme.space.face }}>
         {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
       </Fade>
-      {selected && !required && (
+      {clearable && (
         <Pressable
           accessibilityRole="button"
           accessibilityLanguage="ja-JP"
@@ -189,7 +191,8 @@ export function NumberCell({
             opacity: pressed ? theme.opacity.pressed : theme.opacity.resting,
           })}
         >
-          <Icon name="clear" tone={mutedTone} size="small" />
+          {/* 押せる範囲に収まるよう、端末の文字の大きさでは変えない。 */}
+          <AppText variant="overline" tone={mutedTone} maxScale={1}>消す</AppText>
         </Pressable>
       )}
     </View>
