@@ -729,6 +729,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         XCTAssertEqual(["プリセット", "湯量", "豆量"].map { value(button($0)) }, ["はじめの一杯", "160 グラム", "10 グラム"])
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "持っていない道具の欄はない")
+        shot("ready-one-row")
         app.terminate()
         app.launch()
         settled(button("開始"))
@@ -736,6 +737,7 @@ final class BrewiaUITests: AppTestCase {
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
         XCTAssertEqual(value(element("目安の累計湯量")), "30 グラム")
+        shot("running-one-row")
 
         app.terminate()
         try Sample.install(Sample.empty, tips: false, gear: false)

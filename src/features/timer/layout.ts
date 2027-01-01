@@ -3,7 +3,7 @@ import { themes } from '../../theme/tokens';
 const { ring, size, space } = themes.light;
 
 /** 使う豆の行（listed ならプリセットの行も）と条件の面を重ねた高さ。rows は条件の面の段の数。 */
-export const cardsHeight = (rows: 1 | 2 = 2, listed = false) => size.chooserRow + (listed ? size.chooserRow : 0) + space.gap + (rows === 2 ? size.card : size.condition + 2 * space.md);
+export const cardsHeight = (rows: 1 | 2 = 2, listed = false) => size.chooserRow + (listed ? size.chooserRow : 0) + space.gap + (rows === 2 ? size.card : size.condition + 2 * space.inset);
 
 /**
  * 円より下の場所。cards は使う豆の行と条件の面の実際の高さ、below はその下の吹き出しと文の高さ、footerTip は下の帯の吹き出しの高さ。

@@ -22,7 +22,7 @@ export function ConditionCells({ conditions, onChange, disabled, commitOnClose, 
   return (
     <View style={{ gap: space.gap }}>
       {children}
-      <CellGroup shown={onChange !== undefined} pad={space.md}>
+      <CellGroup shown={onChange !== undefined} pad={cells.length > 2 ? space.none : space.inset}>
         <CellRow>{cells.slice(0, 2)}</CellRow>
         {cells.length > 2 && <CellRow>{cells.slice(2)}</CellRow>}
       </CellGroup>

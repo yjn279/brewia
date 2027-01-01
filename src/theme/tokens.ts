@@ -237,7 +237,7 @@ const shared = {
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
+    touch: 44, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24,
