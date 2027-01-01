@@ -7,6 +7,8 @@ import { advanceSession, applySuggestion, choosePreset, completedBrew, plannedPo
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemAsync: async () => null } }));
+
 let repository: Repository;
 let session: TimerSession;
 beforeEach(async () => {

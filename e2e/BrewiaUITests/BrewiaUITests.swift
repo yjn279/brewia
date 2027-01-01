@@ -1563,6 +1563,79 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("印の上を押しても、豆の一覧が開く") { button("なし").isHittable }
     }
 
+    /// ミルがなければ、挽き目は値があるので欄に出るが、挽き目を変える提案は出ず、ほかの提案が出て、反映しても挽き目は変わらない。
+    func testSuggestionWithoutGear() throws {
+        try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;", gear: Sample.Gear(grinder: false, thermometer: true))
+        settled(button("開始"))
+        XCTAssertEqual(value(button("挽き目")), "18 クリック")
+        XCTAssertFalse(element("挽き目の提案").exists)
+        XCTAssertEqual(value(element("湯温の提案")), "93 ℃ に上げる")
+        XCTAssertEqual(value(element("次の一杯")), "湯温を 93 ℃ に上げる、前回は薄くて酸っぱかった")
+        tap(button("提案を反映"))
+        waitUntil("湯温だけが提案の値になる") { value(button("湯温")) == "93 度" && !button("提案を反映").exists }
+        XCTAssertEqual(value(button("挽き目")), "18 クリック")
+    }
+
+    /// ミルも温度計もなければ、条件は豆量と湯量の 1 段で、目安に湯温を含めない。開始から終了まで、円の時計と目安の累計湯量の面が、送らずに見えて重ならない。
+    /// 抽出の確定も同じ欄になる。文も吹き出しもない用意では、条件の面が「開始」の 14 pt 上にあり、その 14 pt 上に使う豆の行がある。
+    func testBrewWithoutGear() throws {
+        let none = Sample.Gear(grinder: false, thermometer: false)
+        /// 条件の欄が、豆量と湯量の 1 段だけ。
+        func assertWeightsOnly(line: UInt = #line) {
+            let bean = settled(button("豆量"), line: line), water = settled(button("湯量"), line: line)
+            XCTAssertEqual(bean.minY, water.minY, accuracy: 1, "豆量と湯量が 1 段に並ぶ", line: line)
+            XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない", line: line)
+        }
+        try launch(Sample.empty, tips: true, gear: none)
+        settled(button("開始"))
+        waitForTip("number")
+        assertWeightsOnly()
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        assertShown([element(containing: "経過時間")], above: element("使う豆"))
+
+        // 累計湯量の面が出るように、投目の予定を持つプリセットを選んだデータにする。
+        app.terminate()
+        try Sample.update(Sample.manyPlanned)
+        app.launch()
+        settled(button("開始"))
+        assertWeightsOnly()
+        tap("開始")
+        /// 円の時計と累計湯量の面が、上端の行と、下の帯の吹き出しかボタン footer の間に、重ならずに並ぶ。
+        func assertRunning(above footer: XCUIElement, line: UInt = #line) {
+            let clock = element(containing: "経過時間"), amount = element("目安の累計湯量")
+            settled(amount, line: line)
+            assertShown([clock, amount], above: footer, line: line)
+            XCTAssertLessThanOrEqual(clock.frame.maxY, amount.frame.minY, "円の時計が、累計湯量の面に重ならない", line: line)
+        }
+        waitForTip("pourEnd")
+        assertRunning(above: tip("pourEnd"))
+        tap("1 投目の注ぎ終わり")
+        waitForTip("pourStart")
+        assertRunning(above: tip("pourStart"))
+        tap("2 投目の注ぎ始め")
+        waitForTip(nil)
+        assertRunning(above: button("2 投目の注ぎ終わり"))
+        tap("2 投目の注ぎ終わり")
+        waitForTip("finish")
+        assertRunning(above: tip("finish"))
+        finishBrew()
+        assertWeightsOnly()
+
+        try launch(Sample.empty, gear: none)
+        tap(button("目安を使う"))
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("どちらもちょうどいい"))
+        tap("確定")
+        let next = settled(button("開始"))
+        assertWeightsOnly()
+        XCTAssertEqual(next.minY - settled(button("湯量")).maxY, 26, accuracy: 1, "条件の面の内側の余白と、面とボタンの間")
+        XCTAssertEqual(next.minY - settled(element("使う豆")).minY, 172, accuracy: 1, "使う豆の行は、条件の面の上")
+    }
+
     /// 「反映」で変わるのは、矢印と値を出している項目だけ。手で書き換えた、矢印のない項目はそのまま残る。
     func testApplyKeepsOtherConditions() throws {
         try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")

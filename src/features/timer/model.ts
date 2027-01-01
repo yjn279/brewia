@@ -1,5 +1,5 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Bean, Brew, BrewConditions, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
+import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
 import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
 import { knownPours, planPours, scalePours, type KnownPour } from '@/logic/plan';
@@ -9,8 +9,8 @@ import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import { BASICS, type TipId } from '@/components/tips';
 
-// 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。
-type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[] };
+// 用意のもとになるデータ。選んでいるプリセットは、presets の中の 1 つ。gear は持っている道具。
+type TimerData = { beans: Bean[]; brews: Brew[]; presets: Preset[]; gear: Gear };
 export type TimerSnapshot = TimerData & { people: Person[]; session: TimerSession | null };
 // origin は、プリセットを選んだ直後の条件。提案の出発点は、あればこの条件とプリセットの予定、なければ前回の抽出の実績。
 // 提案は用意の時に計算し、数字を手で変えても選び直さない。前回の自分の味わいがないか、反映して済んでいれば null。
@@ -52,9 +52,9 @@ const isEdited = ({ brews, presets, bean, conditions }: ReadyState) => !isEqual(
 const sourceOf = (brews: Brew[], beanId: number | null) => [(latestBrew(brewsOfBean(brews, beanId)) ?? latestBrew(brews))?.id, defaultConditions(brews, beanId)];
 
 // 条件と、提案の出発点を決めた用意。
-function readyWith({ beans, brews, presets }: TimerData, bean: Bean | null, conditions: BrewConditions, origin?: BrewConditions): ReadyState {
-  const suggestion = suggestNext(brews, beanIdOf(bean), selectedPreset(presets), origin);
-  return { status: 'ready', beans, brews, presets, bean, conditions, origin, suggestion };
+function readyWith({ beans, brews, presets, gear }: TimerData, bean: Bean | null, conditions: BrewConditions, origin?: BrewConditions): ReadyState {
+  const suggestion = suggestNext(brews, beanIdOf(bean), selectedPreset(presets), gear, origin);
+  return { status: 'ready', beans, brews, presets, gear, bean, conditions, origin, suggestion };
 }
 
 // 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。
@@ -134,7 +134,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
 }
 
-// 初めての目安。手入力した数字を残し、ミルによって違う挽き目は決めない。
+// 初めての目安。手入力した数字を残し、ミルによって違う挽き目は決めない。温度計がなければ、湯温も決めない。
 export function firstCup(state: ReadyState) {
   if (state.brews.length || selectedPreset(state.presets)) return null;
   const { beanWeight, waterWeight, waterTemp } = state.conditions;
@@ -143,7 +143,7 @@ export function firstCup(state: ReadyState) {
   const water = Math.round((beanWeight ?? beans) * 16);
   if (beanWeight === null && beans >= dialSpecs.beanWeight.min && beans <= dialSpecs.beanWeight.max) values.beanWeight = beans;
   if (waterWeight === null && water > (beanWeight ?? beans) && water <= dialSpecs.waterWeight.max) values.waterWeight = water;
-  if (waterTemp === null) values.waterTemp = 90;
+  if (waterTemp === null && state.gear.thermometer) values.waterTemp = 90;
   const label = conditionFields.flatMap(({ field, name, unit }) => {
     const value = values[field];
     return value === undefined ? [] : [`${name} ${value} ${unit}`];

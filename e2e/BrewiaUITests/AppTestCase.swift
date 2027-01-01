@@ -28,10 +28,10 @@ class AppTestCase: XCTestCase {
         super.record(issue)
     }
 
-    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。
-    func launch(_ sample: String, tips: Bool = false) throws {
+    /// アプリを止め、データを入れ直して起動する。tips は、入れた直後と同じように吹き出しを出すか。ほかのテストでは、画面の並びが変わらないように、すべて済んだことにしておく。gear は持っている道具の答えで、nil は答えていないこと。
+    func launch(_ sample: String, tips: Bool = false, gear: Sample.Gear? = .all) throws {
         app.terminate()
-        try Sample.install(sample, tips: tips)
+        try Sample.install(sample, tips: tips, gear: gear)
         app.launch()
         waitUntil("起動の画像が消える") { app.buttons.firstMatch.exists }
     }

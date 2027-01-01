@@ -1,5 +1,6 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
-import type { Brew, BrewConditions, Preset, Taste } from '@/domain/types';
+import { hasTool } from '@/domain/gear';
+import type { Brew, BrewConditions, Gear, Preset, Taste } from '@/domain/types';
 import { brewsOfBean, defaultConditions } from './defaults';
 import { dialSpecs, POUR_WATER_STEP, type dialText } from './dial';
 import { knownPours, planPours, scalePours, type KnownPour } from './plan';
@@ -139,11 +140,12 @@ function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: 
 
 /**
  * 同じ豆の全員の評価から学び、前回の一杯を評価した人の真ん中の好みに近づける。本人の前回の評価がなければ null。
+ * gear は持っている道具で、持っていない道具の数字は変えない。
  * preset は選んでいるプリセット（なければ null）で、選んでいる間は注ぎ方を変えない。origin は、それを選んだ直後の条件。
  * 変える前の淹れ方は、origin があれば、その条件とプリセットの予定（プリセットが消えていれば、前回の注ぎ方）。なければ、前回の抽出の実績。
  */
 export function suggestNext(
-  brews: readonly Brew[], beanId: number | null, preset: Pick<Preset, 'waterWeight' | 'pours'> | null, origin?: BrewConditions,
+  brews: readonly Brew[], beanId: number | null, preset: Pick<Preset, 'waterWeight' | 'pours'> | null, gear: Gear, origin?: BrewConditions,
 ): Suggestion | null {
   // 同じ時刻の抽出が並んでいても、前回の抽出（latestBrew と同じく、一覧で先のもの）が最後に来る。
   const own = brewsOfBean(brews, beanId).reverse().sort((a, b) => a.startedAt - b.startedAt);
@@ -163,7 +165,7 @@ export function suggestNext(
     return strength ** 2 + bias ** 2;
   };
 
-  const all = levers(start, preset === null);
+  const all = levers(start, preset === null).filter((lever) => 'pour' in lever || hasTool(gear, lever.field));
   const isApplied = (lever: Lever) => 'pour' in lever || conditions[lever.field] !== null;
   // 反映できる変更に良いものがなければ、未入力の数字の変更を、手元で変えることとして示す。
   const best = choose(all.filter(isApplied), start, miss) ?? choose(all.filter((lever) => !isApplied(lever)), start, miss);

@@ -3,7 +3,9 @@ import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChan
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
+import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
+import { useGear } from '@/components/gear';
 import { GlassFade } from '@/components/Glass';
 import { useScreenDial } from '@/components/Screen';
 import { FrontContext } from '@/components/Sheet';
@@ -94,8 +96,12 @@ function Measure({ state, footerTip, bottom, tip }: {
   const [belowArea, below] = useHeight();
   const ready = state.status === 'ready' && !loadFailed ? state : null;
   const running = state.status === 'running' ? state : null;
-  const { slot, extra } = timerSpace({ running: running !== null, cards, below, footerTip });
-  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
+  // 段の数が分からない読み込み中は、2 段にする。
+  const gear = useGear();
+  const conditions = ready?.conditions ?? running?.session;
+  const rows = conditions ? conditionRows(gear, conditions) : 2;
+  const { slot, extra } = timerSpace({ running: running !== null, rows, cards, below, footerTip });
+  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
   const water = running && plan && timerRing(running.session.pours, plan, 0).water;
@@ -116,7 +122,7 @@ function Measure({ state, footerTip, bottom, tip }: {
       </View>
       <View style={{ flexGrow: 1, minHeight: theme.space.md }} />
       {loadFailed || state.status === 'loading' ? (
-        <View style={{ minHeight: cardsHeight }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
+        <View style={{ minHeight: cardsHeight(rows) }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
       ) : (
         <View ref={bottom} collapsable={false}>
           <View {...cardsArea} style={{ minHeight: slot, justifyContent: 'flex-end' }}>

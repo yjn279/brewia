@@ -1,4 +1,5 @@
-import type { BrewConditions } from '@/domain/types';
+import { hasTool } from '@/domain/gear';
+import type { BrewConditions, Gear } from '@/domain/types';
 
 export type ConditionField = keyof BrewConditions;
 
@@ -9,6 +10,13 @@ export const conditionFields: readonly { field: ConditionField; name: string; un
   { field: 'grind', name: '挽き目', unit: 'クリック', hint: '数が小さいほど細かい' },
   { field: 'waterTemp', name: '湯温', unit: '℃' },
 ];
+
+// 出す欄。持っていない道具の欄は、値がなければ出さない。
+export const shownFields = (gear: Gear, conditions: BrewConditions) =>
+  conditionFields.filter(({ field }) => hasTool(gear, field) || conditions[field] !== null);
+
+// 条件の面の段の数。欄は 2 列に並べる。
+export const conditionRows = (gear: Gear, conditions: BrewConditions): 1 | 2 => (shownFields(gear, conditions).length > 2 ? 2 : 1);
 
 // 重さ（g）を、一覧の行と読み上げで示す文字。未入力は「-」と「未設定」。
 export const weightText = (grams: number | null) => (grams === null ? '-' : `${grams} g`);
