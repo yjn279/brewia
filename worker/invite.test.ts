@@ -263,14 +263,41 @@ describe('回答を書く', () => {
     expect((await send(env, answer(invite.token, { notes: 'あ'.repeat(500) }))).status).toBe(204);
   });
 
-  it('Content-Length が無い本文は読まずに 400', async () => {
+  it('Content-Length が無い・上限を超える・数でない本文は読まずに 400', async () => {
     const { env } = fake();
     const { token } = await issue(env);
-    const headers = { 'CF-Connecting-IP': anyIp() };
-    const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
-    const reader = jest.spyOn(request.body!, 'getReader');
+    for (const length of [undefined, '4097', 'abc']) {
+      const headers: Record<string, string> = { 'CF-Connecting-IP': anyIp() };
+      if (length !== undefined) headers['Content-Length'] = length;
+      const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
+      const reader = jest.spyOn(request.body!, 'getReader');
+      expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
+      expect(reader).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Content-Length より長い本文は、上限を超えた時点で読むのをやめて 400', async () => {
+    const { env } = fake();
+    const invite = await issue(env);
+    const chunk = new TextEncoder().encode(' '.repeat(1024));
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request('https://brewia.example/api/invitations/answer', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': anyIp(), 'Content-Length': '10' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
     expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
-    expect(reader).not.toHaveBeenCalled();
+    // 1024 バイトずつ 5 回目で 4096 バイトを超え、そこで読むのをやめる。
+    expect(pulls).toBeGreaterThanOrEqual(5);
+    expect(pulls).toBeLessThanOrEqual(6);
+    expect(await answerOf(env, invite)).toBeNull();
   });
 
   it('同じ IP からの確認と回答は、合わせて 21 回目から 429', async () => {

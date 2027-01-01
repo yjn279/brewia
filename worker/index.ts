@@ -1,20 +1,14 @@
-// 味わいの受け渡し口と、ログインと同期の受け口。/api/*・/i・/t だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
+// 味わいの受け渡し口と、ログインと同期の受け口。/api/*・/i だけをこの Worker が先に受け、ほかの公開ページは静的なアセットとして配られる。
 // 入力ページの HTML は Worker に文字列として取り込む。
 import { type Account, type Partner, isCount, signpostOf } from './account';
 import invitePage from './i.html';
 import { type AppleKey, type Identity, identify, parseGrant, revokeApple } from './identity';
-import { type Invite, type Taste, constantTimeEqual } from './invite';
+import { type Invite, type Taste } from './invite';
 import { report, reportException } from './log';
 import { type Body, base64url, json, parseJson, parseObject, readText } from './payload';
-import inputPage from './t.html';
 
 export { Account } from './account';
 export { Invite } from './invite';
-
-type KVNamespace = {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options: { expirationTtl: number }): Promise<void>;
-};
 
 type RateLimiter = {
   limit(options: { key: string }): Promise<{ success: boolean }>;
@@ -28,7 +22,6 @@ type Stub<Target, Method extends keyof Target> = {
 export type Env = AppleKey & {
   INVITES: { getByName(name: string): Stub<Invite, 'create' | 'isOpen' | 'read' | 'write' | 'cancel'> };
   ACCOUNTS: { getByName(name: string): Stub<Account, 'visit' | 'move' | 'clear' | 'enter' | 'signOut' | 'read' | 'link' | 'close' | 'join' | 'remove' | 'sync'> };
-  REQUESTS: KVNamespace;
   ISSUE_LIMITER: RateLimiter;
   ANSWER_LIMITER: RateLimiter;
   SESSION_LIMITER: RateLimiter;
@@ -44,26 +37,11 @@ function withCommonHeaders(response: Response): Response {
 }
 
 const TTL_SECONDS = 7 * 24 * 60 * 60;
-// KV の expirationTtl の下限。残りがこれより短いものは期限切れとして扱う。
-const MIN_TTL_SECONDS = 60;
 const ID_PATTERN = /^[0-9a-f]{64}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY_BYTES = 4096;
 const MAX_SYNC_BYTES = 1024 * 1024;
 const MAX_NOTES_LENGTH = 500;
-
-type Answer = {
-  taste: Taste;
-  notes: string;
-  answeredAt: number;
-};
-
-// KV に置く値。トークンと鍵そのものは持たず、鍵はハッシュだけを持つ。
-type Stored = {
-  keyHash: string;
-  expiresAt: number;
-  answer: Answer | null;
-};
 
 function notFound(): Response {
   return new Response(null, { status: 404 });
@@ -87,30 +65,6 @@ async function limitByIp(request: Request, limiter: RateLimiter): Promise<Respon
   return success ? null : new Response(null, { status: 429 });
 }
 
-async function issue(request: Request, env: Env): Promise<Response> {
-  const limited = await limitByIp(request, env.ISSUE_LIMITER);
-  if (limited) return limited;
-  const token = randomSecret();
-  const key = randomSecret();
-  const id = await sha256Hex(token);
-  const expiresAt = Date.now() + TTL_SECONDS * 1000;
-  const stored: Stored = { keyHash: await sha256Hex(key), expiresAt, answer: null };
-  await env.REQUESTS.put(id, JSON.stringify(stored), { expirationTtl: TTL_SECONDS });
-  const url = `${new URL(request.url).origin}/t#${token}`;
-  return json({ id, url, key, expiresAt }, 201);
-}
-
-async function receive(request: Request, env: Env, id: string): Promise<Response> {
-  const authorization = request.headers.get('Authorization');
-  if (!ID_PATTERN.test(id) || !authorization?.startsWith('Bearer ')) return notFound();
-  const value = await env.REQUESTS.get(id);
-  if (value === null) return notFound();
-  const stored: Stored = JSON.parse(value);
-  const keyHash = await sha256Hex(authorization.slice('Bearer '.length));
-  if (!constantTimeEqual(keyHash, stored.keyHash) || Date.now() >= stored.expiresAt) return notFound();
-  return json({ expiresAt: stored.expiresAt, answer: stored.answer }, 200);
-}
-
 function badRequest(): Response {
   return new Response(null, { status: 400 });
 }
@@ -132,47 +86,6 @@ function isAxis(value: unknown): value is number {
 function parseTaste(value: unknown): Taste | null {
   const taste = parseObject(value, ['strength', 'bias']);
   return taste && isAxis(taste.strength) && isAxis(taste.bias) ? { strength: taste.strength, bias: taste.bias } : null;
-}
-
-type Found = { id: string; stored: Stored; remainingSeconds: number };
-
-// 入力用のトークンで、まだ書ける依頼を探す。形の誤り・存在しない・期限切れはどれも null。
-async function findByToken(env: Env, token: string): Promise<Found | null> {
-  if (!TOKEN_PATTERN.test(token)) return null;
-  const id = await sha256Hex(token);
-  const value = await env.REQUESTS.get(id);
-  if (value === null) return null;
-  const stored: Stored = JSON.parse(value);
-  const remainingSeconds = Math.ceil((stored.expiresAt - Date.now()) / 1000);
-  if (remainingSeconds < MIN_TTL_SECONDS) return null;
-  return { id, stored, remainingSeconds };
-}
-
-async function check(request: Request, env: Env): Promise<Response> {
-  const limited = await limitByIp(request, env.ANSWER_LIMITER);
-  if (limited) return limited;
-  const body = await readBody(request, ['token']);
-  if (!body || typeof body.token !== 'string') return badRequest();
-  const found = await findByToken(env, body.token);
-  return found ? new Response(null, { status: 204 }) : notFound();
-}
-
-async function answer(request: Request, env: Env): Promise<Response> {
-  const limited = await limitByIp(request, env.ANSWER_LIMITER);
-  if (limited) return limited;
-  const body = await readBody(request, ['token', 'taste', 'notes']);
-  if (!body || typeof body.token !== 'string' || typeof body.notes !== 'string') return badRequest();
-  const taste = parseTaste(body.taste);
-  if (!taste || [...body.notes].length > MAX_NOTES_LENGTH) return badRequest();
-  const found = await findByToken(env, body.token);
-  if (!found) return notFound();
-  // 送り直しは上書き。期限は発行のときのまま延ばさない。
-  const stored: Stored = {
-    ...found.stored,
-    answer: { taste, notes: body.notes, answeredAt: Date.now() },
-  };
-  await env.REQUESTS.put(found.id, JSON.stringify(stored), { expirationTtl: found.remainingSeconds });
-  return new Response(null, { status: 204 });
 }
 
 // 招待の入力ページ。応答ごとの nonce を付けた、ページの中のスクリプトと見た目だけを動かし、通信はこの Worker にだけ許す。
@@ -354,7 +267,6 @@ type Handler = (request: Request, env: Env, match: RegExpMatchArray) => Response
 // 道筋の名前は、記録（log.ts）に出る決まった語。
 const routes: { name: string; method: string[]; path: RegExp; handle: Handler }[] = [
   { name: 'invite_page', method: ['GET'], path: /^\/i$/, handle: () => showInvitePage() },
-  { name: 'input_page', method: ['GET'], path: /^\/t$/, handle: () => new Response(inputPage, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' } }) },
   { name: 'invite_create', method: ['POST'], path: /^\/api\/invitations$/, handle: createInvite },
   { name: 'invite_check', method: ['POST'], path: /^\/api\/invitations\/check$/, handle: checkInvite },
   { name: 'invite_answer', method: ['POST'], path: /^\/api\/invitations\/answer$/, handle: answerInvite },
@@ -365,10 +277,6 @@ const routes: { name: string; method: string[]; path: RegExp; handle: Handler }[
   { name: 'link', method: ['POST'], path: /^\/api\/links$/, handle: link },
   { name: 'unlink', method: ['DELETE'], path: /^\/api\/links\/(google|apple)$/, handle: (request, env, match) => unlink(request, env, match[1] as Partner['provider']) },
   { name: 'account_delete', method: ['DELETE'], path: /^\/api\/account$/, handle: deleteAccount },
-  { name: 'request_issue', method: ['POST'], path: /^\/api\/requests$/, handle: issue },
-  { name: 'request_read', method: ['GET'], path: /^\/api\/requests\/([^/]+)$/, handle: (request, env, match) => receive(request, env, match[1]) },
-  { name: 'answer_check', method: ['POST'], path: /^\/api\/answers\/check$/, handle: check },
-  { name: 'answer', method: ['POST'], path: /^\/api\/answers$/, handle: answer },
 ];
 
 const worker = {

@@ -779,17 +779,6 @@ kv-store に使わない鍵 `guideDone` が残っていれば、どの版から�
 - 受け取った文字は、文字としてだけ画面に入れる。`Content-Security-Policy` は、応答ごとに変わる nonce の付いたページの中のスクリプトと見た目だけを動かし、通信はこの Worker にだけ許す。
 - リンクを共有したときに出る題名と画像（`site/og.png`）は、だれにも同じものになる。それを読めるように、`site/robots.txt` では `/i` を止めない。
 
-### 招待を持たない版のアプリの道筋
-
-招待を持たない版のアプリは、1 人ずつ依頼を作ります。入力ページは `/t#<トークン>`（`worker/t.html`）で、名前の欄はありません。保存は Workers KV で、キーは `id`、値は鍵の SHA-256・期限・回答だけです。期限（7 日）で消え、`site/robots.txt` で `/t` を検索に載せません。ほかの決まりは招待と同じです。
-
-| 道筋 | 呼ぶもの | 本文 | 応答 |
-| --- | --- | --- | --- |
-| `POST /api/requests` | アプリ | なし | `201` `{ id, url, key, expiresAt }` |
-| `GET /api/requests/<id>` | アプリ（`Authorization: Bearer <key>`） | なし | `200` `{ expiresAt, answer }`。`answer` は未入力なら null |
-| `POST /api/answers/check` | 入力ページ（開いたとき） | `{ token }` | 使えるなら `204` |
-| `POST /api/answers` | 入力ページ | `{ token, taste: { strength, bias }, notes }` | `204`。送り直しは上書き |
-
 ## 失敗の記録
 
 サーバーの失敗に気づくために、Workers Logs（`wrangler.jsonc` の `observability`）に、失敗 1 件につき 1 行だけ残します。リクエストごとの自動の記録（`invocation_logs`）は切ります。これには URL、IP アドレスを含むヘッダーが入るためです。
