@@ -497,7 +497,7 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("記録が 1 件減る") { records.count == count }
     }
 
-    /// 選んでいる豆を消すと別の豆が選ばれ、その豆の記録は豆なしで残る。タイマーから豆を登録すると選ばれ、書きかけは確かめてから続けられて、直した内容が残る。
+    /// 選んでいる豆を消すと、その豆は選ばれなくなり、記録は豆なしで残る。タイマーから豆を登録すると選ばれ、書きかけは確かめてから続けられて、直した内容が残る。
     func testBeans() throws {
         try launch(Sample.full)
         openBeans()
