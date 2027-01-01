@@ -79,7 +79,8 @@ export function Drawer({ drawer: { open, show, drag, shift, fade, panelWidth }, 
         {/* 引き出しの角の外側も暗くするので、角の丸みの分だけ左へ広げる。 */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: -radius.drawer, backgroundColor: colors.shade, opacity: Animated.multiply(shift, fade) }]} />
       </Animated.View>
-      <View style={StyleSheet.absoluteFill} {...concealed(!open)} onAccessibilityEscape={close}>
+      {/* collapsable を切るのは、この View が省かれると、読み上げの戻る操作を受け取れないため。 */}
+      <View collapsable={false} style={StyleSheet.absoluteFill} {...concealed(!open)} onAccessibilityEscape={close}>
         <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: panelWidth, opacity: fade }, across(-panelWidth, 0)]}>
           {/* 影は、閉じているときに画面の左の端へはみ出さないように、開くにつれて濃くする。 */}
           <Animated.View style={[StyleSheet.absoluteFill, corners, { backgroundColor: colors.background, boxShadow: shadows.drawer, opacity: shift }]} />
