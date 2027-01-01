@@ -315,8 +315,10 @@ final class BrewiaUITests: AppTestCase {
         // 投目を末尾に足して消す。足した投目は、注ぎ始めだけが前の注ぎ終わりで入る。
         reveal(button("投目を追加"))
         XCTAssertFalse(button("最後の投目を削除").isEnabled, "1 投は消せない")
+        XCTAssertEqual(value(element("投数")), "1 投")
         tap(button("投目を追加"))
         settled(button("2 投目の注ぎ始めの時刻"))
+        XCTAssertEqual(value(element("投数")), "2 投")
         XCTAssertEqual(value(button("2 投目の注ぎ始めの時刻")), "35 秒")
         XCTAssertEqual(value(button("2 投目の注ぎ終わりの時刻")), "未設定")
         XCTAssertEqual(value(button("2 投目の累計湯量")), "未設定")
@@ -490,6 +492,7 @@ final class BrewiaUITests: AppTestCase {
         shot("record-edit")
         reveal(button("投目を追加"))
         tap(button("投目を追加"))
+        waitUntil("投数が 3 投になる") { value(element("投数")) == "3 投" }
         // 足した行と、足し引きのボタンは、送らずに「確定」の上で押せる。
         for label in ["3 投目の注ぎ始めの時刻", "投目を追加", "最後の投目を削除"] {
             XCTAssertLessThanOrEqual(settled(button(label)).maxY, confirm.frame.minY, label)
