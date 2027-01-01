@@ -3,7 +3,7 @@ import Foundation
 import Network
 
 /// サーバーと、Google のログインの画面の代わり。e2e/run.sh がビルドしたアプリは、公開中のサーバーと Google ではなく、ここへつなぐ。
-/// 招待は、発行と取り消しにいつも成功を返し、回答はまだないと答える。ログインと同期は、利用者 1 人ぶんを、docs/app.md の「ログインと同期の受け口」のとおりに答える。
+/// 招待は、発行と取り消しにいつも成功を返し、回答はまだないと答える。ログインと同期は、利用者 1 人ぶんを、公開中のサーバー（worker/）と同じ形で答える。
 final class FakeServer {
     private let queue = DispatchQueue(label: "FakeServer")
     private var listener: NWListener?
@@ -37,7 +37,7 @@ final class FakeServer {
         queue.sync { put(["uid": uid, "kind": kind, "editedAt": Int(Date().timeIntervalSince1970 * 1000), "data": data]) }
     }
 
-    /// 待ち受けが始まるまで待つ。ポートは e2e/run.sh がアプリに渡すものと同じで、Mac 全体で 1 つなので、別のシミュレータで同時にテストを流していると始まらず、例外になる。
+    /// 待ち受けが始まるまで待つ。ポートは e2e/run.sh がアプリに渡すものと同じで、ほかに使われていると始まらず、例外になる。
     func start() throws {
         let listener = try NWListener(using: .tcp, on: 18787)
         let settled = DispatchSemaphore(value: 0)
@@ -145,12 +145,10 @@ final class FakeServer {
 
     /// 引換コードは、アプリが送った challenge をそのまま使う。
     private func googlePage(_ request: Request) -> Response {
-        func link(_ text: String, _ answer: String) -> String {
-            #"<p><a href="\#(request.query("redirect_uri"))?state=\#(request.query("state"))&amp;\#(answer)">\#(text)</a></p>"#
-        }
+        let allow = "\(request.query("redirect_uri"))?state=\(request.query("state"))&amp;code=\(request.query("code_challenge"))"
         return Response(status: "200 OK", type: "text/html; charset=utf-8", body: """
         <!doctype html><html lang="ja"><meta name="viewport" content="width=device-width"><title>Google</title>
-        <body style="font:24px sans-serif;padding:40px">\(link("許可する", "code=\(request.query("code_challenge"))"))\(link("許可しない", "error=access_denied"))
+        <body style="font:24px sans-serif;padding:40px"><p><a href="\(allow)">許可する</a></p>
         """)
     }
 
