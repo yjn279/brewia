@@ -20,7 +20,7 @@ function read({ pours, plan, startedAt, endedAt }: Reading, still: boolean): Rin
   if (now < startedAt) return null;
   const elapsed = elapsedMs(startedAt, now);
   const { phase, arc } = timerRing(pours, plan, still ? Math.floor(elapsed / 1000) * 1000 : elapsed);
-  return { phase, arc: arc && { from: round(arc.from), to: round(arc.to) } };
+  return { phase, arc: arc === null ? null : round(arc) };
 }
 
 // 計測中の円。線の描き直しはここに閉じ、children（時計）は描き直さない。
