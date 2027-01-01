@@ -561,6 +561,7 @@ final class BrewiaUITests: AppTestCase {
         openBeans()
         shot("beans")
         editBean("新しい豆")
+        shot("bean-edit")
         type("2", into: "名前")
         type("テスト焙煎所", into: "ロースター")
         closeKeyboard(besides: "ロースター")

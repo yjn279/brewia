@@ -87,7 +87,7 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
         {/* 行が動いたときには、下の帯が現れた分も含めて配置が決まっているので、そこで一度だけ見える所まで送る。 */}
         {onChange && (
           <View ref={actions} onLayout={() => { if (moving.current) { moving.current = false; show(); } }}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: theme.space.face }}>
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.space.sm, marginRight: theme.space.inset, paddingLeft: theme.space.face }}>
             <AppText variant="label" numberOfLines={1} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityValue={{ text: `${pours.length} 投` }}>投数</AppText>
             <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: theme.radius.full, backgroundColor: theme.colors.surfacePressed }}>
               <IconButton icon="decrease" label="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
