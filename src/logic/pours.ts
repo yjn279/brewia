@@ -73,6 +73,9 @@ export function nextPourStep(pours: readonly Pour[]): PourStep {
 /** 計測の開始で記録する 1 投目の注ぎ始め。 */
 export const FIRST_POUR: Readonly<Pour> = { start: 0, end: null, water: null };
 
+/** 投目の追加で増やせる上限の数。レシピのリンクが運べる数。 */
+export const POURS_MAX = 30;
+
 /** 投目に記録する秒の刻み。 */
 export const POUR_STEP_SEC = 5;
 

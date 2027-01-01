@@ -22,7 +22,7 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, added,
   const theme = useTheme();
   const [beans, setBeans] = useState(initialBeans);
   const tasting = useTasting(entry.brew, people);
-  const { brew, draft, setDraft, dropMissingBean, setNumber, setPour, check, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, dropMissingBean, setNumber, setPours, check, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const savedBean = beans.find(({ id }) => id === brew.beanId);
@@ -89,7 +89,7 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, added,
             <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
               onChange={(value) => setNumber('durationSec', value)} disabled={busy} />
           </ConditionCells>
-          {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
+          {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPours} disabled={busy} />}
         </View>
       </View>
     </Screen>

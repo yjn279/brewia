@@ -46,7 +46,7 @@ export function PresetForm({ form, others, adding = false, busy, header, onSave,
           <ConditionCells conditions={values} onChange={(field, value) => change({ [field]: value })} disabled={busy} />
           {values.pours.length > 0 && (
             <PourTable pours={values.pours} waterWeight={values.waterWeight} issue={issue} disabled={busy}
-              onChange={(index, field, value) => setValues((current) => ({ ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)) }))} />
+              onChange={(update) => setValues((current) => ({ ...current, pours: update(current.pours) }))} />
           )}
         </View>
         {onDelete && <Button label="このプリセットを削除" tone="danger" size="small" busy={busy} onPress={onDelete} style={{ alignSelf: 'center' }} />}

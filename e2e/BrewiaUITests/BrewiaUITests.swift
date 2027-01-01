@@ -301,6 +301,19 @@ final class BrewiaUITests: AppTestCase {
         let expected = ["総抽出時間": "3 分 5 秒", "1 投目の注ぎ始めの時刻": "10 秒", "1 投目の注ぎ終わりの時刻": "35 秒", "湯温": value(button("湯温"))]
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         shot("brew-confirm")
+
+        // 投目を末尾に足して消す。足した投目は、注ぎ始めだけが前の注ぎ終わりで入る。
+        reveal(button("投目を追加"))
+        XCTAssertFalse(button("最後の投目を削除").isEnabled, "1 投は消せない")
+        tap(button("投目を追加"))
+        settled(button("2 投目の注ぎ始めの時刻"))
+        XCTAssertEqual(value(button("2 投目の注ぎ始めの時刻")), "35 秒")
+        XCTAssertEqual(value(button("2 投目の注ぎ終わりの時刻")), "未設定")
+        XCTAssertEqual(value(button("2 投目の累計湯量")), "未設定")
+        shot("brew-pour-add")
+        reveal(button("最後の投目を削除"))
+        tap(button("最後の投目を削除"))
+        waitUntil("足した投目が消える") { !button("2 投目の注ぎ始めの時刻").exists }
         tap("確定")
         settled(button("抽出に戻る"))
 
@@ -325,6 +338,7 @@ final class BrewiaUITests: AppTestCase {
         tap(records.firstMatch)
         settledRecord()
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
+        XCTAssertFalse(button("2 投目の注ぎ始めの時刻").exists, "投目の数は元どおり")
     }
 
     /// 味わいの画面から抽出の確定へ、そこから計測中へ戻れる。終えたあとに閉じても記録は残る。計測中に閉じても続きから始まり、やめると記録は増えない。
@@ -460,10 +474,14 @@ final class BrewiaUITests: AppTestCase {
         let expected = ["総抽出時間": "3 分 0 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         shot("record-edit")
+        reveal(button("投目を追加"))
+        tap(button("投目を追加"))
+        settled(button("3 投目の注ぎ始めの時刻"))
         tap(confirm)
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
+        XCTAssertEqual(value(button("3 投目の注ぎ始めの時刻")), "1 分 0 秒", "足した投目が残る")
 
         openRecords()
         let count = records.count

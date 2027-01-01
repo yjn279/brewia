@@ -1,3 +1,4 @@
+import type { Pour } from '@/domain/types';
 import { POUR_STEP_SEC } from './pours';
 import { formatClock } from './timer';
 
@@ -35,6 +36,11 @@ const POUR_LENGTH_SEC = 30;
 export function pourEndStart(start: number, nextStart: number | null): number {
   const end = start + POUR_LENGTH_SEC;
   return nextStart === null ? end : Math.max(start, Math.min(end, nextStart));
+}
+
+/** 末尾に足す投目。注ぎ始めは、前の投目 last の注ぎ終わり（未記録なら、その始まりの値）。注ぎ終わりと累計湯量は、計っていないので未記録。 */
+export function addedPour(last: Pour): Pour {
+  return { start: last.end ?? pourEndStart(last.start, null), end: null, water: null };
 }
 
 /** 途中の投目の累計湯量を計算で決めるときの刻み（g）。 */

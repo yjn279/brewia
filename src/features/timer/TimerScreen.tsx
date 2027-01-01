@@ -176,7 +176,7 @@ function Confirmation({ state }: { state: FinishedState }) {
         <>
           <Cards state={state} />
           <PourTable pours={brew.pours} plan={tasting ? undefined : sessionPlan(state.session)} waterWeight={brew.waterWeight}
-            issue={tasting?.check.issue} onChange={tasting?.setPour} disabled={disabled} />
+            issue={tasting?.check.issue} onChange={tasting?.setPours} disabled={disabled} />
         </>
       )}
     </View>
