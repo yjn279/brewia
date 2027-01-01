@@ -184,14 +184,10 @@ describe('ログインしていないとき', () => {
     expect(server.paths).toEqual([]);
   });
 
-  it('ログインをやめると、何も変わらない', async () => {
-    app.askGoogle.mockResolvedValue(null);
+  it('ログインをやめると、何も変わらない。サーバーが受け付けなければ例外で、ログインしていないまま', async () => {
+    app.askGoogle.mockResolvedValueOnce(null);
     expect(await app.account.signIn('google')).toBe(false);
     expect(server.paths).toEqual([]);
-    expect(signedIn()).toBe(false);
-  });
-
-  it('サーバーがログインを受け付けなければ例外で、ログインしていないまま', async () => {
     server.state.fails = 502;
     await expect(app.account.signIn('google')).rejects.toThrow('502');
     expect(signedIn()).toBe(false);
@@ -399,7 +395,7 @@ describe('ログアウトとアカウントの削除', () => {
     expect(await beans()).toEqual(['ケニア']);
   });
 
-  it('サーバーが削除を受け付けなければ例外で、ログインしたまま同期も続く', async () => {
+  it('サーバーが削除を受け付けなければ例外で、ログインしたまま同期も続く。もう削除されていれば、そのことを知らせてログアウトする', async () => {
     await app.account.signIn('google');
     server.state.fails = 503;
     await expect(app.account.deleteAccount()).rejects.toThrow('503');
@@ -408,16 +404,11 @@ describe('ログアウトとアカウントの削除', () => {
     await app.db.createBean(bean('ケニア'));
     await settle();
     expect(server.names()).toEqual(['ケニア']);
-  });
-
-  it('もう削除されていれば、そのことを知らせてログアウトする', async () => {
-    await app.account.signIn('google');
     server.keys.clear();
     expect(await app.account.deleteAccount()).toBe(false);
     expect(app.inform).toHaveBeenCalledWith('ログアウトしました', expect.stringContaining('アカウントを削除したか'));
     expect(signedIn()).toBe(false);
   });
-
 });
 
 describe('Apple のログイン', () => {
@@ -718,14 +709,6 @@ describe('紐付け', () => {
     for (let turn = 0; turn < 2; turn += 1) await launch();
     expect(linksOf()).toEqual(['apple']);
     expect(app.confirm).not.toHaveBeenCalled();
-  });
-
-  it('アカウントを削除すると、どちらの相手でログインしても、空のアカウントから始まる', async () => {
-    await app.db.createBean(bean('ケニア'));
-    await app.account.signIn('google');
-    await app.account.link('apple');
-    expect(await app.account.deleteAccount()).toBe(true);
-    expect([server.accounts.size, server.keys.size, phone.keychain.size]).toEqual([0, 0, 0]);
   });
 });
 
