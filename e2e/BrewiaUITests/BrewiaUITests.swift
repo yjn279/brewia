@@ -822,6 +822,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 右へのスワイプは、記録、面、味わいの画面で「戻る」と同じに働く。丸やダイヤルを引いた指と、投目のボタンの上でずれた指では戻らない。
+    /// 用意の画面では、右でマイページ、左で記録が開く。「開始」の上から引いても開かない。
     func testSwipeBack() throws {
         try launch(Sample.full)
         swipeBack(from: element("使う豆"))
