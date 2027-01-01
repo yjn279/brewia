@@ -77,8 +77,3 @@ export function validateBeanForm(values: BeanFormValues): BeanFormResult {
     },
   };
 }
-
-// 名前が入っていて、価格が正しいときだけ保存を押せる。ロースターは空でもよい。
-export function canSaveBean(values: BeanFormValues): boolean {
-  return validateBeanForm(values).valid;
-}

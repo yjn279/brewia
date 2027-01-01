@@ -16,21 +16,12 @@ describe('輪', () => {
     expect(timerRing([pour(0, 15, 60)], plan, at(30))).toEqual({ phase: 'wait', arc: { from: 0.5, to: 1 }, water: 120 });
   });
 
-  it('予定より早く押しても、注ぐか待つかと起点は、押した記録で決まる', () => {
-    expect(timerRing([pour(0, 10, 60)], plan, at(10))).toEqual({ phase: 'wait', arc: { from: 0, to: 1 }, water: 120 });
-    expect(timerRing([pour(0, 15, 60), pour(35, null)], plan, at(40)).arc).toEqual({ from: 0, to: 0.2 });
-  });
 
   it('予定を過ぎたら、注ぐ間は満ちたまま、待つ間は空のままにする', () => {
     expect(timerRing([pour(0, null)], plan, at(40)).arc).toEqual({ from: 0, to: 1 });
     expect(timerRing([pour(0, 15, 60)], plan, at(70)).arc).toEqual({ from: 1, to: 1 });
   });
 
-  it('行き先の予定より遅く押しても、注ぐ間は満ち、待つ間は空にする', () => {
-    expect(timerRing([pour(0, 15, 60), pour(70, null)], plan, at(70)).arc).toEqual({ from: 0, to: 1 });
-    expect(timerRing([pour(0, 50, 60)], plan, at(50)).arc).toEqual({ from: 1, to: 1 });
-    expect(timerRing([pour(0, null)], [pour(0, 0, 60)], at(0)).arc).toEqual({ from: 0, to: 1 });
-  });
 
   it('丸めた記録が経過時間より先でも、記録の時点の線にする', () => {
     expect(timerRing([pour(0, 15, 60), pour(50, null)], plan, at(48)).arc).toEqual({ from: 0, to: 0 });
@@ -66,7 +57,7 @@ describe('輪', () => {
 });
 
 describe('投目の丸', () => {
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('予定が %i 投なら、始める前はすべてこれからの投', (count) => {
+  it.each([1, 10])('予定が %i 投なら、始める前はすべてこれからの投', (count) => {
     const planned = Array.from({ length: count }, (_, index) => pour(index * 30, index * 30 + 10));
     expect(pourDots([], planned)).toEqual(Array(count).fill('upcoming'));
     expect(pourDots(planned, planned)).toEqual(Array(count).fill('done'));

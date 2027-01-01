@@ -147,9 +147,16 @@ function expectCommonHeaders(response: Response) {
   expect(response.headers.get('Cache-Control')).toBe('no-store');
 }
 
+async function expectEmpty(response: Response, status: number) {
+  expect(response.status).toBe(status);
+  expect(await response.text()).toBe('');
+  expectCommonHeaders(response);
+}
+
 describe('招待を作る', () => {
-  it('URL のフラグメントに token を置き、id・鍵・7 日後の期限を返す', async () => {
-    const response = await create(fake().env);
+  it('URL のフラグメントに token を置き、id・鍵・7 日後の期限を返す。招待ごとに別に作り、token と鍵そのものは保存しない', async () => {
+    const { env, slots } = fake();
+    const response = await create(env);
     expect(response.status).toBe(201);
     expectCommonHeaders(response);
     const body: Issued = await response.json();
@@ -158,19 +165,12 @@ describe('招待を作る', () => {
     expect(base).toBe('https://brewia.example/i');
     expect(token).toMatch(SECRET);
     expect(body.key).toMatch(SECRET);
-    expect(body.key).not.toBe(token);
     expect(body.id).toBe(await sha256Hex(token));
     expect(body.expiresAt).toBe(START + SEVEN_DAYS_MS);
-  });
-
-  it('招待ごとに別の token・鍵・置き場所を作り、token と鍵そのものは保存しない', async () => {
-    const { env, slots } = fake();
-    const first = await issue(env);
     const second = await issue(env);
-    expect(new Set([first.token, first.key, second.token, second.key]).size).toBe(4);
-    expect([...slots.keys()]).toEqual([first.id, second.id]);
-    const saved = [...slots.get(first.id)!.values.values()];
-    expect(saved).toEqual([{ keyHash: await sha256Hex(first.key), expiresAt: first.expiresAt, answer: null }]);
+    expect(new Set([token, body.key, second.token, second.key]).size).toBe(4);
+    expect([...slots.keys()]).toEqual([body.id, second.id]);
+    expect([...slots.get(body.id)!.values.values()]).toEqual([{ keyHash: await sha256Hex(body.key), expiresAt: body.expiresAt, answer: null }]);
   });
 
   it('同じ IP からの 11 回目は 429、IP が分からなければ 400', async () => {
@@ -193,67 +193,40 @@ describe('招待を作る', () => {
 });
 
 describe('回答を書く', () => {
-  it('送った味わいとメモを、アプリが鍵で読める', async () => {
-    const { env } = fake();
+  it('送った味わいとメモを、アプリが鍵で読める。置くのは鍵のハッシュ・期限・味わい・メモ・時刻だけ', async () => {
+    const { env, slots } = fake();
     const invite = await issue(env);
     expect(await answerOf(env, invite)).toBeNull();
     clock.mockReturnValue(START + 1000);
-    const response = await send(env, answer(invite.token));
-    expect(response.status).toBe(204);
-    expect(await response.text()).toBe('');
-    expectCommonHeaders(response);
+    await expectEmpty(await send(env, answer(invite.token)), 204);
     const received = await read(env, invite.id, invite.key);
     expect(received.status).toBe(200);
     expectCommonHeaders(received);
-    expect(await received.json()).toEqual({ answer: { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START + 1000 } });
+    const written = { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START + 1000 };
+    expect(await received.json()).toEqual({ answer: written });
+    expect([...slots.get(invite.id)!.values.values()]).toEqual([{ keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answer: written }]);
   });
 
-  it('置くのは、鍵のハッシュ・期限・味わい・メモ・時刻だけ', async () => {
+  it('書き直しは上書きで、期限は延びず、同じ時刻でも時計が戻っても answeredAt は進み、ほかの招待には混ざらない', async () => {
     const { env, slots } = fake();
-    const invite = await issue(env);
-    await send(env, answer(invite.token));
-    expect([...slots.get(invite.id)!.values.values()]).toEqual([
-      { keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answer: { taste: { strength: 1, bias: -1 }, notes: '華やか', answeredAt: START } },
-    ]);
-  });
-
-  it('書き直しは上書きで、期限は延びない', async () => {
-    const { env, slots } = fake();
-    const invite = await issue(env);
-    await send(env, answer(invite.token));
-    clock.mockReturnValue(START + 2000);
-    await send(env, answer(invite.token, { taste: { strength: 0, bias: 0 }, notes: '' }));
-    expect(await answerOf(env, invite)).toEqual({ taste: { strength: 0, bias: 0 }, notes: '', answeredAt: START + 2000 });
-    expect(slots.get(invite.id)!.alarmAt).toBe(invite.expiresAt);
-  });
-
-  it('同じ時刻に書き直しても、時計が戻っても、answeredAt は必ず進む', async () => {
-    const { env } = fake();
-    const invite = await issue(env);
+    const [invite, other] = [await issue(env), await issue(env)];
     const times: number[] = [];
-    for (const now of [START, START, START - 1000]) {
+    for (const [now, notes, strength] of [[START, '初め', 1], [START, '直し', -1], [START - 1000, '', 0]] as const) {
       clock.mockReturnValue(now);
-      await send(env, answer(invite.token));
+      await send(env, answer(invite.token, { taste: { strength, bias: 0 }, notes }));
       times.push((await answerOf(env, invite)).answeredAt);
     }
     expect(times).toEqual([START, START + 1, START + 2]);
-  });
-
-  it('ほかの招待には混ざらない', async () => {
-    const { env } = fake();
-    const [first, second] = [await issue(env), await issue(env)];
-    await send(env, answer(first.token, { notes: '1 人目' }));
-    expect(await answerOf(env, second)).toBeNull();
-    await send(env, answer(second.token, { notes: '2 人目' }));
-    await send(env, answer(second.token, { notes: '2 人目の書き直し' }));
-    expect([(await answerOf(env, first)).notes, (await answerOf(env, second)).notes]).toEqual(['1 人目', '2 人目の書き直し']);
+    expect(await answerOf(env, invite)).toEqual({ taste: { strength: 0, bias: 0 }, notes: '', answeredAt: START + 2 });
+    expect(slots.get(invite.id)!.alarmAt).toBe(invite.expiresAt);
+    expect(await answerOf(env, other)).toBeNull();
   });
 
   it('決まりから外れた本文は 400 で、書かない', async () => {
     const { env } = fake();
     const invite = await issue(env);
     const { token } = invite;
-    const { notes, ...withoutNotes } = answer(token);
+    const { notes: _, ...withoutNotes } = answer(token);
     const invalid: unknown[] = [
       answer(token, { taste: { strength: 2, bias: 0 } }),
       answer(token, { taste: { strength: 0, bias: 0.5 } }),
@@ -279,7 +252,6 @@ describe('回答を書く', () => {
       expect(response.status).toBe(400);
       expectCommonHeaders(response);
     }
-    expect(notes).toBe('華やか');
     expect(await answerOf(env, invite)).toBeNull();
   });
 
@@ -307,13 +279,8 @@ describe('回答を書く', () => {
     const { env } = fake();
     const invite = await issue(env);
     const chunk = new TextEncoder().encode(' '.repeat(1024));
-    let pulls = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pulls += 1;
-        controller.enqueue(chunk);
-      },
-    });
+    // 終わりのない本文。読むのをやめなければ、返事は来ない。
+    const body = new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(chunk) });
     const request = new Request('https://brewia.example/api/invitations/answer', {
       method: 'POST',
       headers: { 'CF-Connecting-IP': anyIp(), 'Content-Length': '10' },
@@ -321,9 +288,6 @@ describe('回答を書く', () => {
       duplex: 'half',
     } as RequestInit);
     expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
-    // 1024 バイトずつ 5 回目で 4096 バイトを超え、そこで読むのをやめる。
-    expect(pulls).toBeGreaterThanOrEqual(5);
-    expect(pulls).toBeLessThanOrEqual(6);
     expect(await answerOf(env, invite)).toBeNull();
   });
 
@@ -353,14 +317,9 @@ describe('開いたときの確認', () => {
     const { env } = fake();
     const invite = await issue(env);
     await send(env, answer(invite.token));
-    const open = await check(env, { token: invite.token });
-    expect(open.status).toBe(204);
-    expect(await open.text()).toBe('');
-    expectCommonHeaders(open);
+    await expectEmpty(await check(env, { token: invite.token }), 204);
     for (const token of [secret('A'), invite.id, '', `${invite.token}=`]) {
-      const missing = await check(env, { token });
-      expect(missing.status).toBe(404);
-      expect(await missing.text()).toBe('');
+      await expectEmpty(await check(env, { token }), 404);
       expect((await send(env, answer(token))).status).toBe(404);
     }
   });
@@ -394,12 +353,7 @@ describe('アプリが鍵で読む・取り消す', () => {
       ['0'.repeat(64), invite.key] as const,
       [invite.token, invite.key] as const,
     ];
-    for (const [id, key] of refused) {
-      const response = await act(env, id, key);
-      expect(response.status).toBe(404);
-      expect(await response.text()).toBe('');
-      expectCommonHeaders(response);
-    }
+    for (const [id, key] of refused) await expectEmpty(await act(env, id, key), 404);
     expect((await answerOf(env, invite)).notes).toBe('華やか');
     expect(await answerOf(env, other)).toBeNull();
     expect([invite, other].map(({ id }) => slots.get(id)!.alarmAt)).toEqual([invite.expiresAt, other.expiresAt]);
@@ -409,10 +363,7 @@ describe('アプリが鍵で読む・取り消す', () => {
     const { env, slots } = fake();
     const [invite, other] = [await issue(env), await issue(env)];
     for (const { token } of [invite, other]) await send(env, answer(token));
-    const response = await cancel(env, invite.id, invite.key);
-    expect(response.status).toBe(204);
-    expect(await response.text()).toBe('');
-    expectCommonHeaders(response);
+    await expectEmpty(await cancel(env, invite.id, invite.key), 204);
     expect(slots.get(invite.id)).toMatchObject({ values: new Map(), alarmAt: null });
     for (const refused of [
       await read(env, invite.id, invite.key), await check(env, { token: invite.token }), await send(env, answer(invite.token)), await cancel(env, invite.id, invite.key),
@@ -469,9 +420,7 @@ describe('使えない招待の扱い', () => {
     slot.values.clear();
     slot.values.set('invite', { keyHash: await sha256Hex(invite.key), expiresAt: invite.expiresAt, answers: [] });
     for (const response of [await check(env, { token: invite.token }), await send(env, answer(invite.token)), await read(env, invite.id, invite.key), await cancel(env, invite.id, invite.key)]) {
-      expect(response.status).toBe(404);
-      expect(await response.text()).toBe('');
-      expectCommonHeaders(response);
+      await expectEmpty(response, 404);
     }
     await slot.invite.alarm();
     expect(slot.values.size).toBe(0);

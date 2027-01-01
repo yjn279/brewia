@@ -8,7 +8,7 @@ import { COUNTRIES, PROCESSES, ROASTS } from '@/domain/choices';
 import type { Bean } from '@/domain/types';
 import type { LabelBean } from '@/logic/label';
 import { useTheme } from '@/theme';
-import { beanFormChanged, beanFormValues, canSaveBean, fillFromPhoto, validateBeanForm, type BeanDraft, type BeanFormValues } from './form';
+import { beanFormChanged, beanFormValues, fillFromPhoto, validateBeanForm, type BeanDraft, type BeanFormValues } from './form';
 
 // 生産国と焙煎度の選択肢。豆の一覧の絞り込みでも使う。
 export const countryOptions = COUNTRIES.map(({ id, label, area }) => ({ value: id, title: label, section: area, leading: <CountryMark country={id} /> }));
@@ -85,7 +85,8 @@ export function BeanForm({ form, header, onSaved, onDeleted }: { form: ReturnTyp
   const { bean, values, fromPhoto, change, changed, busy, begin, end } = form;
   const { space } = useTheme();
   const result = validateBeanForm(values);
-  const savable = canSaveBean(values);
+  // 名前が入っていて、価格が正しいときだけ保存を押せる。ロースターは空でもよい。
+  const savable = result.valid;
   const priceError = result.valid ? undefined : result.errors.price;
 
   async function save() {

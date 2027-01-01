@@ -3,7 +3,7 @@ import Foundation
 import Network
 
 /// サーバーと、Google のログインの画面の代わり。e2e/run.sh がビルドしたアプリは、公開中のサーバーと Google ではなく、ここへつなぐ。
-/// 招待は、発行と取り消しにいつも成功を返し、回答はまだないと答える。ログインと同期は、利用者 1 人ぶんを、docs/app.md の「ログインと同期の受け口」のとおりに答える。
+/// 招待は、発行と取り消しにいつも成功を返し、回答はまだないと答える。ログインと同期は、利用者 1 人ぶんを、公開中のサーバー（worker/）と同じ形で答える。
 final class FakeServer {
     private let queue = DispatchQueue(label: "FakeServer")
     private var listener: NWListener?
@@ -14,9 +14,6 @@ final class FakeServer {
     private var issuedKeys = 0
     private var records: [(seq: Int, change: [String: Any])] = []
     private var lastSeq = 0
-    private var syncs = 0
-    // アカウントに紐付いている相手。テストで画面を開けるのは Google だけなので、はじめは Google だけ。
-    private var linked = ["google"]
 
     /// false のあいだは、どの求めにも失敗を返す。
     var isUp: Bool {
@@ -30,15 +27,6 @@ final class FakeServer {
     /// ログイン中の iPhone の数。
     var logins: Int { queue.sync { keys.count } }
 
-    /// アカウントに紐付いている相手。ほかの iPhone で紐付けたり外したりしたことにするときは、ここを替える。
-    var links: [String] {
-        get { queue.sync { linked } }
-        set { queue.sync { linked = newValue } }
-    }
-
-    /// これまでに受けた同期の数。
-    var synced: Int { queue.sync { syncs } }
-
     /// いまある記録の、種類ごとの件数。
     var stored: [String: Int] {
         queue.sync { Dictionary(records.filter { !($0.change["data"] is NSNull) }.map { ($0.change["kind"] as! String, 1) }, uniquingKeysWith: +) }
@@ -49,10 +37,7 @@ final class FakeServer {
         queue.sync { put(["uid": uid, "kind": kind, "editedAt": Int(Date().timeIntervalSince1970 * 1000), "data": data]) }
     }
 
-    /// ほかの iPhone でアカウントを削除したことにする。
-    func removeAccount() { queue.sync { eraseAll() } }
-
-    /// 待ち受けが始まるまで待つ。ポートは e2e/run.sh がアプリに渡すものと同じで、Mac 全体で 1 つなので、別のシミュレータで同時にテストを流していると始まらず、例外になる。
+    /// 待ち受けが始まるまで待つ。ポートは e2e/run.sh がアプリに渡すものと同じで、ほかに使われていると始まらず、例外になる。
     func start() throws {
         let listener = try NWListener(using: .tcp, on: 18787)
         let settled = DispatchSemaphore(value: 0)
@@ -144,9 +129,7 @@ final class FakeServer {
         switch (request.method, request.url.path) {
         case ("DELETE", "/api/session"): keys.removeAll { $0 == key }
         case ("DELETE", "/api/account"): eraseAll()
-        case ("POST", "/api/sync"): return sync(request, by: String(key))
-        case ("POST", "/api/links"): return link(request)
-        case ("DELETE", _) where request.url.path.hasPrefix("/api/links/"): return unlink(String(request.url.path.dropFirst("/api/links/".count)), by: String(key))
+        case ("POST", "/api/sync"): return sync(request)
         default: return Response(status: "404 Not Found")
         }
         return Response()
@@ -162,53 +145,31 @@ final class FakeServer {
 
     /// 引換コードは、アプリが送った challenge をそのまま使う。
     private func googlePage(_ request: Request) -> Response {
-        func link(_ text: String, _ answer: String) -> String {
-            #"<p><a href="\#(request.query("redirect_uri"))?state=\#(request.query("state"))&amp;\#(answer)">\#(text)</a></p>"#
-        }
+        let allow = "\(request.query("redirect_uri"))?state=\(request.query("state"))&amp;code=\(request.query("code_challenge"))"
         return Response(status: "200 OK", type: "text/html; charset=utf-8", body: """
         <!doctype html><html lang="ja"><meta name="viewport" content="width=device-width"><title>Google</title>
-        <body style="font:24px sans-serif;padding:40px">\(link("許可する", "code=\(request.query("code_challenge"))"))\(link("許可しない", "error=access_denied"))
+        <body style="font:24px sans-serif;padding:40px"><p><a href="\(allow)">許可する</a></p>
         """)
     }
 
-    /// 引換コードと一緒に届いた verifier が、画面を開いたときの challenge のもとでなければ断る。Google が紐付いていなければ、記録のない別のアカウント（鍵が b で始まる）に入る。
+    /// 引換コードと一緒に届いた verifier が、画面を開いたときの challenge のもとでなければ断る。
     private func logIn(_ request: Request) -> Response {
         let verifier = request.json["codeVerifier"] as? String ?? ""
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         guard request.json["code"] as? String == challenge else { return Response(status: "401 Unauthorized") }
         issuedKeys += 1
-        let key = String(repeating: linked.contains("google") ? "a" : "b", count: 64) + "." + String(format: "%043d", issuedKeys)
+        let key = String(repeating: "a", count: 64) + "." + String(format: "%043d", issuedKeys)
         keys.append(key)
         return .json(["key": key])
     }
 
-    private func sync(_ request: Request, by key: String) -> Response {
-        if key.hasPrefix("b") { return .json(["accepted": true, "cursor": 0, "news": [], "links": ["google"]] as [String: Any]) }
-        syncs += 1
+    private func sync(_ request: Request) -> Response {
         let cursor = request.json["cursor"] as! Int
         guard cursor <= lastSeq else { return Response(status: "400 Bad Request") }
         let news = records.filter { $0.seq > cursor }.map(\.change)
         if news.isEmpty { (request.json["changes"] as! [[String: Any]]).forEach(put) }
-        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news, "links": linked] as [String: Any])
-    }
-
-    /// 記録のない別のアカウントの Google を紐付け、そのアカウントの鍵を無効にする。
-    private func link(_ request: Request) -> Response {
-        let other = request.json["key"] as! String
-        guard other.hasPrefix("b"), keys.contains(other), request.json["cursor"] as! Int == 0 else { return Response(status: "400 Bad Request") }
-        keys.removeAll { $0 == other }
-        linked.append("google")
-        return Response()
-    }
-
-    /// 外すと、key のほかの鍵は無効になる。
-    private func unlink(_ provider: String, by key: String) -> Response {
-        guard linked.contains(provider) else { return Response() }
-        guard linked.count > 1 else { return Response(status: "409 Conflict") }
-        linked.removeAll { $0 == provider }
-        keys = [key]
-        return Response()
+        return .json(["accepted": news.isEmpty, "cursor": lastSeq, "news": news, "links": ["google"]] as [String: Any])
     }
 
     private func put(_ change: [String: Any]) {
@@ -221,6 +182,5 @@ final class FakeServer {
         keys = []
         records = []
         lastSeq = 0
-        linked = ["google"]
     }
 }

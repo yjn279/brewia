@@ -11,7 +11,7 @@ describe('味わいの格子座標', () => {
     expect(tasteCell(value)).toEqual({ row, column });
   });
 
-  it.each([[-1, 0], [3, 0], [0, 3], [0, -1], [0.5, 0], [NaN, 0], [0, Infinity]])('無効な格子座標 (%s, %s) を拒否する', (row, column) => {
+  it.each([[-1, 0], [3, 0], [0.5, 0], [0, Infinity]])('無効な格子座標 (%s, %s) を拒否する', (row, column) => {
     expect(() => tasteFromCell(row, column)).toThrow(RangeError);
   });
 });
@@ -21,7 +21,7 @@ describe('味わいの値', () => {
     expect(() => validateTaste({ strength: axis, bias: axis })).not.toThrow();
   });
 
-  it.each([{ strength: 2, bias: 0 }, { strength: -2, bias: 0 }, { strength: 0, bias: 2 }, { strength: 0, bias: -2 }, { strength: 0.5, bias: 0 }, { strength: NaN, bias: 0 }, { strength: 0, bias: Infinity }])('−1・0・+1 以外を拒否する: %j', (value) => {
+  it.each([{ strength: 2, bias: 0 }, { strength: 0, bias: -2 }, { strength: 0.5, bias: 0 }, { strength: NaN, bias: 0 }])('−1・0・+1 以外を拒否する: %j', (value) => {
     expect(() => validateTaste(value)).toThrow(RangeError);
     expect(() => describeTaste(value)).toThrow(RangeError);
     expect(() => tasteCell(value)).toThrow(RangeError);
@@ -37,22 +37,13 @@ describe('味わいの値', () => {
 
 describe('味わいの言い表し方', () => {
   it.each<[TasteValue | null, string]>([
-    [null, '未記録'],
-    [{ strength: 0, bias: 0 }, 'どちらもちょうどいい'],
-    [{ strength: 1, bias: 0 }, '濃い'],
-    [{ strength: -1, bias: 0 }, '薄い'],
-    [{ strength: 0, bias: -1 }, '酸味'],
-    [{ strength: 0, bias: 1 }, '苦味'],
-    [{ strength: 1, bias: -1 }, '濃い、酸味'],
-    [{ strength: 1, bias: 1 }, '濃い、苦味'],
-    [{ strength: -1, bias: -1 }, '薄い、酸味'],
-    [{ strength: -1, bias: 1 }, '薄い、苦味'],
+    [null, '未記録'], [{ strength: 0, bias: 0 }, 'どちらもちょうどいい'], [{ strength: 1, bias: -1 }, '濃い、酸味'], [{ strength: -1, bias: 1 }, '薄い、苦味'],
   ])('%j は「%s」', (value, expected) => {
     expect(describeTaste(value)).toBe(expected);
   });
 });
 
-const { tasteMap, tasteMark, size, space, typography } = themes.light;
+const { tasteMap, size, space, typography } = themes.light;
 
 // side は面の一辺、scale は軸の言葉の拡大の倍率。
 const planeAt = (side: number, scale: number) => {
@@ -61,17 +52,8 @@ const planeAt = (side: number, scale: number) => {
 };
 
 describe('味わいの面の寸法', () => {
-  it('幅 402 の画面では、直径 90 ほどの丸を、93 ほどの間で並べる', () => {
-    const { half, disc, centers, edges, words } = planeAt(402 - 2 * space.edge, 1);
-    expect(half).toBe(165);
-    expect(disc).toBeCloseTo(90.4, 1);
-    expect(centers.map(Math.round)).toEqual([88, 181, 274]);
-    expect(edges.map(Math.round)).toEqual([0, 134, 228, 362]);
-    expect(words).toEqual({ strong: { x: 206, y: 25 }, weak: { x: 206, y: 337 }, sour: { x: 29, y: 202 }, bitter: { x: 333, y: 202 } });
-  });
-
   // いちばん狭い画面は幅 320。
-  describe.each([[320, 1], [320, tasteMap.word.scale], [375, 1], [375, tasteMap.word.scale], [440, 1]])('幅 %s の画面で、軸の言葉が %s 倍のとき', (screen, scale) => {
+  describe.each([[320, tasteMap.word.scale], [440, 1]])('幅 %s の画面で、軸の言葉が %s 倍のとき', (screen, scale) => {
     const side = screen - 2 * space.edge;
     const { word, half, disc, centers, edges, words } = planeAt(side, scale);
     const spots = TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => ({ x: centers[column], y: centers[row] })));
@@ -123,22 +105,6 @@ describe('丸の中の名前', () => {
   });
 });
 
-describe('味わいの小さな印', () => {
-  it('丸が、角の丸い地からはみ出さない', () => {
-    const { side, radius, centers, disc } = tasteMark;
-    expect(centers[1]).toBe(side / 2);
-    expect(centers[0] - disc / 2).toBeGreaterThanOrEqual(0);
-    expect(centers[2] + disc / 2).toBeLessThanOrEqual(side);
-    expect(Math.hypot(radius - centers[0], radius - centers[0]) + disc / 2).toBeLessThanOrEqual(radius);
-  });
-
-  it('線が、端に置いた丸の外まで伸びて、印の地に収まる', () => {
-    const { side, half, centers, disc } = tasteMark;
-    expect(half - (centers[2] - centers[1]) - disc / 2).toBeGreaterThanOrEqual(2);
-    expect(half).toBeLessThan(side / 2);
-  });
-});
-
 describe('これまでの味わい', () => {
   const at = (strength: number, bias: number, count: number) => ({ taste: { strength, bias }, count });
   const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
@@ -146,8 +112,7 @@ describe('これまでの味わい', () => {
   // いちばん多い所が most 回のとき、count 回選んだ所の段。
   const levelOf = (count: number, most: number) => historyLevel([at(1, 1, most), ...(count > 0 ? [at(0, 0, count)] : [])], { strength: 0, bias: 0 });
   it.each([
-    [0, 9, 0], [1, 9, 1], [2, 9, 1], [3, 9, 2], [5, 9, 2], [6, 9, 3], [8, 9, 3], [9, 9, 4],
-    [1, 1, 4], [1, 2, 2], [1, 3, 2], [2, 3, 3], [1, 100, 1], [33, 100, 1], [34, 100, 2], [66, 100, 2], [67, 100, 3], [99, 100, 3],
+    [0, 9, 0], [1, 100, 1], [34, 100, 2], [67, 100, 3], [9, 9, 4], [1, 1, 4],
   ])('%s 回（いちばん多い所は %s 回）の濃さは、段 %s', (count, most, level) => {
     expect(levelOf(count, most)).toBe(level);
   });

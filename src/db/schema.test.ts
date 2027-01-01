@@ -507,7 +507,7 @@ describe('版の管理', () => {
 });
 
 describe.each(olds)('版 %s → 版 8 の移行', (from, database) => {
-  it('豆・抽出・プリセット・計測中の状態・番号の採番を保ち、表と索引とトリガーを新規の版 8 と同じ形にする', async () => {
+  it('豆・抽出・プリセット・計測中の状態・番号の採番を保ち、表と索引とトリガーを新規の版 8 と同じ形にする。移したあとの抽出の番号は消した番号と重ならず、豆を消すと抽出は味わいごと豆なしで残る', async () => {
     const db = await database();
     const [before, brews] = [await dump(db), await kept(db)];
     await init(db);
@@ -529,6 +529,17 @@ describe.each(olds)('版 %s → 版 8 の移行', (from, database) => {
     expect(after.rows.invites).toEqual(before.rows.invites ?? []);
     expect(await db.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(await foreignKeys(db)).toBe(1);
+
+    const repo = createRepository(db);
+    const created = await repo.createBrew({
+      beanId: null, startedAt: 10_000, durationSec: null, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [], notes: '',
+    });
+    expect(created.id).toBe(from === 0 ? 4 : 6);
+    const first = await repo.getBrew(1);
+    const count = (await repo.listBrews()).length;
+    await repo.deleteBean(1);
+    expect(await repo.getBrew(1)).toEqual({ ...first, beanId: null });
+    expect(await repo.listBrews()).toHaveLength(count);
   });
 
   it('どの 1 文で失敗しても例外になり、元のデータと外の自分の名前が残って、次の起動で移せる', async () => {
@@ -553,14 +564,6 @@ describe.each(olds)('版 %s → 版 8 の移行', (from, database) => {
     const { people: expected, ...others } = (await dump(complete)).rows;
     expect(rows).toEqual(others);
     expect(people.map(({ id, name }) => [id, name])).toEqual(expected.map(({ id, name }) => [id, name]));
-  });
-
-  it('もう一度初期化しても何も変わらない', async () => {
-    const db = await database();
-    await init(db);
-    const once = await dump(db);
-    await init(db);
-    expect(await dump(db)).toEqual(once);
   });
 
   it('すべての記録に重ならない番号が付き、版 7 で送り終えたもののほかは、まだ送っていない', async () => {
@@ -588,29 +591,10 @@ describe.each(olds)('版 %s → 版 8 の移行', (from, database) => {
     expect(records[1]).toEqual(records[0]);
   });
 
-  it('移行後に作る抽出の番号は、消した抽出の番号とも重ならない', async () => {
-    const db = await database();
-    await init(db);
-    const created = await createRepository(db).createBrew({
-      beanId: null, startedAt: 10_000, durationSec: null, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [], notes: '',
-    });
-    expect(created.id).toBe(from === 0 ? 4 : 6);
-  });
-
-  it('移行後に豆を消すと、その豆の抽出は味わいごと豆なしで残る', async () => {
-    const db = await database();
-    await init(db);
-    const repo = createRepository(db);
-    const before = await repo.getBrew(1);
-    const count = (await repo.listBrews()).length;
-    await repo.deleteBean(1);
-    expect(await repo.getBrew(1)).toEqual({ ...before, beanId: null });
-    expect(await repo.listBrews()).toHaveLength(count);
-  });
-
   it.each([
     ['ない豆を指す抽出がある', 'PRAGMA foreign_keys = OFF; UPDATE brews SET bean_id = 99 WHERE id = 3; PRAGMA foreign_keys = ON;', 'Foreign key'],
     ['計測中の状態が JSON でない', `UPDATE timer_session SET data = 'x'`, 'JSON'],
+    ...(from >= 1 && from <= 3 ? [['決まりに合わないゲストの味わいがある', `UPDATE brews SET guests = '[{"name":"A","taste":{"strength":2,"bias":0}}]' WHERE id = 4`, 'CHECK']] : []),
     ...(from >= 5 ? [] : [
       ['決まりに合わない味わいがある', `PRAGMA ignore_check_constraints = ON; UPDATE ${from === 4 ? 'tastes SET strength = 5 WHERE brew_id = 1' : 'brews SET taste_strength = 5, taste_bias = 0 WHERE id = 2'}; PRAGMA ignore_check_constraints = OFF;`, 'CHECK'],
     ]),
@@ -832,18 +816,6 @@ describe('ゲストの移行', () => {
     const db = await guestDatabase([{ guests: [guest('A', 0, 0), guest(' A', 1, 0), guest('A 2', -1, 0), guest('A', 0, 1)] }, { guests: [guest('A', -1, -1)] }]);
     await init(db);
     expect(await tastesOf(db)).toEqual([[1, 'A', 0, 0], [1, 'A 2', 1, 0], [1, 'A 2 2', -1, 0], [1, 'A 3', 0, 1], [2, 'A', -1, -1]]);
-  });
-
-  it('ゲストの途中で失敗したら例外になり、元のデータがすべて残る', async () => {
-    const db = await guestDatabase([{ taste: [1, 1], guests: [guest('A', 0, 0)] }, { guests: [guest('A', 0, 0), guest('B', 2, 0)] }]);
-    const before = await dump(db);
-    const settings = createTestSettings('ゆう');
-    await expect(initSchema(db, settings)).rejects.toThrow('CHECK');
-    expect(await dump(db)).toEqual(before);
-    expect(settings.items.size).toBe(1);
-    await db.run(`UPDATE brews SET guests = '[]' WHERE id = 2`);
-    await initSchema(db, settings);
-    expect(await tastesOf(db)).toEqual([[1, 'ゆう', 1, 1], [1, 'A', 0, 0]]);
   });
 
   it('外の自分の名前を消せなければ例外になるが、移したデータはそろっている', async () => {

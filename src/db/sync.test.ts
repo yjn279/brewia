@@ -394,7 +394,7 @@ describe('ログインしたとき', () => {
     }
   });
 
-  it('入れ直した端末の空の名前は、作った時刻が新しくても、名前のある方を上書きしない', async () => {
+  it('入れ直した端末の空の名前は、名前のある方を上書きしない。ログインしたあとに空にすると、ほかの端末でも空になる', async () => {
     const server = createServer();
     const old = await loggedIn();
     await old.repo.renamePerson(SELF_ID, 'ゆう');
@@ -402,17 +402,10 @@ describe('ログインしたとき', () => {
     const fresh = await loggedIn();
     await fresh.sync(server.handle);
     expect(await names(fresh)).toEqual(['ゆう']);
-  });
-
-  it('ログインしたあとに自分の名前を空にすると、ほかの端末でも空になる', async () => {
-    const server = createServer();
-    const devices = [await loggedIn(), await loggedIn()];
-    await devices[0].repo.renamePerson(SELF_ID, 'ゆう');
-    await settleAll(server, devices);
-    await devices[1].repo.renamePerson(SELF_ID, '');
-    await devices[1].sync(server.handle);
-    await devices[0].sync(server.handle);
-    expect(await names(devices[0])).toEqual(['']);
+    await fresh.repo.renamePerson(SELF_ID, '');
+    await fresh.sync(server.handle);
+    await old.sync(server.handle);
+    expect(await names(old)).toEqual(['']);
   });
 
   it.each([[0, 1], [1, 0]])('自分の名前が、もう 1 台のほかの人の名前と重なれば、自分の名前は変えず、ほかの人に番号を付ける（%s 台目から同期）', async (...order) => {
@@ -517,28 +510,20 @@ describe('最初のプリセット', () => {
     return device;
   }
 
-  it('直していないものは、ログインして選び替えても消しても送らず、未送信に数えない', async () => {
+  it('直していないものは、ログインして選び替えても入れ直しても消しても送らず、未送信に数えない', async () => {
     const server = createServer();
     const a = await started(server);
     const [preset] = await a.repo.listPresets();
     await a.repo.selectPreset(null);
     await a.repo.selectPreset(preset.id);
     await a.repo.updatePreset(preset.id, preset);
-    expect(await a.countUnsent()).toBe(0);
-    await a.sync(server.handle);
-    await a.repo.deletePreset(preset.id);
-    expect(await a.countUnsent()).toBe(0);
-    await a.sync(server.handle);
-    expect([...server.records.values()].filter(({ kind }) => kind === 'presets')).toEqual([]);
-  });
-
-  it('答えを変えて入れ直したあとも、送らない', async () => {
-    const server = createServer();
-    const a = await started(server);
     await a.repo.addFirstPreset({ ...gear, thermometer: false });
     expect(await a.countUnsent()).toBe(0);
     await a.sync(server.handle);
-    expect(onServer(server)).toEqual([]);
+    await a.repo.deletePreset((await a.repo.listPresets())[0].id);
+    expect(await a.countUnsent()).toBe(0);
+    await a.sync(server.handle);
+    expect([...server.records.values()].filter(({ kind }) => kind === 'presets')).toEqual([]);
   });
 
   it('直すと届く', async () => {
@@ -823,15 +808,6 @@ describe('取り込みと送信', () => {
     expect(await device.status()).toEqual({ ...synced, brews: 0 });
     await device.logout();
     expect(await device.status()).toBeNull();
-  });
-
-  it('同期すると、紐付いている相手がいまのサーバーと同じになる', async () => {
-    const [server, device] = [createServer(), await loggedIn()];
-    const links = ['google', 'apple'] as const;
-    await device.sync((request) => ({ ...server.handle(request), links: [...links] }));
-    expect(await device.status()).toMatchObject({ links });
-    await device.sync(server.handle);
-    expect(await device.status()).toMatchObject({ links: ['google'] });
   });
 
   it('多い記録は、200 件と 1 MB を超えないように分けて送り、指す先が先に届く', async () => {

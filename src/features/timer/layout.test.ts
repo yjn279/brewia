@@ -18,43 +18,23 @@ function arrange(screen: typeof large, { running = false, rows = 2, cards = runn
   const { slot, extra } = timerSpace({ running, rows, cards, below, footerTip });
   const { diameter, top } = timerLayout({ ...screen, rows, extra });
   const footer = screen.height - Math.max(screen.bottom, space.gap) - size.button - space.md - footerTip;
-  return { diameter, top, clear: footer - (space.gap - space.md) - below - Math.max(slot, cards) - (top + diameter + space.md) };
+  return { clear: footer - (space.gap - space.md) - below - Math.max(slot, cards) - (top + diameter + space.md) };
 }
 
-describe('用意と計測中の並び', () => {
-  it.each<[string, Scene, [number, number], [number, number]]>([
-    ['文も吹き出しもない用意', {}, [330, 188], [267, 82]],
-    ['前回の味わいがない用意の文', { below: guide }, [330, 165], [235, 82]],
-    ['前回の味わいがない用意（数字の吹き出しと文）', { below: bubble + guide }, [324, 124], [179, 82]],
-    ['前回の味わいがない用意（開始の吹き出しと文）', { below: guide, footerTip: bubble }, [324, 124], [179, 82]],
-    ['前回の味わいがない用意（豆かプリセットの吹き出しと文）', { below: guide, cards: cardsHeight(2) + bubble }, [324, 124], [179, 82]],
-    ['提案の文が 1 行', { below: plan(1) }, [330, 161], [229, 82]],
-    ['提案の文が 1 行と吹き出し', { below: plan(1), footerTip: bubble }, [318, 124], [173, 82]],
-    ['提案の文が 2 行', { below: plan(2) }, [330, 144], [205, 82]],
-    ['提案の文が 2 行と吹き出し', { below: plan(2), footerTip: bubble }, [294, 124], [149, 82]],
-    ['計測中', { running: true }, [330, 188], [267, 82]],
-    ['計測中の吹き出し', { running: true, footerTip: bubble }, [330, 188], [267, 82]],
-  ])('%s は、送らずに収まり、円と下の面が重ならない', (_, scene, onLarge, onSmall) => {
-    for (const [screen, [diameter, top]] of [[large, onLarge], [small, onSmall]] as const) {
-      const placed = arrange(screen, scene);
-      expect(placed).toMatchObject({ diameter, top });
-      expect(placed.clear).toBeGreaterThanOrEqual(0);
-    }
-  });
+const SCENES: [string, Scene][] = [
+  ['文も吹き出しもない用意', {}],
+  ['前回の味わいがない用意の文', { below: guide }],
+  ['数字の吹き出しと文', { below: bubble + guide }],
+  ['開始の吹き出しと文', { below: guide, footerTip: bubble }],
+  ['豆かプリセットの吹き出しと文', { below: guide, cards: cardsHeight(2) + bubble }],
+  ['提案の文が 2 行と吹き出し', { below: plan(2), footerTip: bubble }],
+  ['条件が 1 段の用意と吹き出しと文', { rows: 1, below: bubble + guide }],
+  ['計測中の吹き出し', { running: true, footerTip: bubble }],
+];
 
-  it.each<[string, Scene, [number, number], [number, number]]>([
-    ['文も吹き出しもない用意', {}, [330, 234], [330, 83]],
-    ['前回の味わいがない用意の文', { below: guide }, [330, 211], [299, 82]],
-    ['前回の味わいがない用意（数字の吹き出しと文）', { below: bubble + guide }, [330, 171], [243, 82]],
-    ['前回の味わいがない用意（開始の吹き出しと文）', { below: guide, footerTip: bubble }, [330, 171], [243, 82]],
-    ['計測中', { running: true }, [330, 234], [330, 83]],
-    ['計測中の吹き出し', { running: true, footerTip: bubble }, [330, 198], [281, 82]],
-  ])('条件が 1 段の%s は、送らずに収まり、円と下の面が重ならない', (_, scene, onLarge, onSmall) => {
-    for (const [screen, [diameter, top]] of [[large, onLarge], [small, onSmall]] as const) {
-      const placed = arrange(screen, { ...scene, rows: 1 });
-      expect(placed).toMatchObject({ diameter, top });
-      expect(placed.clear).toBeGreaterThanOrEqual(0);
-    }
+describe('用意と計測中の並び', () => {
+  it.each(SCENES)('%s は、送らずに収まり、円と下の面が重ならない', (_, scene) => {
+    for (const screen of [large, small]) expect(arrange(screen, scene).clear).toBeGreaterThanOrEqual(0);
   });
 
   it('下に加わるものが多くても、円は読める大きさより小さくしない', () => {

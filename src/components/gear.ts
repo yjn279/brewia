@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import GearStorage from 'expo-sqlite/kv-store';
+import { createQueue } from '@/db/db';
 import { ALL_GEAR } from '@/domain/gear';
 import type { Gear } from '@/domain/types';
 import { createSignal } from '@/logic/signal';
@@ -39,16 +40,10 @@ async function write(next: Readonly<Gear>): Promise<void> {
   stored = next;
 }
 
-// 直前の読み書き。端末の読み書きは、呼んだ順に 1 つずつ行う。
-let last: Promise<unknown> = Promise.resolve();
+// 端末の読み書きは、呼んだ順に 1 つずつ行う。
+const inTurn = createQueue();
 // 残し終えていない切り替えの数。
 let saving = 0;
-
-function inTurn(task: () => Promise<void>): Promise<void> {
-  const run = last.then(task);
-  last = run.catch(() => {});
-  return run;
-}
 
 // 読んだ答えを画面に及ぼす。残し終えていない切り替えがあれば、画面はそちらのままにする。
 function adopt(next: Readonly<Gear>) {

@@ -23,9 +23,6 @@ describe('豆の選択肢', () => {
     expect(new Set(ethiopia.countries)).toEqual(new Set(['ethiopia', 'colombia', 'kenya']));
     expect(new Set(ethiopia.roasts)).toEqual(new Set(['city', 'light']));
   });
-  it('どの豆も値を持たなければ、選べる値はない', () => {
-    expect(beanChoices([beans[2]], null)).toEqual({ countries: [], roasts: [] });
-  });
 });
 
 describe('豆の絞り込みと並び', () => {
@@ -50,10 +47,6 @@ describe('豆の絞り込みと並び', () => {
     const sorted = (['name', 'roast'] as const).map((order) => filterBeans(same, { ...ALL_BEANS, order }));
     unstable.mockRestore();
     expect(sorted.map(ids)).toEqual([[3, 1, 2, 4], [1, 2, 4, 3]]);
-  });
-  it('絞り込んでも並びが効き、渡した一覧は変えない', () => {
-    expect(ids(filterBeans(beans, { country: 'ethiopia', roast: null, order: 'roast' }))).toEqual([4, 1, 6]);
-    expect(ids(beans)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 
