@@ -1576,6 +1576,61 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("挽き目")), "18 クリック")
     }
 
+    /// 道具の答えも、豆も、記録もなければ、最初のページで聞く。「はじめる」で答えたとおりのタイマーになり、二度と出ない。
+    /// 行の下の文は切り替えのヒントで XCUITest からは読めないので、画像 welcome-light と welcome-dark で確かめる。
+    func testWelcome() throws {
+        let lead = "スケールとこのアプリがあれば、おいしいコーヒーを淹れられます"
+        let names = ["ミル", "温度計か、温度を決められるケトル"]
+        let start = button("はじめる")
+        try launch(Sample.empty, gear: nil)
+        let top = settled(element(lead))
+        XCTAssertTrue(app.staticTexts["持っているもの"].exists)
+        for name in names { XCTAssertEqual(value(app.switches[name]), "0", name) }
+        XCTAssertFalse(button("開始").exists || button("マイページ").exists || element("使う豆").exists, "下のタイマーは読み上げに出ない")
+        // 本文が枠に収まっていれば、上へ払っても動かない。
+        app.swipeUp()
+        assertSameFrame(settled(element(lead)), top, "送らずに全部見える")
+        XCTAssertLessThan(app.switches[names[1]].frame.maxY, settled(start).minY, "2 つ目の行が「はじめる」より上")
+        shot("welcome-light")
+        XCUIDevice.shared.appearance = .dark
+        Thread.sleep(forTimeInterval: 1)
+        shot("welcome-dark")
+        XCUIDevice.shared.appearance = .light
+
+        tap(start)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+        XCTAssertFalse(start.exists, "開き直しても出ない")
+
+        try launch(Sample.empty, gear: nil)
+        for name in names {
+            tap(app.switches[name])
+            waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
+        }
+        tap(start)
+        settled(button("開始"))
+        waitUntil("目安に湯温が入る") { value(button("目安を使う")) == "豆量 12 g、湯量 192 g、湯温 90 ℃" }
+        for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
+    }
+
+    /// 豆と記録がある端末は、答えがなくても最初のページを出さず、両方を持っているとする。
+    func testNoWelcomeForExistingUser() throws {
+        try launch(Sample.full, gear: nil)
+        for relaunched in [false, true] {
+            if relaunched {
+                app.terminate()
+                app.launch()
+            }
+            settled(button("開始"))
+            XCTAssertFalse(button("はじめる").exists)
+            for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
+        }
+    }
+
     /// ミルも温度計もなければ、条件は豆量と湯量の 1 段で、目安に湯温を含めない。開始から終了まで、円の時計と目安の累計湯量の面が、送らずに見えて重ならない。
     /// 抽出の確定も同じ欄になる。文も吹き出しもない用意では、条件の面が「開始」の 14 pt 上にあり、その 14 pt 上に使う豆の行がある。
     func testBrewWithoutGear() throws {

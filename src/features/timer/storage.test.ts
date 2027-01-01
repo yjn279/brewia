@@ -1,5 +1,6 @@
 import { createRepository, type Repository } from '@/db/repository';
 import { createTestDb } from '@/db/testing';
+import { isAsking } from '@/components/gear';
 import { SELF_ID } from '@/domain/people';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
@@ -7,7 +8,7 @@ import { advanceSession, applySuggestion, choosePreset, completedBrew, plannedPo
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
 
-jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemAsync: async () => null } }));
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemAsync: async () => null, setItemAsync: async () => {} } }));
 
 let repository: Repository;
 let session: TimerSession;
@@ -18,6 +19,17 @@ beforeEach(async () => {
 });
 
 describe('計測の保存と復旧', () => {
+  it('答えがないとき、豆も記録も計測中の状態もなければ最初のページで聞き、どれかがあれば聞かない', async () => {
+    const asks = async () => { await readTimer(repository); return isAsking(); };
+    expect(await asks()).toBe(false);
+    repository = createRepository(await createTestDb());
+    expect(await asks()).toBe(true);
+    await repository.saveTimerSession({ ...session, beanId: null });
+    expect(await asks()).toBe(false);
+    await finishTimer(repository, { ...session, beanId: null }, 151600);
+    expect(await asks()).toBe(false);
+  });
+
   it('開始 → 投目 → 復元 → 注いでいる途中で終了 → 味わい → 提案がつながる', async () => {
     await repository.saveTimerSession(session);
     const one = advanceSession(session, 12000);

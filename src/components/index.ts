@@ -9,6 +9,7 @@ export { NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
 export { PourTable } from './PourTable';
 export { GearSwitches } from './GearSwitches';
+export { Section } from './Section';
 export { TextField } from './TextField';
 export { OptionList, ChooserSide, ChooserMark, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';

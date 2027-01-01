@@ -1,8 +1,8 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, TasteHistoryMark, usePageLoad } from '@/components';
+import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
 import { failed } from '@/components/dialog';
 import { loadGear, saveGear, useGear } from '@/components/gear';
 import { describeHistory } from '@/components/taste';
@@ -88,17 +88,6 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
           <ListRow title="バージョン" accessibilityLabel={`バージョン ${version}`} trailing={<AppText tone="textMuted">{version}</AppText>} />
         </CellGroup>
       </Section>
-    </View>
-  );
-}
-
-// 見出しを付けたまとまり。
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { space } = useTheme();
-  return (
-    <View style={{ gap: space.sm }}>
-      <AppText variant="overline" tone="textMuted" accessibilityRole="header" style={{ paddingLeft: space.face }}>{title}</AppText>
-      <View>{children}</View>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 import GearStorage from 'expo-sqlite/kv-store';
-import { currentGear, loadGear, saveGear } from './gear';
+import { answerGear, currentGear, decideGear, isAsking, loadGear, saveGear } from './gear';
 
 jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemAsync: jest.fn(), setItemAsync: jest.fn() } }));
 const stored = jest.mocked(GearStorage.getItemAsync);
@@ -29,5 +29,60 @@ describe('道具の答え', () => {
     write.mockRejectedValueOnce(new Error('残せません'));
     await expect(saveGear({ grinder: false, thermometer: false })).rejects.toThrow('残せません');
     expect(currentGear()).toEqual({ grinder: true, thermometer: false });
+  });
+  it('続けて切り替えて 1 つ目だけ残せなくても、画面と端末の答えは同じ', async () => {
+    stored.mockResolvedValueOnce(null);
+    await loadGear();
+    write.mockRejectedValueOnce(new Error('残せません'));
+    const first = saveGear({ grinder: false, thermometer: true });
+    const second = saveGear({ grinder: false, thermometer: false });
+    await expect(first).rejects.toThrow('残せません');
+    await second;
+    expect(write).toHaveBeenLastCalledWith('gear', JSON.stringify(currentGear()));
+  });
+});
+
+describe('最初のページで聞くかどうか', () => {
+  beforeEach(() => {
+    stored.mockReset();
+    write.mockReset();
+  });
+  it('答えがなく、使ったあともなければ聞き、聞いている間は残さない', async () => {
+    stored.mockResolvedValue(null);
+    await decideGear(false);
+    await loadGear();
+    expect(isAsking()).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+  });
+  it('答えは、残せたら聞き終える。残せなければ聞いたまま', async () => {
+    stored.mockResolvedValue(null);
+    await decideGear(false);
+    write.mockRejectedValueOnce(new Error('残せません'));
+    await expect(answerGear({ grinder: false, thermometer: false })).rejects.toThrow('残せません');
+    expect(isAsking()).toBe(true);
+    await answerGear({ grinder: false, thermometer: true });
+    expect(isAsking()).toBe(false);
+    expect(currentGear()).toEqual({ grinder: false, thermometer: true });
+    expect(write).toHaveBeenLastCalledWith('gear', '{"grinder":false,"thermometer":true}');
+  });
+  it('使ったあとがあれば、聞かずに両方ありを残す', async () => {
+    stored.mockResolvedValue(null);
+    await expect(decideGear(true)).resolves.toEqual({ grinder: true, thermometer: true });
+    expect(isAsking()).toBe(false);
+    expect(write).toHaveBeenLastCalledWith('gear', '{"grinder":true,"thermometer":true}');
+  });
+  it('答えがあれば、それを使い、書き直さない', async () => {
+    stored.mockResolvedValue('{"grinder":false,"thermometer":false}');
+    await expect(decideGear(false)).resolves.toEqual({ grinder: false, thermometer: false });
+    expect(isAsking()).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
+  it('読めないか、残せなければ例外', async () => {
+    stored.mockResolvedValueOnce('壊れた値');
+    await expect(decideGear(false)).rejects.toThrow();
+    stored.mockResolvedValueOnce(null);
+    write.mockRejectedValueOnce(new Error('残せません'));
+    await expect(decideGear(true)).rejects.toThrow('残せません');
+    expect(isAsking()).toBe(false);
   });
 });
