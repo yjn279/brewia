@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { beanRow, Blank, Button, CellGroup, CountryMark, Header, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter, usePageLoad } from '@/components';
+import { beanRow, Blank, Button, CellGroup, CountryMark, Header, HeaderTip, IconButton, ListFooter, ListRow, RowFacts, Screen, SelectField, TasteMark, Tip, useListFilter, usePageLoad } from '@/components';
 import { weightText } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { finishTip } from '@/components/tips';
@@ -86,7 +86,7 @@ function RecordsList({ onReload }: { onReload: () => void }) {
       reset();
       router.push({ pathname: '/records/[id]', params: { id: brew.id } });
     } catch (cause) {
-      failed('記録を追加できませんでした', 'もう一度「追加」を押してください。', cause);
+      failed('記録を追加できませんでした', '右上の「＋」をもう一度押してください。', cause);
     } finally {
       busyRef.current = false;
       setAdding(false);
@@ -113,9 +113,8 @@ function RecordsList({ onReload }: { onReload: () => void }) {
   const footer = {
     loading: null,
     error: <Button label="もう一度読み込む" onPress={onReload} />,
-    ready: (
-      <ListFooter {...bar} addTip={entries.length > 0 ? 'addRecord' : null}
-        add={<Button label="追加" accessibilityLabel="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />}>
+    ready: entries.length > 0 && (
+      <ListFooter {...bar}>
         {filter && (
           <>
             <SelectField label="豆" empty="すべて" filters maxScale={maxScale} value={filter.bean}
@@ -131,7 +130,12 @@ function RecordsList({ onReload }: { onReload: () => void }) {
     ),
   }[state.status];
   return (
-    <Screen header={<Header title="記録" busy={adding} onBack={() => router.back()} />} footer={footer} focus={focus}>
+    <Screen footer={footer} footerThrough focus={focus} header={<>
+      <Header title="記録" busy={adding} onBack={() => router.back()}>
+        {state.status === 'ready' && <IconButton icon="increase" label="記録を追加" busy={adding} onPress={() => { finishTip('addRecord'); void add(); }} />}
+      </Header>
+      <HeaderTip id={state.status === 'ready' ? 'addRecord' : null} icons={1} />
+    </>}>
       {state.status !== 'ready' ? <Blank message={state.status === 'error' ? '記録を読み込めませんでした。' : undefined} />
         : state.entries.length === 0 ? <Blank icon="records" />
         : shown.length === 0 ? <Blank icon="filter" />

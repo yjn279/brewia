@@ -15,14 +15,14 @@ import { TastingPart, useTasting } from './Tasting';
 
 // 1 つの抽出の記録。いつでも書ける 1 つの画面で、書き換えがあるときだけ出る「確定」でまとめて保存し、開いたもとの画面に戻る。
 // 上から、豆、味わいの部分（飲んだ人、図、メモ）、総抽出時間と条件、投目。数字と味わいの部分は、タイマーの画面と同じ部品で描く。上端のしおりで、この淹れ方をプリセットに登録する。
-// added は、記録の一覧の「追加」で足したばかりの記録で、「確定」を初めから出す。onSettled は、「確定」か削除を終えて、戻るときに記録を消さなくてよくなると呼ぶ。
+// added は、記録の一覧の「＋」で足したばかりの記録で、「確定」を初めから出す。onSettled は、「確定」か削除を終えて、戻るときに記録を消さなくてよくなると呼ぶ。
 export function RecordDetail({ entry, beans: initialBeans, brews, people, added, onSettled }: {
   entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[]; added: boolean; onSettled: () => void;
 }) {
   const theme = useTheme();
   const [beans, setBeans] = useState(initialBeans);
   const tasting = useTasting(entry.brew, people);
-  const { brew, draft, setDraft, dropMissingBean, setNumber, setPour, check, busy, begin, end } = tasting;
+  const { brew, draft, setDraft, dropMissingBean, setNumber, setPours, check, busy, begin, end } = tasting;
   const bean = draft.beanId === null ? null : beans.find((candidate) => candidate.id === draft.beanId);
   if (bean === undefined) throw new Error('抽出に対応する豆が見つかりません。');
   const savedBean = beans.find(({ id }) => id === brew.beanId);
@@ -89,7 +89,7 @@ export function RecordDetail({ entry, beans: initialBeans, brews, people, added,
             <NumberCell kind="duration" label="総抽出時間" name="総抽出時間" value={draft.durationSec} start={dialStarts.duration}
               onChange={(value) => setNumber('durationSec', value)} disabled={busy} />
           </ConditionCells>
-          {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPour} disabled={busy} />}
+          {draft.pours.length > 0 && <PourTable pours={draft.pours} waterWeight={draft.waterWeight} issue={check.issue} onChange={setPours} disabled={busy} />}
         </View>
       </View>
     </Screen>

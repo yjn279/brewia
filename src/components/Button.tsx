@@ -9,8 +9,8 @@ import { Icon, Spinner } from './Icon';
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  // tone は面の色。primary は主ボタンと選択、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字、google は Google の印を付けた、Google の決まりの配色。
-  tone?: 'primary' | 'accentSurface' | 'surface' | 'danger' | 'google';
+  // tone は面の色。primary は主ボタンと選択、accentSurface は提案の反映、surface はほかの押せるもの、danger は面のない危険色の小さな文字、plain は面のない控えめな色の小さな文字、google は Google の印を付けた、Google の決まりの配色。
+  tone?: 'primary' | 'accentSurface' | 'surface' | 'danger' | 'plain' | 'google';
   // small は人の名前など、主ボタンより小さいボタン。
   size?: 'large' | 'small';
   // disabled は、条件がそろわずに押せないとき。面をうすくする。
@@ -37,14 +37,14 @@ type ButtonProps = {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // 両端の丸いボタン。大きい文字でも高さを変えないよう、文字は 1 行で収まる倍率で止める。
-// 下の帯ではガラスになり、押したときの反応は iOS の標準に任せる。無地では、押しているあいだ縮み、離すとばねで戻る。面のない危険色の文字と、「視差効果を減らす」では、縮めずに薄くする。
+// 下の帯ではガラスになり、押したときの反応は iOS の標準に任せる。無地では、押しているあいだ縮み、離すとばねで戻る。面のない文字と、「視差効果を減らす」では、縮めずに薄くする。
 export function Button({
   label, onPress, tone = 'primary', size = 'large', disabled = false, busy = false, waiting = busy, icon, iconOnly = false, selected, maxScale, mark,
   accessibilityLabel = label, accessibilityValue, accessibilityHint, style,
 }: ButtonProps) {
   const theme = useTheme();
-  const quiet = tone === 'danger';
-  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accentSurface: 'accent', surface: 'text', danger: 'danger', google: 'onGoogle' } as const)[tone];
+  const quiet = tone === 'danger' || tone === 'plain';
+  const textTone: TextTone = disabled ? 'disabledText' : ({ primary: 'onPrimary', accentSurface: 'accent', surface: 'text', danger: 'danger', plain: 'textMuted', google: 'onGoogle' } as const)[tone];
   const variant = quiet ? 'overline' : tone === 'google' ? 'google' : 'button';
   const textScale = useTextScale(variant);
   const still = useReduceMotion();

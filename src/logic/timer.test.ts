@@ -1,4 +1,4 @@
-import { durationSeconds, elapsedMs, elapsedSeconds, formatClock } from './timer';
+import { elapsedMs, elapsedSeconds, formatClock } from './timer';
 
 describe('elapsedSeconds', () => {
   it('現在時刻 − 開始時刻から求め、秒未満は切り捨てる', () => {
@@ -13,17 +13,6 @@ describe('elapsedSeconds', () => {
   it('数値でない時刻は例外', () => {
     expect(() => elapsedSeconds(NaN, 1)).toThrow(RangeError);
     expect(() => elapsedSeconds(1, Infinity)).toThrow(RangeError);
-  });
-});
-
-describe('durationSeconds', () => {
-  it('終了と開始の差を四捨五入する', () => {
-    expect(durationSeconds(0, 149_499)).toBe(149);
-    expect(durationSeconds(0, 149_500)).toBe(150);
-    expect(durationSeconds(5, 5)).toBe(0);
-  });
-  it('終了が開始より前なら例外', () => {
-    expect(() => durationSeconds(10, 9)).toThrow(RangeError);
   });
 });
 

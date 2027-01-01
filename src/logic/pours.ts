@@ -73,8 +73,18 @@ export function nextPourStep(pours: readonly Pour[]): PourStep {
 /** 計測の開始で記録する 1 投目の注ぎ始め。 */
 export const FIRST_POUR: Readonly<Pour> = { start: 0, end: null, water: null };
 
+/** 投目の追加で増やせる上限の数。レシピのリンクが運べる数。 */
+export const POURS_MAX = 30;
+
 /** 投目に記録する秒の刻み。 */
 export const POUR_STEP_SEC = 5;
+
+/**
+ * 保存済みの並び saved から、next で時刻を書き換えたか。足した投目の時刻は書き換えに数え、末尾の投目を減らしただけなら数えない。
+ * 時刻の規則を検査するかは、画面と保存の両方がこれで決める。
+ */
+export const pourTimesChanged = (saved: readonly Pour[], next: readonly Pour[]) =>
+  next.some(({ start, end }, index) => start !== saved[index]?.start || end !== saved[index]?.end);
 
 /**
  * 開始時刻から時刻 at までを、最も近い POUR_STEP_SEC の倍数の秒にする（ちょうど中間は切り上げ）。

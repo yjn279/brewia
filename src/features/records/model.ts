@@ -3,7 +3,7 @@ import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewEdit, NewBrew, Pour, Preset } from '@/domain/types';
 import { datesOf } from '@/logic/dates';
 import { defaultBeanId, defaultConditions, selectedPreset } from '@/logic/defaults';
-import { pourIssue, type PourField, type PourIssue } from '@/logic/pours';
+import { pourIssue, pourTimesChanged, type PourField, type PourIssue } from '@/logic/pours';
 import { conditionFields, spokenWeights } from '@/components/conditions';
 import { describeTaste, sameTaste } from '@/components/taste';
 import { formatClock } from '@/logic/timer';
@@ -13,7 +13,7 @@ import { isWaiting, liveInvites } from './invite';
 // spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。生産国。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
-// 記録の画面の「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
+// 記録の一覧の「＋」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
 export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], presets: readonly Preset[], startedAt: number): NewBrew {
   const beanId = defaultBeanId(beans, brews);
   return { ...defaultConditions(brews, beanId, selectedPreset(presets)), beanId, startedAt, durationSec: null, pours: [], notes: '' };
@@ -78,18 +78,18 @@ const plainFields = ['beanId', 'durationSec', ...conditionFields.map(({ field })
 
 // 保存前の抽出 before に向けて書いた下書きを、保存後の抽出 after に載せ替える。招待の回答を取り込んだときと、
 // ほかの画面で確定した内容を読み直したときに使う。下書きで書き換えていない項目は保存後の値にし、書き換えた項目は残す。
-// 投目は数字ごとに扱う。投目の数は書き換えで変わらないので、数が合わなければ例外。
+// 投目は、数が合えば数字ごとに扱う。合わなければ並びを丸ごと扱い、下書きで投目に触れていなければ保存後の並び、触れていれば下書きの並びを採る。
 // 味わいは人ごとに扱う。人の並びは下書きのままにし、保存後の抽出に加わった人は後ろに足す。
 export function withSaved(draft: RecordDraft, before: Brew, after: Brew, now: number = Date.now()): RecordDraft {
   const original = recordDraft(before, now);
   const saved = recordDraft(after, now);
-  if (draft.pours.length !== original.pours.length || saved.pours.length !== original.pours.length) {
-    throw new Error('下書きと保存済みの抽出で、投目の数が合いません。');
-  }
-  const pours = draft.pours.map((pour, index): Pour => {
-    const kept = <Field extends PourField>(field: Field) => (pour[field] === original.pours[index][field] ? saved.pours[index][field] : pour[field]);
-    return { start: kept('start'), end: kept('end'), water: kept('water') };
-  });
+  const sameCount = draft.pours.length === original.pours.length && saved.pours.length === original.pours.length;
+  const pours = sameCount
+    ? draft.pours.map((pour, index): Pour => {
+      const kept = <Field extends PourField>(field: Field) => (pour[field] === original.pours[index][field] ? saved.pours[index][field] : pour[field]);
+      return { start: kept('start'), end: kept('end'), water: kept('water') };
+    })
+    : samePours(draft.pours, original.pours) ? saved.pours : draft.pours;
   const rewritten = Object.fromEntries(plainFields.filter((field) => draft[field] !== original[field]).map((field) => [field, draft[field]]));
   const entryOf = (tastes: RecordDraft['tastes'], id: number) => tastes.find(({ personId }) => personId === id);
   const tastes = draft.tastes.flatMap((item) => {
@@ -112,7 +112,6 @@ export function checkRecord(brew: Brew, draft: RecordDraft): RecordCheck {
   const tastes = draft.tastes.filter(({ personId, taste }) => !sameTaste(taste, tasteOf(brew, personId)));
   const poursChanged = !samePours(draft.pours, brew.pours);
   const changed = plainFields.some((field) => draft[field] !== brew[field]) || poursChanged || tastes.length > 0;
-  const times = draft.pours.some((pour, index) => pour.start !== brew.pours[index]?.start || pour.end !== brew.pours[index]?.end);
-  const issue = poursChanged || draft.waterWeight !== brew.waterWeight ? pourIssue(draft.pours, draft.waterWeight, times) : null;
+  const issue = poursChanged || draft.waterWeight !== brew.waterWeight ? pourIssue(draft.pours, draft.waterWeight, pourTimesChanged(brew.pours, draft.pours)) : null;
   return { changed, edit: issue === null ? { ...draft, tastes } : null, issue };
 }

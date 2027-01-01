@@ -94,13 +94,13 @@ describe('タイマー画面の状態', () => {
   it('存在しない豆の計測状態は黙って別の豆にしない', () => {
     expect(() => restoreTimer({ beans: [], brews: [], presets: [], people, session })).toThrow('豆が見つかりません');
   });
-  it('投目のボタンと終了を、保存できる値へ変換する', () => {
+  it('投目のボタンと終了を保存できる値へ変換し、総抽出時間は最後の注ぎ終わりと同じ丸めにする', () => {
     const first = advanceSession(session, 21500);
     const second = advanceSession(first, 31500);
     expect(second.pours).toEqual([{ start: 0, end: 20, water: null }, { start: 30, end: null, water: null }]);
     expect(session.pours).toEqual([FIRST_POUR]);
     expect(completedBrew(second, 151600)).toEqual({
-      beanId: 2, startedAt: 1000, ...conditions, durationSec: 151, notes: '',
+      beanId: 2, startedAt: 1000, ...conditions, durationSec: 150, notes: '',
       pours: [{ start: 0, end: 20, water: null }, { start: 30, end: 150, water: null }],
     });
     expect(completedBrew(advanceSession(second, 40000), 151600).pours[1].end).toBe(40);

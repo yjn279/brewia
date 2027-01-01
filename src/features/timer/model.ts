@@ -3,9 +3,8 @@ import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, T
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
 import { dialText, spokenDial } from '@/logic/dial';
 import { knownPours, planPours, scalePours, type KnownPour } from '@/logic/plan';
-import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
+import { advancePours, closePours, FIRST_POUR, nextPourStep, pourSeconds } from '@/logic/pours';
 import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
-import { durationSeconds } from '@/logic/timer';
 import { conditionFields, spokenDelta, type ConditionField, type Delta } from '@/components/conditions';
 import { BASICS, type TipId } from '@/components/tips';
 
@@ -244,13 +243,13 @@ export function advanceSession(session: TimerSession, now: number): TimerSession
   return { ...session, pours: advancePours(session.pours, session.startedAt, now, sessionPlan(session)) };
 }
 
-// 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。
+// 終了。注いでいる投目の注ぎ終わりは終了の時刻にする。総抽出時間は投目の時刻と同じ丸めで、最後の注ぎ終わりより前にならない。
 export function completedBrew(session: TimerSession, endedAt: number): NewBrew {
   return {
     beanId: session.beanId, startedAt: session.startedAt,
     beanWeight: session.beanWeight, waterWeight: session.waterWeight, grind: session.grind, waterTemp: session.waterTemp,
     pours: closePours(session.pours, session.startedAt, endedAt, sessionPlan(session)),
-    durationSec: durationSeconds(session.startedAt, endedAt), notes: '',
+    durationSec: pourSeconds(session.startedAt, endedAt), notes: '',
   };
 }
 

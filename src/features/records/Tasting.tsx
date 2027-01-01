@@ -7,12 +7,12 @@ import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
 import { haptic, succeeded } from '@/components/haptic';
+import type { PoursUpdate } from '@/components/PourTable';
 import { describeTaste } from '@/components/taste';
 import { finishTip } from '@/components/tips';
 import { createPerson, deleteInvite, getBrew, listPeople, receiveAnswer, saveInvite } from '@/db';
 import { personLabel, personOf, SELF_ID } from '@/domain/people';
 import type { Bean, Brew, Invite, Person, Taste } from '@/domain/types';
-import type { PourField } from '@/logic/pours';
 import { useTheme } from '@/theme';
 import { InviteSheet } from './InviteSheet';
 import { checkRecord, recordDraft, withSaved, type RecordCheck, type RecordDraft } from './model';
@@ -37,9 +37,9 @@ export type Tasting = {
   setDraft: (update: (current: RecordDraft) => RecordDraft) => void;
   // 一覧 beans にない（消した）豆を外す。選び直しただけの豆は保存済みの豆に戻し、保存済みの豆なら、比べの基準ごと豆なしにする。
   dropMissingBean: (beans: readonly Bean[]) => void;
-  // 総抽出時間か条件、投目の 1 つの数字を書き換える。
+  // 総抽出時間か条件の 1 つの数字、投目の並びを書き換える。
   setNumber: (field: 'durationSec' | ConditionField, value: number | null) => void;
-  setPour: (index: number, field: PourField, value: number | null) => void;
+  setPours: (update: PoursUpdate) => void;
   check: RecordCheck;
   busy: boolean;
   // 処理を始める。ほかの処理中なら始めずに false を返す。
@@ -76,9 +76,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   const personId = draft.tastes.some((item) => item.personId === chosen) ? chosen : SELF_ID;
 
   const setNumber: Tasting['setNumber'] = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
-  const setPour: Tasting['setPour'] = (index, field, value) => setDraft((current) => ({
-    ...current, pours: current.pours.map((pour, at) => (at === index ? { ...pour, [field]: value } : pour)),
-  }));
+  const setPours: Tasting['setPours'] = (update) => setDraft((current) => ({ ...current, pours: update(current.pours) }));
 
   const begin = useCallback(() => {
     if (busyRef.current) return false;
@@ -206,7 +204,7 @@ export function useTasting(initial: Brew, initialPeople: readonly Person[], bean
   }
 
   return {
-    brew, people, applySaved, draft, setDraft, dropMissingBean, setNumber, setPour, check: checkRecord(brew, draft), busy, begin, end,
+    brew, people, applySaved, draft, setDraft, dropMissingBean, setNumber, setPours, check: checkRecord(brew, draft), busy, begin, end,
     personId, setPersonId, addPerson, invites, createInvite, cancelInvite, receive,
   };
 }

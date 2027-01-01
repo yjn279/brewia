@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { parseDirect, sanitizeDirect, dialPosition, dialSpan, dialSpecs, dialStarts, dialText, dialValue, nearestMajor, pourEndStart, pourWaterStart, spokenDial, turnDial, type DialKind, type DialSpec } from './dial';
+import { addedPour, parseDirect, sanitizeDirect, dialPosition, dialSpan, dialSpecs, dialStarts, dialText, dialValue, nearestMajor, pourEndStart, pourWaterStart, spokenDial, turnDial, type DialKind, type DialSpec } from './dial';
 import { pourIssue } from './pours';
 
 const kinds = Object.keys(dialSpecs) as DialKind[];
@@ -15,6 +15,11 @@ describe('始まりの値', () => {
     [45, 30, 45],
   ])('注ぎ始め %s 秒、次の注ぎ始め %s 秒なら、注ぎ終わりは %s 秒', (start, next, end) => {
     expect(pourEndStart(start, next)).toBe(end);
+  });
+
+  it('足す投目の注ぎ始めは、前の注ぎ終わりで、未記録なら前の注ぎ始めの 30 秒後', () => {
+    expect(addedPour({ start: 45, end: 60, water: 120 })).toEqual({ start: 60, end: null, water: null });
+    expect(addedPour({ start: 45, end: null, water: null }).start).toBe(75);
   });
 
   it.each<[string, (number | null)[], number, number | null, number]>([
@@ -83,7 +88,7 @@ describe('1 目盛りの増減', () => {
     // 刻みに乗らない値は、その向きの隣の目盛りへ。
     ['beanWeight', 15.3, 15.5, 15], ['waterWeight', 192, 195, 190],
     // 端では、外へは変わらない。
-    ['waterWeight', 1000, 1000, 995], ['waterWeight', 3, 5, 3], ['duration', 0, 1, 0],
+    ['waterWeight', 1000, 1000, 995], ['waterWeight', 3, 5, 3], ['duration', 0, 5, 0],
     // 範囲の外の値は、外へは変わらず、内へは端になる。
     ['waterWeight', 1200, 1200, 1000], ['beanWeight', 0.2, 0.5, 0.2],
   ] as const)('%s の %s は、増やすと %s、減らすと %s', (kind, value, up, down) => {

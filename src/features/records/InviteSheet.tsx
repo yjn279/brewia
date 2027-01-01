@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Keyboard, StyleSheet, View } from 'react-native';
 import { AppText, Button, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField, Tip } from '@/components';
 import { confirm } from '@/components/dialog';
@@ -16,17 +16,33 @@ type InviteSheetProps = { tasting: Tasting; bean: Bean | null; onClose: () => vo
 
 // ゲストを決めて、その人に味わいを書いてもらう面。
 // 名前を決めるか、これまでの人を押すと、その人が飲んだ人の並びに加わって選ばれ、面はそのままで、中身がその人の招待に替わる。期限内の招待がなければ、その場で作る。
+// 招待を渡し終えたら面を閉じる。リンクを送るかコピーしたときと、招待を出している相手の回答が届いたとき。
+// 共有の画面を出している間は閉じず、そこから戻ってから閉じる（上に画面が出ている面を閉じると、上の画面だけが閉じて、面が残る）。
 export function InviteSheet({ open, onClose, ...props }: InviteSheetProps & { open: boolean }) {
   const { invites, createInvite } = props.tasting;
-  const [personId, setPersonId] = useState<number | null>(null);
-  const showPeople = () => setPersonId(null);
+  // 招待を出している相手。receivedAt は、出した時点で取り込んでいた回答の時刻。
+  const [shown, setShown] = useState<{ personId: number; receivedAt: number } | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const receivedAtOf = (id: number) => invites.find((invite) => invite.personId === id)?.receivedAt ?? 0;
+  const showPeople = () => {
+    setShown(null);
+    setSharing(false);
+  };
   const showInvite = (id: number) => {
-    setPersonId(id);
+    setShown({ personId: id, receivedAt: receivedAtOf(id) });
     if (!invites.some((invite) => invite.personId === id)) void createInvite(id);
   };
+  const answered = open && shown !== null && receivedAtOf(shown.personId) > shown.receivedAt;
+  useEffect(() => { if (answered && !sharing) onClose(); }, [answered, sharing, onClose]);
+  async function share(url: string) {
+    setSharing(true);
+    const sent = await shareLink(url);
+    setSharing(false);
+    if (sent) onClose();
+  }
   return (
     <Sheet open={open} onClose={onClose} onClosed={showPeople}>
-      <SheetPages next={personId !== null && <PersonInvite key={personId} {...props} personId={personId} onClose={onClose} onBack={showPeople} />}>
+      <SheetPages next={shown !== null && <PersonInvite key={shown.personId} {...props} personId={shown.personId} onClose={onClose} onBack={showPeople} onShare={(url) => { void share(url); }} />}>
         <ChoosePerson {...props} onClose={onClose} onChoose={showInvite} />
       </SheetPages>
     </Sheet>
@@ -70,7 +86,7 @@ function ChoosePerson({ tasting: { people, addPerson, busy }, onClose, onChoose 
 
 // 1 人への招待の QR コードと、その使い方。作っている間は同じ所に見本を出し、作れなければ、使い方の代わりに理由を出して、主ボタンをやり直すボタンにする。
 // できている招待は下のボタンで取り消せて、取り消すと人を決める所へ戻る。
-function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetProps & { personId: number; onBack: () => void }) {
+function PersonInvite({ tasting, bean, personId, onClose, onBack, onShare }: InviteSheetProps & { personId: number; onBack: () => void; onShare: (url: string) => void }) {
   const theme = useTheme();
   const { brew, people, draft, invites, busy, createInvite, cancelInvite } = tasting;
   const name = personLabel(personOf(people, personId));
@@ -94,7 +110,7 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
     <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={busy} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
       footer={missing
         ? <Button label="もう一度" onPress={() => { void createInvite(personId); }} />
-        : <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { if (url) void shareLink(url); }} />}>
+        : <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { if (url) onShare(url); }} />}>
       <View style={{ alignItems: 'center', gap: theme.space.sm }}>
         <View style={{ width: theme.qr.side, height: theme.qr.side }}>
           <Fade>{!url && <Pulse running={busy}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>

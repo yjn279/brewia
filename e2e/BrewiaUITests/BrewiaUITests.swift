@@ -292,7 +292,7 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         // 計った時間は毎回違うので、未計測に戻し、始まりの値（3:00）から動かす。
         clear("総抽出時間")
-        turn("総抽出時間", by: 5)
+        turn("総抽出時間", by: 1)
         turn("1 投目の注ぎ始めの時刻", by: 2)
         // 注ぎ終わりの始まりの値は、注ぎ始めの 30 秒後。
         clear("1 投目の注ぎ終わりの時刻")
@@ -301,6 +301,19 @@ final class BrewiaUITests: AppTestCase {
         let expected = ["総抽出時間": "3 分 5 秒", "1 投目の注ぎ始めの時刻": "10 秒", "1 投目の注ぎ終わりの時刻": "35 秒", "湯温": value(button("湯温"))]
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         shot("brew-confirm")
+
+        // 投目を末尾に足して消す。足した投目は、注ぎ始めだけが前の注ぎ終わりで入る。
+        reveal(button("投目を追加"))
+        XCTAssertFalse(button("最後の投目を削除").isEnabled, "1 投は消せない")
+        tap(button("投目を追加"))
+        settled(button("2 投目の注ぎ始めの時刻"))
+        XCTAssertEqual(value(button("2 投目の注ぎ始めの時刻")), "35 秒")
+        XCTAssertEqual(value(button("2 投目の注ぎ終わりの時刻")), "未設定")
+        XCTAssertEqual(value(button("2 投目の累計湯量")), "未設定")
+        shot("brew-pour-add")
+        reveal(button("最後の投目を削除"))
+        tap(button("最後の投目を削除"))
+        waitUntil("足した投目が消える") { !button("2 投目の注ぎ始めの時刻").exists }
         tap("確定")
         settled(button("抽出に戻る"))
 
@@ -325,6 +338,7 @@ final class BrewiaUITests: AppTestCase {
         tap(records.firstMatch)
         settledRecord()
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
+        XCTAssertFalse(button("2 投目の注ぎ始めの時刻").exists, "投目の数は元どおり")
     }
 
     /// 味わいの画面から抽出の確定へ、そこから計測中へ戻れる。終えたあとに閉じても記録は残る。計測中に閉じても続きから始まり、やめると記録は増えない。
@@ -410,7 +424,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("確定"))
         let seconds = Int(stopped.suffix(2))!
         let saved = Int(value(button("総抽出時間")).filter(\.isNumber))!
-        XCTAssertTrue(saved == seconds || saved == seconds + 1, "終了したときの時間（四捨五入）で保存される: \(stopped) と \(saved)")
+        XCTAssertTrue([seconds + 2, seconds + 3].map { $0 / 5 * 5 }.contains(saved), "終了したときの時間（最も近い 5 秒）で保存される: \(stopped) と \(saved)")
         tap("確定")
         settled(button("抽出に戻る"))
         tap("確定")
@@ -456,14 +470,21 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
         turn("1 投目の注ぎ終わりの時刻", by: 3)
         waitUntil("「確定」を押せる") { confirm.isEnabled }
-        for (label, steps) in [("総抽出時間", -2), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
-        let expected = ["総抽出時間": "3 分 3 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
+        for (label, steps) in [("総抽出時間", -1), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
+        let expected = ["総抽出時間": "3 分 0 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         shot("record-edit")
+        reveal(button("投目を追加"))
+        tap(button("投目を追加"))
+        // 足した行と、足し引きのボタンは、送らずに「確定」の上で押せる。
+        for label in ["3 投目の注ぎ始めの時刻", "投目を追加", "最後の投目を削除"] {
+            XCTAssertLessThanOrEqual(settled(button(label)).maxY, confirm.frame.minY, label)
+        }
         tap(confirm)
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
+        XCTAssertEqual(value(button("3 投目の注ぎ始めの時刻")), "1 分 0 秒", "足した投目が残る")
 
         openRecords()
         let count = records.count
@@ -488,7 +509,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:02。味わい、濃い"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:10。味わい、濃い"), records.firstMatch.label)
 
         tap(records.firstMatch)
         tap("この抽出の記録を削除")
@@ -899,7 +920,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 人と招待
 
-    /// 招待を取り消せる。作れなければやり直せて、新しい人も招待できる。招待中の人の味わいは代わりに選べる。選んだ味わいと待っている招待は開き直しても残り、リンクを送れる。
+    /// 招待を取り消せる。作れなければやり直せて、新しい人も招待できる。招待中の人の味わいは代わりに選べる。選んだ味わいと待っている招待は開き直しても残る。リンクをコピーすると招待の面が閉じる。
     func testInvite() throws {
         try startServer()
         try launch(Sample.full)
@@ -949,7 +970,12 @@ final class BrewiaUITests: AppTestCase {
         settled(button("リンクを送る"))
         XCTAssertEqual(server.issued, 2, "作るのは、招待のない人の分だけ")
         tap("リンクを送る")
-        waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
+        let sheet = app.otherElements["ActivityListView"]
+        waitUntil("共有の画面が出る") { sheet.exists }
+        tap(sheet.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "コピー")).firstMatch)
+        waitUntil("招待の面が閉じる") { !button("リンクを送る").exists }
+        settled(button("みなみ"))
+        XCTAssertEqual(value(button("みなみ")), "未記録、招待中")
     }
 
     /// 名前の変更はすべての記録に及ぶ。人を消すと、その人だけが記録から消える。

@@ -1,11 +1,17 @@
-import { View, useWindowDimensions } from 'react-native';
+import { useRef } from 'react';
+import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Pour } from '@/domain/types';
-import { pourEndStart, pourWaterStart } from '@/logic/dial';
-import { spokenPour, type PourField, type PourIssue } from '@/logic/pours';
+import { addedPour, pourEndStart, pourWaterStart } from '@/logic/dial';
+import { POURS_MAX, spokenPour, type PourField, type PourIssue } from '@/logic/pours';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
+import { Button } from './Button';
 import { CellGroup } from './Cell';
 import { NumberCell } from './NumberCell';
+import { useScreenReveal } from './Screen';
+
+// いまの並びから、書き換えた並びを作る。
+export type PoursUpdate = (pours: readonly Pour[]) => Pour[];
 
 type PourTableProps = {
   // pours は 1 投目からの並び。
@@ -13,7 +19,7 @@ type PourTableProps = {
   // plan は、読むだけのときに添える 1 投目からの予定。あれば累計湯量の列を出し、まだ注いでいない投目の行を続ける。
   plan?: readonly Pour[];
   // onChange がなければ読むだけになり、面を消し、1 行を「n 投目」として読み上げる。累計湯量の列は、予定があるときだけ出す。注ぎ始めと注ぎ終わりの位置は変わらない。
-  onChange?: (index: number, field: PourField, value: number | null) => void;
+  onChange?: (update: PoursUpdate) => void;
   disabled?: boolean;
   issue?: PourIssue | null;
   // waterWeight は湯量で、累計湯量の始まりの値を決める。
@@ -24,12 +30,23 @@ const names: Record<PourField, string> = { start: '注ぎ始め', end: '注ぎ�
 const NO_PLAN: readonly Pour[] = [];
 
 // 投目の並び。1 枚のまとまりの面に、列の名前と、番号・注ぎ始め・注ぎ終わり・累計湯量の数字を 1 行ずつ並べる。
+// 書き換えられる表は、最後の行の下の 2 つのボタンで、投目を末尾に足し、末尾から消す（1 投から POURS_MAX 投まで）。
 // 大きな文字では、投目ごとに 3 つの数字を縦に積み、数字の 1 つずつに名前を出す。
 export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, waterWeight }: PourTableProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const editable = onChange !== undefined;
+  const reveal = useScreenReveal();
+  // 足し引きのボタンの行と、その行が動くのを待っているか。
+  const actions = useRef<HostInstance>(null);
+  const moving = useRef(false);
+  const show = () => { if (actions.current) reveal(actions.current); };
+  const resize = (update: PoursUpdate) => {
+    show();
+    moving.current = true;
+    onChange?.(update);
+  };
   const rows = [...pours, ...plan.slice(pours.length)];
   const waters = rows.map((pour) => pour.water);
   const row = (index: number, pour: Pour) => {
@@ -37,7 +54,7 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
     const cell = (field: PourField, start: number) => (
       <NumberCell kind={field === 'water' ? 'pourWater' : 'pourTime'} variant="number" label={`${index + 1} 投目の${names[field]}${field === 'water' ? '' : 'の時刻'}`}
         name={stacked ? names[field] : undefined} unit={field === 'water' ? 'g' : undefined} value={pour[field]} start={start} required={field === 'start'}
-        onChange={onChange && ((value) => onChange(index, field, value))} disabled={disabled} muted={!poured} error={issue?.index === index && issue.field === field ? issue.spoken : undefined} />
+        onChange={onChange && ((value) => onChange((current) => current.map((item, at) => (at === index ? { ...item, [field]: value } : item))))} disabled={disabled} muted={!poured} error={issue?.index === index && issue.field === field ? issue.spoken : undefined} />
     );
     const column = !stacked && { flex: 1 };
     return (
@@ -67,6 +84,16 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
           </View>
         )}
         {rows.map((pour, index) => row(index, pour))}
+        {/* 行が動いたときには、下の帯が現れた分も含めて配置が決まっているので、そこで一度だけ見える所まで送る。 */}
+        {onChange && (
+          <View ref={actions} onLayout={() => { if (moving.current) { moving.current = false; show(); } }}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: theme.space.face - theme.space.lg }}>
+            <Button tone="plain" size="small" icon="increase" label="投目を追加" busy={disabled} disabled={pours.length >= POURS_MAX}
+              onPress={() => resize((current) => [...current, addedPour(current[current.length - 1])])} />
+            <Button tone="plain" size="small" icon="decrease" label="削除" accessibilityLabel="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
+              onPress={() => resize((current) => current.slice(0, -1))} />
+          </View>
+        )}
       </View>
     </CellGroup>
   );

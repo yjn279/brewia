@@ -41,7 +41,7 @@ describe('計測の保存と復旧', () => {
     expect(restored.session).toEqual(two);
     expect(restoreTimer(restored).status).toBe('running');
     const saved = await finishTimer(repository, two, 151600);
-    expect(saved).toMatchObject({ durationSec: 151, pours: [{ start: 0, end: 10, water: null }, { start: 30, end: 150, water: null }], tastes: [] });
+    expect(saved).toMatchObject({ durationSec: 150, pours: [{ start: 0, end: 10, water: null }, { start: 30, end: 150, water: null }], tastes: [] });
     expect(await repository.loadTimerSession()).toBeNull();
     expect((await repository.listBrews())[0]).toEqual(saved);
     await repository.updateBrew(saved.id, { ...saved, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: -1 } }] });
@@ -184,7 +184,7 @@ describe('計測の保存と復旧', () => {
     expect(restoreTimer(await readTimer(repository))).toEqual(resumed);
     expect(await repository.listBrews()).toHaveLength(0);
     if (resumed.status !== 'running') throw new Error('計測中の表示ではありません');
-    expect(await finishTimer(repository, resumed.session, 90000)).toMatchObject({ durationSec: 89, notes: '', pours: [{ start: 0, end: 10 }, { start: 30, end: 90 }] });
+    expect(await finishTimer(repository, resumed.session, 90000)).toMatchObject({ durationSec: 90, notes: '', pours: [{ start: 0, end: 10 }, { start: 30, end: 90 }] });
     expect(await repository.listBrews()).toHaveLength(1);
   });
   it('終了した抽出が消されていれば、計測に戻ろうとしても、失敗せずに用意に戻る', async () => {
@@ -209,7 +209,7 @@ describe('計測の保存と復旧', () => {
     jest.spyOn(repository, 'clearTimerSession').mockRejectedValueOnce(new Error('消去失敗'));
     await expect(finishTimer(repository, session, 10000)).rejects.toThrow('消去失敗');
     const saved = await finishTimer(repository, session, 20000);
-    expect(saved.durationSec).toBe(9);
+    expect(saved.durationSec).toBe(10);
     expect(await repository.listBrews()).toHaveLength(1);
     expect(await repository.loadTimerSession()).toBeNull();
   });
@@ -257,7 +257,7 @@ describe('計測の保存と復旧', () => {
     await repository.saveTimerSession(bare);
     const restored = restoreTimer(await readTimer(repository));
     expect(restored).toMatchObject({ status: 'running', bean: null });
-    expect(await finishTimer(repository, bare, 30000)).toMatchObject({ beanId: null, beanWeight: null, waterWeight: null, durationSec: 29, pours: [{ start: 0, end: 30, water: null }] });
+    expect(await finishTimer(repository, bare, 30000)).toMatchObject({ beanId: null, beanWeight: null, waterWeight: null, durationSec: 30, pours: [{ start: 0, end: 30, water: null }] });
   });
   it('計測中の豆が削除されても、計測は豆なしで続き、保存できる', async () => {
     await repository.saveTimerSession(session);

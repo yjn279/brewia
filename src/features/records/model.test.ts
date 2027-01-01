@@ -109,6 +109,7 @@ describe('記録の画面の検査', () => {
     ['注ぎ終わりが注ぎ始めより前', { pours: pourAt(0, { end: 0, start: 10 }) }, 0, 'end'],
     ['注ぎ始めが前の投目の注ぎ始めより前', { pours: pourAt(1, { start: 0, end: 10 }) }, 1, 'start'],
     ['注ぎ始めが前の投目の注ぎ終わりより前', { pours: pourAt(1, { start: 15 }) }, 1, 'start'],
+    ['足した投目の注ぎ始めが前の投目の注ぎ終わりより前', { pours: [...draft.pours, { start: 40, end: null, water: null }] }, 2, 'start'],
   ])('投目の時刻の誤り（%s）を、その投目のその数字で返し、保存しない', (_, change, index, field) => {
     expect(check(change)).toMatchObject({ changed: true, edit: null, issue: { index, field } });
   });
@@ -137,6 +138,10 @@ describe('記録の画面の検査', () => {
     expect(watered).toMatchObject({ changed: true, issue: null, edit: { waterWeight: 260, pours: [reversed.pours[0], { ...reversed.pours[1], water: 240 }] } });
     expect(checkRecord(reversed, { ...reversedDraft, pours: reversedDraft.pours.map((pour, index) => (index === 1 ? { ...pour, end: 50 } : pour)) }))
       .toMatchObject({ edit: null, issue: { index: 1, field: 'start' } });
+  });
+  it('末尾の投目を減らしただけでは、時刻を検査しない', () => {
+    const overlapped = { ...brew, pours: [{ start: 0, end: 40, water: 50 }, { start: 30, end: 45, water: 200 }, { start: 60, end: 70, water: 250 }] };
+    expect(checkRecord(overlapped, { ...recordDraft(overlapped), pours: overlapped.pours.slice(0, 2) })).toMatchObject({ changed: true, issue: null });
   });
   it('画面に出る名前が同じ人がいれば、その誤りを返す。名前を決めていない自分は「自分」', () => {
     const people = [{ id: SELF_ID, name: '', counts: [] }, { id: 2, name: 'ゆい', counts: [] }];
@@ -238,8 +243,11 @@ describe('ほかの画面で確定した内容の反映', () => {
     expect(checkRecord(beanless, dropped).changed).toBe(false);
     expect(withSaved({ ...recordDraft(brew), beanId: 99 }, brew, beanless).beanId).toBe(99);
   });
-  it('投目の数が合わなければ例外', () => {
-    expect(() => withSaved(recordDraft(brew), brew, { ...brew, pours: [brew.pours[0]] })).toThrow('投目の数');
+  it('投目の数が合わなければ並びを丸ごと採り、投目に触れていなければ保存後、触れていれば下書きの並びにする', () => {
+    const fewer: Brew = { ...brew, pours: [brew.pours[0]] };
+    expect(withSaved(recordDraft(brew), brew, fewer).pours).toEqual(fewer.pours);
+    const edited = { ...recordDraft(brew), pours: [brew.pours[0], { ...brew.pours[1], water: 240 }] };
+    expect(withSaved(edited, brew, fewer).pours).toEqual(edited.pours);
   });
   it('保存で取り除かれた人は、書き換えていなければ外し、書き換えていれば残す', () => {
     expect(withSaved(recordDraft(brew), brew, after).tastes).toEqual([{ personId: SELF_ID, taste }]);

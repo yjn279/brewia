@@ -1,3 +1,4 @@
+import type { Pour } from '@/domain/types';
 import { POUR_STEP_SEC } from './pours';
 import { formatClock } from './timer';
 
@@ -12,14 +13,16 @@ export type DialKind = 'beanWeight' | 'waterWeight' | 'grind' | 'waterTemp' | 'd
  */
 export type DialSpec = { min: number; max: number; step: number; major: number; unit: string | null; direct: { min: number; step: number } | null }
 
-/** 時刻の上限は 99:59（投目は刻みに乗る 99:55）。 */
+/** 総抽出時間と投目の時刻の目盛り。上限は、刻みに乗る 99:55。 */
+const time: DialSpec = { min: 0, max: 5995, step: POUR_STEP_SEC, major: 30, unit: null, direct: null };
+
 export const dialSpecs: Record<DialKind, DialSpec> = {
   beanWeight: { min: 0.5, max: 100, step: 0.5, major: 5, unit: 'グラム', direct: { min: 0.1, step: 0.1 } },
   waterWeight: { min: 5, max: 1000, step: 5, major: 50, unit: 'グラム', direct: { min: 1, step: 1 } },
   grind: { min: 0, max: 500, step: 1, major: 10, unit: 'クリック', direct: null },
   waterTemp: { min: 1, max: 100, step: 1, major: 10, unit: '度', direct: null },
-  duration: { min: 0, max: 5999, step: 1, major: 10, unit: null, direct: null },
-  pourTime: { min: 0, max: 5995, step: POUR_STEP_SEC, major: 30, unit: null, direct: null },
+  duration: time,
+  pourTime: time,
   pourWater: { min: 1, max: 1000, step: 1, major: 10, unit: 'グラム', direct: null },
 };
 
@@ -33,6 +36,11 @@ const POUR_LENGTH_SEC = 30;
 export function pourEndStart(start: number, nextStart: number | null): number {
   const end = start + POUR_LENGTH_SEC;
   return nextStart === null ? end : Math.max(start, Math.min(end, nextStart));
+}
+
+/** 末尾に足す投目。注ぎ始めは、前の投目 last の注ぎ終わり（未記録なら、その始まりの値）。注ぎ終わりと累計湯量は、計っていないので未記録。 */
+export function addedPour(last: Pour): Pour {
+  return { start: last.end ?? pourEndStart(last.start, null), end: null, water: null };
 }
 
 /** 途中の投目の累計湯量を計算で決めるときの刻み（g）。 */
