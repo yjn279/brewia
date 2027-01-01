@@ -78,11 +78,11 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
   return (
     <Sheet open={open} onClose={close} onClosed={showList}>
       <SheetPages next={editing && (
-        <PresetForm form={form} others={presets.filter(({ id }) => id !== editing.id)} busy={busy} onSave={(input) => save(editing, input)} onDelete={() => remove(editing)}
+        <PresetForm form={form} others={presets.filter(({ id }) => id !== editing.id)} busy={busy} onSave={(input) => save(editing, input)}
           header={
             <Header title="プリセット" backLabel="プリセットの一覧に戻る" busy={busy} onBack={() => leave(showList)}>
               <IconButton icon="share" label={`${editing.name}を共有`} busy={busy} onPress={share} />
-              <IconButton icon="close" label="閉じる" busy={busy} onPress={close} />
+              <IconButton icon="delete" label="このプリセットを削除" busy={busy} onPress={() => remove(editing)} />
             </Header>
           } />
       )}>

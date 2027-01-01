@@ -71,7 +71,6 @@ final class BrewiaUITests: AppTestCase {
     /// 開いている豆を選ぶ面で、鉛筆から豆を消し、一覧に戻って、その豆がなくなるのを待つ。
     func deleteBean(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         editBean(name, file: file, line: line)
-        reveal(button("この豆を削除"))
         tap("この豆を削除", file: file, line: line)
         tap("削除する", file: file, line: line)
         waitUntil("面の中の一覧に戻り、「\(name)」が消える", file: file, line: line) { button("豆を追加").isHittable && !button("\(name)を編集").exists }
@@ -573,8 +572,9 @@ final class BrewiaUITests: AppTestCase {
 
     /// 豆の写真から焙煎度を見積もり、袋の写真から欄が埋まる。自分で書いた内容は残る。
     func testPhoto() throws {
-        try launch(Sample.empty)
+        try launch(Sample.empty, tips: true)
         openNewBean()
+        shot("photo-tip")
         type("行きつけの店", into: "ロースター")
         closeKeyboard(besides: "ロースター")
         readPhoto(2002)
@@ -683,7 +683,6 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         tap(button("プリセット"))
         tap("アイスを編集")
-        reveal(button("このプリセットを削除"))
         tap("このプリセットを削除")
         tap("削除する")
         settled(button("開始"))
@@ -718,6 +717,7 @@ final class BrewiaUITests: AppTestCase {
         // 共有の画面の外を押すと閉じる。
         tap(x: app.frame.midX, y: app.frame.height * 0.1)
         waitUntil("共有の画面が閉じる") { !sheet.exists }
+        tap("プリセットの一覧に戻る")
         tap("閉じる")
         settled(button("開始"))
 
@@ -804,6 +804,11 @@ final class BrewiaUITests: AppTestCase {
         dragBall(from: "どちらもちょうどいい", to: "酸味", seconds: 0.4)
         waitForTip("savePreset")
         shot("tips-taste")
+        // 豆が 1 つもなければ登録の面だけが出て、吹き出しは写真のボタンを指す。
+        tap("使った豆")
+        settled(field("名前"))
+        shot("bean-only")
+        tap("閉じる")
         app.terminate()
         app.launch()
         settled(button("開始"))
