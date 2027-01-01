@@ -169,7 +169,7 @@ function Confirmation({ state }: { state: FinishedState }) {
     <View style={{ flexGrow: 1, gap: space.gap }}>
       {/* 数字の面は置かれた場所の余りへ伸びるので、伸びない枠に置き、決まった高さにする。 */}
       <View>
-        <NumberCell kind="duration" variant="total" label="総抽出時間" value={brew.durationSec} start={dialStarts.duration}
+        <NumberCell kind="duration" variant="total" label="総抽出時間" name="総抽出時間" value={brew.durationSec} start={dialStarts.duration}
           onChange={tasting ? (value) => tasting.setNumber('durationSec', value) : undefined} disabled={disabled || loadFailed} />
       </View>
       {loadFailed ? <Blank message="タイマーを読み込めませんでした。" /> : (
