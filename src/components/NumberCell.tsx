@@ -36,6 +36,8 @@ type NumberCellProps = {
   variant?: 'figure' | 'number' | 'total';
   // muted はまだ注いでいない投目の予定の数字で、控えめな色にする。
   muted?: boolean;
+  // commitOnClose は、直接打つ数字を、打つたびではなくキーボードを閉じたときに値へ入れる。
+  commitOnClose?: boolean;
   // delta は、面の右上に出す提案の動き。
   delta?: Delta;
 };
@@ -57,9 +59,10 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
-// 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。キーボードを閉じると、選んだ状態のダイヤルに戻る。
+// 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに範囲の中の数字だけを値にする。
+// キーボードを閉じると、選んだ状態のダイヤルに戻る。
 export function NumberCell({
-  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, delta,
+  kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, commitOnClose = false, delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
@@ -86,6 +89,11 @@ export function NumberCell({
     };
   }, [active, reportFocus, dial, id]);
 
+  // 打った数字 next を値にする。null は範囲の外や数字でない入力。
+  const commit = (next: number | null) => {
+    if (next !== null && next !== value) onChange?.(next);
+  };
+
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
@@ -99,6 +107,7 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
+    if (commitOnClose && typed !== null) commit(parseDirect(spec, typed.text));
     setTyped(null);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
@@ -137,13 +146,13 @@ export function NumberCell({
             <TextInput
               autoFocus
               ref={input}
-              placeholder={dialText(spec, typed.from)}
+              placeholder={dialText(spec, commitOnClose ? value : typed.from)}
               placeholderTextColor={theme.colors[mutedTone]}
               value={typed.text}
-              onChangeText={(input) => {
-                const text = sanitizeDirect(spec, input);
+              onChangeText={(raw) => {
+                const text = sanitizeDirect(spec, raw);
                 setTyped({ text, from: typed.from });
-                onChange(parseDirect(spec, text) ?? typed.from);
+                if (!commitOnClose) commit(parseDirect(spec, text) ?? typed.from);
               }}
               onBlur={finishTyping}
               inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}

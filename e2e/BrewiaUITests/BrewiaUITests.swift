@@ -1524,7 +1524,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯量")), "200 グラム")
     }
 
-    /// 湯量を打っている途中（キーボードを出したまま）に戻ると、破棄の確認が出て書きかけが残り、しおりを押すと登録の面に打った数字が出る。
+    /// 湯量を打っている途中（キーボードを出したまま）に戻ると、範囲の中の数字なら破棄の確認が出て書きかけが残り、範囲の外なら元の値のままで確認は出ない。しおりを押すと登録の面に打った数字が出る。
     func testNumberWhileTyping() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
@@ -1535,6 +1535,13 @@ final class BrewiaUITests: AppTestCase {
             waitUntil("「湯量」の入力欄に替わる", file: file, line: line) { field("湯量").exists }
             for character in text { field("湯量").typeText(String(character)) }
         }
+        // いったん範囲の中の数字を打ってから消し、空にする。
+        startTyping("5")
+        field("湯量").typeText(XCUIKeyboardKey.delete.rawValue)
+        tap("戻る")
+        settled(button("記録を追加"))
+        XCTAssertFalse(element("変更を破棄しますか？").exists, "空の入力は元の値のままで、確認は出ない")
+        openRecord("イルガチェフェ")
         startTyping("192")
         tap("戻る")
         settled(element("変更を破棄しますか？"))

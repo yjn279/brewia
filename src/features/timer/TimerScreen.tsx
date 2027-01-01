@@ -78,7 +78,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready, gear)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
-          disabled={tasting !== null && (tasting.busy || busy)} />
+          disabled={tasting !== null && (tasting.busy || busy)} commitOnClose={ready !== null} />
       </Fragment>
     </View>
   );
@@ -226,7 +226,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
         <View style={{ flex: 1 }}><Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" /></View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
-            {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={() => { Keyboard.dismiss(); apply(); }} />}
+            {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
           </GlassFade>
         )}
       </View>
