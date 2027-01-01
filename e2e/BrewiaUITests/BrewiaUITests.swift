@@ -77,6 +77,14 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("面の中の一覧に戻り、「\(name)」が消える", file: file, line: line) { button("豆を追加").isHittable && !button("\(name)を編集").exists }
     }
 
+    /// キーボードの上の「完了」。文字の欄では、キーボードの確定のキーも「完了」なので、キーボードの外のものを選ぶ。
+    func doneAboveKeyboard(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", "完了"))
+        func found() -> XCUIElement? { named.allElementsBoundByIndex.first { $0.frame.maxY <= app.keyboards.firstMatch.frame.minY } }
+        waitUntil("キーボードの上に「完了」が出る", file: file, line: line) { found() != nil }
+        return found()!
+    }
+
     /// いちばん手前の面にあるボタン。後ろの面にも同じ名前のボタンがあるとき、押せる方を選ぶ。
     func frontButton(_ label: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let named = app.buttons.matching(NSPredicate(format: "label == %@", label))
@@ -292,6 +300,9 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         // 計った時間は毎回違うので、未計測に戻し、始まりの値（3:00）から動かす。
         clear("総抽出時間")
+        XCTAssertTrue(button("総抽出時間").isSelected && dial("総抽出時間").exists, "「消す」のあとも選んだまま")
+        XCTAssertFalse(button("総抽出時間を未計測に戻す").isEnabled, "未入力では「消す」を押せない")
+        shot("number-unset")
         turn("総抽出時間", by: 1)
         turn("1 投目の注ぎ始めの時刻", by: 2)
         // 注ぎ終わりの始まりの値は、注ぎ始めの 30 秒後。
@@ -907,12 +918,16 @@ final class BrewiaUITests: AppTestCase {
     func testNumberInput() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
-        func startTyping(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        func openInput(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
             if !button(label).isSelected { select(label, file: file, line: line) }
             tap(button(label), file: file, line: line)
             waitForKeyboard(true, file: file, line: line)
             waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
-            field(label).typeText(text)
+        }
+        /// 入っている数字を消してから打つ。
+        func startTyping(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+            openInput(label, file: file, line: line)
+            field(label).typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(field(label)).count) + text)
         }
         func typeNumber(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
             startTyping(label, text, file: file, line: line)
@@ -924,6 +939,28 @@ final class BrewiaUITests: AppTestCase {
         typeNumber("豆量", "150")
         XCTAssertEqual(value(button("豆量")), "12.3 グラム", "範囲の外の値は確定しない")
         shot("number-typed")
+
+        // 打ち直しは、いまの数字が入り、末尾から 1 字ずつ直せる。「完了」はキーボードの上にある。
+        openInput("豆量")
+        XCTAssertEqual(value(field("豆量")), "12.3")
+        settled(doneAboveKeyboard())
+        field("豆量").typeText(XCUIKeyboardKey.delete.rawValue + "4")
+        XCTAssertEqual(value(field("豆量")), "12.4")
+        shot("number-retype")
+        field("豆量").typeText(XCUIKeyboardKey.delete.rawValue + "3")
+        tap(doneAboveKeyboard())
+        waitForKeyboard(false)
+        waitUntil("「完了」で入力が終わる") { !dial("豆量").exists && !button("豆量").isSelected }
+        // 打たずに閉じると変わらず、全部消して閉じると未入力。
+        func closeUntouchedThenEmpty(_ shown: String, file: StaticString = #filePath, line: UInt = #line) {
+            openInput("湯量", file: file, line: line)
+            closeKeyboard(besides: "湯量", file: file, line: line)
+            waitUntil("打たずに閉じると変わらない", file: file, line: line) { value(button("湯量")) == "\(shown) グラム" }
+            typeNumber("湯量", "", file: file, line: line)
+            XCTAssertEqual(value(button("湯量")), "未設定", file: file, line: line)
+            typeNumber("湯量", shown, file: file, line: line)
+        }
+        closeUntouchedThenEmpty("192")
         tap("確定")
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
@@ -943,6 +980,10 @@ final class BrewiaUITests: AppTestCase {
         openTimer()
         typeNumber("湯量", "200")
         XCTAssertEqual(value(button("湯量")), "200 グラム", "閉じると値になる")
+        closeUntouchedThenEmpty("200")
+        openInput("湯量")
+        shot("number-timer")
+        closeKeyboard(besides: "湯量")
         turn("湯量", by: 1)
         XCTAssertEqual(value(button("湯量")), "205 グラム", "湯量は 5 g ごとに動く")
         let frame = settled(dial("湯量"))
@@ -1023,6 +1064,13 @@ final class BrewiaUITests: AppTestCase {
         openMyPage()
         openPerson("はるか")
         shot("person")
+        // 下の帯のない画面でも、打っている間は、キーボードの上に「完了」が出る。
+        tap(field("名前"))
+        waitForKeyboard(true)
+        settled(doneAboveKeyboard())
+        shot("person-typing")
+        tap(doneAboveKeyboard())
+        waitForKeyboard(false)
         rename(to: "遥")
         settled(button("遥を削除"))
         tap("戻る")
