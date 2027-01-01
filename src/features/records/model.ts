@@ -13,7 +13,7 @@ import { isWaiting, liveInvites } from './invite';
 // spoken は一覧の行の読み上げ。「日時。豆の名前。ロースター。生産国。豆 x g、湯 y g、m:ss。味わい」で、豆なしは「豆なし」、総抽出時間を計っていなければ「未計測」。
 export type RecordEntry = { brew: Brew; bean: Bean | null; date: string; time: string; spokenDate: string; summary: string; taste: string; spoken: string };
 
-// 記録の画面の「追加」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
+// 記録の一覧の「＋」で足す抽出。開始時刻は押した時刻、総抽出時間は計っていない（null）、投目なし。豆と条件はタイマーと同じ初期値。
 export function laterBrew(beans: readonly Bean[], brews: readonly Brew[], presets: readonly Preset[], startedAt: number): NewBrew {
   const beanId = defaultBeanId(beans, brews);
   return { ...defaultConditions(brews, beanId, selectedPreset(presets)), beanId, startedAt, durationSec: null, pours: [], notes: '' };

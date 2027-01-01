@@ -32,10 +32,10 @@ export function useListFilter<Item, Filter extends object>({ items, none, keep, 
   };
 }
 
-// 一覧の画面の下の帯。「追加」のボタン（add）と、絞り込みのボタンを並べる。一覧が空なら、「追加」だけを全幅で出す。
+// 一覧の画面の下の帯。右端に絞り込みのボタンを置き、「追加」のボタン（add）があれば、その左の残りの幅に並べる。一覧が空なら、絞り込みのボタンは出さない。
 // そのすぐ上に、絞り込みの欄（children。null なら閉じる）と、ボタンを指す吹き出しを開き、ボタンの位置は変えない。addTip は「追加」を指す吹き出し。
-export function ListFooter({ count, open, onToggle, add, addTip, children }: {
-  count: number; open: boolean; onToggle: () => void; add: ReactNode; addTip: TipId | null; children: ReactNode;
+export function ListFooter({ count, open, onToggle, add, addTip = null, children }: {
+  count: number; open: boolean; onToggle: () => void; add?: ReactNode; addTip?: TipId | null; children: ReactNode;
 }) {
   const { size, space } = useTheme();
   const { width } = useWindowDimensions();
@@ -52,8 +52,8 @@ export function ListFooter({ count, open, onToggle, add, addTip, children }: {
       </Fold>
       <Tip id={addTip} points="down" at={filterable ? { left: (width - 2 * space.edge - space.gap - size.button) / 2 } : undefined} />
       <Tip id={count >= MANY ? 'filter' : null} points="down" at={{ right: size.button / 2 }} />
-      <View style={{ flexDirection: 'row', gap: space.gap }}>
-        <View style={{ flex: 1 }}>{add}</View>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.gap }}>
+        {add !== undefined && <View style={{ flex: 1 }}>{add}</View>}
         {filterable && (
           <Button label="絞り込み" icon={open ? 'close' : 'filter'} iconOnly tone="surface" accessibilityValue={open ? '開いています' : '閉じています'} onPress={onToggle} style={{ width: size.button }} />
         )}

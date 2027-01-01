@@ -11,7 +11,7 @@ import { parseRecordId, recordEntry, type RecordEntry } from '@/features/records
 
 type LoadState = { status: 'loading' | 'missing' | 'error' } | { status: 'ready'; entry: RecordEntry; beans: Bean[]; brews: Brew[]; people: Person[] };
 
-// 記録の画面。一覧の「追加」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す（招待を渡した相手がいれば残す）。読み込みの途中や、読み込めなかった画面から戻っても同じ。
+// 記録の画面。一覧の「＋」で足したばかりの記録（added）は、「確定」を押さずに戻ると消す（招待を渡した相手がいれば残す）。読み込みの途中や、読み込めなかった画面から戻っても同じ。
 export default function RecordScreen() {
   const { id } = useLocalSearchParams<{ id: string | string[] }>();
   const navigation = useNavigation();
