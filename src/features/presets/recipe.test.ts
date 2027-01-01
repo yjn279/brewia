@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { dialSpecs, type DialKind } from '@/logic/dial';
 import { pourIssue } from '@/logic/pours';
+import { themes } from '@/theme/tokens';
 import { cleanName, LIMITS, nameKey, readRecipe, writeRecipe, type Recipe } from '../../../site/r/recipe';
 
 const recipe: Recipe = { name: 'いつもの', beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: 92.5, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: null }] };
@@ -144,6 +147,105 @@ describe('リンクの中身を作る', () => {
       { pours: [{ start: 0, end: NaN, water: null }] }, { pours: [{ start: 10, end: 5, water: null }] },
     ]) {
       expect(writeRecipe({ ...recipe, ...changes })).toBeNull();
+    }
+  });
+});
+
+describe('公開ページ /r/', () => {
+  const file = (name: string) => readFileSync(join(__dirname, '../../../site', name), 'utf8');
+  const html = file('r/index.html');
+  const css = file('r/recipe.css');
+
+  type Fake = { tag: string; textContent?: string; href?: string; children: Fake[]; append: (...nodes: (Fake | string)[]) => void; replaceChildren: (...nodes: Fake[]) => void };
+  const fake = (tag: string): Fake => {
+    const node: Fake = {
+      tag,
+      children: [],
+      append: (...nodes) => node.children.push(...nodes.map((child) => (typeof child === 'string' ? { ...fake('#text'), textContent: child } : child))),
+      replaceChildren: (...nodes) => { node.children = nodes; },
+    };
+    return node;
+  };
+  const all = (node: Fake): Fake[] => [node, ...node.children.flatMap(all)];
+  // document などの代わりを置いて、page.js を読み込む。
+  const open = (code: string) => {
+    const main = fake('main');
+    const location = { hash: `#${code}` };
+    let changed = () => {};
+    Object.assign(globalThis, {
+      location,
+      document: { createElement: fake, querySelector: () => main },
+      addEventListener: (type: string, listener: () => void) => { if (type === 'hashchange') changed = listener; },
+    });
+    jest.isolateModules(() => { jest.requireActual('../../../site/r/page'); });
+    return {
+      texts: () => all(main).flatMap((node) => node.textContent ?? []),
+      links: () => all(main).filter((node) => node.tag === 'a' || node.tag === 'button').map((node) => node.href),
+      move: (next: string) => { location.hash = `#${next}`; changed(); },
+    };
+  };
+  const guide = '開かないときは、この iPhone に Brewia が入っていないか、版が古いかです。Brewia は App Store での公開を準備しています。';
+  const tail = ['Brewia で開く', guide, 'サポート', 'プライバシーポリシー'];
+  const hrefs = (code: string) => [`brewia://recipe#${code}`, '../', '../privacy/'];
+
+  it('読める中身は、名前、条件、投目の表、アプリで開くリンク、案内を出す', () => {
+    const code = writeRecipe(recipe)!;
+    const page = open(code);
+    expect(page.texts()).toEqual([
+      '共有されたレシピ', 'いつもの', '豆量', '15 g', '湯量', '250 g', '挽き目', '18 クリック', '湯温', '92.5 ℃', '挽き目の数字は、ミルによって粗さが違います。',
+      '投目', '注ぎ始め', '注ぎ終わり', '累計湯量', '1', '0:00', '0:15', '60 g', '2', '0:45', '-', '-', ...tail,
+    ]);
+    expect(page.links()).toEqual(hrefs(code));
+  });
+  it('決めていない条件と、投目がないときの表は出さない', () => {
+    const bean = open(writeRecipe({ ...recipe, waterWeight: null, grind: null, waterTemp: null, pours: [] })!);
+    expect(bean.texts()).toEqual(['共有されたレシピ', 'いつもの', '豆量', '15 g', ...tail]);
+    const pours = open(writeRecipe({ ...recipe, beanWeight: null, waterWeight: null, grind: null, waterTemp: null, pours: [{ start: 600, end: null, water: null }] })!);
+    expect(pours.texts()).toEqual(['共有されたレシピ', 'いつもの', '投目', '注ぎ始め', '注ぎ終わり', '累計湯量', '1', '10:00', '-', '-', ...tail]);
+  });
+  it('開けない中身と新しい版は、文 1 つだけでリンクを出さず、「#」のあとが変わると中身を替える', () => {
+    const page = open('');
+    expect(page.texts()).toEqual(['このレシピは開けません。']);
+    expect(page.links()).toEqual([]);
+    const code = writeRecipe(recipe)!;
+    page.move(code);
+    expect(page.links()).toEqual(hrefs(code));
+    page.move(encode('{"v":2}'));
+    expect(page.texts()).toEqual(['アプリを更新すると開けます。']);
+    expect(page.links()).toEqual([]);
+  });
+  it('受け取った文字を HTML として解釈せず、通信も、保存も、別の場所への移動もしない', () => {
+    for (const script of [file('r/page.js'), file('r/recipe.js')]) {
+      expect(script).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|setHTML|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\b|new Function|\bimport\(/);
+      expect(script).not.toMatch(/\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|new Image|\.src\b/);
+      expect(script).not.toMatch(/localStorage|sessionStorage|indexedDB|cookie/);
+      expect(script).not.toMatch(/location\.(assign|replace|reload|href)|location\s*=|\bopen\(|\.click\(|\.submit\(/);
+    }
+  });
+  it('ページは同じ場所の 2 つだけを読み、HTML に中身、style、on... の属性を置かない', () => {
+    expect(html.match(/<(link|script|img|iframe|style)\b[^>]*>/g)).toEqual(['<link rel="stylesheet" href="recipe.css">', '<script type="module" src="page.js">']);
+    expect(html).not.toMatch(/\son[a-z]+=|\sstyle=|javascript:/i);
+    expect(html).toContain('<main></main>');
+    expect(css).not.toMatch(/@import|url\(/i);
+  });
+  it('/r/ の応答に付けるヘッダー', () => {
+    expect(file('_headers')).toBe([
+      '/r/*',
+      "  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      '  Referrer-Policy: no-referrer',
+      '  X-Content-Type-Options: nosniff',
+      '  X-Robots-Tag: noindex',
+      '',
+    ].join('\n'));
+  });
+  it('明暗の色が、アプリの色と一致する', () => {
+    const names = { bg: 'background', text: 'text', muted: 'textMuted', fill: 'surface', primary: 'primary', 'on-primary': 'onPrimary' } as const;
+    const blocks = { light: /^:root\{color-scheme:light dark;([^}]+)\}$/m, dark: /^@media\(prefers-color-scheme:dark\)\{:root\{([^}]+)\}\}$/m };
+    for (const scheme of ['light', 'dark'] as const) {
+      const { colors } = themes[scheme];
+      const actual = Object.fromEntries([...css.match(blocks[scheme])![1].matchAll(/--([a-z-]+):(#[0-9A-F]{6})/g)].map(([, name, color]) => [name, color]));
+      expect(actual).toEqual(Object.fromEntries(Object.entries(names).map(([name, key]) => [name, colors[key]])));
+      expect(html).toContain(`<meta name="theme-color" content="${colors.background}" media="(prefers-color-scheme: ${scheme})">`);
     }
   });
 });
