@@ -192,9 +192,11 @@ describe('説明ページの計算', () => {
       if (previous && latest.r.t > previous.r.t && latest.e.some((rating) => rating.some((v) => v > 0))) overheated++;
       const preset = next() < 0.2;
       const brews = history.map(({ r, e }, i) => brewOf(i, { ...conditionsOf(r), pours: poursOf(r) }, e));
-      const expected = MODEL.next(history, latest.r, preset).r;
+      // プリセットの出発点は、前回と違う湯温にする。
+      const base = preset ? { ...latest.r, t: pick([84, 96]) } : latest.r;
+      const expected = MODEL.next(history, base, preset).r;
       // プリセットを選んでいる間の注ぎ方は予定が決めるので、条件だけを比べる。
-      const { pours, ...conditions } = suggested(brews, preset ? presetOf(latest.r) : null);
+      const { pours, ...conditions } = suggested(brews, preset ? presetOf(base) : null, preset ? conditionsOf(base) : undefined);
       expect(conditions).toEqual(conditionsOf(expected));
       if (!preset) expect(pours).toEqual(poursOf(expected));
     }

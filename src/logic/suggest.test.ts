@@ -315,6 +315,13 @@ describe('湯温の上限', () => {
     // 2 人の真ん中は酸っぱい側でも、1 人が濃いと評価していれば上げない。
     expect(textOf([t(-1, -1), t(1, 0)])).not.toMatch('湯温');
   });
+
+  it('出発点の湯温が未入力で、前回が 85 ℃ で苦ければ、手元で下げる文にして、未入力のまま残す', () => {
+    const origin = { ...fiveCups, waterTemp: null };
+    expect(suggestNext([brew(1, t(0, 1), { waterTemp: 85 })], 1, { waterWeight: 300, pours: fivePours }, ALL_GEAR, origin)).toEqual({
+      basis: '前回は苦かった', conditions: origin, move: { field: 'waterTemp', delta: -5 }, text: '湯温を 5 ℃ 下げてください',
+    });
+  });
 });
 
 describe('注ぎ方の変更', () => {
