@@ -27,13 +27,13 @@ export const spokenWeights = ({ beanWeight, waterWeight }: Pick<BrewConditions, 
 // pending は反映できる変更で、反映したあとの値 to を持つ。manual は条件に入らず手元で合わせる変更で、変える量 change を持つ。
 export type Delta = { from: number | null } & ({ look: 'pending'; to: number } | { look: 'manual'; change: number });
 
-// 数字の後ろに出す差。「+2」「−10」。未入力の欄では、反映できる変更は反映したあとの値をそのまま出し、手元で合わせる変更は量に単位を添える。
+// 数字の後ろに出す差。「+2」「−10」。未入力の欄では数字の代わりに出すので単位を添え、反映できる変更は反映したあとの値にする（「17 クリック」）。
 export function deltaText(delta: Delta, unit: string): string {
-  if (delta.look === 'pending' && delta.from === null) return String(delta.to);
+  if (delta.look === 'pending' && delta.from === null) return `${delta.to} ${unit}`;
   const change = delta.look === 'pending' ? delta.to - delta.from! : delta.change;
   // 小数どうしの引き算の端数を落とす。
   const text = `${change < 0 ? '−' : '+'}${Math.round(Math.abs(change) * 100) / 100}`;
-  return delta.look === 'manual' && delta.from === null ? `${text} ${unit}` : text;
+  return delta.from === null ? `${text} ${unit}` : text;
 }
 
 // 動きの読み上げ。「17 クリック に下げる」「17 クリック にする」「1 クリック 減らす」。

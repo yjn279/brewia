@@ -19,7 +19,7 @@ it.each<[boolean, boolean, Partial<Record<'grind' | 'waterTemp', number>>, strin
 it.each<[Delta, string, string, string]>([
   [{ look: 'pending', from: 19, to: 17 }, 'クリック', '−2', '17 クリック に下げる'],
   [{ look: 'pending', from: 92.2, to: 92.5 }, '℃', '+0.3', '92.5 ℃ に上げる'],
-  [{ look: 'pending', from: null, to: 17 }, 'クリック', '17', '17 クリック にする'],
+  [{ look: 'pending', from: null, to: 17 }, 'クリック', '17 クリック', '17 クリック にする'],
   [{ look: 'manual', from: null, change: -2 }, 'クリック', '−2 クリック', '2 クリック 減らす'],
   [{ look: 'manual', from: 20, change: 1 }, 'クリック', '+1', '1 クリック 増やす'],
 ])('提案の差と読み上げ: %j', (delta, unit, text, spoken) => {

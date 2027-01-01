@@ -232,12 +232,13 @@ const shared = {
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「落ち切り」の幅、side は「提案を使う」と「消す」の幅、dot は投目の印の丸の直径、dotCurrent はいまの投の丸の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
+  // tapSlop は、用意の円で、押した所から離した所までがこれを超えたら押したことにしない長さ。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, side: 144, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
-    roastSwatch: 14, roastSwatchLarge: 24,
+    roastSwatch: 14, roastSwatchLarge: 24, tapSlop: 10,
   },
   borderWidth: { regular: 1 },
   // appleButtonFill は、標準の Apple のボタンが、枠の高さのうち面を描く割合。残りは、上下に同じだけ空く。割合は大きいボタンほど小さい（0.94〜0.955）ので、文字が標準でも最大でも、見える面と Google のボタンの高さの差が 0.5pt に収まる値にする。

@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
-import { Keyboard, Pressable, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useIsFocused, type Href } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
@@ -7,7 +7,7 @@ import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
 import { GlassFade } from '@/components/Glass';
-import { useScreenEndInput } from '@/components/Screen';
+import { useScreenPressGuard } from '@/components/Screen';
 import { FrontContext } from '@/components/Sheet';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
@@ -16,7 +16,6 @@ import { previousTaste, selectedPreset } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
 import { nextPourStep } from '@/logic/pours';
 import { pastTaste } from '@/logic/suggest';
-import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 import { Amount } from './Amount';
 import { Clock } from './Clock';
@@ -28,6 +27,7 @@ import { PourButton } from './PourButton';
 import { PourDots } from './PourDots';
 import { pourCount, pourDots, timerRing } from './progress';
 import { Ring } from './Ring';
+import { StartCircle } from './StartCircle';
 import { useTimerParts } from './TimerLayout';
 
 const overlaidTop = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
@@ -79,7 +79,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
 // 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量と残り時間の面を出し、ほかは薄れて入れ替わる。
 // 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
 // 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
-// 用意の円は、押すと「開始」と同じく計り始める。入力中は、入力を終わらせるだけにする。横に引いた指は横のスワイプになり、押したことにならない。
+// 用意の円は、押すと「開始」と同じく計り始める。入力中は入力を終わらせるだけにし、終わった直後は何もしない。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
 function Measure({ state, footerTip, bottom, tip }: {
   state: Exclude<TimerState, FinishedState>; footerTip: number; bottom: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null>;
@@ -88,7 +88,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { timer: { busy, start, loadFailed }, flight: { flying } } = useTimerParts();
-  const endInput = useScreenEndInput();
+  const guard = useScreenPressGuard();
   const [cardsArea, cards] = useHeight();
   const [belowArea, below] = useHeight();
   const ready = state.status === 'ready' && !loadFailed ? state : null;
@@ -117,11 +117,9 @@ function Measure({ state, footerTip, bottom, tip }: {
         {running && plan
           ? <LiveRing diameter={layout.diameter} pours={running.session.pours} plan={plan} startedAt={running.session.startedAt} endedAt={running.endedAt}>{clock}</LiveRing>
           : (
-            <Pressable accessible={ready !== null} accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={`経過時間 ${formatClock(0)}`}
-              accessibilityHint="開始。計測を始め、1 投目の注ぎ始めを記録します" accessibilityState={{ busy }}
-              disabled={!ready || busy} onPress={endInput ?? start} style={({ pressed }) => ({ opacity: pressed ? theme.opacity.pressed : theme.opacity.resting })}>
+            <StartCircle diameter={layout.diameter} disabled={!ready} busy={busy} onPress={guard ?? start}>
               <Ring diameter={layout.diameter}>{clock}</Ring>
-            </Pressable>
+            </StartCircle>
           )}
       </View>
       <View style={{ flexGrow: 1, minHeight: theme.space.md }} />

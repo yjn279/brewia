@@ -17,7 +17,7 @@ type NumberCellProps = {
   // name は数字の上に出す名前、unit は数字の右に小さく出す単位。
   name?: string;
   unit?: string;
-  // 未入力は null で、「-」と出す。start は、未入力の数字のダイヤルが目盛りを置く始まりの値。
+  // 未入力は null で、「-」と出す（提案の差があれば、「-」を出さずに差だけを出す）。start は、未入力の数字のダイヤルが目盛りを置く始まりの値。
   value: number | null;
   start: number;
   // onChange がなければ読むだけの数字になり、面が消える。数字の位置は変わらない。disabled は、保存中などに面を残したまま押せなくする。
@@ -168,7 +168,8 @@ export function NumberCell({
             </View>
           ) : (
             <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total} style={suggested && { flexShrink: 0 }}>
-              {value === null ? '-' : dialText(spec, value)}
+              {/* 提案があるときの未入力は、幅のない文字で行の高さだけを保つ。 */}
+              {value === null ? (suggested ? '\u200B' : '-') : dialText(spec, value)}
             </AppText>
           )}
           {/* 差と並べて入りきらないときは、単位だけを縮める。 */}
@@ -176,7 +177,7 @@ export function NumberCell({
             <AppText variant="field" tone={mutedTone} numberOfLines={1} adjustsFontSizeToFit={suggested} style={{ flexShrink: suggested ? 1 : 0 }}>{unit}</AppText>
           )}
           {suggested && (
-            <Fade appears>
+            <Fade appears style={value === null && { marginLeft: -theme.space.xs }}>
               <AppText variant="overline" tone={deltaTone} numberOfLines={1} maxScale={theme.maxFontScale.figure}>{deltaText(delta, unit ?? '')}</AppText>
             </Fade>
           )}

@@ -601,7 +601,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 提案とプリセット
 
-    /// 前回の味わいから次の一杯を提案し、反映できる。注ぎ方の提案を反映すると、予定に沿って淹れられる。
+    /// 前回の味わいから次の一杯を提案し、その提案を使える。注ぎ方の提案を使うと、予定に沿って淹れられる。
     func testSuggestion() throws {
         try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")
         settled(button("提案を使う"))
@@ -879,10 +879,10 @@ final class BrewiaUITests: AppTestCase {
         // 円は押すと始まるが、数字を選んでいる間は閉じるだけで、横に引いた指では始まらずにマイページか記録が開く。
         let circle = button("経過時間 0:00")
         select("湯量")
-        tap(circle)
+        circle.doubleTap()
         waitUntil("円を押すとダイヤルが閉じる") { !button("完了").exists }
         Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertTrue(button("開始").exists && circle.exists, "選んでいる間に円を押しても、始まらない")
+        XCTAssertTrue(button("開始").exists && circle.exists, "選んでいる間に円を続けて押しても、始まらない")
         swipeBack(from: circle)
         settled(field("自分の名前"))
         swipeBack(from: element("道具"))
@@ -1014,9 +1014,9 @@ final class BrewiaUITests: AppTestCase {
         closeUntouchedThenEmpty("200")
         openInput("湯量")
         shot("number-timer")
-        tap(button("経過時間 0:00"))
+        button("経過時間 0:00").doubleTap()
         waitForKeyboard(false)
-        waitUntil("打っている間に円を押すと、入力が終わるだけ") { !dial("湯量").exists && button("開始").exists && button("経過時間 0:00").exists }
+        waitUntil("打っている間に円を続けて押しても、入力が終わるだけ") { !dial("湯量").exists && button("開始").exists && button("経過時間 0:00").exists }
         turn("湯量", by: 1)
         XCTAssertEqual(value(button("湯量")), "205 グラム", "湯量は 5 g ごとに動く")
         let frame = settled(dial("湯量"))

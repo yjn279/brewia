@@ -8,7 +8,7 @@ export const cardsHeight = (rows: 1 | 2 = 2, listed = false) => size.chooserRow 
 /**
  * 円より下の場所。cards は使う豆の行と条件の面の実際の高さ、below はその下の吹き出しと文の高さ、footerTip は下の帯の吹き出しの高さ。
  * slot は面を置く高さ、extra は timerLayout に渡す高さ。
- * 計測中は目安の累計湯量の面の高さだけを取る。下の帯の吹き出しは、2 段なら面の上の空きに収まるので、円を動かさない。
+ * 計測中は累計湯量と残り時間の面の高さだけを取る。下の帯の吹き出しは、2 段なら面の上の空きに収まるので、円を動かさない。
  * 1 段では空きが狭いので、収まらない分を extra に入れる。
  */
 export function timerSpace({ running, rows, listed, cards, below, footerTip }: { running: boolean; rows: 1 | 2; listed: boolean; cards: number; below: number; footerTip: number }) {
