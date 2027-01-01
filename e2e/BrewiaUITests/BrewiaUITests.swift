@@ -743,7 +743,7 @@ final class BrewiaUITests: AppTestCase {
         try Sample.install(Sample.empty, tips: false, gear: false)
         openRecipe(recipeCode(["name": "はじめの一杯"]))
         settled(button("はじめる"))
-        for name in ["ミル", "温度計か、温度を決められるケトル"] {
+        for name in ["ミル", "温度計"] {
             tap(app.switches[name])
             waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
         }
@@ -827,7 +827,7 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         swipeBack(from: element("使う豆"))
         settled(field("自分の名前"))
-        swipeBack(from: element("道具"))
+        swipeBack(from: element("利用するツール"))
         settled(button("開始"))
         swipeBack(from: element("使う豆"), length: -160)
         settled(button("記録を追加"))
@@ -1057,14 +1057,14 @@ final class BrewiaUITests: AppTestCase {
             waitUntil("欄が\(labels.joined(separator: "、"))", line: line) { conditionLabels.filter { button($0).exists } == labels }
         }
         toggle("ミル", to: false)
-        toggle("温度計か、温度を決められるケトル", to: false)
+        toggle("温度計", to: false)
         assertFields(["豆量", "湯量"])
         app.terminate()
         app.launch()
         settled(button("開始"))
         assertFields(["豆量", "湯量"])
         toggle("ミル", to: true)
-        toggle("温度計か、温度を決められるケトル", to: true)
+        toggle("温度計", to: true)
         assertFields(conditionLabels)
 
         openMyPage()

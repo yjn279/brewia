@@ -6,7 +6,7 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
-  // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
+  // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、味わいの傾向の、選んだことのないます。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
   // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
@@ -20,7 +20,7 @@ const lightColors = {
   selectedMuted: '#DCC9BB',
   accent: '#5A341D',
   onAccent: '#FFFFFF',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、これまでの味わいの、いちばんうすいます。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、味わいの傾向の、いちばんうすいます。
   accentSurface: '#F2E6DA',
   accentFaint: '#D3B9A4',
   disabledSurface: '#EEE7DF',
@@ -212,7 +212,7 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの大きさ（pt）。tile はますの一辺、gap はますの間、radius はますの角丸。mark は一覧の小さな印の、ますの間と角丸。
+  // 味わいの傾向の大きさ（pt）。tile はますの一辺、gap はますの間、radius はますの角丸。mark は一覧の小さな印の、ますの間と角丸。
   tasteHistory: { tile: 72, gap: 4, radius: 4, mark: { gap: 2, radius: 2 } },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },

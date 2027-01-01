@@ -26,12 +26,12 @@ function Tiles({ counts, side, gap, radius }: { counts: readonly TasteCount[]; s
   );
 }
 
-// これまでの味わい。ますの外側に、軸の言葉を置く。読むだけで、全体を 1 つの要素として読み上げる。
+// 味わいの傾向。ますの外側に、軸の言葉を置く。読むだけで、全体を 1 つの要素として読み上げる。
 export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
   const { space, tasteHistory: { tile, gap, radius }, tasteMap } = useTheme();
   const word = (text: string) => <AppText variant="overline" tone="textMuted" maxScale={tasteMap.word.scale} style={{ flexShrink: 0 }}>{text}</AppText>;
   return (
-    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}
+    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="味わいの傾向" accessibilityValue={{ text: describeHistory(counts) }}
       style={{ alignItems: 'center', gap: space.xs }}>
       {word('濃い')}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -44,7 +44,7 @@ export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
   );
 }
 
-// 一覧に添える、これまでの味わいの小さな印。同じますを縮めたもの。読み上げは置かれた場所の値が担う。
+// 一覧に添える、味わいの傾向の小さな印。同じますを縮めたもの。読み上げは置かれた場所の値が担う。
 export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) {
   const { tasteHistory: { mark }, tasteMark: { side } } = useTheme();
   return <View accessibilityElementsHidden><Tiles counts={counts} side={side} {...mark} /></View>;

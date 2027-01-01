@@ -304,7 +304,7 @@ describe('人', () => {
     expect(await names()).toEqual(['', 'A', 'B', 'C']);
   });
 
-  it('これまでの味わいを、味わいごとの回数で返す', async () => {
+  it('味わいの傾向を、味わいごとの回数で返す', async () => {
     const friend = await repo.createPerson('ゆい');
     for (const [strength, bias] of [[1, -1], [0, 0], [1, -1]]) {
       const brew = await repo.createBrew(brewOf(null, 1));

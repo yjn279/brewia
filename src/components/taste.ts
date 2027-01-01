@@ -88,17 +88,17 @@ export function describeTaste(value: TasteValue | null): string {
   return words.length === 0 ? 'どちらもちょうどいい' : words.join('、');
 }
 
-// これまでの味わいの、選んだことのあるますの濃さの段の数。
+// 味わいの傾向の、選んだことのあるますの濃さの段の数。
 export const HISTORY_LEVELS = 4;
 
-// これまでの味わいのますの濃さの段。選んだことがなければ 0。ほかは、いちばん多い回数との比が 1/3 未満なら 1、2/3 未満なら 2、それより多ければ 3 で、いちばん多いますだけが 4。
+// 味わいの傾向のますの濃さの段。選んだことがなければ 0。ほかは、いちばん多い回数との比が 1/3 未満なら 1、2/3 未満なら 2、それより多ければ 3 で、いちばん多いますだけが 4。
 export function historyLevel(counts: readonly TasteCount[], taste: TasteValue): number {
   const count = counts.find((item) => sameTaste(item.taste, taste))?.count ?? 0;
   if (count === 0) return 0;
   return 1 + Math.floor(((HISTORY_LEVELS - 1) * count) / Math.max(...counts.map((item) => item.count)));
 }
 
-// これまでの味わいの読み上げ。「濃い、酸味が 5 回、どちらもちょうどいいが 3 回」のように、多い順に並べる。
+// 味わいの傾向の読み上げ。「濃い、酸味が 5 回、どちらもちょうどいいが 3 回」のように、多い順に並べる。
 export function describeHistory(counts: readonly TasteCount[]): string {
   if (counts.length === 0) return describeTaste(null);
   return [...counts].sort((first, second) => second.count - first.count).map(({ taste, count }) => `${describeTaste(taste)}が ${count} 回`).join('、');

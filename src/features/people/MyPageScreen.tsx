@@ -20,7 +20,7 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// マイページ。自分、道具、アカウント、ゲスト、サポート、このアプリについてを、見出しで分けた一覧にする。
+// マイページ。自分、利用するツール、ゲスト、アカウント、サポート、このアプリについてを、見出しで分けた一覧にする。
 export default function MyPageScreen() {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
@@ -48,7 +48,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
   const theme = useTheme();
   const guests = people.filter(({ id }) => id !== SELF_ID);
   const gear = useGear();
-  const changeGear = (next: Gear) => { saveGear(next).catch((cause: unknown) => failed('道具を保存できませんでした', 'もう一度切り替えてください。', cause)); };
+  const changeGear = (next: Gear) => { saveGear(next).catch((cause: unknown) => failed('ツールを保存できませんでした', 'もう一度切り替えてください。', cause)); };
   // 吹き出しをもう一度すべて出し、タイマーへ戻る。味わいを書いている途中なら、抽出の確定へ移る。
   const showTips = () => {
     resetTips();
@@ -63,8 +63,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
           <PersonTastes counts={personOf(people, SELF_ID).counts} />
         </View>
       </Section>
-      <Section title="道具"><GearSwitches gear={gear} onChange={changeGear} /></Section>
-      <Section title="アカウント"><AccountPart /></Section>
+      <Section title="利用するツール"><GearSwitches gear={gear} onChange={changeGear} /></Section>
       {guests.length > 0 && (
         <Section title="ゲスト">
           <CellGroup>
@@ -75,6 +74,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
           </CellGroup>
         </Section>
       )}
+      <Section title="アカウント"><AccountPart /></Section>
       <Section title="サポート">
         <CellGroup>
           <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />

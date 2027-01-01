@@ -4,7 +4,7 @@ import { SwitchRow } from './SwitchRow';
 
 const rows: readonly { tool: keyof Gear; name: string; hint: string }[] = [
   { tool: 'grinder', name: 'ミル', hint: 'なければ、お店で「ペーパードリップ用に」と頼むと、挽いてもらえます。' },
-  { tool: 'thermometer', name: '温度計か、温度を決められるケトル', hint: 'なければ、沸騰してから 1 分ほど待って注ぎます。' },
+  { tool: 'thermometer', name: '温度計', hint: 'なければ、沸騰してから 1 分ほど待って注ぎます。' },
 ];
 
 // 持っている道具の 2 つの行。切り替えで答える。

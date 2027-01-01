@@ -61,7 +61,7 @@ function lightness(hex: string): number {
   return 116 * (ratio > (6 / 29) ** 3 ? Math.cbrt(ratio) : ratio / (3 * (6 / 29) ** 2) + 4 / 29) - 16;
 }
 
-it.each([['light', -1], ['dark', 1]] as const)('%s の表示で、これまでの味わいの隣り合う段の明るさが、同じ向きに 9 以上離れている', (scheme, direction) => {
+it.each([['light', -1], ['dark', 1]] as const)('%s の表示で、味わいの傾向の隣り合う段の明るさが、同じ向きに 9 以上離れている', (scheme, direction) => {
   const { surfacePressed, accentFaint, accent } = themes[scheme].colors;
   const levels = [surfacePressed, ...Array.from({ length: HISTORY_LEVELS }, (_, index) => mixed(accent, accentFaint, index / (HISTORY_LEVELS - 1)))].map(lightness);
   for (const [index, level] of levels.slice(1).entries()) expect(direction * (level - levels[index])).toBeGreaterThanOrEqual(9);
