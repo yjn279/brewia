@@ -70,15 +70,16 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
     () => { succeeded('保存しました'); showList(); },
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
-  // いま欄にある内容（書きかけを含む）を、レシピのリンクで送る。sharing は「共有」を押してから共有の画面が閉じるまでで、その間にもう一度押しても開かない。
-  // 打っている途中の数字を確定してから sharing を立てるので、リンクは確定した値が入った描画のあとに作る。
+  // いま欄にある内容（書きかけを含む）を、レシピのリンクで送る。打っている途中の数字を確定してから sharing を立て、確定した値が入った描画のあとにリンクを作る。
+  // 共有の画面の結果は、返らないことがあるので待たない。開いているあいだは、画面が下の欄を覆うので「共有」は押せない。
   const [sharing, setSharing] = useState(false);
   const send = useEffectEvent(() => {
     const url = recipeUrl(form.values);
-    const shown = url === null ? Promise.resolve(inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。')) : shareLink(url);
-    void shown.finally(() => setSharing(false));
+    if (url === null) inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。');
+    else void shareLink(url);
+    setSharing(false);
   });
-  useEffect(() => { if (sharing) send(); }, [sharing]);
+  useEffect(() => { if (sharing) requestAnimationFrame(() => send()); }, [sharing]);
   const share = () => {
     commitTypedNumber();
     Keyboard.dismiss();
