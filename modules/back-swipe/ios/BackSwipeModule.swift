@@ -1,16 +1,21 @@
 import ExpoModulesCore
 
-/// 中のどこから始めた右へのスワイプでも戻る面。
+/// 中のどこから始めた横のスワイプでも受け取る面。右へは戻り、左へは先の画面を開く。
 public class BackSwipeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("BackSwipe")
 
     View(BackSwipeView.self) {
       // 画面を指で外せないとき（確認の要る画面、下から出る面の中など）に、戻る操作を呼ぶ。指で外した画面は、React Native Screens が JavaScript に知らせる。
-      Events("onBack")
+      // onLeft は、左へのスワイプで指を離したときに呼ぶ。
+      Events("onBack", "onLeft")
 
       Prop("enabled") { (view: BackSwipeView, enabled: Bool) in
         view.enabled = enabled
+      }
+
+      Prop("left") { (view: BackSwipeView, left: Bool) in
+        view.left = left
       }
     }
   }

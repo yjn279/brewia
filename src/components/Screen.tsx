@@ -20,6 +20,8 @@ type ScreenProps = {
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
   footerIdle?: boolean;
   focus?: ScreenFocus;
+  // entrances は、戻る先のない画面の、右へのスワイプと左へのスワイプで開く操作。数字を選んでいる間は働かない。
+  entrances?: Entrances;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
 };
@@ -27,6 +29,8 @@ type ScreenProps = {
 // 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
 // latest は下端まで見せたいもの（目安の面、吹き出し）で、枠に入らなければ下端が見えるまで送る。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null> };
+
+type Entrances = { right: () => void; left: () => void };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
 type ReportFocus = (focused: boolean, view: HostInstance) => void;
@@ -40,10 +44,11 @@ export function useScreenFocus() {
   return report;
 }
 
-// modules/back-swipe の、中のどこから始めた右へのスワイプでも戻る面。積み重ねた画面は指に付けて外し、そうでなければ onBack を呼ぶ。
-const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; onBack?: () => void }>('BackSwipe');
+// modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、left は左向きを働かせる。
+// 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
+const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; left?: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
 
-// 中で始めた指では、右へのスワイプで戻らない View。押した指が横へずれても、押したことが消えない。
+// 中で始めた指では、横のスワイプが働かない View。押した指が横へずれても、押したことが消えない。
 export function NoSwipeBack(props: ViewProps) {
   return <BackSwipe {...props} enabled={false} />;
 }
@@ -60,7 +65,7 @@ export function useSwipeBack(back: Back) {
   useLayoutEffect(() => () => setBack(null), [setBack]);
 }
 
-type FrameProps = Pick<ScreenProps, 'children' | 'header'> & Pick<ViewProps, 'onTouchEnd'>;
+type FrameProps = Pick<ScreenProps, 'children' | 'header' | 'entrances'> & Pick<ViewProps, 'onTouchEnd'>;
 
 // 上端の地。本文が後ろを通っても、端末の時刻と、上端の行の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm で消す。
 // lead は行の上に足した余白で、安全な範囲と同じく透かさない。
@@ -80,10 +85,10 @@ function TopGround({ lead }: { lead: number }) {
   );
 }
 
-// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。
+// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。山形がなく entrances があれば、右と左のスワイプでその操作をする。
 // 下の安全な範囲は、本文がそこまで続くように空けず、本文の終わりで空ける。
 // 下から出る面には上の安全な範囲がないので、上端の行の上の余白を、左右の端と同じ幅にする。
-export function Frame({ children, header, onTouchEnd }: FrameProps) {
+export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   const theme = useTheme();
   const lead = useContext(SheetDepthContext) > 0 ? theme.space.edge - theme.space.headerTop : theme.space.none;
   const back = useRef<Back>(null);
@@ -91,7 +96,8 @@ export function Frame({ children, header, onTouchEnd }: FrameProps) {
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
   return (
     <BackContext value={setBack}>
-      <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
+      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances !== undefined} left={entrances !== undefined}
+        onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
           <View style={{ zIndex: 1, paddingTop: lead }}>
             <TopGround lead={lead} />
@@ -140,7 +146,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
-export function Screen({ children, header, footer, footerIdle = false, focus, bodyEnd }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, focus, entrances, bodyEnd }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -249,7 +255,7 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
   return (
     <FocusContext value={reportFocus}>
       <DialContext value={dial}>
-        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} onTouchEnd={release}>
+        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} entrances={selected === null ? entrances : undefined} onTouchEnd={release}>
           <View ref={root} style={{ flex: 1 }}>
             <ScrollView
               ref={scroll}

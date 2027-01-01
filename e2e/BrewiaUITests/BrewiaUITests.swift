@@ -819,6 +819,25 @@ final class BrewiaUITests: AppTestCase {
     /// 右へのスワイプは、記録、面、味わいの画面で「戻る」と同じに働く。丸やダイヤルを引いた指と、投目のボタンの上でずれた指では戻らない。
     func testSwipeBack() throws {
         try launch(Sample.full)
+        swipeBack(from: element("使う豆"))
+        settled(field("自分の名前"))
+        swipeBack(from: element("道具"))
+        settled(button("開始"))
+        swipeBack(from: element("使う豆"), length: -160)
+        settled(button("記録を追加"))
+        swipeBack(from: records.firstMatch)
+        settled(button("開始"))
+        // ダイヤルは指を離すと閉じるので、向きごとに選び直す。押せる行から引くと押したことになるので、円の上を引く。
+        for length: CGFloat in [160, -160] {
+            if !button("湯量").isSelected { select("湯量") }
+            let clock = element(containing: "経過時間").frame
+            let from = CGPoint(x: clock.midX - length / 2, y: clock.midY)
+            drag(from: from, to: CGPoint(x: from.x + length, y: from.y), seconds: 0.4)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
+        }
+        if button("完了").exists { tap("完了") }
+
         openBeans()
         editBean("イルガチェフェ G1")
         type("X", into: "名前")
