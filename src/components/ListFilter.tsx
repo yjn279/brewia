@@ -52,7 +52,7 @@ export function ListFooter({ count, open, onToggle, add, addTip = null, children
       </Fold>
       <Tip id={addTip} points="down" at={filterable ? { left: (width - 2 * space.edge - space.gap - size.button) / 2 } : undefined} />
       <Tip id={count >= MANY ? 'filter' : null} points="down" at={{ right: size.button / 2 }} />
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.gap }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.gap }}>
         {add !== undefined && <View style={{ flex: 1 }}>{add}</View>}
         {filterable && (
           <Button label="絞り込み" icon={open ? 'close' : 'filter'} iconOnly tone="surface" accessibilityValue={open ? '開いています' : '閉じています'} onPress={onToggle} style={{ width: size.button }} />

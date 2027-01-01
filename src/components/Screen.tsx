@@ -18,6 +18,8 @@ type ScreenProps = {
   footer?: ReactNode;
   // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
   footerIdle?: boolean;
+  // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
+  footerThrough?: boolean;
   focus?: ScreenFocus;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
@@ -138,7 +140,7 @@ function useFolds() {
 const MAX_TEXT_HEIGHT = 100_000;
 
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
-// 主ボタンは、どの画面でも、端末の下端から、下の安全な範囲の高さ（space.gap より低ければ space.gap）だけ上に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。ボタンの後ろに地はなく、本文が続いて見える。帯のすき間を押した指は、本文に渡さない。
+// 主ボタンは、どの画面でも、端末の下端から、下の安全な範囲の高さ（space.gap より低ければ space.gap）だけ上に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。ボタンの後ろに地はなく、本文が続いて見える。帯のすき間を押した指は、footerThrough でなければ、本文に渡さない。
 // 中身が枠に収まる本文は、指で引いても動かない。キーボードが出ている間は、引き下げて閉じられるように、収まる本文も引けて跳ね返る。
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
@@ -146,7 +148,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
-export function Screen({ children, header, footer, footerIdle = false, focus, bodyEnd }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, footerThrough = false, focus, bodyEnd }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -251,6 +253,8 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
   useFocusEffect(useCallback(() => () => setSelected(null), []));
   const turning = number !== null && number.id === selected ? number : null;
   const banded = Boolean(footer) && (!footerIdle || turning !== null);
+  // 帯の入れ物が指を受けるか。box-none は、中のボタンだけが受ける。
+  const footerTouches = footerThrough ? 'box-none' : 'auto';
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
   const measured = () => {
     setOverflowing(sizes.current.content > sizes.current.viewport);
@@ -314,10 +318,10 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
               </View>
             )}
             {footer && (
-              <View pointerEvents={banded ? 'auto' : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-                <GlassFade>
+              <View pointerEvents={banded ? footerTouches : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+                <GlassFade through={footerThrough}>
                   {banded && (
-                    <View style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: Math.max(insets.bottom, theme.space.gap) }}>
+                    <View pointerEvents={footerTouches} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: Math.max(insets.bottom, theme.space.gap) }}>
                       {footer}
                     </View>
                   )}
