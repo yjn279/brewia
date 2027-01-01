@@ -348,6 +348,7 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         let finished = Int(value(button("総抽出時間")).filter(\.isNumber))!
         turn("湯温", by: -3)
+        done()
         tap("確定")
         settled(button("抽出に戻る"))
         tap(button("濃い"))
@@ -373,6 +374,7 @@ final class BrewiaUITests: AppTestCase {
 
         finishBrew()
         turn("湯温", by: -3)
+        done()
         tap("確定")
         settled(button("抽出に戻る"))
         app.terminate()
@@ -467,8 +469,10 @@ final class BrewiaUITests: AppTestCase {
         let confirm = button("確定")
         // 1 投目の注ぎ始めを、注ぎ終わり（0:15）より後にする。
         turn("1 投目の注ぎ始めの時刻", by: 4)
+        done()
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
         turn("1 投目の注ぎ終わりの時刻", by: 3)
+        done()
         waitUntil("「確定」を押せる") { confirm.isEnabled }
         for (label, steps) in [("総抽出時間", -1), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
         let expected = ["総抽出時間": "3 分 0 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
@@ -842,7 +846,7 @@ final class BrewiaUITests: AppTestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
         }
-        if button("完了").exists { tap("完了") }
+        if button("完了").exists { done() }
         // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
         for length: CGFloat in [160, -160] {
             let start = settled(button("開始"))
@@ -913,7 +917,7 @@ final class BrewiaUITests: AppTestCase {
         func typeNumber(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
             startTyping(label, text, file: file, line: line)
             closeKeyboard(besides: label, file: file, line: line)
-            waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
+            waitUntil("「\(label)」の入力が終わる", file: file, line: line) { !dial(label).exists && !button(label).isSelected }
         }
         typeNumber("豆量", "12.3")
         typeNumber("湯量", "192")
@@ -947,9 +951,10 @@ final class BrewiaUITests: AppTestCase {
         settled(dial("湯量"))
         XCTAssertGreaterThan(Int(value(button("湯量")).prefix { $0.isNumber }) ?? 0, 205, "左へ払うと増える")
         waitUntil("選んでいる間は「開始」の代わりに「完了」が出る") { button("完了").exists && !button("開始").exists }
-        tap("完了")
+        button("完了").doubleTap()
         waitUntil("ダイヤルが閉じて「開始」に戻る") { !dial("湯量").exists && button("開始").exists && !button("完了").exists }
-        XCTAssertFalse(button("終了して保存").exists, "計測は始まらない")
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertFalse(button("終了して保存").exists, "「完了」を続けて押しても、計測は始まらない")
     }
 
     // MARK: 人と招待

@@ -212,12 +212,18 @@ class AppTestCase: XCTestCase {
         for _ in 0..<abs(steps) { tap(x: steps < 0 ? frame.minX + 26 : frame.maxX - 26, y: frame.midY) }
     }
 
-    /// 数字を選び、右端の「消す」で未入力に戻す。ダイヤルは閉じる。
+    /// 数字を選び（選んでいればそのまま）、下の帯の「消す」で未入力に戻す。ダイヤルは出したままにする。
     func clear(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         if !button(label).isSelected { select(label, file: file, line: line) }
-        let clear = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label)を")).firstMatch
-        tap(clear, file: file, line: line)
-        waitUntil("「\(label)」のダイヤルが閉じる", file: file, line: line) { !clear.exists && !dial(label).exists }
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(label)を")).firstMatch, file: file, line: line)
+        waitUntil("「\(label)」が未入力になる", file: file, line: line) { ["未設定", "未計測"].contains(value(button(label))) }
+    }
+
+    /// 下の帯の「完了」で入力を終え、元の帯が押しを受けるまで待つ。
+    func done(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("完了"), file: file, line: line)
+        waitUntil("下の帯が元に戻る", file: file, line: line) { !button("完了").exists }
+        Thread.sleep(forTimeInterval: 0.4)
     }
 
     /// 画面の画像を <名前>.png に残す。

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, TextInput, View, type HostInstance, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { InputIssue } from '@/domain/types';
 import { useTheme } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, FieldName, FROM_PHOTO } from './Cell';
-import { useScreenFocus } from './Screen';
+import { useScreenDial, useScreenFocus } from './Screen';
 
 // 打てる文字数の上限。サーバーは、1 件の記録を 64 KB までしか受け取らない。
 const MAX_LENGTH = 200;
@@ -38,9 +38,10 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   const reportFocus = useScreenFocus();
+  const dial = useScreenDial();
   const input = useRef<TextInputInstance>(null);
   // 入力中であることを Screen に伝える。入力中のまま欄が消えると onBlur は届かないので、後始末で入力の終わりを伝える。
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = revealRange?.current ?? input.current;
     if (!focused || !view) return;
     reportFocus(true, view);
@@ -55,7 +56,8 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   // 右の余白。右端にボタンがあれば、その分を空ける。
   const right = action ? theme.size.touch + theme.space.xs : theme.space.face;
   return (
-    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} style={{ flexGrow: 1 }}>
+    // 数字を選んだまま欄を押したときは、入力が始まってから数字の選択を外す。指を離した時点で外すと、下の帯が一瞬元に戻る。
+    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} onTouchEnd={dial.keep} style={{ flexGrow: 1 }}>
       <CellSurface />
       <TextInput
         {...props}
@@ -74,7 +76,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
         maxFontSizeMultiplier={theme.maxFontScale[variant]}
         selectionColor={theme.colors.text}
         keyboardAppearance={theme.scheme}
-        onFocus={(event) => { setFocused(true); if (!memo) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
+        onFocus={(event) => { setFocused(true); dial.close(); if (!memo) input.current?.setSelection(value.length, value.length); onFocus?.(event); }}
         onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         style={{
           flexGrow: 1, minHeight: theme.size.field,
