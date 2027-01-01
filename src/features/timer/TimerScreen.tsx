@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
 import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, type Href } from 'expo-router';
+import { router, useIsFocused, type Href } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
@@ -204,7 +204,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
 // 用意は「開始」と、その右に「反映」。数字を選んでいる間は、「開始」の場所に、選択を外す「完了」を出す。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
 // 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
-// 注いでいる手元はぶれるので、計測中のボタンの上で始めた指では戻らない。
+// 用意と計測中のボタンの上で始めた指は、横のスワイプにしない。押した指が横へずれても、淹れ始めと注ぎの記録の押しが消えない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
@@ -215,7 +215,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   if (state.status === 'ready') {
     const { selected } = dial;
     return (
-      <View style={{ flexDirection: 'row', gap: theme.space.gap }}>
+      <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.gap }}>
         <View style={{ flex: 1 }}>
           {/* 別のボタンに替える。同じボタンの中身を替えると、「完了」に触れた指が「開始」を押すことがある。 */}
           {selected !== null
@@ -227,7 +227,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
             {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
           </GlassFade>
         )}
-      </View>
+      </NoSwipeBack>
     );
   }
   if (state.status === 'finished') {
@@ -249,7 +249,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
-// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
+// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
@@ -271,6 +271,10 @@ export default function TimerScreen() {
     Keyboard.dismiss();
     router.navigate(screen);
   };
+  const openMyPage = () => open('/my-page');
+  const openRecords = () => open('/records');
+  // 開いた画面の下に回ったら外し、続けて引いても 2 枚開かないようにする。
+  const focused = useIsFocused();
   // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆の行の吹き出しか、吹き出しがなければ上端）、計測中は目安の面の下端まで、抽出の確定では上端。
   const bottom = useRef<HostInstance>(null);
   const tip = useRef<HostInstance>(null);
@@ -285,11 +289,11 @@ export default function TimerScreen() {
   // 抽出の確定に重ねて薄れて消えるときも、用意と計測中の本文の高さを保つ。
   const { body } = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: 0 });
   return (
-    <Screen focus={focus} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
+    <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
       header={<View>
         <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
-          leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={() => open('/my-page')} />}>
-          <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={() => open('/records')} />}</GlassFade>
+          leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>
+          <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
         </Header>
         <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
           <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>

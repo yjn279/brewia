@@ -8,6 +8,7 @@ import { Stand } from './Cell';
 import { Dial } from './Dial';
 import { FoldContext } from './Fade';
 import { GlassContext, GlassFade, useClear } from './Glass';
+import { SheetDepthContext } from './Sheet';
 import { Tip } from './Tip';
 import { finishTip } from './tips';
 
@@ -21,6 +22,8 @@ type ScreenProps = {
   // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
   footerThrough?: boolean;
   focus?: ScreenFocus;
+  // entrances は、戻る先のない画面の、右へのスワイプと左へのスワイプで開く操作。数字を選んでいる間は働かない。
+  entrances?: Entrances;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
 };
@@ -28,6 +31,8 @@ type ScreenProps = {
 // 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
 // latest は下端まで見せたいもの（目安の面、吹き出し）で、枠に入らなければ下端が見えるまで送る。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null> };
+
+type Entrances = { right: () => void; left: () => void };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
 type ReportFocus = (focused: boolean, view: HostInstance) => void;
@@ -50,12 +55,13 @@ export function useScreenReveal() {
   return reveal;
 }
 
-// modules/back-swipe の、中のどこから始めた右へのスワイプでも戻る面。積み重ねた画面は指に付けて外し、そうでなければ onBack を呼ぶ。
-const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; onBack?: () => void }>('BackSwipe');
+// modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
+// 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
+const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
 
-// 中で始めた指では、右へのスワイプで戻らない View。押した指が横へずれても、押したことが消えない。
+// 中で始めた指では、横のスワイプが働かない View。押した指が横へずれても、押したことが消えない。
 export function NoSwipeBack(props: ViewProps) {
-  return <BackSwipe {...props} enabled={false} />;
+  return <BackSwipe {...props} enabled={false} forward={false} />;
 }
 
 type Back = (() => void) | null;
@@ -70,17 +76,18 @@ export function useSwipeBack(back: Back) {
   useLayoutEffect(() => () => setBack(null), [setBack]);
 }
 
-type FrameProps = Pick<ScreenProps, 'children' | 'header'> & Pick<ViewProps, 'onTouchEnd'>;
+type FrameProps = Pick<ScreenProps, 'children' | 'header' | 'entrances'> & Pick<ViewProps, 'onTouchEnd'>;
 
 // 上端の地。本文が後ろを通っても、端末の時刻と、上端の行の見出しが読めるように、画面の背景色を重ねる。上の安全な範囲は透かさず、行はうすく透かし、その下の space.sm で消す。
-// 本文に触れないように、安全な範囲では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
-function TopGround() {
+// lead は行の上に足した余白で、安全な範囲と同じく透かさない。
+// 本文に触れないように、安全な範囲と lead では指を受け取る。行の範囲の指は、Frame の header の面が受け取る。
+function TopGround({ lead }: { lead: number }) {
   const { colors, opacity, size, space } = useTheme();
   const { top } = useSafeAreaInsets();
   const clear = useClear();
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top: -top, left: 0, right: 0 }}>
-      <View style={{ height: top, backgroundColor: colors.background }} />
+      <View style={{ height: top + lead, backgroundColor: colors.background }} />
       <View pointerEvents="none" style={{ opacity: clear ? opacity.header : opacity.resting }}>
         <View style={{ height: space.headerTop + size.touch, backgroundColor: colors.background }} />
         <View style={{ height: space.sm, experimental_backgroundImage: `linear-gradient(to bottom, ${colors.background}, ${colors.background}00)` }} />
@@ -89,19 +96,22 @@ function TopGround() {
   );
 }
 
-// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。
+// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。山形がなく entrances があれば、右と左のスワイプでその操作をする。
 // 下の安全な範囲は、本文がそこまで続くように空けず、本文の終わりで空ける。
-export function Frame({ children, header, onTouchEnd }: FrameProps) {
+// 下から出る面には上の安全な範囲がないので、上端の行の上の余白を、左右の端と同じ幅にする。
+export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   const theme = useTheme();
+  const lead = useContext(SheetDepthContext) > 0 ? theme.space.edge - theme.space.headerTop : theme.space.none;
   const back = useRef<Back>(null);
   const [swipes, setSwipes] = useState(false);
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
   return (
     <BackContext value={setBack}>
-      <BackSwipe style={{ flex: 1 }} enabled={swipes} onBack={() => back.current?.()}>
+      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances !== undefined} forward={entrances !== undefined}
+        onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
-          <View style={{ zIndex: 1 }}>
-            <TopGround />
+          <View style={{ zIndex: 1, paddingTop: lead }}>
+            <TopGround lead={lead} />
             {header}
           </View>
           {children}
@@ -148,7 +158,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
-export function Screen({ children, header, footer, footerIdle = false, footerThrough = false, focus, bodyEnd }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, footerThrough = false, focus, entrances, bodyEnd }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -264,7 +274,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   return (
     <FocusContext value={reportFocus}>
       <DialContext value={dial}>
-        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} onTouchEnd={release}>
+        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} entrances={selected === null ? entrances : undefined} onTouchEnd={release}>
           <View ref={root} style={{ flex: 1 }}>
             <ScrollView
               ref={scroll}

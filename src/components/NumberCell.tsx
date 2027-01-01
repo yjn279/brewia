@@ -138,9 +138,9 @@ export function NumberCell({
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
-        // 上下の余白は、描いた文字が行の高さの合計を端数だけ超えても、面が minHeight のままになる幅。
+        // 上下の余白は、描いた文字が行の高さの合計を端数だけ超えても、面が minHeight のままになる幅。条件の数字は塗りの内側への幅と同じにして、大きな文字で中身が伸びても塗りに収める。
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: total ? theme.space.none : theme.space.xs,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: total ? theme.space.none : inTable ? theme.space.xs : theme.space.inset,
           alignItems: total ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
           paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
@@ -185,7 +185,7 @@ export function NumberCell({
         </View>
       </SurfacePressable>
       {/* 提案は、数字の上の名前の行に置く。 */}
-      <Fade style={{ position: 'absolute', top: theme.space.xs, right: theme.space.face }}>
+      <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.face }}>
         {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
       </Fade>
       {clearable && (

@@ -84,7 +84,7 @@ final class BrewiaUITests: AppTestCase {
         return named.allElementsBoundByIndex.first { $0.isHittable }!
     }
 
-    /// 要素の高さで、画面の左から 4 割の所から右へ、seconds 秒で length だけ引く。
+    /// 要素の高さで、画面の左から 4 割の所から、seconds 秒で length だけ右へ引く（負なら左へ）。
     func swipeBack(from element: XCUIElement, length: CGFloat = 160, seconds: Double = 0.4) {
         reveal(element)
         let from = CGPoint(x: app.frame.width * 0.4, y: settled(element).midY)
@@ -729,6 +729,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         XCTAssertEqual(["プリセット", "湯量", "豆量"].map { value(button($0)) }, ["はじめの一杯", "160 グラム", "10 グラム"])
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "持っていない道具の欄はない")
+        shot("ready-one-row")
         app.terminate()
         app.launch()
         settled(button("開始"))
@@ -736,6 +737,7 @@ final class BrewiaUITests: AppTestCase {
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
         XCTAssertEqual(value(element("目安の累計湯量")), "30 グラム")
+        shot("running-one-row")
 
         app.terminate()
         try Sample.install(Sample.empty, tips: false, gear: false)
@@ -820,8 +822,36 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 右へのスワイプは、記録、面、味わいの画面で「戻る」と同じに働く。丸やダイヤルを引いた指と、投目のボタンの上でずれた指では戻らない。
+    /// 用意の画面では、右でマイページ、左で記録が開く。「開始」の上から引いても開かない。
     func testSwipeBack() throws {
         try launch(Sample.full)
+        swipeBack(from: element("使う豆"))
+        settled(field("自分の名前"))
+        swipeBack(from: element("道具"))
+        settled(button("開始"))
+        swipeBack(from: element("使う豆"), length: -160)
+        settled(button("記録を追加"))
+        swipeBack(from: records.firstMatch)
+        settled(button("開始"))
+        // ダイヤルは指を離すと閉じるので、向きごとに選び直す。押せる行から引くと押したことになるので、円の上を引く。
+        for length: CGFloat in [160, -160] {
+            if !button("湯量").isSelected { select("湯量") }
+            let clock = element(containing: "経過時間").frame
+            let from = CGPoint(x: clock.midX - length / 2, y: clock.midY)
+            drag(from: from, to: CGPoint(x: from.x + length, y: from.y), seconds: 0.4)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
+        }
+        if button("完了").exists { tap("完了") }
+        // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
+        for length: CGFloat in [160, -160] {
+            let start = settled(button("開始"))
+            let from = CGPoint(x: start.midX - length / 2, y: start.midY)
+            drag(from: from, to: CGPoint(x: from.x + length, y: from.y - 120), seconds: 0.4)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(button("開始").isHittable && !field("自分の名前").exists && !button("記録を追加").exists, "「開始」の上から引いても、開かず、始まらない")
+        }
+
         openBeans()
         editBean("イルガチェフェ G1")
         type("X", into: "名前")
