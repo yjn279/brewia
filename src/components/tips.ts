@@ -5,7 +5,7 @@ import TipStorage from 'expo-sqlite/kv-store';
 // 下から出る面が開いている間は、その面より後ろの吹き出しは当てはまらないことにする。
 const TIPS = [
   'photo', 'invite', 'addBean',
-  'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'record', 'addRecord', 'filter',
+  'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'savePreset', 'people', 'bean', 'preset', 'record', 'addRecord', 'filter',
 ] as const;
 export type TipId = (typeof TIPS)[number];
 

@@ -21,11 +21,16 @@ export type ReadyState = TimerData & {
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
-// bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
-export type FinishedState = Pick<TimerData, 'beans' | 'brews'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
+// bean は brew の豆で、beans と brews は豆を選び直すための一覧。presets はプリセットの登録で名前の重なりを調べる一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = TimerData & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
+
+// 抽出を保存して終了した状態。data は保存したあとに読んだもの、bean と session は「終了」を押す直前の計測のもの。
+export function finishedTimer({ beans, brews, presets, people }: TimerSnapshot, bean: Bean | null, brew: Brew, session: TimerSession): FinishedState {
+  return { status: 'finished', beans, brews, presets, people, bean, brew, session };
+}
 
 // 番号の豆。豆なし（null）は null、一覧になければ undefined。
 export function findBean(beans: Bean[], id: number | null): Bean | null | undefined {
@@ -85,7 +90,7 @@ export function prepareTimer(data: TimerData, bean: Bean | null, previous?: Read
   return { ...ready, applied, suggestedPours: keepPlan ? same.suggestedPours : undefined };
 }
 
-// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。抽出の確定では一覧だけを替え、選んだ豆は下書きが持つ。
+// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。終了したあとは一覧だけを替え、選んだ豆は下書きが持つ。
 export function chooseBean(state: TimerState, bean: Bean | null, beans: Bean[]): TimerState {
   if (state.status === 'finished') return { ...state, beans };
   return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer({ ...state, beans }, bean);
@@ -123,7 +128,7 @@ export function abandonedTimer(data: TimerData, { bean, session }: RunningState)
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
-  const { beans, brews, people, session } = snapshot;
+  const { beans, brews, presets, people, session } = snapshot;
   if (session) {
     const bean = findBean(beans, session.beanId);
     if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
@@ -136,7 +141,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, beans, brews, bean, brew: saved, people };
+      return { ...previous, beans, brews, presets, bean, brew: saved, people };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。
@@ -196,7 +201,7 @@ export function applySuggestion(state: ReadyState, gear: Gear): ReadyState {
 export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
 
 // いまの状態に当てはまる吹き出し。どれを先に出すかは、吹き出しの優先の順で決まる。
-// 用意では、反映できる提案があればその反映、なければ数字を決めること。開始は、いつも当てはまる。豆とプリセットは、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
+// 用意では、反映できる提案があればその反映、なければ数字を決めること。開始は、いつも当てはまる。豆とプリセットは、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定と、プリセットを選ばずに始めた一杯なら味わいの画面のプリセットの登録。
 export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
   if (state.status === 'ready') {
     const tips: TipId[] = [timerSuggestion(state, gear)?.applicable ? 'apply' : 'number', 'start'];
@@ -205,7 +210,7 @@ export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
     if (state.presets.length > 0 && !selectedPreset(state.presets)) tips.push('preset');
     return tips;
   }
-  if (state.status === 'finished') return ['review'];
+  if (state.status === 'finished') return state.session.preset ? ['review'] : ['review', 'savePreset'];
   if (state.status !== 'running' || state.endedAt !== null) return [];
   const tip = pourTip(state.session.pours);
   return tip === 'pourStart' ? [tip, 'finish'] : [tip];

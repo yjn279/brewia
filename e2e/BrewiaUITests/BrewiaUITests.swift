@@ -974,6 +974,52 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("登録した豆が選ばれる") { button("開始").isHittable && value(element("使う豆")) == "最初の豆" }
     }
 
+    /// 豆を指定せずに淹れた一杯は、味わいのいちばん上で使った豆を聞く。豆が 1 つもなければ登録の欄が直に開き、あれば一覧が開いて、選ばなくても確定できる。豆を指定した一杯では聞かない。
+    func testUsedBean() throws {
+        try launch(Sample.empty)
+        func brewToTaste() {
+            tap("開始")
+            finishBrew()
+            tap("確定")
+            settled(button("抽出に戻る"))
+        }
+        brewToTaste()
+        XCTAssertEqual(value(element("使った豆")), "なし")
+        assertShown([element("使った豆"), button("濃い、酸味"), button("薄い、苦味")], above: button("確定"))
+        tap("使った豆")
+        settled(field("名前"))
+        XCTAssertFalse(button("豆の一覧に戻る").exists, "戻る一覧がない")
+        type("最初の豆", into: "名前")
+        tap("閉じる")
+        tap("続ける")
+        tap(frontButton("確定"))
+        waitUntil("登録した豆が欄に出る") { button("抽出に戻る").isHittable && value(element("使った豆")) == "最初の豆" }
+        tap("確定")
+        settled(button("開始"))
+        XCTAssertEqual(value(element("使う豆")), "最初の豆")
+        openRecords()
+        waitUntil("登録した豆の記録になる") { records.count == 1 && records.firstMatch.label.contains("最初の豆") }
+
+        openBeans()
+        tap(button("なし"))
+        settled(button("開始"))
+        brewToTaste()
+        tap("使った豆")
+        settled(button("豆を追加"))
+        tap("閉じる")
+        tap(button("濃い"))
+        tap("確定")
+        settled(button("開始"))
+        openRecords()
+        waitUntil("選ばずに確定した記録は豆なし") { records.count == 2 && records.firstMatch.label.contains("豆なし") }
+
+        openBeans()
+        tap(element(containing: "最初の豆"))
+        settled(button("開始"))
+        brewToTaste()
+        XCTAssertFalse(element("使った豆").exists, "豆を指定した一杯では聞かない")
+    }
+
     // MARK: 写真からの読み取り
 
     /// 写真の中から、label の条件に合う写真を選んで読み取る。
@@ -2754,6 +2800,36 @@ final class BrewiaUITests: AppTestCase {
         }
     }
 
+    /// 味わいの上端のしおりから、この淹れ方をプリセットに登録できる。抽出の確定へ戻って開き直すと名前に番号が付き、次の用意のプリセットの面に並ぶ。
+    func testSavePresetFromTaste() throws {
+        try launch(Sample.empty, tips: true)
+        tap("開始")
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("どちらもちょうどいい"))
+        waitForTip("savePreset")
+        assertPoints("savePreset", at: button("プリセットに登録"))
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "プリセット")
+        tap(frontButton("確定"))
+        settled(button("プリセットに登録"))
+        tap("抽出に戻る")
+        settled(button("総抽出時間"))
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(field("名前")), "プリセット 2")
+        tap("閉じる")
+        tap("確定")
+        settled(button("開始"))
+        XCTAssertEqual(value(button("プリセット")), "なし", "登録しても選ばない")
+        tap(button("プリセット"))
+        settled(button("プリセットを編集"))
+    }
+
     // MARK: 吹き出し
 
     /// 吹き出しの印と文。
@@ -2851,6 +2927,9 @@ final class BrewiaUITests: AppTestCase {
         // 丸を動かしても、置く場所を押しても、できたことになる。
         dragBall(from: "どちらもちょうどいい", to: "酸味", seconds: 0.4)
         waitUntil("酸味が選ばれている") { selectedTastes == ["酸味"] }
+        waitForTip("savePreset")
+        assertPoints("savePreset", at: button("プリセットに登録"))
+        tap(tip("savePreset"))
         waitForTip("people")
         assertPoints("people", at: button("飲んだ人を追加"))
         Thread.sleep(forTimeInterval: 3)
@@ -3046,14 +3125,14 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         waitForTip("taste")
         tap(button("濃い"))
-        waitForTip("people")
+        waitForTip("savePreset")
         replayTips(byLink: true)
         settled(button("総抽出時間"))
         waitForTip("review")
         tap("確定")
         settled(button("抽出に戻る"))
         XCTAssertEqual(selectedTastes, ["濃い"])
-        waitForTip("people")
+        waitForTip("savePreset")
         tap(button("濃い"))
         waitForTip("taste")
         tap("飲んだ人を追加")
@@ -3459,6 +3538,8 @@ final class BrewiaUITests: AppTestCase {
             capture("taste")
             reveal(button("酸味"))
             tap(button("酸味"))
+            capture("savePreset")
+            tap(tip("savePreset"))
             capture("people")
             tap("飲んだ人を追加")
             capture("invite")
@@ -3478,7 +3559,6 @@ final class BrewiaUITests: AppTestCase {
             openRecords()
             capture("record")
             tap(records.firstMatch)
-            capture("savePreset")
             tap("プリセットに登録")
             tap(button("確定"))
             settled(button("プリセットに登録"))
