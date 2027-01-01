@@ -255,6 +255,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 20), "Google の画面に「許可する」がある", file: file, line: line)
         link.tap()
         waitUntil("ログインの状態になる", file: file, line: line) { value(account) == "Google" }
+        // 同期で届いた味わいとゲストが上に入り、行が画面の下へ出る。
+        reveal(account)
         settled(account, file: file, line: line)
     }
 

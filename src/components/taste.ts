@@ -88,10 +88,10 @@ export function describeTaste(value: TasteValue | null): string {
   return words.length === 0 ? 'どちらもちょうどいい' : words.join('、');
 }
 
-// 味わいの傾向の、選んだことのあるますの濃さの段の数。
+// 味わいの傾向の、選んだことのある丸の濃さの段の数。
 export const HISTORY_LEVELS = 4;
 
-// 味わいの傾向のますの濃さの段。選んだことがなければ 0。ほかは、いちばん多い回数との比が 1/3 未満なら 1、2/3 未満なら 2、それより多ければ 3 で、いちばん多いますだけが 4。
+// 味わいの傾向の丸の濃さの段。選んだことがなければ 0。ほかは、いちばん多い回数との比が 1/3 未満なら 1、2/3 未満なら 2、それより多ければ 3 で、いちばん多い所だけが 4。
 export function historyLevel(counts: readonly TasteCount[], taste: TasteValue): number {
   const count = counts.find((item) => sameTaste(item.taste, taste))?.count ?? 0;
   if (count === 0) return 0;
