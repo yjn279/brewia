@@ -8,6 +8,7 @@ export { CellGroup, CellRow } from './Cell';
 export { NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
 export { PourTable } from './PourTable';
+export { GearSwitches } from './GearSwitches';
 export { TextField } from './TextField';
 export { OptionList, ChooserSide, ChooserMark, SelectField } from './SelectField';
 export { Sheet, SheetPages } from './Sheet';
