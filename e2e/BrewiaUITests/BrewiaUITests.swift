@@ -899,7 +899,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: 人と招待
 
-    /// 招待を取り消せる。作れなければやり直せて、新しい人も招待できる。招待中の人の味わいは代わりに選べる。選んだ味わいと待っている招待は開き直しても残り、リンクを送れる。
+    /// 招待を取り消せる。作れなければやり直せて、新しい人も招待できる。招待中の人の味わいは代わりに選べる。選んだ味わいと待っている招待は開き直しても残る。リンクをコピーすると招待の面が閉じる。
     func testInvite() throws {
         try startServer()
         try launch(Sample.full)
@@ -949,7 +949,12 @@ final class BrewiaUITests: AppTestCase {
         settled(button("リンクを送る"))
         XCTAssertEqual(server.issued, 2, "作るのは、招待のない人の分だけ")
         tap("リンクを送る")
-        waitUntil("共有の画面が出る") { app.otherElements["ActivityListView"].exists }
+        let sheet = app.otherElements["ActivityListView"]
+        waitUntil("共有の画面が出る") { sheet.exists }
+        tap(sheet.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "コピー")).firstMatch)
+        waitUntil("招待の面が閉じる") { !button("リンクを送る").exists }
+        settled(button("みなみ"))
+        XCTAssertEqual(value(button("みなみ")), "未記録、招待中")
     }
 
     /// 名前の変更はすべての記録に及ぶ。人を消すと、その人だけが記録から消える。
