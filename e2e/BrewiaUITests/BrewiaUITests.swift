@@ -824,12 +824,27 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 右へのスワイプは、記録、面、味わいの画面で「戻る」と同じに働く。丸やダイヤルを引いた指と、投目のボタンの上でずれた指では戻らない。
-    /// 用意の画面では、右でマイページ、左で記録が開く。「開始」の上から引いても開かない。
+    /// 用意の画面では、右でマイページの引き出し、左で記録が開く。引き出しは、左へのスワイプと残ったタイマーで閉じる。「開始」の上から引いても開かない。
     func testSwipeBack() throws {
         try launch(Sample.full)
         swipeBack(from: element("使う豆"))
         settled(field("自分の名前"))
+        XCTAssertFalse(button("開始").exists, "開いている間、後ろのタイマーは読み上げない")
+        // 右へのスワイプでは閉じず、左へのスワイプと、残ったタイマーで閉じる。
         swipeBack(from: element("利用するツール"))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(field("自分の名前").isHittable, "右へのスワイプでは閉じない")
+        swipeBack(from: element("利用するツール"), length: -160)
+        settled(button("開始"))
+        XCTAssertFalse(field("自分の名前").exists, "閉じている間、引き出しは読み上げない")
+        tap(button("マイページ"))
+        settled(field("自分の名前"))
+        let edge = drawerEdge!.frame
+        drag(from: CGPoint(x: edge.maxX - 6, y: edge.midY), to: CGPoint(x: edge.maxX - 166, y: edge.midY), seconds: 0.4)
+        settled(button("開始"))
+        tap(button("マイページ"))
+        settled(field("自分の名前"))
+        tap(drawerEdge!)
         settled(button("開始"))
         swipeBack(from: element("使う豆"), length: -160)
         settled(button("記録を追加"))
@@ -1025,7 +1040,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("遥"))
         typeOwnName("けんと")
-        tap("戻る")
+        tap("閉じる")
         settled(button("開始"))
         openRecord("イルガチェフェ")
         XCTAssertEqual(value(button("けんと")), "酸味")
@@ -1084,6 +1099,8 @@ final class BrewiaUITests: AppTestCase {
         settled(element("@babel/runtime"))
         shot("licenses")
         tap("戻る")
+        settled(button("ライセンス"))
+        XCTAssertFalse(button("開始").exists, "戻ると、引き出しは開いたまま")
         reveal(button("使い方"))
         tap("使い方")
         settled(button("開始"))

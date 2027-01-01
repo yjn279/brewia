@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
 import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useIsFocused, type Href } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
+import { router, useIsFocused } from 'expo-router';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
@@ -11,6 +11,7 @@ import { useScreenDial } from '@/components/Screen';
 import { FrontContext } from '@/components/Sheet';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
+import { MyPageScreen } from '@/features/people/MyPageScreen';
 import { PresetChooser } from '@/features/presets/PresetChooser';
 import { previousTaste, selectedPreset } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
@@ -250,6 +251,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 // 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
 // 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
+// マイページは、この画面の上に左から引き出しで重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
@@ -267,12 +269,17 @@ export default function TimerScreen() {
     onBack: () => ask({ title: '計測に戻りますか？', message: '時計は進み続けています。この画面で書いたものは消えます。', action: '計測に戻る', onConfirm: timer.resume }),
   } : {};
   const entrance = ready !== null || (state.status === 'loading' && loadFailed);
-  const open = (screen: Href) => {
+  const [myPage, setMyPage] = useState(false);
+  const showMyPage = (shown: boolean) => {
     Keyboard.dismiss();
-    router.navigate(screen);
+    setMyPage(shown);
   };
-  const openMyPage = () => open('/my-page');
-  const openRecords = () => open('/records');
+  const openMyPage = () => showMyPage(true);
+  const closeMyPage = () => showMyPage(false);
+  const openRecords = () => {
+    Keyboard.dismiss();
+    router.navigate('/records');
+  };
   // 開いた画面の下に回ったら外し、続けて引いても 2 枚開かないようにする。
   const focused = useIsFocused();
   // 本文は、いまの状態で見たいものが見える位置まで送る。用意では吹き出しまで（使う豆の行の吹き出しか、吹き出しがなければ上端）、計測中は目安の面の下端まで、抽出の確定では上端。
@@ -289,23 +296,25 @@ export default function TimerScreen() {
   // 抽出の確定に重ねて薄れて消えるときも、用意と計測中の本文の高さを保つ。
   const { body } = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: 0 });
   return (
-    <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
-      header={<View>
-        <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
-          leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>
-          <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
-        </Header>
-        <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
-          <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>
-        </View>
-      </View>}
-      footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />
-        : state.status !== 'loading' && <><View {...footer}><TimerControlsTips state={state} /></View><TimerControls state={state} /></>}>
-      {running && running.endedAt === null && <KeepAwake />}
-      <Fade key={round} appears={appears} style={{ flexGrow: 1 }}>
-        <Fade style={finished ? [overlaidTop, { height: body }] : { flexGrow: 1 }}>{state.status !== 'finished' && <Measure state={state} footerTip={footerTip} bottom={bottom} tip={tip} />}</Fade>
-        <Fade style={finished ? { flexGrow: 1 } : overlaidTop}>{finished && <Confirmation state={finished} />}</Fade>
-      </Fade>
-    </Screen>
+    <Drawer open={myPage} onClose={closeMyPage} panel={<MyPageScreen open={myPage} onClose={closeMyPage} />}>
+      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
+        header={<View>
+          <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
+            leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>
+            <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
+          </Header>
+          <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
+            <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>
+          </View>
+        </View>}
+        footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />
+          : state.status !== 'loading' && <><View {...footer}><TimerControlsTips state={state} /></View><TimerControls state={state} /></>}>
+        {running && running.endedAt === null && <KeepAwake />}
+        <Fade key={round} appears={appears} style={{ flexGrow: 1 }}>
+          <Fade style={finished ? [overlaidTop, { height: body }] : { flexGrow: 1 }}>{state.status !== 'finished' && <Measure state={state} footerTip={footerTip} bottom={bottom} tip={tip} />}</Fade>
+          <Fade style={finished ? { flexGrow: 1 } : overlaidTop}>{finished && <Confirmation state={finished} />}</Fade>
+        </Fade>
+      </Screen>
+    </Drawer>
   );
 }

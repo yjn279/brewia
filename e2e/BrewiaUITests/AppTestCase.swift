@@ -116,13 +116,23 @@ class AppTestCase: XCTestCase {
         tap(element(label), file: file, line: line)
     }
 
-    /// ほかの画面にいれば、「戻る」がなくなるまで押して、タイマーへ戻る。計測中、抽出の確定、味わいなら、その画面で終える（それぞれの山形は「戻る」ではない）。
+    /// 開いたマイページの右に残る、引き出しを閉じるボタン。下から出る面の「閉じる」とは、高さで見分ける。
+    var drawerEdge: XCUIElement? {
+        app.buttons.matching(NSPredicate(format: "label == %@", "閉じる")).allElementsBoundByIndex.first { $0.frame.height > screen.height / 2 }
+    }
+
+    /// ほかの画面にいれば、「戻る」がなくなるまで押し、マイページが開いていれば閉じて、タイマーへ戻る。計測中、抽出の確定、味わいなら、その画面で終える（それぞれの山形は「戻る」ではない）。
     func openTimer(file: StaticString = #filePath, line: UInt = #line) {
         while true {
             // 画面が出入りする動きの途中では、去る画面の「戻る」も見つかるので、終わるまで待つ。
             Thread.sleep(forTimeInterval: 0.8)
-            guard button("戻る").exists else { return }
-            tap(button("戻る"), file: file, line: line)
+            if button("戻る").exists {
+                tap(button("戻る"), file: file, line: line)
+            } else if let edge = drawerEdge {
+                tap(edge, file: file, line: line)
+            } else {
+                return
+            }
         }
     }
 

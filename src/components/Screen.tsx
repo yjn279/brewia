@@ -22,7 +22,7 @@ type ScreenProps = {
   // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
   footerThrough?: boolean;
   focus?: ScreenFocus;
-  // entrances は、戻る先のない画面の、右へのスワイプと左へのスワイプで開く操作。数字を選んでいる間は働かない。
+  // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。数字を選んでいる間は働かない。
   entrances?: Entrances;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
@@ -32,7 +32,7 @@ type ScreenProps = {
 // latest は下端まで見せたいもの（目安の面、吹き出し）で、枠に入らなければ下端が見えるまで送る。
 type ScreenFocus = { key: string; latest?: RefObject<HostInstance | null> };
 
-type Entrances = { right: () => void; left: () => void };
+type Entrances = { right?: () => void; left: () => void };
 
 // 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
 type ReportFocus = (focused: boolean, view: HostInstance) => void;
@@ -57,7 +57,7 @@ export function useScreenReveal() {
 
 // modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
 // 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
-const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
+export const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
 
 // 中で始めた指では、横のスワイプが働かない View。押した指が横へずれても、押したことが消えない。
 export function NoSwipeBack(props: ViewProps) {
@@ -96,7 +96,7 @@ function TopGround({ lead }: { lead: number }) {
   );
 }
 
-// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。山形がなく entrances があれば、右と左のスワイプでその操作をする。
+// 画面の枠。header を本文（children）の手前に重ねて上に固定し、枠からはみ出した本文は、画面の端まで見せてそこで切る。上端の行に山形があれば、右へのスワイプでも同じ操作をする。山形がなければ、entrances の操作をスワイプで行う。
 // 下の安全な範囲は、本文がそこまで続くように空けず、本文の終わりで空ける。
 // 下から出る面には上の安全な範囲がないので、上端の行の上の余白を、左右の端と同じ幅にする。
 export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
@@ -107,7 +107,7 @@ export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
   return (
     <BackContext value={setBack}>
-      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances !== undefined} forward={entrances !== undefined}
+      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances?.right !== undefined} forward={entrances !== undefined}
         onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
           <View style={{ zIndex: 1, paddingTop: lead }}>
