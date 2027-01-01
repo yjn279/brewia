@@ -48,7 +48,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// マイページを上端まで戻してから、自分の名前を打つ。下まで送ると欄が画面の上の外に出て、reveal では戻れない。
     func typeOwnName(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<3 { scroll(-screen.height * 0.4) }
+        for _ in 0..<10 where !field("自分の名前").exists { scroll(-screen.height * 0.4) }
         type(text, into: "自分の名前", file: file, line: line)
     }
 
@@ -1606,9 +1606,9 @@ final class BrewiaUITests: AppTestCase {
 
         tap(start)
         settled(button("開始"))
-        waitForTip("number")
         XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
+        waitForTip("number")
         app.terminate()
         app.launch()
         settled(button("開始"))
