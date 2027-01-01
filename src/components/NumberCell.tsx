@@ -74,6 +74,8 @@ export function NumberCell({
   const spec = dialSpecs[kind];
   // 打っている文字 text と、打つ前の値 from。
   const [typed, setTyped] = useState<{ text: string; from: number } | null>(null);
+  // 打った最新の文字。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
+  const latest = useRef('');
   const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(returning.current), []);
   const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
@@ -92,6 +94,7 @@ export function NumberCell({
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
+      latest.current = '';
       setTyped({ text: '', from: value });
       return;
     }
@@ -102,7 +105,7 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    const next = commitOnClose && typed !== null ? parseDirect(spec, typed.text) : null;
+    const next = commitOnClose ? parseDirect(spec, latest.current) : null;
     if (next !== null && next !== value) onChange?.(next);
     setTyped(null);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
@@ -147,6 +150,7 @@ export function NumberCell({
               value={typed.text}
               onChangeText={(raw) => {
                 const text = sanitizeDirect(spec, raw);
+                latest.current = text;
                 setTyped({ text, from: typed.from });
                 // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
                 if (!commitOnClose) onChange(parseDirect(spec, text) ?? typed.from);
