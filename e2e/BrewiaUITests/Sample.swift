@@ -156,7 +156,7 @@ enum Sample {
     /// 吹き出しをすべて済んだことにする。
     private static let noTips = """
     INSERT INTO storage VALUES ('doneTips', json_array(
-      'photo', 'invite', 'dial', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
+      'photo', 'invite', 'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'people', 'savePreset', 'bean', 'preset', 'addBean', 'record', 'addRecord', 'filter'));
     """
 
     /// データベースを sql の内容に作り直す。tips は、吹き出しを出すか。gear は、持っている道具の答えで、nil なら書かない。アプリは止めておく。

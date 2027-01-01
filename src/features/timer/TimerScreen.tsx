@@ -22,7 +22,7 @@ import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
 import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
-import { firstCup, plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
+import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
 import { PourDots } from './PourDots';
 import { pourDots, timerRing } from './progress';
@@ -72,7 +72,9 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
           </View>
         </CellGroup>
         <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" at={beside ? { left: theme.size.row } : undefined} />
-        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
+        {(['follow', 'ownWay', 'preset'] as const).map((id) => (
+          <Tip key={id} id={!flying && tips.includes(id) ? id : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
+        ))}
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready, gear)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
@@ -110,7 +112,6 @@ function Measure({ state, footerTip, bottom, tip }: {
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
   const spoken = flying ? '' : suggestion?.spoken ?? '';
-  const starter = ready && firstCup(ready, gear);
   const untasted = ready !== null && previousTaste(ready.brews, ready.bean?.id ?? null) === null;
   const planText = flying ? '' : suggestion?.planText ?? '';
   return (
@@ -141,11 +142,7 @@ function Measure({ state, footerTip, bottom, tip }: {
           <View {...belowArea}>
             <Tip ref={tip} id={ready && !flying && timerTips(ready, gear).includes('number') ? 'number' : null} points="up" />
             <Fold>
-              {starter ? (
-                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
-                  <AppText variant="caption" tone="textMuted" style={{ textAlign: 'center' }}>{starter.label}</AppText>
-                </View>
-              ) : planText !== '' ? (
+              {planText !== '' ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
                   <AppText variant="label" tone="accent" style={{ textAlign: 'center' }}>{planText}</AppText>
                 </View>
@@ -186,13 +183,11 @@ function Confirmation({ state }: { state: FinishedState }) {
   );
 }
 
-// 下の帯の右に並べるボタン。用意では「目安を使う」か「反映」で、なければ null。
+// 下の帯の右に並べる「反映」の幅。用意で反映できる提案がなければ null。
 function useSideButton(state: ReadyState | RunningState | FinishedState) {
   const { size } = useTheme();
   const gear = useGear();
-  if (state.status !== 'ready') return null;
-  if (firstCup(state, gear)) return size.guide;
-  return timerTips(state, gear).includes('apply') ? size.finish : null;
+  return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.finish : null;
 }
 
 // 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように、閉じるまで待たせる。
@@ -216,7 +211,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 }
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
-// 用意は「開始」と、その右に「目安を使う」か「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
+// 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
 // 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
 // 注いでいる手元はぶれるので、計測中のボタンの上で始めた指では戻らない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
@@ -225,19 +220,13 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
-  const gear = useGear();
-  // 「目安を使う」は、決まった幅に全部の字（全角は 1 字が文字の大きさと同じ幅）が入るところで、拡大を止める。
-  const guide = '目安を使う';
-  const guideScale = (theme.size.guide - 2 * theme.space.lg) / (guide.length * theme.typography.button.fontSize);
   if (state.status === 'ready') {
-    const starter = firstCup(state, gear);
     return (
       <View style={{ flexDirection: 'row', gap: theme.space.gap }}>
         <View style={{ flex: 1 }}><Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" /></View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
-            {starter ? <Button label={guide} maxScale={guideScale} accessibilityValue={starter.label} tone="surface" onPress={apply} />
-              : !flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
+            {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
           </GlassFade>
         )}
       </View>
@@ -289,7 +278,7 @@ export default function TimerScreen() {
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
   const focus = running && !loadFailed ? { key: 'running', latest: bottom }
-    : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
+    : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const dots = ready && !loadFailed ? pourDots([], plannedPours(ready)) : running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。

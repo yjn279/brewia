@@ -1,7 +1,7 @@
 import { availableName, isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { inTransaction, type Db, type SqlParam } from './db';
 import { createRepository } from './repository';
-import { SELF_UID, SIGN_OUT, SYNCED } from './schema';
+import { SELF_UID, SIGN_OUT, SYNCED, UNTOUCHED } from './schema';
 
 type Kind = keyof typeof SYNCED;
 type Data = Record<string, SqlParam>;
@@ -35,8 +35,8 @@ const MAX_BYTES = 1_000_000;
 
 const KINDS = Object.keys(SYNCED) as Kind[];
 
-/** まだ送っていない記録の条件。サーバーにない記録を消したことは、送らなくてよい。 */
-const UNSENT = 'record.sent = 0 AND (record.on_server = 1 OR record.deleted = 0)';
+/** まだ送っていない記録の条件。サーバーにない記録を消したことと、直していない最初のプリセットは、送らなくてよい。 */
+const UNSENT = `record.sent = 0 AND (record.on_server = 1 OR record.deleted = 0) AND NOT (${UNTOUCHED})`;
 
 /** 味わいの uid「<抽出の uid>.<人の uid>」を分ける。抽出の uid は 32 文字。 */
 const tasteOwners = (uid: string) => [uid.slice(0, 32), uid.slice(33)];
@@ -147,11 +147,12 @@ export function createSync(db: Db) {
 
   /**
    * 人かプリセットを取り込む。この端末に同じ名前の別の記録があるとき、まだサーバーにない人なら、届いた人と同じ人とみなして 1 人にまとめる。
+   * 直していない最初のプリセットは、届いたものに置き換え、選んでいれば届いたものを選ぶ。
    * ほかは両方を残し、もとからあった方の名前の後ろに番号を付ける。自分の名前は変えず、届いた方に番号を付ける。
    */
   async function writeNamed(kind: 'people' | 'presets', changes: readonly Written[]): Promise<void> {
-    const listOthers = async (uid: string) => (await db.all<{ uid: string; name: string; on_server: number }>(
-      `SELECT record.uid, record.on_server, item.name FROM ${kind} AS item JOIN sync_records AS record ON record.kind = '${kind}' AND record.row_id = item.id`,
+    const listOthers = async (uid: string) => (await db.all<{ uid: string; id: number; name: string; on_server: number; untouched: number }>(
+      `SELECT record.uid, record.on_server, ${UNTOUCHED} AS untouched, item.id, item.name FROM ${kind} AS item JOIN sync_records AS record ON record.kind = '${kind}' AND record.row_id = item.id`,
     )).filter((other) => other.uid !== uid);
     const rename = async (uid: string, name: string) => db.run(`UPDATE ${kind} SET name = ? WHERE id = ?`, [name, await rowOf(uid)]);
     // 番号を付ける記録の uid と、もとの名前。付けるまでは、どの名前とも重ならないように、空白で始まる名前にしておく
@@ -164,6 +165,13 @@ export function createSync(db: Db) {
       if (same?.uid === SELF_UID) {
         waiting.set(uid, name);
         await write({ ...change, data: { ...data, name: ` ${uid}` } });
+        continue;
+      }
+      if (same?.untouched === 1) {
+        const [{ selected }] = await db.all<{ selected: number }>('SELECT selected FROM presets WHERE id = ?', [same.id]);
+        await deletePreset(same.id);
+        await writePreset(change);
+        if (selected === 1) await db.run('UPDATE presets SET selected = 1 WHERE id = ?', [await rowOf(uid)]);
         continue;
       }
       if (same && kind === 'people' && same.on_server === 0 && (await rowOf(uid)) === null) {

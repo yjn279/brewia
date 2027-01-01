@@ -10,6 +10,8 @@ import { BASICS, finishTip, useTip, type TipId } from './tips';
 
 // 文。幅 375 pt の画面で、標準の文字なら 1 行に収まる長さ（全角 16 字まで）にする。apply は、前回の味わい（「酸っぱかった」）の後ろに続ける。
 const texts: Record<TipId, string> = {
+  follow: 'これに沿って淹れてみてください',
+  ownWay: '自分の淹れ方でも始められます',
   number: 'タップして量を決めます',
   dial: '左右に回すと数字が変わります',
   start: '注ぎ始めるときにタップします',
@@ -65,11 +67,11 @@ export function Tip({ id, points, at, last, held = false, style, ref }: TipProps
   );
 }
 
-// 上端の行の、右に 2 つ並ぶアイコンの左のほうを指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。
-export function HeaderTip({ id }: { id: TipId | null }) {
+// 上端の行の右に並ぶ icons 個のアイコンのうち、いちばん左を指す吹き出し。上端の行（Header）のすぐ下に置き、下の全体を押し下げる。
+export function HeaderTip({ id, icons = 2 }: { id: TipId | null; icons?: 1 | 2 }) {
   const { size, space } = useTheme();
   // 上端の行の下の余白を、吹き出しの下へ移す。
-  return <Tip id={id} points="up" at={{ right: size.touch * 1.5 + space.sm }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
+  return <Tip id={id} points="up" at={{ right: (icons - 1) * (size.touch + space.sm) + size.touch / 2 }} style={{ marginTop: -space.sm, marginBottom: space.sm, marginHorizontal: space.edge }} />;
 }
 
 // 吹き出しの形。矢印の先を中心にして現れ、どこを押しても閉じる。

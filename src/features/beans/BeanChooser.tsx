@@ -23,18 +23,19 @@ type ChooseBean = {
 // 使う豆の行の、豆の側。生産国の国旗（豆なしと、生産国のない豆は、うすい豆のアイコン）と豆の名前（豆なしは「-」）を出し、押すと豆を選ぶ面が下から出る。
 // previous は、名前の後ろに小さな印で添える前回の自分の味わい（null は未記録）。前回の抽出がなければ渡さない。landing はその印へ丸が飛んでくるとき。locked は選び直せない間（抽出の確定で、下書きを始めるまで）。
 // followed は右にプリセットが並ぶときで、山形はプリセットの側だけに出す。
-export function BeanChooser({ previous, landing, disabled, locked = false, followed = false, ...choice }: ChooseBean & {
-  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean;
+// used は淹れ終えた一杯で使った豆を聞くときで、読み上げの名前が替わり、豆なしは選ぶことをうすい文字で促し、豆が 1 つもなければ登録の欄から始まる。
+export function BeanChooser({ previous, landing, disabled, locked = false, followed = false, used = false, ...choice }: ChooseBean & {
+  previous?: Taste | null; landing?: ComponentProps<typeof TasteMark>['landing']; disabled?: boolean; locked?: boolean; followed?: boolean; used?: boolean;
 }) {
   const theme = useTheme();
   const row = theme.chooserRow;
   const { bean } = choice;
   return (
-    <ChooserSide label="使う豆" spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
-      start={row.edge} end={followed ? row.before : row.edge} sheet={(state) => <BeanSheet {...state} {...choice} />}>
+    <ChooserSide label={used ? '使った豆' : '使う豆'} spoken={bean ? [bean.name, bean.roaster, bean.country && countryOf(bean.country).label].filter(Boolean).join('、') : 'なし'} disabled={disabled} locked={locked}
+      start={row.edge} end={followed ? row.before : row.edge} sheet={(state) => <BeanSheet {...state} {...choice} used={used} />}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: row.name }}>
         <View><CountryMark country={bean?.country ?? null} /></View>
-        <AppText variant="label" name>{bean?.name ?? '-'}</AppText>
+        <AppText variant="label" tone={used && !bean ? 'textMuted' : undefined} name>{bean?.name ?? (used ? '使った豆を選ぶ' : '-')}</AppText>
       </View>
       <Fade>
         {!locked && (
@@ -56,16 +57,23 @@ export function BeanChooser({ previous, landing, disabled, locked = false, follo
 // 豆を選ぶ面。豆の一覧はここだけで、先頭の「-」で豆なしを選べる。下の帯で、豆を足し、絞り込める。絞り込みは、面を閉じると元に戻る。
 // 「追加」か行の鉛筆を押すと、面はそのままで中身が豆の欄に替わる。登録を確定するとその豆を選んで閉じ、編集を確定するか豆を消すと、選んでいる豆は変えずに一覧へ戻る。
 // 欄から戻るときも閉じるときも、書きかけがあれば確かめ、処理中は動かない。
-function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: ChooseBean & { open: boolean; onClose: () => void }) {
+// used で豆が 1 つもないときに開くと、登録の欄だけを出す。戻る一覧がないので、山形はなく、× で閉じる。
+function BeanSheet({ open, onClose, bean, beans, brews, used, onChoose, onChange }: ChooseBean & { open: boolean; onClose: () => void; used: boolean }) {
   const maxScale = useTheme().maxFontScale.button;
   const form = useBeanForm();
   const { filter, change, reset, shown, focus, bar } = useListFilter({
     items: beans, none: ALL_BEANS, keep: (next) => keepBeanFilter(next, beans), apply: (next) => filterBeans(beans, next),
   });
   const { countries, roasts } = beanChoices(beans, filter?.country ?? null);
-  const [writing, setWriting] = useState(false);
-  const write = (target?: Bean) => { form.start(target); setWriting(true); };
-  const showList = () => { form.start(); setWriting(false); };
+  // form は一覧から開いた豆の欄、only は一覧を飛ばして出した登録の欄。どちらで出すかは開くときに決め、登録して閉じる間も変えない。
+  const [page, setPage] = useState<'list' | 'form' | 'only'>('list');
+  const [opened, setOpened] = useState(open);
+  if (open !== opened) {
+    setOpened(open);
+    if (open && used && beans.length === 0) setPage('only');
+  }
+  const write = (target?: Bean) => { form.start(target); setPage('form'); };
+  const showList = () => { form.start(); setPage('list'); };
   const leave = (then: () => void) => {
     if (form.busy) return;
     Keyboard.dismiss();
@@ -82,7 +90,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: Ch
   const removed = (target: Bean) => onChange(beans.filter(({ id }) => id !== target.id), showList);
   const header = (
     <>
-      <Header title={editing ? '豆' : '新しい豆'} backLabel="豆の一覧に戻る" busy={form.busy} onBack={() => leave(showList)}>
+      <Header title={editing ? '豆' : '新しい豆'} backLabel="豆の一覧に戻る" busy={form.busy} onBack={page === 'only' ? undefined : () => leave(showList)}>
         <PhotoButton form={form} />
         <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
       </Header>
@@ -109,7 +117,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, onChoose, onChange }: Ch
   return (
     <Sheet open={open} onClose={close} onClosed={() => { showList(); reset(); }}>
       {/* 欄は開くたびに作り直し、先頭から見せる。 */}
-      <SheetPages next={writing && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDeleted={removed} />}>
+      <SheetPages next={page !== 'list' && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDeleted={removed} />}>
         <OptionList title="豆" value={bean && String(bean.id)} emptyLabel="なし" focus={focus} footer={footer}
           options={shown.map((candidate) => ({
             value: String(candidate.id), ...beanRow(candidate, brews),

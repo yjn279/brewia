@@ -1,7 +1,7 @@
 import { SELF_ID, tasteOf } from '@/domain/people';
 import type { Bean, Brew, BrewConditions, Gear, NewBrew, Person, Pour, Preset, Taste, TimerSession } from '@/domain/types';
 import { brewsOfBean, defaultBeanId, defaultConditions, latestBrew, previousTaste, selectedPreset, withPreset } from '@/logic/defaults';
-import { dialSpecs, dialText, spokenDial } from '@/logic/dial';
+import { dialText, spokenDial } from '@/logic/dial';
 import { knownPours, planPours, scalePours, type KnownPour } from '@/logic/plan';
 import { advancePours, closePours, FIRST_POUR, nextPourStep } from '@/logic/pours';
 import { describePour, suggestNext, type Suggestion } from '@/logic/suggest';
@@ -21,11 +21,16 @@ export type ReadyState = TimerData & {
 // endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
-// bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
-export type FinishedState = Pick<TimerData, 'beans' | 'brews'> & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
+// bean は brew の豆で、beans と brews は豆を選び直すための一覧。presets はプリセットの登録で名前の重なりを調べる一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
+export type FinishedState = TimerData & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
+
+// 抽出を保存して終了した状態。data は保存したあとに読んだもの、bean と session は「終了」を押す直前の計測のもの。
+export function finishedTimer({ beans, brews, presets, people }: TimerSnapshot, bean: Bean | null, brew: Brew, session: TimerSession): FinishedState {
+  return { status: 'finished', beans, brews, presets, people, bean, brew, session };
+}
 
 // 番号の豆。豆なし（null）は null、一覧になければ undefined。
 export function findBean(beans: Bean[], id: number | null): Bean | null | undefined {
@@ -68,13 +73,14 @@ export function suggestionOf({ brews, bean, presets, origin, applied }: ReadySta
   return computed.suggestion;
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆で、別のプリセットが選ばれていなければ、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。別のプリセットが選ばれていれば（最初のプリセットが入ったときなど）、条件はそのプリセットに合わせる。
 // 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
 export function prepareTimer(data: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const { brews, presets } = data;
   const beanId = beanIdOf(bean);
   const preset = selectedPreset(presets);
-  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
+  const picked = preset !== null && preset.id !== (previous && selectedPreset(previous.presets)?.id);
+  const same = previous && beanIdOf(previous.bean) === beanId && !picked ? previous : null;
   const unchanged = same !== null && isEqual(sourceOf(same.brews, beanId), sourceOf(brews, beanId));
   const kept = same && (unchanged || isEdited(same)) ? same : null;
   const ready = readyWith(data, bean, kept?.conditions ?? defaultConditions(brews, beanId, preset), kept?.origin);
@@ -84,7 +90,7 @@ export function prepareTimer(data: TimerData, bean: Bean | null, previous?: Read
   return { ...ready, applied, suggestedPours: keepPlan ? same.suggestedPours : undefined };
 }
 
-// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。抽出の確定では一覧だけを替え、選んだ豆は下書きが持つ。
+// 選ぶ面で豆を選ぶ。beans は、選ぶ面で登録した豆も含む一覧。用意では、同じ豆なら何も変えない。終了したあとは一覧だけを替え、選んだ豆は下書きが持つ。
 export function chooseBean(state: TimerState, bean: Bean | null, beans: Bean[]): TimerState {
   if (state.status === 'finished') return { ...state, beans };
   return state.status !== 'ready' || beanIdOf(state.bean) === beanIdOf(bean) ? state : prepareTimer({ ...state, beans }, bean);
@@ -122,7 +128,7 @@ export function abandonedTimer(data: TimerData, { bean, session }: RunningState)
 }
 
 export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { status: 'loading' }): TimerState {
-  const { beans, brews, people, session } = snapshot;
+  const { beans, brews, presets, people, session } = snapshot;
   if (session) {
     const bean = findBean(beans, session.beanId);
     if (bean === undefined) throw new Error('計測中の豆が見つかりません。');
@@ -135,7 +141,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
     if (saved) {
       const bean = findBean(beans, saved.beanId);
       if (bean === undefined) throw new Error('抽出の豆が見つかりません。');
-      return { ...previous, beans, brews, bean, brew: saved, people };
+      return { ...previous, beans, brews, presets, bean, brew: saved, people };
     }
   }
   // 選んでいた豆が消えていれば、初期値の豆を選び直す。
@@ -143,23 +149,6 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   const bean = kept !== undefined ? kept : findBean(beans, defaultBeanId(beans, brews));
   if (bean === undefined) throw new Error('選ぶ豆が見つかりません。');
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
-}
-
-// 初めての目安。手入力した数字を残し、ミルによって違う挽き目は決めない。温度計がなければ、湯温も決めない。
-export function firstCup(state: ReadyState, gear: Gear) {
-  if (state.brews.length || selectedPreset(state.presets)) return null;
-  const { beanWeight, waterWeight, waterTemp } = state.conditions;
-  const values: Partial<BrewConditions> = {};
-  const beans = waterWeight === null ? 12 : Math.round(waterWeight / 16 / dialSpecs.beanWeight.step) * dialSpecs.beanWeight.step;
-  const water = Math.round((beanWeight ?? beans) * 16);
-  if (beanWeight === null && beans >= dialSpecs.beanWeight.min && beans <= dialSpecs.beanWeight.max) values.beanWeight = beans;
-  if (waterWeight === null && water > (beanWeight ?? beans) && water <= dialSpecs.waterWeight.max) values.waterWeight = water;
-  if (waterTemp === null && gear.thermometer) values.waterTemp = 90;
-  const label = conditionFields.flatMap(({ field, name, unit }) => {
-    const value = values[field];
-    return value === undefined ? [] : [`${name} ${value} ${unit}`];
-  }).join('、');
-  return label ? { values, label } : null;
 }
 
 // 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。
@@ -212,16 +201,20 @@ export function applySuggestion(state: ReadyState, gear: Gear): ReadyState {
 export const pourTip = (pours: readonly Pour[]): TipId => (nextPourStep(pours).phase === 'end' ? 'pourEnd' : 'pourStart');
 
 // いまの状態に当てはまる吹き出し。どれを先に出すかは、吹き出しの優先の順で決まる。
-// 用意では、反映できる提案があればその反映、なければ数字を決めること。開始は、いつも当てはまる。豆とプリセットは、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定。
+// 用意では、反映できる提案があればその反映、なければ、プリセットを選んでいないときに数字を決めること。開始は、いつも当てはまる。一杯目を記録する前にプリセットを選んでいれば、それに沿って淹れることと、自分の淹れ方でも始められること。豆とプリセットの選び方は、一杯目を記録したあとで、まだ使っていないとき。計測中は投目のボタンで、注いでいない間は終了も。終了したあとは確定と、プリセットを選ばずに始めた一杯なら味わいの画面のプリセットの登録。
 export function timerTips(state: TimerState, gear: Gear): readonly TipId[] {
   if (state.status === 'ready') {
-    const tips: TipId[] = [timerSuggestion(state, gear)?.applicable ? 'apply' : 'number', 'start'];
-    if (state.brews.length === 0) return tips;
+    const preset = selectedPreset(state.presets);
+    const tips: TipId[] = timerSuggestion(state, gear)?.applicable ? ['apply', 'start'] : preset ? ['start'] : ['number', 'start'];
+    if (state.brews.length === 0) {
+      if (preset) tips.push('follow', 'ownWay');
+      return tips;
+    }
     if (state.beans.length === 0) tips.push('bean');
-    if (state.presets.length > 0 && !selectedPreset(state.presets)) tips.push('preset');
+    if (state.presets.length > 0 && !preset) tips.push('preset');
     return tips;
   }
-  if (state.status === 'finished') return ['review'];
+  if (state.status === 'finished') return state.session.preset ? ['review'] : ['review', 'savePreset'];
   if (state.status !== 'running' || state.endedAt !== null) return [];
   const tip = pourTip(state.session.pours);
   return tip === 'pourStart' ? [tip, 'finish'] : [tip];

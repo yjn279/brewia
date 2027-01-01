@@ -503,6 +503,84 @@ describe('別のアカウントの記録を取り込むとき', () => {
   });
 });
 
+describe('最初のプリセット', () => {
+  const gear = { grinder: true, thermometer: true };
+  const presetsOf = async ({ repo }: Device) => (await repo.listPresets()).map(({ name, waterTemp, selected }) => ({ name, waterTemp, selected }));
+  const first = { name: 'はじめの一杯', waterTemp: 90, selected: true };
+  const onServer = (server: Server) => server.live().filter(({ kind }) => kind === 'presets').map(({ data }) => data!.name);
+
+  async function started(server: Server) {
+    const device = await createDevice();
+    await device.repo.addFirstPreset(gear);
+    await device.login();
+    await device.sync(server.handle);
+    return device;
+  }
+
+  it('直していないものは、ログインして選び替えても消しても送らず、未送信に数えない', async () => {
+    const server = createServer();
+    const a = await started(server);
+    const [preset] = await a.repo.listPresets();
+    await a.repo.selectPreset(null);
+    await a.repo.selectPreset(preset.id);
+    await a.repo.updatePreset(preset.id, preset);
+    expect(await a.countUnsent()).toBe(0);
+    await a.sync(server.handle);
+    await a.repo.deletePreset(preset.id);
+    expect(await a.countUnsent()).toBe(0);
+    await a.sync(server.handle);
+    expect([...server.records.values()].filter(({ kind }) => kind === 'presets')).toEqual([]);
+  });
+
+  it('答えを変えて入れ直したあとも、送らない', async () => {
+    const server = createServer();
+    const a = await started(server);
+    await a.repo.addFirstPreset({ ...gear, thermometer: false });
+    expect(await a.countUnsent()).toBe(0);
+    await a.sync(server.handle);
+    expect(onServer(server)).toEqual([]);
+  });
+
+  it('直すと届く', async () => {
+    const server = createServer();
+    const a = await started(server);
+    const [preset] = await a.repo.listPresets();
+    await a.repo.updatePreset(preset.id, { ...preset, waterTemp: 85 });
+    expect(await a.countUnsent()).toBe(1);
+    await a.sync(server.handle);
+    expect(onServer(server)).toEqual(['はじめの一杯']);
+  });
+
+  it('同じ名前が届くと、直していないものは届いたものに置き換わり、選んでいるかは変わらない', async () => {
+    for (const chosen of [true, false]) {
+      const server = createServer();
+      const [a, b] = [await started(server), await started(server)];
+      if (!chosen) await b.repo.selectPreset(null);
+      const [preset] = await a.repo.listPresets();
+      await a.repo.updatePreset(preset.id, { ...preset, waterTemp: 85 });
+      await a.sync(server.handle);
+      await b.sync(server.handle);
+      expect(await presetsOf(b)).toEqual([{ ...first, waterTemp: 85, selected: chosen }]);
+      expect(await b.countUnsent()).toBe(0);
+      expect(onServer(server)).toEqual(['はじめの一杯']);
+    }
+  });
+
+  it('違う名前のプリセットや記録が届いても、直していないものは残る', async () => {
+    const server = createServer();
+    const a = await createDevice();
+    await a.repo.createPreset(presetOf('いつもの'));
+    await a.repo.createBrew(brewOf(null));
+    await a.login();
+    await a.sync(server.handle);
+    const b = await started(server);
+    expect((await presetsOf(b)).filter(({ selected }) => selected)).toEqual([first]);
+    expect((await presetsOf(b)).map(({ name }) => name).sort()).toEqual(['いつもの', 'はじめの一杯']);
+    expect(await b.countUnsent()).toBe(0);
+    expect(onServer(server)).toEqual(['いつもの']);
+  });
+});
+
 describe('プリセットの生産国', () => {
   /** 生産国を知らない、版 7 のアプリの通信。送る写しに country がなく、届いた country を捨てる。 */
   const withoutCountry = (server: Server) => (request: SyncRequest): SyncResponse => {

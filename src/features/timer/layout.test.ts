@@ -6,7 +6,7 @@ const { size, space, tip, typography } = themes.light;
 const large = { width: 402, height: 874, top: 62, bottom: 34 };
 const small = { width: 375, height: 667, top: 20, bottom: 0 };
 
-// 標準の文字の高さ。吹き出し 1 つと、条件の下の 1 行の文（目安か、前回の味わいがないときの文）、n 行の注ぎ方の文。
+// 標準の文字の高さ。吹き出し 1 つと、条件の下の 1 行の文（前回の味わいがないときの文）、n 行の注ぎ方の文。
 const bubble = tip.gap + tip.arrow.height + 2 * tip.inset + typography.button.lineHeight;
 const guide = space.gap + typography.caption.lineHeight;
 const plan = (lines: number) => space.gap + lines * typography.label.lineHeight;
@@ -24,8 +24,6 @@ function arrange(screen: typeof large, { running = false, rows = 2, cards = runn
 describe('用意と計測中の並び', () => {
   it.each<[string, Scene, [number, number], [number, number]]>([
     ['文も吹き出しもない用意', {}, [330, 188], [267, 82]],
-    ['初めての用意（数字の吹き出しと目安の文）', { below: bubble + guide }, [324, 124], [179, 82]],
-    ['初めての用意（開始の吹き出しと目安の文）', { below: guide, footerTip: bubble }, [324, 124], [179, 82]],
     ['前回の味わいがない用意の文', { below: guide }, [330, 165], [235, 82]],
     ['前回の味わいがない用意（数字の吹き出しと文）', { below: bubble + guide }, [324, 124], [179, 82]],
     ['前回の味わいがない用意（開始の吹き出しと文）', { below: guide, footerTip: bubble }, [324, 124], [179, 82]],
@@ -46,9 +44,9 @@ describe('用意と計測中の並び', () => {
 
   it.each<[string, Scene, [number, number], [number, number]]>([
     ['文も吹き出しもない用意', {}, [330, 234], [330, 83]],
-    ['目安の文の用意', { below: guide }, [330, 211], [299, 82]],
-    ['初めての用意（数字の吹き出しと目安の文）', { below: bubble + guide }, [330, 171], [243, 82]],
-    ['初めての用意（開始の吹き出しと目安の文）', { below: guide, footerTip: bubble }, [330, 171], [243, 82]],
+    ['前回の味わいがない用意の文', { below: guide }, [330, 211], [299, 82]],
+    ['前回の味わいがない用意（数字の吹き出しと文）', { below: bubble + guide }, [330, 171], [243, 82]],
+    ['前回の味わいがない用意（開始の吹き出しと文）', { below: guide, footerTip: bubble }, [330, 171], [243, 82]],
     ['計測中', { running: true }, [330, 234], [330, 83]],
     ['計測中の吹き出し', { running: true, footerTip: bubble }, [330, 198], [281, 82]],
   ])('条件が 1 段の%s は、送らずに収まり、円と下の面が重ならない', (_, scene, onLarge, onSmall) => {
