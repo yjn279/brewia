@@ -41,7 +41,7 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
     return abs(velocity.x) > abs(velocity.y) * Self.slope && (velocity.x > 0 ? enabled : left)
   }
 
-  /// 本文の縦のスクロールは、この指が戻るスワイプではないと決まるまで待つ。
+  /// 本文の縦のスクロールは、この指が横のスワイプではないと決まるまで待つ。
   func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
     (other.view as? UIScrollView)?.panGestureRecognizer === other
   }
