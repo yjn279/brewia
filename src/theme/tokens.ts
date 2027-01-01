@@ -31,7 +31,7 @@ const lightColors = {
   // faint は、味わいの図の未記録の丸。
   faint: '#E2D8CE',
   // ringTrack はタイマーの輪の空き、ringWait は待つ間の輪の線。
-  ringTrack: '#F1E7DE',
+  ringTrack: '#EDE1D7',
   ringWait: '#C9AE98',
   danger: '#A3352B',
   // onDanger は危険色の面の上の文字と印。
