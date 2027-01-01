@@ -34,7 +34,8 @@ else
   total=$(grep -cE '^    func test[A-Za-z0-9_]*\(\)' "$tests")
 fi
 
-udid=$(xcrun simctl list devices available | sed -nE "s/^ *$simulator \(([0-9A-F-]{36})\) .*/\1/p" | head -1)
+# 名前には ( ) も入るので、正規表現にせず、行の頭の文字列として比べる。すぐ後ろが 36 字の ID の行だけを取る。
+udid=$(xcrun simctl list devices available | awk -v name="$simulator" '{ sub(/^ +/, ""); split(substr($0, length(name) + 3), id, ")") } index($0, name " (") == 1 && length(id[1]) == 36 { print id[1] }' | head -1)
 if [[ -z $udid ]]; then
   echo "シミュレータ「${simulator}」を作ります。"
   udid=$(xcrun simctl create "$simulator" "${simulator#Brewia }")
