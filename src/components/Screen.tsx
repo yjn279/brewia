@@ -172,8 +172,9 @@ const MAX_TEXT_HEIGHT = 100_000;
 // 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
 // 数字を選ぶか、数字や文字を打っている間は、footer の有無と footerIdle によらず帯を出し、中身を「完了」と「消す」にする。「完了」は、キーボードを閉じて選択を外す。
 // その間の footer は、外さずに画面の外へ置く。高さ（タイマーの円の位置）と、吹き出しの順番を保つため。
+// キーボードが出ている間は、帯をキーボードの高さだけ持ち上げ、本文はその上で終わる。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
-// 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
+// 入力中の欄か選んでいる数字（または欄が指定した範囲）が、ダイヤルと帯に隠れるなら、見えるまで本文を送る。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
@@ -184,7 +185,6 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   const [overflowing, setOverflowing] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const keyboardHeightNow = useRef(0);
   const root = useRef<HostInstance>(null);
   // 本文の枠と中身の高さ。枠の下端は、下の帯があればその上端、なければ画面の下端で、送れる最大の位置は中身と枠の差。
   const sizes = useRef({ viewport: 0, content: 0 });
@@ -216,17 +216,16 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
     focusing.current = { key, focus: focus ?? null };
     align();
   });
-  // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
+  // 見せる範囲が帯に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
   // いまの送り位置と枠の高さは、範囲と同じ時点の配置から読む。onScroll や onLayout で届く値は、枠が変わったときなどに、配置より遅れる。
-  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
+  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。
   const show = useCallback((view: HostInstance | null = target.current) => {
     const range = view?.getBoundingClientRect();
     const frame = root.current?.getBoundingClientRect();
     const content = inner.current?.getBoundingClientRect();
     const viewport = inner.current?.parentElement?.getBoundingClientRect().height;
     if (!range || !frame || !content || viewport === undefined) return;
-    const visible = Math.min(viewport, frame.height - keyboardHeightNow.current);
-    const hidden = range.bottom - frame.top + theme.space.sm - visible;
+    const hidden = range.bottom - frame.top + theme.space.sm - viewport;
     if (hidden <= 0) return;
     offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - viewport));
     scroll.current?.scrollTo({ y: offset.current, animated: false });
@@ -242,9 +241,8 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   const reveal = useCallback(() => { if (typing.current) show(); }, [show]);
   useEffect(() => {
     const change = Keyboard.addListener('keyboardWillChangeFrame', ({ endCoordinates }) => {
-      const height = Math.max(0, windowHeight - endCoordinates.screenY);
-      keyboardHeightNow.current = height;
-      setKeyboardHeight(height);
+      // どの画面とシートも端末の下端まであるので、画面の下端からキーボードの上端までが、この画面に重なる高さになる。
+      setKeyboardHeight(Math.max(0, windowHeight - endCoordinates.screenY));
     });
     // 閉じきったときは見せるだけで、手放さない。本文のドラッグで閉じたとき、ドラッグの始まりは閉じきった知らせより後に届くことがあり、欄はそのあと指と一緒に動くため、ドラッグで本文が止まったときにもう一度見せる。
     // 本文が動いている間は送らない（動いている本文を送ると、指の動きや慣性とぶつかる）。
@@ -256,8 +254,17 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   }, [windowHeight, show]);
   // いま入力している欄。
   const [input, setInput] = useState<{ view: HostInstance; id?: string } | null>(null);
+  // 知らせが届いた時点の欄。
+  const reported = useRef<{ view: HostInstance; id?: string } | null>(null);
   const reportFocus = useCallback<ReportFocus>((focused, view, id) => {
-    setInput((current) => (focused ? { view, id } : current?.view === view ? null : current));
+    // 欄から欄へ移ると、前の終わりと次の始まりが別々に届く。間で元の帯が出ないように、終わりは次のコマで反映する。
+    if (focused) {
+      reported.current = { view, id };
+      setInput(reported.current);
+    } else if (reported.current?.view === view) {
+      reported.current = null;
+      requestAnimationFrame(() => setInput(reported.current));
+    }
     // 文字の欄から数字へ移ったときなどに、前の入力の終わりが、次の入力の始まりより後に届くことがある。
     if (!focused) { if (target.current === view) typing.current = false; return; }
     typing.current = true;
@@ -316,7 +323,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
               style={{ overflow: 'visible' }}
               contentContainerStyle={{
                 flexGrow: 1, paddingHorizontal: theme.space.edge,
-                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom) + keyboardHeight,
+                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom),
               }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
@@ -364,7 +371,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
             <View pointerEvents={banded ? footerTouches : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
               <GlassFade through={footerThrough}>
                 {banded && (
-                  <View pointerEvents={footerTouches} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: Math.max(insets.bottom, theme.space.gap) }}>
+                  <View pointerEvents={footerTouches} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: input && keyboardHeight > 0 ? keyboardHeight + theme.space.gap : Math.max(insets.bottom, theme.space.gap) }}>
                     {input && <InputButtons clear={clear} onDone={done} onTouchEnd={dial.keep} />}
                     <View pointerEvents={input ? 'none' : 'box-none'} accessibilityElementsHidden={input !== null}
                       style={input && { position: 'absolute', top: 0, left: theme.space.edge, right: theme.space.edge, transform: [{ translateY: windowHeight }] }}>

@@ -6,7 +6,7 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
-  // surfacePressed は押しているあいだの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
+  // surfacePressed は押しているあいだの面と、投数の足し引きの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
   // glass は、面の色のボタン（上端の行、「落ち切り」、絞り込み）をガラスで描くときに付ける色。

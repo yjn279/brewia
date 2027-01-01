@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, unsetText, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
@@ -55,10 +55,10 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 }
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
-// 直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
+// 直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。欄にはいまの数字が入り、末尾から直せる。
 // 選ぶか打っている間は、下の帯の「消す」で未入力に戻せる（required を除く）。総抽出時間の大きな数字は、入りきらなければ縮める。
 // 未入力の数字は、選んでも値が入らず、打つ欄は空で始まる。
-// 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに範囲の中の数字だけを値にする。
+// 打つたびに、範囲の中の数字はそのまま値になり、空なら未入力、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに同じ決まりで値にする。打たずに閉じると値は変わらない。
 // キーボードを閉じると、入力は終わる。
 export function NumberCell({
   kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, commitOnClose = false, delta,
@@ -73,8 +73,8 @@ export function NumberCell({
   const spec = dialSpecs[kind];
   // 打っている文字 text と、打つ前の値 from。
   const [typed, setTyped] = useState<{ text: string; from: number | null } | null>(null);
-  // 打った最新の文字。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
-  const latest = useRef('');
+  // 打った最新の文字で、打っていなければ null。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
+  const latest = useRef<string | null>(null);
   const typing = typed !== null && onChange !== undefined && !disabled;
   const active = selected || typing;
   const unset = unsetText(kind);
@@ -104,8 +104,8 @@ export function NumberCell({
   const press = () => {
     if (selected && spec.direct !== null) {
       dial.leave(id);
-      latest.current = '';
-      setTyped({ text: '', from: value });
+      latest.current = null;
+      setTyped({ text: value === null ? '' : dialText(spec, value), from: value });
       return;
     }
     if (selected) { dial.leave(id); return; }
@@ -114,16 +114,17 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    const next = commitOnClose ? parseDirect(spec, latest.current) : null;
-    if (next !== null && next !== value) onChange?.(next);
+    const text = latest.current;
+    if (commitOnClose && text !== null) {
+      const next = text === '' ? null : parseDirect(spec, text) ?? value;
+      if (next !== value) onChange?.(next);
+    }
     setTyped(null);
   };
   const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : muted ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
   const inTable = variant === 'number';
-  // 打っている間、空の欄にうすく出す打つ前の値。未入力なら出さない。
-  const before = commitOnClose ? value : typed?.from ?? null;
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!active ? 'surface' : error ? 'danger' : 'primary'} />
@@ -149,30 +150,34 @@ export function NumberCell({
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
           {typed !== null && typing ? (
-            <TextInput
-              autoFocus
-              ref={input}
-              placeholder={before === null ? undefined : dialText(spec, before)}
-              placeholderTextColor={theme.colors[mutedTone]}
-              value={typed.text}
-              onChangeText={(raw) => {
-                const text = sanitizeDirect(spec, raw);
-                latest.current = text;
-                setTyped({ text, from: typed.from });
-                // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
-                if (!commitOnClose) onChange(parseDirect(spec, text) ?? typed.from);
-              }}
-              onBlur={finishTyping}
-              inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
-              maxLength={7}
-              accessibilityLanguage="ja-JP"
-              accessibilityLabel={label}
-              allowFontScaling
-              maxFontSizeMultiplier={theme.maxFontScale.figure}
-              selectionColor={theme.colors[tone]}
-              keyboardAppearance={theme.scheme}
-              style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
-            />
+            // 入力欄の幅は、見えない同じ文字で決める。欄の幅が打つ速さに遅れると、先頭の字が隠れる。
+            <View style={{ minWidth: theme.space.lg }}>
+              <AppText variant="figure" numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: theme.opacity.hidden, paddingRight: theme.space.xs }}>
+                {typed.text || ' '}
+              </AppText>
+              <TextInput
+                autoFocus
+                ref={input}
+                value={typed.text}
+                onChangeText={(raw) => {
+                  const text = sanitizeDirect(spec, raw);
+                  latest.current = text;
+                  setTyped({ text, from: typed.from });
+                  // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
+                  if (!commitOnClose) onChange(text === '' ? null : parseDirect(spec, text) ?? typed.from);
+                }}
+                onBlur={finishTyping}
+                inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
+                maxLength={7}
+                accessibilityLanguage="ja-JP"
+                accessibilityLabel={label}
+                allowFontScaling
+                maxFontSizeMultiplier={theme.maxFontScale.figure}
+                selectionColor={theme.colors[tone]}
+                keyboardAppearance={theme.scheme}
+                style={[theme.typography.figure, StyleSheet.absoluteFill, { color: theme.colors[tone], padding: 0 }]}
+              />
+            </View>
           ) : (
             <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total}>
               {value === null ? '-' : dialText(spec, value)}

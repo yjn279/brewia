@@ -57,7 +57,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const right = action ? theme.size.touch + theme.space.xs : theme.space.face;
   return (
     // 数字を選んだまま欄を押したときは、入力が始まってから数字の選択を外す。指を離した時点で外すと、下の帯が一瞬元に戻る。
-    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} onTouchEnd={dial.keep} style={{ flexGrow: 1 }}>
+    <Pressable accessible={false} disabled={props.editable === false} onPress={() => input.current?.focus()} onTouchEnd={props.editable === false ? undefined : dial.keep} style={{ flexGrow: 1 }}>
       <CellSurface />
       <TextInput
         {...props}

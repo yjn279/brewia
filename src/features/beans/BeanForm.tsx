@@ -57,7 +57,7 @@ export function useBeanForm() {
 }
 
 // 豆を消してよいかを確かめ、消すと onDeleted を呼ぶ。できなければ知らせて、書きかけを残す。
-function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>, { id, name }: Bean, onDeleted: () => void) {
+export function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>, { id, name }: Bean, onDeleted: () => void) {
   async function remove() {
     if (!begin()) return;
     Keyboard.dismiss();
@@ -80,8 +80,8 @@ function confirmDeleteBean({ begin, end }: ReturnType<typeof useBeanForm>, { id,
 
 // 豆の登録と編集の欄と「確定」。欄は、名前とロースター、豆の素性、価格とメモの 3 枚のまとまりの面に並べる。必須は先頭の名前だけで、空のあいだは「確定」を押せない。編集の「確定」は、書き換えがあるときだけ出す。
 // 写真から入ったままの欄には、名前の横に印を付ける。
-// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。編集では、欄の下に削除のボタンを置き、消すと onDeleted を呼ぶ。
-export function BeanForm({ form, header, onSaved, onDeleted }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void; onDeleted: (bean: Bean) => void }) {
+// header は上端の行。保存すると onSaved を呼び、できなければ知らせて書きかけを残す。
+export function BeanForm({ form, header, onSaved }: { form: ReturnType<typeof useBeanForm>; header: ReactNode; onSaved: (bean: Bean) => void }) {
   const { bean, values, fromPhoto, change, changed, busy, begin, end } = form;
   const { space } = useTheme();
   const result = validateBeanForm(values);
@@ -107,32 +107,29 @@ export function BeanForm({ form, header, onSaved, onDeleted }: { form: ReturnTyp
 
   return (
     <Screen header={header} footerIdle={bean !== undefined && !changed} footer={<Button label="確定" busy={busy} disabled={!savable} onPress={() => { void save(); }} />}>
-      <View style={{ gap: space.xl }}>
-        <View style={{ gap: space.gap }}>
-          <CellGroup pad={space.none}>
-            <TextField label="名前" fromPhoto={fromPhoto.includes('name')} accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
-            <TextField label="ロースター" fromPhoto={fromPhoto.includes('roaster')} value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
-          </CellGroup>
-          <CellGroup pad={space.none}>
-            <CellRow>
-              <SelectField label="生産国" fromPhoto={fromPhoto.includes('country')} value={values.country} options={countryOptions} mark={values.country && <CountryFlag country={values.country} />} onChange={(value) => change('country', value)} disabled={busy} />
-              <SelectField label="焙煎度" fromPhoto={fromPhoto.includes('roast')} value={values.roast} options={roastOptions} mark={values.roast && <RoastSwatch roast={values.roast} />} onChange={(value) => change('roast', value)} disabled={busy} />
-            </CellRow>
-            <CellRow>
-              <TextField label="地域" fromPhoto={fromPhoto.includes('region')} value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
-              <TextField label="農園" fromPhoto={fromPhoto.includes('farm')} value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
-            </CellRow>
-            <CellRow>
-              <TextField label="品種" fromPhoto={fromPhoto.includes('variety')} value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
-              <SelectField label="精製方法" fromPhoto={fromPhoto.includes('process')} value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
-            </CellRow>
-          </CellGroup>
-          <CellGroup pad={space.none}>
-            <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
-            <TextField label="メモ" fromPhoto={fromPhoto.includes('notes')} value={values.notes} onChangeText={(value) => change('notes', value)} memo editable={!busy} />
-          </CellGroup>
-        </View>
-        {bean && <Button label="この豆を削除" tone="danger" size="small" busy={busy} onPress={() => confirmDeleteBean(form, bean, () => onDeleted(bean))} style={{ alignSelf: 'center' }} />}
+      <View style={{ gap: space.gap }}>
+        <CellGroup pad={space.none}>
+          <TextField label="名前" fromPhoto={fromPhoto.includes('name')} accessibilityHint="必須" required value={values.name} onChangeText={(value) => change('name', value)} editable={!busy} />
+          <TextField label="ロースター" fromPhoto={fromPhoto.includes('roaster')} value={values.roaster} onChangeText={(value) => change('roaster', value)} editable={!busy} />
+        </CellGroup>
+        <CellGroup pad={space.none}>
+          <CellRow>
+            <SelectField label="生産国" fromPhoto={fromPhoto.includes('country')} value={values.country} options={countryOptions} mark={values.country && <CountryFlag country={values.country} />} onChange={(value) => change('country', value)} disabled={busy} />
+            <SelectField label="焙煎度" fromPhoto={fromPhoto.includes('roast')} value={values.roast} options={roastOptions} mark={values.roast && <RoastSwatch roast={values.roast} />} onChange={(value) => change('roast', value)} disabled={busy} />
+          </CellRow>
+          <CellRow>
+            <TextField label="地域" fromPhoto={fromPhoto.includes('region')} value={values.region} onChangeText={(value) => change('region', value)} editable={!busy} />
+            <TextField label="農園" fromPhoto={fromPhoto.includes('farm')} value={values.farm} onChangeText={(value) => change('farm', value)} editable={!busy} />
+          </CellRow>
+          <CellRow>
+            <TextField label="品種" fromPhoto={fromPhoto.includes('variety')} value={values.variety} onChangeText={(value) => change('variety', value)} editable={!busy} />
+            <SelectField label="精製方法" fromPhoto={fromPhoto.includes('process')} value={values.process} options={processOptions} onChange={(value) => change('process', value)} disabled={busy} />
+          </CellRow>
+        </CellGroup>
+        <CellGroup pad={space.none}>
+          <TextField label="価格" accessibilityLabel="価格、円" value={values.price} onChangeText={(value) => change('price', value)} inputMode="numeric" unit="円" error={priceError} editable={!busy} />
+          <TextField label="メモ" fromPhoto={fromPhoto.includes('notes')} value={values.notes} onChangeText={(value) => change('notes', value)} memo editable={!busy} />
+        </CellGroup>
       </View>
     </Screen>
   );
