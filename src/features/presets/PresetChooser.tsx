@@ -1,15 +1,20 @@
-import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Keyboard, View, useWindowDimensions } from 'react-native';
 import { AppText, CountryMark, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
-import { confirm } from '@/components/dialog';
+import { confirm, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
+import { shareLink } from '@/components/share';
 import { deletePreset, updatePreset } from '@/db';
 import { countryOf } from '@/domain/choices';
 import type { Preset, PresetInput } from '@/domain/types';
 import { selectedPreset } from '@/logic/defaults';
 import { useTheme } from '@/theme';
 import { PresetForm, usePresetForm } from './PresetForm';
+import { recipeUrl } from './recipe';
+
+// キーボードを閉じてから、打っていた数字が欄の値に入るまでの待ち。
+const COMMIT_DELAY_MS = 100;
 
 type ChoosePreset = {
   presets: Preset[];
@@ -51,6 +56,8 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
   // editing は直しているプリセット。
   const [editing, setEditing] = useState<Preset | null>(null);
   const showList = () => setEditing(null);
+  const latest = useRef(form.values);
+  useLayoutEffect(() => { latest.current = form.values; });
   const leave = (then: () => void) => {
     if (busy) return;
     if (editing) form.leave(then);
@@ -68,6 +75,15 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
     () => { succeeded('保存しました'); showList(); },
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
+  // いま欄にある内容（書きかけを含む）を、レシピのリンクで送る。打っている数字は欄を離れると値に入るので、キーボードを閉じて、値が入ってから作る。
+  const share = () => {
+    Keyboard.dismiss();
+    setTimeout(() => {
+      const url = recipeUrl(latest.current);
+      if (url === null) inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。');
+      else void shareLink(url);
+    }, COMMIT_DELAY_MS);
+  };
   // 最後の 1 つを消すと、行のプリセットの側ごと外れ、この面はいまの見た目のまま下がって閉じる。
   const remove = ({ id, name }: Preset) => confirm({
     title: 'このプリセットを削除しますか？', message: `「${name}」を削除します。抽出の記録は残ります。元に戻すことはできません。`, action: '削除する',
@@ -77,10 +93,10 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
   return (
     <Sheet open={open} onClose={close} onClosed={showList}>
       <SheetPages next={editing && (
-        <PresetForm form={form} others={presets.filter(({ id }) => id !== editing.id)} busy={busy} onSave={(input) => save(editing, input)}
+        <PresetForm form={form} others={presets.filter(({ id }) => id !== editing.id)} busy={busy} onSave={(input) => save(editing, input)} onDelete={() => remove(editing)}
           header={
             <Header title="プリセット" backLabel="プリセットの一覧に戻る" busy={busy} onBack={() => leave(showList)}>
-              <IconButton icon="delete" label={`${editing.name}を削除`} busy={busy} onPress={() => remove(editing)} />
+              <IconButton icon="share" label={`${editing.name}を共有`} busy={busy} onPress={share} />
               <IconButton icon="close" label="閉じる" busy={busy} onPress={close} />
             </Header>
           } />

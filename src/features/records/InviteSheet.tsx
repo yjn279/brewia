@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { Animated, Keyboard, Share, StyleSheet, View } from 'react-native';
+import { Animated, Keyboard, StyleSheet, View } from 'react-native';
 import { AppText, Button, Fade, Header, IconButton, QrCode, Screen, Sheet, SheetPages, TextField, Tip } from '@/components';
-import { confirm, failed } from '@/components/dialog';
+import { confirm } from '@/components/dialog';
 import { useLoop } from '@/components/Fade';
+import { shareLink } from '@/components/share';
 import { finishTip } from '@/components/tips';
 import { personLabel, personOf, sameNameIssue, SELF_ID } from '@/domain/people';
 import type { Bean, Invite } from '@/domain/types';
@@ -78,14 +79,6 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
   const url = invite && inviteUrl(invite, { by: personOf(people, SELF_ID).name, bean, startedAt: brew.startedAt });
   const missing = invite === null && !busy;
 
-  async function share(link: string) {
-    try {
-      await Share.share({ url: link });
-    } catch (cause) {
-      failed('共有の画面を開けませんでした', 'もう一度押してください。', cause);
-    }
-  }
-
   async function cancel(target: Invite) {
     if (await cancelInvite(target)) onBack();
   }
@@ -101,7 +94,7 @@ function PersonInvite({ tasting, bean, personId, onClose, onBack }: InviteSheetP
     <Screen header={<Header title={name} backLabel="飲んだ人を選び直す" busy={busy} onBack={onBack}><IconButton icon="close" label="閉じる" onPress={onClose} /></Header>}
       footer={missing
         ? <Button label="もう一度" onPress={() => { void createInvite(personId); }} />
-        : <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { if (url) void share(url); }} />}>
+        : <Button label="リンクを送る" icon="share" busy={busy} onPress={() => { if (url) void shareLink(url); }} />}>
       <View style={{ alignItems: 'center', gap: theme.space.sm }}>
         <View style={{ width: theme.qr.side, height: theme.qr.side }}>
           <Fade>{!url && <Pulse running={busy}><QrCode value={SITE_URL} sample /></Pulse>}</Fade>

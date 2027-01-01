@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { dialSpecs, type DialKind } from '@/logic/dial';
 import { pourIssue } from '@/logic/pours';
+import { SITE_URL } from '@/server';
 import { themes } from '@/theme/tokens';
+import { recipeUrl } from './recipe';
 import { cleanName, LIMITS, nameKey, readRecipe, writeRecipe, type Recipe } from '../../../site/r/recipe';
 
 const recipe: Recipe = { name: 'いつもの', beanWeight: 15, waterWeight: 250, grind: 18, waterTemp: 92.5, pours: [{ start: 0, end: 15, water: 60 }, { start: 45, end: null, water: null }] };
@@ -148,6 +150,19 @@ describe('リンクの中身を作る', () => {
     ]) {
       expect(writeRecipe({ ...recipe, ...changes })).toBeNull();
     }
+  });
+});
+
+describe('アプリが送るリンク', () => {
+  const preset = { ...recipe, country: 'colombia' as const };
+  it('SITE_URL の r/ の「#」のあとに、名前、条件、投目を入れ、生産国は入れない', () => {
+    const url = recipeUrl(preset)!;
+    expect(url.startsWith(`${SITE_URL}r/#`)).toBe(true);
+    expect(readRecipe(url.slice(url.indexOf('#') + 1))).toEqual(recipe);
+  });
+  it('送れない内容は null', () => {
+    expect(recipeUrl({ ...preset, name: '' })).toBeNull();
+    expect(recipeUrl({ ...preset, waterWeight: 30 })).toBeNull();
   });
 });
 
