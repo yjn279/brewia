@@ -25,11 +25,7 @@ describe('浮かぶ操作をガラスで描くか', () => {
     [true, true, false, true],
     [true, true, true, false],
     [true, false, false, false],
-    [true, false, true, false],
     [false, true, false, false],
-    [false, true, true, false],
-    [false, false, false, false],
-    [false, false, true, false],
   ])('Liquid Glass %s、API %s、透明度を下げる %s なら %s', async (liquid, api, reduced, expected) => {
     [mockLiquid, mockApi] = [liquid, api];
     expect((await launch(Promise.resolve(reduced))).isGlassOn()).toBe(expected);

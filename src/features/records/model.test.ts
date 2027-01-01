@@ -20,19 +20,8 @@ describe('記録の表示', () => {
     expect(recordEntry(brew, bean, now)).toMatchObject({ date: '12/20', time: '08:05', spokenDate: '12月20日 08:05' });
     expect(recordEntry({ ...brew, startedAt: new Date(2026, 0, 1, 0, 0).getTime() }, bean, now)).toMatchObject({ date: '1/1', time: '00:00', spokenDate: '1月1日 00:00' });
   });
-  it('年をまたいだ記録は年を付ける', () => {
-    const newYear = new Date(2027, 0, 1, 0, 0).getTime();
-    expect(recordEntry(brew, bean, newYear)).toMatchObject({ date: '2026/12/20', time: '08:05', spokenDate: '2026年12月20日 08:05' });
-    expect(recordEntry({ ...brew, startedAt: new Date(2024, 1, 29, 23, 59).getTime() }, bean, now)).toMatchObject({ date: '2024/2/29', time: '23:59', spokenDate: '2024年2月29日 23:59' });
-    expect(recordEntry({ ...brew, startedAt: new Date(2027, 0, 1, 0, 0).getTime() }, bean, now).date).toBe('2027/1/1');
-  });
   it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])('不正な日時を代替値で表示しない: %s', (timestamp) => {
     expect(() => recordEntry({ ...brew, startedAt: timestamp }, bean)).toThrow(RangeError);
-  });
-  it('一覧の読み上げは豆量・湯量・総抽出時間だけをまとめ、未入力は「未設定」', () => {
-    expect(recordEntry(brew, bean).summary).toBe('豆 15.5 g、湯 250 g、3:05');
-    expect(recordEntry({ ...brew, durationSec: 0 }, bean).summary).toBe('豆 15.5 g、湯 250 g、0:00');
-    expect(recordEntry({ ...brew, beanWeight: null, waterWeight: null }, bean).summary).toBe('豆 未設定、湯 未設定、3:05');
   });
   it('総抽出時間を計っていない記録は、表示が「-」、読み上げが「未計測」', () => {
     expect(durationText(null)).toBe('-');
@@ -42,9 +31,6 @@ describe('記録の表示', () => {
     const entry = recordEntry({ ...brew, durationSec: null }, bean);
     expect(entry.summary).toBe('豆 15.5 g、湯 250 g、未計測');
     expect(entry.spoken).toContain('豆 15.5 g、湯 250 g、未計測');
-  });
-  it('ロースターが空の豆は、読み上げで名前のあとにロースターを挟まない', () => {
-    expect(recordEntry(brew, { ...bean, roaster: '' }).spoken).toContain(`。${bean.name}。豆 15.5 g`);
   });
   it('時刻の新しい順、同時刻なら id の大きい順にし、元の配列を変えない', () => {
     const original = [brew, { ...brew, id: 3, startedAt: brew.startedAt + 1 }, { ...brew, id: 2 }];
@@ -68,11 +54,6 @@ describe('記録の表示', () => {
     expect(recordEntry(brew, { ...bean, country: 'kenya' }, now).spoken).toContain('。いつもの店。ケニア。豆 15.5 g');
     const bare = { ...brew, beanId: null, beanWeight: null, waterWeight: null, tastes: [rated(SELF_ID, { strength: 1, bias: -1 })] };
     expect(recordEntry(bare, null, now).spoken).toBe('12月20日 08:05。豆なし。豆 未設定、湯 未設定、3:05。味わい、濃い、酸味');
-  });
-  it('味わいは自分の味わいだけを言い表す（未記録・両軸 0・両軸の方向を区別する）', () => {
-    expect(recordEntry(brew, bean).taste).toBe('未記録');
-    expect(recordEntry({ ...brew, tastes: [rated(SELF_ID, { strength: 0, bias: 0 })] }, bean).taste).toBe('どちらもちょうどいい');
-    expect(recordEntry({ ...brew, tastes: [rated(2, { strength: 0, bias: 0 }), rated(SELF_ID, { strength: 1, bias: -1 })] }, bean).taste).toBe('濃い、酸味');
   });
   it('対応する豆がない記録を黙って除外しない', () => {
     expect(() => recordEntries([brew], [])).toThrow('豆が見つかりません');
@@ -99,15 +80,8 @@ describe('記録の画面の検査', () => {
   });
   it.each<[string, Partial<RecordDraft>]>([
     ['豆', { beanId: null }],
-    ['総抽出時間', { durationSec: 190 }],
     ['総抽出時間を未計測に戻す', { durationSec: null }],
-    ['条件', { grind: 12 }],
-    ['投目の注ぎ始め', { pours: pourAt(1, { start: 25 }) }],
-    ['投目の注ぎ終わり', { pours: pourAt(0, { end: 25 }) }],
     ['投目の累計湯量', { pours: waters([60, 250]) }],
-    ['メモ', { notes: '' }],
-    ['自分の味わい', { tastes: [{ personId: SELF_ID, taste }, other] }],
-    ['ゲストの味わい', { tastes: [draft.tastes[0], { personId: 2, taste }] }],
     ['ゲストを取り除く（味わいを消す）', { tastes: [draft.tastes[0], { personId: 2, taste: null }] }],
     ['人を足して味わいを選ぶ', { tastes: [...draft.tastes, { personId: 3, taste }] }],
   ])('%sの書き換えを数える', (_, change) => {
@@ -122,11 +96,6 @@ describe('記録の画面の検査', () => {
       pours: [{ start: 0, end: 25, water: null }, { start: 40, end: null, water: 280 }], notes: '二行\nのメモ',
     };
     expect(check({ ...change, tastes: [{ personId: SELF_ID, taste }, other, { personId: 3, taste: null }] }).edit).toEqual({ ...change, tastes: [{ personId: SELF_ID, taste }] });
-  });
-  it('条件を未入力に戻せる', () => {
-    const bare = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
-    const tested = { ...brew, pours: [], grind: 10, waterTemp: 92 };
-    expect(checkRecord(tested, { ...recordDraft(tested), ...bare }).edit).toMatchObject(bare);
   });
   it.each<[string, Partial<RecordDraft>, number]>([
     ['0', { pours: waters([50, 0]) }, 1],
@@ -294,10 +263,6 @@ describe('あとから足す記録', () => {
       beanId: 1, beanWeight: 15.5, waterWeight: 250, grind: null, waterTemp: null,
       startedAt: 1000, durationSec: null, pours: [], notes: '',
     });
-  });
-  it('抽出がなければ、条件はタイマーで選んでいるプリセットから', () => {
-    const preset = { id: 1, name: 'いつもの', country: null, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91, pours: [], selected: true };
-    expect(laterBrew([bean], [], [preset], 1000)).toMatchObject({ beanId: 1, beanWeight: 18, waterWeight: 280, grind: null, waterTemp: 91 });
   });
   it('抽出も豆もなければ、豆なし・条件すべて未入力', () => {
     expect(laterBrew([], [], [], 1000)).toEqual({

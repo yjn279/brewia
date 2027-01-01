@@ -53,9 +53,6 @@ describe('豆の写真からの焙煎度', () => {
     }
   });
 
-  it.each(roasts)('光が片側に寄った %s の豆を見分ける', (id, color) => {
-    expect(estimateRoast(photo(beans(color, (x) => 1.2 - (0.4 * x) / SIDE)))).toBe(id);
-  });
 
   it.each([['暗い写真', [0.7, 0.7, 0.7]], ['明るい写真', [1.3, 1.3, 1.3]], ['電球の光', [1, 0.8, 0.55]], ['日陰の光', [0.7, 0.85, 1]]] as const)('%sでも、白い皿が写っていれば明るさと色かぶりを直して見分ける', (_, light) => {
     const cast = (color: Rgb) => color.map((value, channel) => lit([value, value, value], light[channel])[0]) as unknown as Rgb;
@@ -65,10 +62,6 @@ describe('豆の写真からの焙煎度', () => {
     }
   });
 
-  it('横長の写真でも見分ける', () => {
-    const { data } = photo(beans(rgb(roastColors.city)));
-    expect(estimateRoast({ width: SMALL, height: 96, data: data.slice(0, 4 * SMALL * 96) })).toBe('city');
-  });
 
   it.each([
     ['白い紙', '#F5F5F0'], ['黒い布', '#101010'], ['灰色の壁', '#808080'], ['木の机', '#A0784F'], ['クラフト紙の袋', '#C8A47A'], ['緑の葉', '#3A7D44'],

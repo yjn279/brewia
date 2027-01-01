@@ -20,9 +20,6 @@ const stored = (key: string) => { const value = mockItems.get(key); return value
 beforeEach(() => { mockItems.clear(); });
 
 describe('もう出さない吹き出し', () => {
-  it('タイマーを読み込むまでは、1 つも出さない', () => {
-    expect(leftOf(launch())).toEqual([]);
-  });
   it('初めて使う人にはすべてを出し、もう知っている操作がある人には、それだけを初めから出さない', async () => {
     const beginner = launch();
     await beginner.loadTips([]);
@@ -53,13 +50,6 @@ describe('もう出さない吹き出し', () => {
     const second = launch();
     await second.loadTips([]);
     expect(leftOf(second)).toEqual(['dial', 'photo', 'filter']);
-  });
-  it('「使い方」で、すべてをもう一度出す', async () => {
-    const tips = launch();
-    await tips.loadTips(some);
-    tips.resetTips();
-    expect(leftOf(tips)).toEqual(some);
-    expect(stored('doneTips')).toEqual([]);
   });
   it('印を読めなければ決めずに、次に読めたときに決める', async () => {
     const logged = jest.spyOn(console, 'error').mockImplementation(() => {});

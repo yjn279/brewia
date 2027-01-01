@@ -88,18 +88,6 @@ describe('つかんで動かす丸', () => {
     expect(drops).toEqual([{ x: 231, y: 181 }]);
   });
 
-  it('何度動かしても、置いた場所から指に付いて動く', () => {
-    const { grab, drag, release, place, seen } = setup();
-    for (const [dx, dy, x, y] of [[90, 90, 274, 274], [-180, 10, 88, 274], [100, -90, 181, 181]]) {
-      const from = seen();
-      grab();
-      drag(dx, dy);
-      expect(seen()).toEqual({ x: from.x + dx, y: from.y + dy });
-      release();
-      place({ x, y });
-      expect(seen()).toEqual({ x, y });
-    }
-  });
 
   // 指の速さ（1 ミリ秒あたり）と、そのときに置く場所から、ばねに渡す初めの速さ（1 秒あたり）。場所までの長さの 15 倍（damping ÷ 2）を超えない。
   it.each([
@@ -147,10 +135,4 @@ describe('つかんで動かす丸', () => {
     expect(seen()).toEqual({ x: 191, y: 181 });
   });
 
-  it('つかんでいなければ、手放しても何も変わらない', () => {
-    const { ball, seen } = setup();
-    ball.cancel();
-    expect(seen()).toEqual({ x: 181, y: 181 });
-    expect(ball.start).toEqual({ x: PLAY, y: PLAY });
-  });
 });

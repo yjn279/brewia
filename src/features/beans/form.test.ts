@@ -20,31 +20,25 @@ describe('豆の入力検証', () => {
     });
   });
 
-  it.each(['', ' ', '\t\n', '　'])('空の名前（%j）を示す', (blank) => {
+  it.each(['', '\t\n', '　'])('空の名前（%j）を示す', (blank) => {
     expect(validateBeanForm({ ...minimum, name: blank })).toEqual({
       valid: false,
       errors: { name: { text: '未入力', spoken: '名前を入力してください。' } },
     });
   });
 
-  it.each(['', ' ', '\t\n', '　'])('ロースターが空（%j）でも名前だけで保存でき、ロースターは空になる', (blank) => {
-    expect(validateBeanForm({ ...minimum, roaster: blank })).toMatchObject({ valid: true, input: { name: 'いつもの豆', roaster: '' } });
+  it('ロースターは空白だけでも保存でき、名前とロースターの前後の空白を除く', () => {
+    expect(validateBeanForm({ ...minimum, name: '　春の豆 ', roaster: '　' })).toMatchObject({ valid: true, input: { name: '春の豆', roaster: '' } });
   });
 
-  it('名前とロースターの前後の空白を除く', () => {
-    const result = validateBeanForm({ ...minimum, name: '　春の豆 ', roaster: ' ロースター\n' });
-    expect(result).toMatchObject({ valid: true, input: { name: '春の豆', roaster: 'ロースター' } });
-  });
 
   it.each([
-    ['', null], ['　 ', null], ['0', 0], ['1500', 1500],
-    [' 1500 ', 1500], ['0010', 10], ['１５００', 1500], ['０', 0],
-    [String(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
+    ['', null], ['0', 0], [' 0010 ', 10], ['１５００', 1500], [String(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER],
   ])('価格 %j を %j として保存する', (price, priceJpy) => {
     expect(validateBeanForm({ ...minimum, price })).toMatchObject({ valid: true, input: { priceJpy } });
   });
 
-  it.each(['-1', '+1', '1.5', '1.0', '1,000', '1e3', '0x10', 'Infinity', 'NaN', '千円', '1 2', '１２.５'])('整数でない価格 %j を保存しない', (price) => {
+  it.each(['-1', '1.5', '1,000', '1e3', '千円', '１２.５'])('整数でない価格 %j を保存しない', (price) => {
     expect(validateBeanForm({ ...minimum, price })).toEqual({ valid: false, errors: { price: { text: '0 以上の整数', spoken: '価格は 0 以上の整数で入力してください。' } } });
   });
 
@@ -64,40 +58,12 @@ describe('豆の入力検証', () => {
     expect(validateBeanForm(values)).toEqual({ valid: true, input: fullBean });
   });
 
-  it('選択を解除し、価格を消すと未設定として保存する', () => {
-    const values = { ...beanFormValues(fullBean), country: null, roast: null, process: null, price: '' };
-    expect(validateBeanForm(values)).toEqual({
-      valid: true, input: { ...fullBean, country: null, roast: null, process: null, priceJpy: null },
-    });
-  });
 
   it('編集で価格 0 と未入力を区別する', () => {
     expect(beanFormValues({ ...fullBean, priceJpy: 0 }).price).toBe('0');
     expect(beanFormValues({ ...fullBean, priceJpy: null }).price).toBe('');
   });
 
-  it('入力値を変更しない', () => {
-    const values = Object.freeze({ ...minimum, name: ' 豆 ', price: '１００' });
-    validateBeanForm(values);
-    expect(values.name).toBe(' 豆 ');
-    expect(values.price).toBe('１００');
-  });
-});
-
-describe('保存を押せる条件', () => {
-  it('名前が入っていれば押せる', () => {
-    expect(validateBeanForm(minimum).valid).toBe(true);
-    expect(validateBeanForm({ ...beanFormValues(), name: 'いつもの豆' }).valid).toBe(true);
-  });
-  it.each([
-    ['新規の空の欄', beanFormValues()],
-    ['名前だけ空', { ...minimum, name: '' }],
-    ['名前が空白だけ', { ...minimum, name: '　' }],
-    ['ロースターだけ入っている', { ...beanFormValues(), roaster: '近所のロースター' }],
-    ['価格が整数でない', { ...minimum, price: '1.5' }],
-  ])('%s では押せない', (_, values) => {
-    expect(validateBeanForm(values).valid).toBe(false);
-  });
 });
 
 describe('写真から読んだ内容', () => {

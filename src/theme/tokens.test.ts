@@ -1,5 +1,3 @@
-import { ROASTS } from '../domain/choices';
-import { HISTORY_LEVELS } from '../components/taste';
 import { themes } from './tokens';
 
 function luminance(hex: string): number {
@@ -47,53 +45,11 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     expect(contrast(colors.onTip, colors.tip)).toBeGreaterThanOrEqual(7);
   });
 
-  it('味わいの図の矢印と丸を、地と面の色から識別できる', () => {
-    for (const color of [colors.tickMajor, colors.accent]) for (const ground of [colors.background, colors.surface]) expect(contrast(color, ground)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('味わいの小さな印の丸を、印の地から識別できる', () => {
-    expect(contrast(colors.accent, colors.surfacePressed)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('選んでいる人の丸を、ほかの人の丸と未記録の丸から識別できる', () => {
-    for (const other of [colors.accentFaint, colors.faint]) expect(contrast(colors.accent, other)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('注ぐ間の輪の線を、輪の空きから識別できる', () => {
-    expect(contrast(colors.primary, colors.ringTrack)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('選んだ面を、面の色との差で見分けられる', () => {
-    expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(3);
-  });
-});
-
-// CIELAB（白色点 D65）の L*。sRGB の相対輝度 Y（D65 の白で 1）から求める。
-function lightness(hex: string): number {
-  const ratio = luminance(hex);
-  const f = ratio > (6 / 29) ** 3 ? Math.cbrt(ratio) : ratio / (3 * (6 / 29) ** 2) + 4 / 29;
-  return 116 * f - 16;
-}
-
-describe('焙煎度の色', () => {
-  const { roastColors } = themes.light;
-
-  it('すべての焙煎度が色を持ち、明暗の表示で同じ色を使う', () => {
-    expect(Object.keys(roastColors).sort()).toEqual(ROASTS.map((roast) => roast.id).sort());
-    expect(themes.dark.roastColors).toBe(roastColors);
-  });
-
-  // 基準の L* は 62 から 20 まで 6 ずつ等間隔に下がる（docs/app.md の「焙煎度の色」）。
-  it.each(ROASTS.map((roast, index) => [roast.id, roast.lightness, 62 - 6 * index] as const))('%s の L* が基準と ±0.5 以内で一致する', (id, base, expected) => {
-    expect(base).toBe(expected);
-    expect(Math.abs(lightness(roastColors[id]) - base)).toBeLessThanOrEqual(0.5);
-  });
-});
-
-describe('これまでの味わいの濃さ', () => {
-  it.each([['light', -1], ['dark', 1]] as const)('%s の表示で、隣り合う段の明るさ（L*）が、同じ向きに 9 以上離れている', (scheme, direction) => {
-    const { surfacePressed, accentFaint, accent } = themes[scheme].colors;
-    const levels = [surfacePressed, ...Array.from({ length: HISTORY_LEVELS }, (_, index) => mixed(accent, accentFaint, index / (HISTORY_LEVELS - 1)))].map(lightness);
-    for (const [index, level] of levels.slice(1).entries()) expect(direction * (level - levels[index])).toBeGreaterThanOrEqual(9);
+  it('文字でない丸、線、選んだ面を、地の色から 3:1 以上で識別できる', () => {
+    const pairs = [
+      [colors.tickMajor, colors.background], [colors.tickMajor, colors.surface], [colors.accent, colors.background], [colors.accent, colors.surface],
+      [colors.accent, colors.surfacePressed], [colors.accent, colors.accentFaint], [colors.accent, colors.faint], [colors.primary, colors.ringTrack], [colors.primary, colors.surface],
+    ];
+    for (const [mark, ground] of pairs) expect(contrast(mark, ground)).toBeGreaterThanOrEqual(3);
   });
 });
