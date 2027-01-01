@@ -1,6 +1,5 @@
 import type { Pour } from '@/domain/types';
 import { advancePours, assertPours, closePours, FIRST_POUR, nextPourStep, POUR_STEP_SEC, pourIssue, pourSeconds, spokenPour } from './pours';
-import { durationSeconds } from './timer';
 
 const pour = (start: number, end: number | null = null, water: number | null = null): Pour => ({ start, end, water });
 
@@ -56,11 +55,9 @@ describe('投目の進み方', () => {
     expect(pours).toEqual(expected);
     expect(pourIssue(pours, null)).toBeNull();
   });
-  it('終了時、注いでいる投目の注ぎ終わりを、終了の時刻を最も近い 5 秒にした秒にする（総抽出時間は丸めない）', () => {
+  it('終了時、注いでいる投目の注ぎ終わりを、終了の時刻を最も近い 5 秒にした秒にする', () => {
     expect(closePours([pour(0, 20), pour(45)], startedAt, startedAt + 150_600)).toEqual([pour(0, 20), pour(45, 150)]);
-    expect(durationSeconds(startedAt, startedAt + 150_600)).toBe(151);
     expect(closePours([pour(0)], startedAt, startedAt + 28_600)).toEqual([pour(0, 30)]);
-    expect(durationSeconds(startedAt, startedAt + 28_600)).toBe(29);
   });
   it('終了時、注ぎ終えていれば並びはそのまま', () => {
     expect(closePours([pour(0, 20)], startedAt, startedAt + 150_000)).toEqual([pour(0, 20)]);

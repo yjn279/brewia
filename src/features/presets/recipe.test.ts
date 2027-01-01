@@ -85,9 +85,9 @@ describe('リンクの中身を読む', () => {
     expect(read(none)).toBe('bad');
     for (const changes of [{ bean: 15 }, { water: 250 }, { temp: 90 }, { pours: [[0, null, null]] }]) expect(opens({ ...none, ...changes })).toBe(true);
   });
-  it('数の下限と上限は、目盛りと数字のキーボードの範囲と一致する', () => {
+  it('数の下限と上限は、目盛りと数字のキーボードの範囲と一致する。投目の時刻の上限は、刻みに合わない値も運ぶ 99:59', () => {
     const range = (kind: DialKind) => [dialSpecs[kind].direct?.min ?? dialSpecs[kind].min, dialSpecs[kind].max];
-    expect(LIMITS).toEqual({ beanWeight: range('beanWeight'), waterWeight: range('waterWeight'), grind: range('grind'), waterTemp: range('waterTemp'), pourTime: range('duration'), pourWater: range('pourWater') });
+    expect(LIMITS).toEqual({ beanWeight: range('beanWeight'), waterWeight: range('waterWeight'), grind: range('grind'), waterTemp: range('waterTemp'), pourTime: [dialSpecs.pourTime.min, 5999], pourWater: range('pourWater') });
   });
 });
 

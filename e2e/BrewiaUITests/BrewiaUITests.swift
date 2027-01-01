@@ -292,7 +292,7 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         // 計った時間は毎回違うので、未計測に戻し、始まりの値（3:00）から動かす。
         clear("総抽出時間")
-        turn("総抽出時間", by: 5)
+        turn("総抽出時間", by: 1)
         turn("1 投目の注ぎ始めの時刻", by: 2)
         // 注ぎ終わりの始まりの値は、注ぎ始めの 30 秒後。
         clear("1 投目の注ぎ終わりの時刻")
@@ -410,7 +410,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("確定"))
         let seconds = Int(stopped.suffix(2))!
         let saved = Int(value(button("総抽出時間")).filter(\.isNumber))!
-        XCTAssertTrue(saved == seconds || saved == seconds + 1, "終了したときの時間（四捨五入）で保存される: \(stopped) と \(saved)")
+        XCTAssertTrue([seconds + 2, seconds + 3].map { $0 / 5 * 5 }.contains(saved), "終了したときの時間（最も近い 5 秒）で保存される: \(stopped) と \(saved)")
         tap("確定")
         settled(button("抽出に戻る"))
         tap("確定")
@@ -456,8 +456,8 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
         turn("1 投目の注ぎ終わりの時刻", by: 3)
         waitUntil("「確定」を押せる") { confirm.isEnabled }
-        for (label, steps) in [("総抽出時間", -2), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
-        let expected = ["総抽出時間": "3 分 3 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
+        for (label, steps) in [("総抽出時間", -1), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
+        let expected = ["総抽出時間": "3 分 0 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
         for (label, shown) in expected { XCTAssertEqual(value(button(label)), shown, label) }
         shot("record-edit")
         tap(confirm)
@@ -488,7 +488,7 @@ final class BrewiaUITests: AppTestCase {
         tap("確定")
         settled(button("記録を追加"))
         waitUntil("記録が 1 件増える") { records.count == count + 1 }
-        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:02。味わい、濃い"), records.firstMatch.label)
+        XCTAssertTrue(records.firstMatch.label.hasSuffix("3:10。味わい、濃い"), records.firstMatch.label)
 
         tap(records.firstMatch)
         tap("この抽出の記録を削除")

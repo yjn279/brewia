@@ -3,7 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
 import type { Bean } from '@/domain/types';
-import { durationSeconds } from '@/logic/timer';
+import { pourSeconds } from '@/logic/pours';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { currentGear, setReloadBeforeAnswer } from '@/components/gear';
@@ -134,7 +134,7 @@ export function useTimer() {
     const value = current.current;
     if (pending.current || loadFailed || value.status !== 'running') return;
     const ended = { ...value, endedAt: value.endedAt ?? Date.now() };
-    try { durationSeconds(ended.session.startedAt, ended.endedAt); }
+    try { pourSeconds(ended.session.startedAt, ended.endedAt); }
     catch (cause) { failed('終了時刻が開始時刻より前です', '端末の日時を確認してください。', cause); return; }
     update(ended);
     enqueue(async () => {

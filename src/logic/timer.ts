@@ -14,11 +14,6 @@ export function elapsedSeconds(startedAt: number, now: number): number {
   return Math.floor(elapsedMs(startedAt, now) / 1000);
 }
 
-/** 総抽出時間（秒、四捨五入）。終了時刻と開始時刻の差。 */
-export function durationSeconds(startedAt: number, endedAt: number): number {
-  return Math.round(elapsedMs(startedAt, endedAt) / 1000);
-}
-
 /** 秒を「分:秒」（例 65 → "1:05"）にする。負数・非整数は例外。 */
 export function formatClock(seconds: number): string {
   if (!Number.isInteger(seconds) || seconds < 0) {
