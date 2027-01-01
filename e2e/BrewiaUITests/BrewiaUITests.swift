@@ -46,9 +46,10 @@ final class BrewiaUITests: AppTestCase {
         waitForKeyboard(false, file: file, line: line)
     }
 
-    /// マイページを上端まで戻してから、自分の名前を打つ。下まで送ると欄が画面の上の外に出て、reveal では戻れない。
+    /// マイページの先頭にある自分の名前の欄を、押せるところまで上へ送ってから打つ。欄は画面の上の外にあっても、あると答える。
     func typeOwnName(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        for _ in 0..<10 where !field("自分の名前").exists { scroll(-screen.height * 0.4) }
+        let name = field("自分の名前")
+        for _ in 0..<10 where !(name.exists && screen.intersects(name.frame) && name.isHittable) { scroll(-screen.height * 0.4) }
         type(text, into: "自分の名前", file: file, line: line)
     }
 
