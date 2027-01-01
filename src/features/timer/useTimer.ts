@@ -55,7 +55,11 @@ export function useTimer() {
 
   usePageLoad(refresh);
   // 最初のページは、閉じる前にここで読み直して、入れた最初のプリセットを下の用意に及ぼす。読み直せなくても閉じて、読み込みの失敗を出す。
-  useEffect(() => setReloadBeforeAnswer(() => { refresh(); return queue.current; }), [refresh]);
+  // 下の用意は操作できないので引き継がずに作り直し、押し直して入れ直したプリセットの内容にする。
+  useEffect(() => setReloadBeforeAnswer(() => {
+    load(async () => restoreTimer(await readTimer(db)));
+    return queue.current;
+  }), [load]);
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 
