@@ -72,7 +72,9 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
           </View>
         </CellGroup>
         <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" at={beside ? { left: theme.size.row } : undefined} />
-        <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
+        {(['follow', 'ownWay', 'preset'] as const).map((id) => (
+          <Tip key={id} id={!flying && tips.includes(id) ? id : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
+        ))}
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready, gear)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
@@ -276,7 +278,7 @@ export default function TimerScreen() {
   const tip = useRef<HostInstance>(null);
   const currentTip = useTip(null);
   const focus = running && !loadFailed ? { key: 'running', latest: bottom }
-    : currentTip === 'bean' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
+    : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' || currentTip === 'preset' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const dots = ready && !loadFailed ? pourDots([], plannedPours(ready)) : running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。

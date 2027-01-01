@@ -114,7 +114,7 @@ export function useTimer() {
     enqueue(async () => {
       await db.saveTimerSession(session);
       update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
-      finishTip('start');
+      for (const id of ['follow', 'ownWay', 'start'] as const) finishTip(id);
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));
   };

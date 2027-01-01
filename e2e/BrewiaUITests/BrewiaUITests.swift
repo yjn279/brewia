@@ -1656,7 +1656,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         XCTAssertEqual(["プリセット", "湯量", "豆量"].map { value(button($0)) }, ["はじめの一杯", "160 グラム", "10 グラム"])
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
-        waitForTip("number")
+        waitForTip("follow")
         app.terminate()
         app.launch()
         settled(button("開始"))
@@ -1674,6 +1674,7 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 最初のプリセットに沿って淹れられる。計測をやめて開き直しても残り、消すと戻らず、条件が未入力のまま始められる。
+    /// 記録がないうちは、沿って淹れることと、自分の淹れ方でも始められることを、順に 1 つずつ案内する。「開始」を押すと出ない。
     func testFirstPreset() throws {
         try launch(Sample.empty, gear: nil)
         tap("はじめる")
@@ -1706,6 +1707,22 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(["豆量", "湯量"].map { value(button($0)) }, ["未設定", "未設定"])
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
+
+        try launch(Sample.empty, tips: true, gear: nil)
+        tap("はじめる")
+        waitForTip("follow")
+        assertPoints("follow", at: button("プリセット"))
+        assertShown([tip("follow")], above: button("開始"))
+        tap(tip("follow"))
+        waitForTip("ownWay")
+        assertPoints("ownWay", at: button("プリセット"))
+        assertShown([tip("ownWay")], above: button("開始"))
+        tap("開始")
+        waitForTip("pourEnd")
+        tap("計測をやめる")
+        tap("やめる")
+        settled(button("開始"))
+        waitForTip(nil)
     }
 
     /// 豆と記録がある端末は、答えがなくても最初のページを出さず、両方を持っているとする。
@@ -2834,6 +2851,7 @@ final class BrewiaUITests: AppTestCase {
 
     /// 吹き出しの印と文。
     var tips = [
+        "follow": "これに沿って淹れてみてください", "ownWay": "自分の淹れ方でも始められます",
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
         "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "apply": "酸っぱかったので試します", "record": "タップするとあとから直せます",
         "people": "ゲストにも書いてもらえます", "invite": "名前を入れると QR コードが出ます", "bean": "豆ごとに次の淹れ方を提案します", "addBean": "ここから豆を登録します", "photo": "袋を撮ると自動で入ります",

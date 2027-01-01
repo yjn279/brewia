@@ -144,6 +144,12 @@ describe('タイマー画面の状態', () => {
     expect(timerTips(running(advanceSession(advanceSession(session, 21000), 41000)), gear)).toEqual(['pourEnd']);
     expect(timerTips(running(session, 21000), gear)).toEqual([]);
   });
+  it('記録がなくプリセットを選んでいる用意は、それに沿って淹れることを案内し、数字を決めることは案内しない', () => {
+    const chosen: Preset = { id: 1, name: 'はじめの一杯', country: null, beanWeight: 10, waterWeight: 160, grind: null, waterTemp: 90, pours: [], selected: true };
+    expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [chosen] }, null), gear)).toEqual(['start', 'follow', 'ownWay']);
+    expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [{ ...chosen, selected: false }] }, null), gear)).toEqual(['number', 'start']);
+    expect(timerTips(prepareTimer({ beans, brews: [brew(1, 1)], presets: [chosen] }, beans[0]), gear)).toEqual(['start']);
+  });
   it('終了したあとのプリセットの登録の吹き出しは、プリセットを選ばずに始めた一杯でだけ当てはまる', () => {
     const snapshot = { beans, brews: [brew(5, 2)], presets: [], people, session: null };
     const finished = (preset: TimerSession['preset']) => finishedTimer(snapshot, beans[1], brew(5, 2), { ...session, preset });
@@ -154,7 +160,7 @@ describe('タイマー画面の状態', () => {
     const empty = { beans: [], brews: [], people, presets: [], session: null };
     expect(knownTips(empty)).toEqual([]);
     const known = knownTips({ ...empty, beans });
-    expect(known).toEqual(expect.arrayContaining(['number', 'finish', 'record']));
+    expect(known).toEqual(expect.arrayContaining(['follow', 'ownWay', 'number', 'finish', 'record']));
     for (const id of ['photo', 'people', 'invite', 'savePreset', 'preset', 'filter'] as const) expect(known).not.toContain(id);
     expect(knownTips({ ...empty, brews: [brew(1, null)], people: [...people, { id: 2, name: 'はるか', counts: [] }] })).toEqual(expect.arrayContaining(['number', 'people', 'invite']));
   });
