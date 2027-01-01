@@ -211,13 +211,13 @@ describe('回答を書く', () => {
     const { env, slots } = fake();
     const [invite, other] = [await issue(env), await issue(env)];
     const times: number[] = [];
-    for (const [now, notes] of [[START, '初め'], [START, '直し'], [START - 1000, '']] as const) {
+    for (const [now, notes, strength] of [[START, '初め', 1], [START, '直し', -1], [START - 1000, '', 0]] as const) {
       clock.mockReturnValue(now);
-      await send(env, answer(invite.token, { notes }));
+      await send(env, answer(invite.token, { taste: { strength, bias: 0 }, notes }));
       times.push((await answerOf(env, invite)).answeredAt);
     }
     expect(times).toEqual([START, START + 1, START + 2]);
-    expect((await answerOf(env, invite)).notes).toBe('');
+    expect(await answerOf(env, invite)).toEqual({ taste: { strength: 0, bias: 0 }, notes: '', answeredAt: START + 2 });
     expect(slots.get(invite.id)!.alarmAt).toBe(invite.expiresAt);
     expect(await answerOf(env, other)).toBeNull();
   });
@@ -262,14 +262,16 @@ describe('回答を書く', () => {
     expect((await send(env, answer(invite.token, { notes: 'あ'.repeat(500) }))).status).toBe(204);
   });
 
-  it('Content-Length が無い・上限を超える・数でない本文は 400', async () => {
+  it('Content-Length が無い・上限を超える・数でない本文は読まずに 400', async () => {
     const { env } = fake();
     const { token } = await issue(env);
     for (const length of [undefined, '4097', 'abc']) {
       const headers: Record<string, string> = { 'CF-Connecting-IP': anyIp() };
       if (length !== undefined) headers['Content-Length'] = length;
       const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
+      const reader = jest.spyOn(request.body!, 'getReader');
       expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
+      expect(reader).not.toHaveBeenCalled();
     }
   });
 
