@@ -956,7 +956,12 @@ final class BrewiaUITests: AppTestCase {
         field("豆量").typeText(XCUIKeyboardKey.delete.rawValue + "4")
         XCTAssertEqual(value(field("豆量")), "12.4")
         shot("number-retype")
-        field("豆量").typeText(XCUIKeyboardKey.delete.rawValue + "3")
+        // 打っている途中の「消す」は欄を空にし、キーボードは出たままで、続けて打てる。
+        tap(button("豆量を未設定に戻す"))
+        waitUntil("欄が空になる") { value(field("豆量")) == "" }
+        XCTAssertTrue(app.keyboards.count > 0, "キーボードは出たまま")
+        field("豆量").typeText("12.3")
+        XCTAssertEqual(value(field("豆量")), "12.3")
         tap(doneAboveKeyboard())
         waitForKeyboard(false)
         waitUntil("「完了」で入力が終わる") { !dial("豆量").exists && !button("豆量").isSelected }

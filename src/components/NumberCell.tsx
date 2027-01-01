@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, TextInput, View, type HostInstance, type TextInputInstance } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, View, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, unsetText, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
@@ -66,7 +66,6 @@ export function NumberCell({
   const theme = useTheme();
   const id = useId();
   const cell = useRef<HostInstance>(null);
-  const input = useRef<TextInputInstance>(null);
   const dial = useScreenDial();
   const reportFocus = useScreenFocus();
   const selected = dial.selected === id && onChange !== undefined && !disabled;
@@ -157,7 +156,6 @@ export function NumberCell({
               </AppText>
               <TextInput
                 autoFocus
-                ref={input}
                 value={typed.text}
                 onChangeText={(raw) => {
                   const text = sanitizeDirect(spec, raw);
