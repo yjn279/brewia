@@ -78,7 +78,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
         <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready, gear)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
-          disabled={tasting !== null && (tasting.busy || busy)} />
+          disabled={tasting !== null && (tasting.busy || busy)} commitOnClose={ready !== null} />
       </Fragment>
     </View>
   );

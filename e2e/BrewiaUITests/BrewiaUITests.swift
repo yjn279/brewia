@@ -1481,8 +1481,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯温")), "92 度")
     }
 
-    /// 豆量と湯量は、選んでいる面をもう一度押すと数字のキーボードで直接打てる。キーボードを閉じると、打った値が確定してダイヤルに戻る。
-    /// 範囲の外の値は確定せず元の値のままで、端数の値は別の数字を動かしても、保存して開き直しても丸まらず、ダイヤルを動かすとその向きの隣の目盛りへ動く。
+    /// 豆量と湯量は、選んでいる面をもう一度押すと数字のキーボードで直接打てる。キーボードを閉じると、打った値のままダイヤルに戻る。
+    /// 範囲の外の値を打つと元の値のままで、端数の値は別の数字を動かしても、保存して開き直しても丸まらず、ダイヤルを動かすとその向きの隣の目盛りへ動く。
     func testTypeNumbers() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
@@ -1522,6 +1522,77 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("湯量")), "195 グラム")
         turn("湯量", by: 1)
         XCTAssertEqual(value(button("湯量")), "200 グラム")
+    }
+
+    /// 湯量を打っている途中（キーボードを出したまま）に戻ると、範囲の中の数字なら破棄の確認が出て書きかけが残り、空なら元の値のままで確認は出ない。しおりを押すと登録の面に打った数字が出る。
+    func testNumberWhileTyping() throws {
+        try launch(Sample.full)
+        openRecord("イルガチェフェ")
+        func startTyping(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+            if !button("湯量").isSelected { select("湯量", file: file, line: line) }
+            tap(button("湯量"), file: file, line: line)
+            waitForKeyboard(true, file: file, line: line)
+            waitUntil("「湯量」の入力欄に替わる", file: file, line: line) { field("湯量").exists }
+            for character in text { field("湯量").typeText(String(character)) }
+        }
+        // いったん範囲の中の数字を打ってから消し、空にする。
+        startTyping("5")
+        field("湯量").typeText(XCUIKeyboardKey.delete.rawValue)
+        tap("戻る")
+        settled(button("記録を追加"))
+        XCTAssertFalse(element("変更を破棄しますか？").exists, "空の入力は元の値のままで、確認は出ない")
+        openRecord("イルガチェフェ")
+        startTyping("192")
+        tap("戻る")
+        settled(element("変更を破棄しますか？"))
+        tap("続ける")
+        waitUntil("書きかけが残る") { value(button("湯量")) == "192 グラム" && dial("湯量").exists }
+        startTyping("180")
+        tap("プリセットに登録")
+        settled(field("名前"))
+        XCTAssertEqual(value(frontButton("湯量")), "180 グラム", "打っている数字で登録の面が開く")
+    }
+
+    /// 用意で湯量を打っている間は、注ぎ方の提案の文と「反映」が残り、欄は動かない。キーボードを閉じると範囲の中の数字が値になり、範囲の外なら元の値のまま。
+    func testNumberWhileTypingOnTimer() throws {
+        try launch(Sample.full)
+        settled(button("開始"))
+        app.terminate()
+        try Sample.update(Sample.fivePoured + Sample.rated(strength: 0, bias: 1))
+        app.launch()
+        settled(button("提案を反映"))
+        let next = value(element("次の一杯"))
+        XCTAssertTrue(next.contains("注ぎ終わりを"), "注ぎ方の文が出る: \(next)")
+        func startTyping(file: StaticString = #filePath, line: UInt = #line) {
+            if !button("湯量").isSelected { select("湯量", file: file, line: line) }
+            tap(button("湯量"), file: file, line: line)
+            waitForKeyboard(true, file: file, line: line)
+            waitUntil("「湯量」の入力欄に替わる", file: file, line: line) { field("湯量").exists }
+        }
+        func finishTyping(file: StaticString = #filePath, line: UInt = #line) {
+            closeKeyboard(besides: "湯量", file: file, line: line)
+            waitUntil("「湯量」のダイヤルに戻る", file: file, line: line) { dial("湯量").exists && button("湯量").isSelected }
+        }
+        startTyping()
+        // 入力欄の幅は打った文字で変わるので、左上の位置を比べる。隣の豆量の面は全体を比べる。
+        let origin = settled(field("湯量")).origin, beside = settled(button("豆量"))
+        for character in "200" {
+            field("湯量").typeText(String(character))
+            // 文の出入りは動きを伴うので、動き終えてから比べる。
+            Thread.sleep(forTimeInterval: 0.5)
+            let moved = settled(field("湯量")).origin
+            XCTAssertEqual(moved.x, origin.x, accuracy: 0.1, "打っている欄が動かない")
+            XCTAssertEqual(moved.y, origin.y, accuracy: 0.1, "打っている欄が動かない")
+            assertSameFrame(button("豆量").frame, beside, "隣の面が動かない")
+            XCTAssertEqual(value(element("次の一杯")), next, "打っている間は値が変わらないので、文も変わらない")
+            XCTAssertTrue(button("提案を反映").exists)
+        }
+        finishTyping()
+        XCTAssertEqual(value(button("湯量")), "200 グラム", "閉じると値になる")
+        startTyping()
+        field("湯量").typeText("1001")
+        finishTyping()
+        XCTAssertEqual(value(button("湯量")), "200 グラム", "範囲の外なら元の値のまま")
     }
 
     /// 選んだ数字は、ダイヤルに隠れない位置まで送られて全体が見える。文字の欄を押すとダイヤルがキーボードに替わり、数字を押すとキーボードがダイヤルに替わる。
@@ -2589,7 +2660,7 @@ final class BrewiaUITests: AppTestCase {
 
     // MARK: レシピの共有
 
-    /// 直す欄の「共有」で共有の画面が出て、閉じると書き換えが残る。打っている途中の数字は、欄の値に入る。送れなければ知らせる。
+    /// 直す欄の「共有」で共有の画面が出て、閉じると書き換えが残る。打っている途中の数字も送り、欄の値になっている。送れなければ知らせる。
     func testSharePreset() throws {
         try launch(Sample.full)
         registerPreset(from: "サンタ・ロサ", as: "いつもの")
