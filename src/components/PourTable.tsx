@@ -1,4 +1,5 @@
-import { View, useWindowDimensions } from 'react-native';
+import { useRef } from 'react';
+import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Pour } from '@/domain/types';
 import { addedPour, pourEndStart, pourWaterStart } from '@/logic/dial';
 import { POURS_MAX, spokenPour, type PourField, type PourIssue } from '@/logic/pours';
@@ -7,6 +8,7 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 import { CellGroup } from './Cell';
 import { NumberCell } from './NumberCell';
+import { useScreenReveal } from './Screen';
 
 // いまの並びから、書き換えた並びを作る。
 export type PoursUpdate = (pours: readonly Pour[]) => Pour[];
@@ -35,6 +37,16 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= theme.layout.stackFontScale;
   const editable = onChange !== undefined;
+  const reveal = useScreenReveal();
+  // 足し引きのボタンの行と、その行が動くのを待っているか。
+  const actions = useRef<HostInstance>(null);
+  const moving = useRef(false);
+  const show = () => { if (actions.current) reveal(actions.current); };
+  const resize = (update: PoursUpdate) => {
+    show();
+    moving.current = true;
+    onChange?.(update);
+  };
   const rows = [...pours, ...plan.slice(pours.length)];
   const waters = rows.map((pour) => pour.water);
   const row = (index: number, pour: Pour) => {
@@ -72,12 +84,14 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
           </View>
         )}
         {rows.map((pour, index) => row(index, pour))}
+        {/* 行が動いたときには、下の帯が現れた分も含めて配置が決まっているので、そこで一度だけ見える所まで送る。 */}
         {onChange && (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: theme.space.face - theme.space.lg }}>
+          <View ref={actions} onLayout={() => { if (moving.current) { moving.current = false; show(); } }}
+            style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: theme.space.face - theme.space.lg }}>
             <Button tone="plain" size="small" icon="increase" label="投目を追加" busy={disabled} disabled={pours.length >= POURS_MAX}
-              onPress={() => onChange((current) => [...current, addedPour(current[current.length - 1])])} />
+              onPress={() => resize((current) => [...current, addedPour(current[current.length - 1])])} />
             <Button tone="plain" size="small" icon="decrease" label="削除" accessibilityLabel="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
-              onPress={() => onChange((current) => current.slice(0, -1))} />
+              onPress={() => resize((current) => current.slice(0, -1))} />
           </View>
         )}
       </View>

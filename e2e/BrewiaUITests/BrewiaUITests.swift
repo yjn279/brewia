@@ -476,7 +476,10 @@ final class BrewiaUITests: AppTestCase {
         shot("record-edit")
         reveal(button("投目を追加"))
         tap(button("投目を追加"))
-        settled(button("3 投目の注ぎ始めの時刻"))
+        // 足した行と、足し引きのボタンは、送らずに「確定」の上で押せる。
+        for label in ["3 投目の注ぎ始めの時刻", "投目を追加", "最後の投目を削除"] {
+            XCTAssertLessThanOrEqual(settled(button(label)).maxY, confirm.frame.minY, label)
+        }
         tap(confirm)
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")

@@ -39,6 +39,15 @@ export function useScreenFocus() {
   return report;
 }
 
+// 本文の中の部品が、自分で高さや位置を変えるときに、置かれた Screen に、隠れないようにする範囲を伝える。focus の位置は手放し、範囲が隠れていれば見えるまで送る。
+const RevealContext = createContext<((view: HostInstance) => void) | null>(null);
+
+export function useScreenReveal() {
+  const reveal = useContext(RevealContext);
+  if (!reveal) throw new Error('投目の表は Screen の中に置いてください。');
+  return reveal;
+}
+
 // modules/back-swipe の、中のどこから始めた右へのスワイプでも戻る面。積み重ねた画面は指に付けて外し、そうでなければ onBack を呼ぶ。
 const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; onBack?: () => void }>('BackSwipe');
 
@@ -135,6 +144,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
 // 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
+// 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
 export function Screen({ children, header, footer, footerIdle = false, focus, bodyEnd }: ScreenProps) {
   const theme = useTheme();
@@ -176,17 +186,18 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
     align();
   });
   // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
-  // いまの送り位置は、範囲と同じ時点の配置から読む。onScroll で届く値は、枠が広がって iOS が位置を詰めたときなどに、配置より遅れる。
+  // いまの送り位置と枠の高さは、範囲と同じ時点の配置から読む。onScroll や onLayout で届く値は、枠が変わったときなどに、配置より遅れる。
   // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
-  const show = useCallback(() => {
-    const range = target.current?.getBoundingClientRect();
+  const show = useCallback((view: HostInstance | null = target.current) => {
+    const range = view?.getBoundingClientRect();
     const frame = root.current?.getBoundingClientRect();
     const content = inner.current?.getBoundingClientRect();
-    if (!range || !frame || !content) return;
-    const visible = Math.min(sizes.current.viewport, frame.height - keyboardHeightNow.current);
+    const viewport = inner.current?.parentElement?.getBoundingClientRect().height;
+    if (!range || !frame || !content || viewport === undefined) return;
+    const visible = Math.min(viewport, frame.height - keyboardHeightNow.current);
     const hidden = range.bottom - frame.top + theme.space.sm - visible;
     if (hidden <= 0) return;
-    offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - sizes.current.viewport));
+    offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - viewport));
     scroll.current?.scrollTo({ y: offset.current, animated: false });
   }, [theme]);
   // 本文が止まったときに呼ぶ。キーボードが閉じきったあとなら、直前まで入力していた欄を見せて手放す。
@@ -220,6 +231,10 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
     closed.current = false;
     target.current = view;
     show();
+  }, [show]);
+  const keepShown = useCallback((view: HostInstance) => {
+    focusing.current.focus = null;
+    show(view);
   }, [show]);
   const [selected, setSelected] = useState<string | null>(null);
   const [number, setNumber] = useState<DialNumber | null>(null);
@@ -284,7 +299,7 @@ export function Screen({ children, header, footer, footerIdle = false, focus, bo
             >
               {/* 上端の行と帯の後ろに続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
               <View style={{ height: MAX_TEXT_HEIGHT }} />
-              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><GlassContext value={null}>{children}</GlassContext></View>
+              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></View>
             </ScrollView>
             {turning && (
               // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。
