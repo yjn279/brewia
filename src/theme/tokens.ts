@@ -2,7 +2,7 @@ import type { TextStyle } from 'react-native';
 import type { RoastId } from '../domain/choices';
 
 // 明るい表示はミルク色の地に焦げ茶の文字、暗い表示は黒に近い茶の地に生成りの文字。面は、地より少し明るい 1 種類。
-// 濃い茶（primary）は主ボタンと選択、accent は淹れたコーヒーが示すこと（いま注いでいる投目、飲んだ味わい、そこから出る提案）で、明るい表示では同じ色。
+// 濃い茶（primary）は主ボタンと選択とタイマーの注ぐ間の線、accent は淹れたコーヒーが示すこと（飲んだ味わい、そこから出る提案）で、明るい表示では同じ色。
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
@@ -12,7 +12,7 @@ const lightColors = {
   // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
   glass: '#FFFFFF80',
   text: '#22150D',
-  // textMuted は名前と単位と、選んでいないタブ。
+  // textMuted は名前と単位。
   textMuted: '#716156',
   primary: '#5A341D',
   onPrimary: '#FFFFFF',
@@ -30,6 +30,9 @@ const lightColors = {
   tickMajor: '#8D7B6D',
   // faint は、味わいの図の未記録の丸。
   faint: '#E2D8CE',
+  // ringTrack はタイマーの輪の空き、ringWait は待つ間の輪の線。
+  ringTrack: '#F1E7DE',
+  ringWait: '#C9AE98',
   danger: '#A3352B',
   // onDanger は危険色の面の上の文字と印。
   onDanger: '#FFFFFF',
@@ -62,6 +65,8 @@ const darkColors: ThemeColors = {
   tick: '#55463B',
   tickMajor: '#9A897B',
   faint: '#453830',
+  ringTrack: '#2D211A',
+  ringWait: '#685041',
   danger: '#F0A08F',
   onDanger: '#24130A',
   tip: '#EFC964',
@@ -98,18 +103,21 @@ const roastColors = {
   italian: '#3D2D27',
 } as const satisfies Record<RoastId, string>;
 
-// headerTop は、上の安全な範囲と、上端の行（行のない画面では本文）の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
+// headerTop は、上の安全な範囲と、上端の行の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
 const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
 // surface は面、fill は面の中の塗り、full はボタンと印。
-const radius = { none: 0, fill: 18, surface: 26, full: 999 } as const;
+const radius = { fill: 18, surface: 26, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 120・28・17・13 の 4 段階、太さは 400・500・600 の 3 段階。
-// clock の行の高さは、数字が上下の中央に来る大きさで、面の高さ（size.clock）からはみ出す分を負の余白で消す。
+// iOS の標準書体を使う。大きさは 96・80・32・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
+// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は、目安の累計湯量と総抽出時間の数字、amountUnit はその単位。
+// clock と amount の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
 // 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
-// flag は一覧の行の左に置く国旗の絵文字。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
+// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、4 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
-  clock: { fontSize: 120, lineHeight: 144, marginVertical: -2, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -3 },
+  clock: { fontSize: 96, lineHeight: 116, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2.4 },
+  amount: { fontSize: 80, lineHeight: 96, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2 },
+  amountUnit: { fontSize: 32, lineHeight: 40, fontWeight: '500' },
   figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
@@ -119,7 +127,7 @@ const typography = {
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', fontVariant: ['tabular-nums'] },
   field: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
   overline: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  flag: { fontSize: 28, lineHeight: 36 },
+  flag: { fontSize: 22, lineHeight: 36 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyName = keyof typeof typography;
@@ -129,6 +137,8 @@ export type TypographyName = keyof typeof typography;
 // ログインのボタン（google）は、高さも同じ倍率で変え、画面の幅に 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
+  amount: 1,
+  amountUnit: 1,
   figure: 1.4,
   body: 0,
   label: 0,
@@ -143,7 +153,6 @@ const maxFontScale: Record<TypographyName, number> = {
 
 // 意味とアイコンの対応。1 つの意味には全画面で同じ 1 つを使う。値は SF Symbols の名前で、coffeeBean だけは SF Symbols にないため Icon が描くコーヒー豆。
 const icons = {
-  timer: 'timer',
   records: 'cup.and.saucer',
   beans: 'coffeeBean',
   pourStart: 'play.fill',
@@ -176,6 +185,14 @@ export type IconName = keyof typeof icons;
 const shared = {
   space,
   icons,
+  // 使う豆の行の大きさ（pt）。height は行の高さ、rule は豆とプリセットの間の区切りの長さ。
+  // inset は上下の余白で、名前の 2 行が height に収まる幅。edge は面の端、name は国旗と名前の間、mark は名前と前回の味わいの印の間、before と after は区切りの左と右。
+  // 左右の余白は、標準の文字で、幅 375 の画面でもよくある長さの豆の名前（「イルガチェフェ G1」）が 1 行に収まる大きさ。
+  chooserRow: { height: 56, rule: 24, inset: 4, edge: 16, name: 8, mark: 8, before: 8, after: 10 },
+  // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
+  // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分で、below は、残りのうち円の下に置く割合。
+  // phase は、円の中心から「注ぐ」「待つ」の行の中心までの長さ。
+  ring: { diameter: 330, least: 125, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -212,16 +229,17 @@ const shared = {
   roastColors,
   typography,
   maxFontScale,
-  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前・下のタブの帯の高さも同じ。
-  // condition・field・clock は、条件の数字 1 つ・文字と選択の欄・時計の面の高さ。clockInset は、時計と総抽出時間の数字の左右に空ける幅で、上端の行の丸いボタンに数字が掛からない長さ。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
+  // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
+  // guide は「目安を使う」の幅。dot は投目の丸の直径、dotCurrent はいまの投目の丸の幅。fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」と「反映」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // googleMark は「Google で続ける」の、Google の印。
-  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconTab は下のタブ、iconLarge は空の画面の印。liveDot は注いでいる投目の点。
+  // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, clock: 140, clockInset: 48, row: 66,
-    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
-    googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconTab: 26, iconLarge: 56, liveDot: 10,
+    touch: 44, button: 56, condition: 64, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
+    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, guide: 132, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
+    flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24,
   },
   borderWidth: { regular: 1 },
@@ -248,8 +266,9 @@ const shared = {
     pulseLow: 0.5,
   },
   // stackFontScale 以上の文字の倍率では行の中身を縦に積む。
+  // narrowWidth 未満の画面の幅では、使う豆の行のしおりの印を省く。
   // nameFitLength は、大きな文字で名前を語の間でだけ分けて縮めるときの、1 行の文字数の上限。これより長い行になる名前は縮めず、標準の禁則で折り返す（縮めて標準の大きさを下回らないように）。
-  layout: { stackFontScale: 1.4, nameFitLength: 12 },
+  layout: { stackFontScale: 1.4, nameFitLength: 12, narrowWidth: 390 },
 } as const;
 
 type Theme = typeof shared & { colors: ThemeColors; shadows: typeof lightShadows; scheme: 'light' | 'dark' };

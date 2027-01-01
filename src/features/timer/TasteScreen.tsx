@@ -11,7 +11,7 @@ export default function TasteScreen() {
   const finished = state.status === 'finished' && !leaving && tasting ? { state, tasting } : null;
   const busy = timer.busy || !finished || finished.tasting.busy;
   return (
-    <Screen edges={['top', 'left', 'right']}
+    <Screen
       header={<Header title={finished ? '味わい' : undefined} backLabel="抽出に戻る" busy={busy} onBack={finished ? () => router.back() : undefined} />}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} /> : (
         <Button label="確定" busy={busy} disabled={finished?.tasting.check.edit === null} accessibilityHint="味わいを保存し、次の一杯の用意に戻ります"

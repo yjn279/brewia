@@ -20,9 +20,9 @@ export function CellGroup({ shown = true, pad, children }: { shown?: boolean; pa
   );
 }
 
-// まとまりの面の中から開く面（Sheet）を包み、その中身を、まとまりの面の外として描く。中の面は、開いたときから出ている。
+// まとまりの面の中から開く面（Sheet）を包み、その中身を、まとまりの面の外として描く。
 export function OutsideGroup({ children }: { children: ReactNode }) {
-  return <GroupContext value={null}><SurfaceAppears value={false}>{children}</SurfaceAppears></GroupContext>;
+  return <GroupContext value={null}>{children}</GroupContext>;
 }
 
 // 同じ幅と高さで左右に並べる行。まとまりの面の外では、面どうしの間を空ける。大きな文字では 1 列に積む。
@@ -53,9 +53,6 @@ export function FieldName({ label, missing = false, selected = false, disabled =
   );
 }
 
-// 中の面が、現れたときに薄く現れるか。計測を終えて、読むだけだった数字と同じ位置に面が戻るときに使う。
-export const SurfaceAppears = createContext(false);
-
 // 文字の後ろの塗りの形。1 枚の面では全体に、まとまりの面の中では、行の四方から少し内側に塗る。
 function useFill() {
   const { radius, space } = useTheme();
@@ -68,11 +65,10 @@ function useFill() {
 // まとまりの面の中の行は地を持たず、選択と誤りの色（tone）だけを塗る。
 export function CellSurface({ shown = true, tone = 'surface' }: { shown?: boolean; tone?: 'surface' | 'primary' | 'danger' | 'disabledSurface' }) {
   const theme = useTheme();
-  const appears = useContext(SurfaceAppears);
   const grouped = useContext(GroupContext) !== null;
   const fill = useFill();
   return (
-    <Fade appears={appears} style={StyleSheet.absoluteFill}>
+    <Fade style={StyleSheet.absoluteFill}>
       {shown && <View style={[fill, !(grouped && tone === 'surface') && { backgroundColor: theme.colors[tone] }, !grouped && tone !== 'disabledSurface' && { boxShadow: theme.shadows[tone === 'primary' ? 'primary' : 'surface'] }]} />}
     </Fade>
   );

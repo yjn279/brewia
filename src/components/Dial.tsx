@@ -59,7 +59,7 @@ class Reel {
     this.muted = true;
   }
 
-  // 使えない間も指は受け取り（タブのページ送りや戻るスワイプに渡さない）、離すと元の位置へ戻す。
+  // 使えない間も指は受け取り（戻るスワイプに渡さない）、離すと元の位置へ戻す。
   readonly begin = () => {
     this.motion = 'dragging';
     this.muted = this.input.disabled;
@@ -147,7 +147,7 @@ const Scale = memo(function Scale({ spec, center }: { spec: DialSpec; center: nu
   );
 });
 
-// 慣性で回っている間にほかの面を押しても、外側のスクロール（タブのページ送り）にその指を取らせず、押した操作を通す。
+// 慣性で回っている間にほかの面を押しても、外側のスクロール（下から出る面を開いた画面の本文）にその指を取らせず、押した操作を通す。
 const contained = { onScrollShouldSetResponder: (event: GestureResponderEvent) => { event.stopPropagation(); return false; } };
 
 // 数字を、左右に回して決める目盛りのダイヤル。中央の印の目盛りが値で、1 目盛りごとに触覚を返す。払うと慣性で回り、必ず目盛りの上で止まる。
@@ -208,7 +208,7 @@ function DialReel({ kind, label, value, onChange, disabled = false }: DialProps)
       style={{ height, borderRadius: theme.radius.surface, overflow: 'hidden', backgroundColor: theme.colors.surface, boxShadow: theme.shadows.surface }}
     >
       {/* 目盛りは、四辺に遊びを持つ縦横のスクロールの中に置く。両端でも遊びの分だけ動けるので、触れた指はどの向きに動かしてもこのスクロールが取り、
-          タブのページ送り・戻るスワイプ・本文の縦のスクロールは始まらない。左右の遊びは 1 目盛りの間隔と同じにし、止まる位置（snapToInterval）を目盛りとそろえる。 */}
+          戻るスワイプ・本文の縦のスクロールは始まらない。左右の遊びは 1 目盛りの間隔と同じにし、止まる位置（snapToInterval）を目盛りとそろえる。 */}
       <ScrollView
         ref={scroll}
         horizontal

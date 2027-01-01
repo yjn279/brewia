@@ -101,6 +101,10 @@ describe('1 度に出す 1 つ', () => {
     expect(seen.at(-1)).toBe('photo');
     cover();
     expect(seen.at(-1)).toBe('number');
+    const list = tips.wantTip('addBean', () => {});
+    expect(seen.at(-1)).toBe('addBean');
+    list();
+    expect(seen.at(-1)).toBe('number');
     tips.finishTip('number');
     expect(seen.at(-1)).toBe('start');
     releases[1]();
@@ -108,6 +112,24 @@ describe('1 度に出す 1 つ', () => {
     tips.finishTip('people');
     expect(seen.at(-1)).toBeNull();
     tips.resetTips();
+    expect(seen.at(-1)).toBe('number');
+  });
+  it('下から出る面が開いている間は、その面より後ろのものを出さない', async () => {
+    const tips = launch();
+    await tips.loadTips([]);
+    const seen: (TipId | null)[] = [];
+    tips.wantTip('number', (current) => seen.push(current));
+    const sheet = tips.coverTips(1);
+    expect(seen.at(-1)).toBeNull();
+    const release = tips.wantTip('filter', () => {}, 1);
+    expect(seen.at(-1)).toBe('filter');
+    const above = tips.coverTips(2);
+    expect(seen.at(-1)).toBeNull();
+    above();
+    expect(seen.at(-1)).toBe('filter');
+    release();
+    expect(seen.at(-1)).toBeNull();
+    sheet();
     expect(seen.at(-1)).toBe('number');
   });
 });

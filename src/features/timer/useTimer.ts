@@ -8,8 +8,8 @@ import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
-import { useHoldPage, usePageLoad } from '@/components/TabPager';
 import { finishTip, loadTips } from '@/components/tips';
+import { usePageLoad } from '@/components/usePageLoad';
 import { advanceSession, applySuggestion, chooseBean, choosePreset, editCondition, firstCup, knownTips, pourTip, prepareTimer, restoreTimer, startSession, type TimerState } from './model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, SAVED_NOTICE } from './storage';
 
@@ -53,9 +53,6 @@ export function useTimer() {
   }), [load]);
 
   usePageLoad(refresh);
-  // 計測中は、注ぐ途中の手元のぶれでボタンが画面から消えないよう、スワイプでページを変えない。
-  // 終了後の状態（抽出の確定と味わい）も、書いている途中に指が横へ動いたときに隣のタブへ移らないよう、同じくページを変えない。
-  useHoldPage(state.status === 'running' || state.status === 'finished');
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 
@@ -73,6 +70,11 @@ export function useTimer() {
       if (current.current.status === 'finished') write(bean?.id ?? null);
       if (bean) finishTip('bean');
     }, (cause) => failed('豆を選べませんでした', 'もう一度選んでください。', cause));
+  };
+  // 選ぶ面で豆を直したか消したあとに、用意か抽出の確定をいまの豆の内容にして、done を行う。
+  const reloadBeans = (done: () => void) => {
+    refresh();
+    void queue.current.then(done);
   };
   // id が null なら、プリセットを外す。
   const selectPreset = (id: number | null) => {
@@ -109,7 +111,7 @@ export function useTimer() {
     const session = startSession(value, Date.now());
     enqueue(async () => {
       await db.saveTimerSession(session);
-      update({ status: 'running', presets: value.presets, bean: value.bean, session, endedAt: null, saveFailed: false });
+      update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
       finishTip('start');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));
@@ -163,5 +165,5 @@ export function useTimer() {
   const next = () => {
     if (current.current.status === 'finished') load(() => nextTimer(db, current.current));
   };
-  return { state, busy, loadFailed, refresh, edit, selectBean, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
+  return { state, busy, loadFailed, refresh, edit, selectBean, reloadBeans, selectPreset, changePresets, apply, start, pour, finish, abandon, resume, next };
 }
