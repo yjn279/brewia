@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Keyboard, View, useWindowDimensions } from 'react-native';
-import { AppText, CountryMark, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
+import { AppText, commitTypedNumber, CountryMark, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm, inform } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -12,9 +12,6 @@ import { selectedPreset } from '@/logic/defaults';
 import { useTheme } from '@/theme';
 import { PresetForm, usePresetForm } from './PresetForm';
 import { recipeUrl } from './recipe';
-
-// キーボードを閉じてから、打っていた数字が欄の値に入るまでの待ち。
-const COMMIT_DELAY_MS = 100;
 
 type ChoosePreset = {
   presets: Preset[];
@@ -56,8 +53,6 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
   // editing は直しているプリセット。
   const [editing, setEditing] = useState<Preset | null>(null);
   const showList = () => setEditing(null);
-  const latest = useRef(form.values);
-  useLayoutEffect(() => { latest.current = form.values; });
   const leave = (then: () => void) => {
     if (busy) return;
     if (editing) form.leave(then);
@@ -75,14 +70,19 @@ function PresetSheet({ open, onClose, presets, busy, onChoose, onChange }: Choos
     () => { succeeded('保存しました'); showList(); },
     ['保存できませんでした', '入力内容はそのままです。もう一度「確定」を押してください。'],
   );
-  // いま欄にある内容（書きかけを含む）を、レシピのリンクで送る。打っている数字は欄を離れると値に入るので、キーボードを閉じて、値が入ってから作る。
+  // いま欄にある内容（書きかけを含む）を、レシピのリンクで送る。sharing は「共有」を押してから共有の画面が閉じるまでで、その間にもう一度押しても開かない。
+  // 打っている途中の数字を確定してから sharing を立てるので、リンクは確定した値が入った描画のあとに作る。
+  const [sharing, setSharing] = useState(false);
+  const send = useEffectEvent(() => {
+    const url = recipeUrl(form.values);
+    const shown = url === null ? Promise.resolve(inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。')) : shareLink(url);
+    void shown.finally(() => setSharing(false));
+  });
+  useEffect(() => { if (sharing) send(); }, [sharing]);
   const share = () => {
+    commitTypedNumber();
     Keyboard.dismiss();
-    setTimeout(() => {
-      const url = recipeUrl(latest.current);
-      if (url === null) inform('このプリセットは共有できません', '名前と、条件と投目の数字を確かめてください。');
-      else void shareLink(url);
-    }, COMMIT_DELAY_MS);
+    setSharing(true);
   };
   // 最後の 1 つを消すと、行のプリセットの側ごと外れ、この面はいまの見た目のまま下がって閉じる。
   const remove = ({ id, name }: Preset) => confirm({

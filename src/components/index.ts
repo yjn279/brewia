@@ -5,7 +5,7 @@ export { Blank } from './Blank';
 export { Button, GoogleMark } from './Button';
 export { Icon, IconButton, Spinner } from './Icon';
 export { CellGroup, CellRow } from './Cell';
-export { NumberCell } from './NumberCell';
+export { commitTypedNumber, NumberCell } from './NumberCell';
 export { ConditionCells } from './ConditionCells';
 export { PourTable } from './PourTable';
 export { GearSwitches } from './GearSwitches';
