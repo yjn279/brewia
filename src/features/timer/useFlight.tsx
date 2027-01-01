@@ -9,17 +9,17 @@ import { flightTaste, type FinishedState, type TimerState } from './model';
 
 type ViewRef = RefObject<HostInstance | null>;
 
-// 丸の中心と直径（pt）。位置は、タイマーのタブ（screen）の左上から。
+// 丸の中心と直径（pt）。位置は、タイマーの画面（screen）の左上から。
 type Spot = { x: number; y: number; size: number };
 
 // page は「確定」を押したときの味わいの画面、from はその図の自分の丸（未記録なら null）。
 // step は、画面が薄れて消えるあいだ（leaving）、用意が現れて丸が飛んでいるあいだ（flying）、そのあと（landed）。
 type Flight = { step: 'leaving' | 'flying' | 'landed'; page: FinishedState; from: Spot | null };
 
-// 味わいの画面の「確定」から次の一杯の用意へ移る動き。画面の中身が薄れて消えてから用意が薄く現れ、選んだ自分の丸だけは消えずに、使う豆の面の前回の味わいの印へ飛ぶ。
-// タイマーの状態（actual）は「確定」の時点で用意に進んでいて、ここで遅らせるのは見せ方だけ。飛んでいる途中で画面を押すか、豆を替えるか、別のタブへ移るか、アプリが裏に回ると、すぐに着いた姿にする。
+// 味わいの画面の「確定」から次の一杯の用意へ移る動き。画面の中身が薄れて消えてから用意が薄く現れ、選んだ自分の丸だけは消えずに、使う豆の行の前回の味わいの印へ飛ぶ。
+// タイマーの状態（actual）は「確定」の時点で用意に進んでいて、ここで遅らせるのは見せ方だけ。飛んでいる途中で画面を押すか、豆を替えるか、ほかの画面へ移るか、アプリが裏に回ると、すぐに着いた姿にする。
 // 丸が飛ぶのは、自分の味わいがあり、いまの用意がその一杯を前回とするときだけ。「視差効果を減らす」では、動かさずに切り替える。
-// screen はタイマーのタブ、bead は味わいの画面の図の自分の丸、mark は使う豆の面の印の中の丸。
+// screen はタイマーの 2 つの画面を収めた枠、bead は味わいの画面の図の自分の丸、mark は使う豆の行の印の中の丸。
 export function useFlight(actual: TimerState, { screen, bead, mark }: { screen: ViewRef; bead: ViewRef; mark: ViewRef }) {
   const { motion } = useTheme();
   const still = useReduceMotion();

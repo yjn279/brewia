@@ -16,7 +16,7 @@ function read(startedAt: number | null, endedAt: number | null): Reading {
 }
 
 // タイマー画面の主役の数字。計測前（startedAt が null）は 0:00 で止まり、計測中は開始からの経過時間を進める。「終了」を押したあと（endedAt がある）は、終了時の経過時間で止まる。
-// 高さと数字の位置は、終了の保存のあとに替わる総抽出時間の面と同じ。左右は、重ねて置く山形に数字が掛からないように空ける。failed（終了の保存に失敗したとき）は、数字の下に小さく「終了時の経過時間」と示す。
+// 高さと数字の位置は、終了の保存のあとに替わる総抽出時間の面と同じ。failed（終了の保存に失敗したとき）は、数字の下に小さく「終了時の経過時間」と示す。
 // uncovers は、総抽出時間の面から時計に戻ったこと。面が薄れて消えるところから始める。
 export function Clock({ startedAt, endedAt, failed, uncovers = false }: { startedAt: number | null; endedAt: number | null; failed: boolean; uncovers?: boolean }) {
   const theme = useTheme();
@@ -35,7 +35,7 @@ export function Clock({ startedAt, endedAt, failed, uncovers = false }: { starte
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <View style={{ minHeight: theme.size.clock, paddingHorizontal: theme.size.clockInset, justifyContent: 'center', alignItems: 'center' }}>
+    <View style={{ minHeight: theme.size.clock, paddingHorizontal: theme.space.face, justifyContent: 'center', alignItems: 'center' }}>
       <CellSurface shown={covered} />
       {clock.error
         ? <AppText tone="danger" accessibilityRole="alert">{clock.error} 端末の日時を確認してください。</AppText>

@@ -5,12 +5,12 @@ import { useTheme, type IconName, type TextTone } from '../theme';
 import { Glass, GlassContext, useGlass } from './Glass';
 
 // scale は大きさの倍率。並べる文字と一緒に大きくするときに、その文字の倍率（useTextScale）を渡す。
-type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'tab' | 'large'; scale?: number };
+type IconProps = { name: IconName; tone?: TextTone; size?: 'mark' | 'small' | 'edit' | 'regular' | 'large'; scale?: number };
 
 // 意味の名前でアイコンを出す。記号は theme の対応から引く。読み上げは置かれた場所のラベルが担う。
 export function Icon({ name, tone = 'textMuted', size = 'regular', scale = 1 }: IconProps) {
   const theme = useTheme();
-  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, edit: theme.size.iconEdit, regular: theme.size.icon, tab: theme.size.iconTab, large: theme.size.iconLarge };
+  const sizes = { mark: theme.size.iconMark, small: theme.size.iconSmall, edit: theme.size.iconEdit, regular: theme.size.icon, large: theme.size.iconLarge };
   const symbol = theme.icons[name];
   if (symbol === 'coffeeBean') return <CoffeeBean color={theme.colors[tone]} size={sizes[size] * scale} />;
   return <SymbolView name={symbol} tintColor={theme.colors[tone]} size={sizes[size] * scale} weight="medium" accessibilityElementsHidden importantForAccessibility="no" />;

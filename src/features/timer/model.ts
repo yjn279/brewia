@@ -18,7 +18,7 @@ export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
   origin?: BrewConditions; suggestion: Suggestion | null; suggestedPours?: Pour[];
 };
-// presets は、選ばずに始めた計測でも、プリセットの面の場所を保つために持つ。endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どれも端末には残さない。
+// presets は、選ばずに始めた計測でも、行のプリセットの側を出し続けるために持つ。endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どれも端末には残さない。
 export type RunningState = Pick<TimerData, 'presets'> & { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean };
 // 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
 // bean は brew の豆で、beans と brews は豆を選び直すための一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。

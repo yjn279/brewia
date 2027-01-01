@@ -124,12 +124,13 @@ export function NumberCell({
         accessibilityState={onChange && { selected, disabled }}
         disabled={onChange && disabled}
         onPress={onChange && press}
+        // 上下の余白は、描いた文字が行の高さの合計を端数だけ超えても、面が minHeight のままになる幅。
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.inset,
+          flexGrow: 1, justifyContent: 'center', paddingVertical: clock || target ? theme.space.none : theme.space.xs,
           alignItems: clock ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : clock ? theme.size.clock : theme.size.condition,
-          paddingLeft: clock ? theme.size.clockInset : inTable ? theme.size.pourInset : theme.space.face,
-          paddingRight: clock ? theme.size.clockInset : target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
+          paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
+          paddingRight: target ? theme.space.none : inTable ? theme.size.pourInset : theme.space.face,
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}

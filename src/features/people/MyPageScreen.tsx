@@ -2,8 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ListRow, Screen, TasteHistoryMark } from '@/components';
-import { usePageLoad } from '@/components/TabPager';
+import { AppText, Blank, Button, CellGroup, Header, ListRow, Screen, TasteHistoryMark, usePageLoad } from '@/components';
 import { failed } from '@/components/dialog';
 import { describeHistory } from '@/components/taste';
 import { resetTips } from '@/components/tips';
@@ -37,7 +36,7 @@ export default function MyPageScreen() {
 
   const broken = state.status === 'error';
   return (
-    <Screen edges={['top', 'left', 'right']} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+    <Screen header={<Header title="マイページ" onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
       {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} reload={load} />}
     </Screen>
   );
@@ -46,7 +45,7 @@ export default function MyPageScreen() {
 function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<void> }) {
   const theme = useTheme();
   const guests = people.filter(({ id }) => id !== SELF_ID);
-  // 吹き出しをもう一度すべて出し、タイマーのタブへ移る。味わいを書いている途中なら、抽出の確定へ移る。
+  // 吹き出しをもう一度すべて出し、タイマーへ戻る。味わいを書いている途中なら、抽出の確定へ移る。
   const showTips = () => {
     resetTips();
     router.dismissTo('/');

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Keyboard, View } from 'react-native';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { router } from 'expo-router';
@@ -6,27 +6,36 @@ import { AppText, Button, CellGroup, ListRow, Spinner, useTextScale } from '@/co
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import type { Provider } from '@/db';
+import { createSignal } from '@/logic/signal';
 import { useTheme } from '@/theme';
 import { signIn, useAccount } from './account';
 import { CHECK_CONNECTION, linkedText } from './model';
 
+// ログインは、初めての同期を終えるまでが 1 つの処理。画面を離れても進むので、画面の外に持ち、開き直しても、終えるまで次の操作を受けない。
+let signingIn = false;
+const changed = createSignal();
+const setSigningIn = (next: boolean) => {
+  signingIn = next;
+  changed.notify();
+};
+
 // マイページのアカウントの所。ログインしていなければログインのボタン、ログイン中はアカウントの画面へ移る行。
 export function AccountPart() {
   const account = useAccount();
-  // ログインは、初めての同期を終えるまでが 1 つの処理で、終えるまでボタンを出したままにする。
-  const [busy, setBusy] = useState(false);
+  // ログインを終えるまで、ボタンを出したままにする。
+  const busy = useSyncExternalStore(changed.subscribe, () => signingIn);
 
   async function start(provider: Provider) {
     // 名前を打っているあいだは、届いた記録を取り込めない。
     Keyboard.dismiss();
-    setBusy(true);
+    setSigningIn(true);
     try {
       // false は、利用者がやめた。
       if (await signIn(provider)) succeeded('ログインしました');
     } catch (cause) {
       failed('ログインできませんでした', `この iPhone の記録はそのままです。${CHECK_CONNECTION}`, cause);
     } finally {
-      setBusy(false);
+      setSigningIn(false);
     }
   }
 
