@@ -86,7 +86,7 @@ export function BeanForm({ form, header, onSaved, onDeleted }: { form: ReturnTyp
   const { space } = useTheme();
   const result = validateBeanForm(values);
   // 名前が入っていて、価格が正しいときだけ保存を押せる。ロースターは空でもよい。
-  const savable = validateBeanForm(values).valid;
+  const savable = result.valid;
   const priceError = result.valid ? undefined : result.errors.price;
 
   async function save() {
