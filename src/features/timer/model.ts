@@ -151,7 +151,7 @@ export function restoreTimer(snapshot: TimerSnapshot, previous: TimerState = { s
   return prepareTimer(snapshot, bean, previous.status === 'ready' ? previous : undefined);
 }
 
-// 数字の矢印と注湯の予告、読み上げ、反映先を同じ内容から作る。
+// 数字の差と注湯の予告、読み上げ、反映先を同じ内容から作る。
 export function timerSuggestion(state: ReadyState, gear: Gear) {
   const suggestion = suggestionOf(state, gear);
   if (!suggestion) return null;
@@ -164,9 +164,9 @@ export function timerSuggestion(state: ReadyState, gear: Gear) {
     const current = conditions[field];
     const target = suggestion.conditions[field];
     if (target === null) {
-      deltas[field] = { direction: delta > 0 ? 'up' : 'down', amount: Math.abs(delta), look: 'manual' };
-    } else if (current !== null && current !== target) {
-      const pending: Delta = { direction: current < target ? 'up' : 'down', amount: target, look: 'pending' };
+      deltas[field] = { look: 'manual', from: current, change: delta };
+    } else if (current !== target) {
+      const pending: Delta = { look: 'pending', from: current, to: target };
       const { name, unit } = conditionFields.find((condition) => condition.field === field)!;
       deltas[field] = pending;
       conditions = { ...conditions, [field]: target };

@@ -1,4 +1,4 @@
-import { conditionRows, shownFields, spokenDelta, type Delta } from './conditions';
+import { conditionRows, deltaText, shownFields, spokenDelta, type Delta } from './conditions';
 
 const none = { beanWeight: null, waterWeight: null, grind: null, waterTemp: null };
 
@@ -16,10 +16,13 @@ it.each<[boolean, boolean, Partial<Record<'grind' | 'waterTemp', number>>, strin
   expect(conditionRows(gear, conditions)).toBe(rows);
 });
 
-it.each<[Delta, string, string]>([
-  [{ direction: 'down', amount: 17, look: 'pending' }, 'クリック', '17 クリック に下げる'],
-  [{ direction: 'up', amount: 93, look: 'pending' }, '℃', '93 ℃ に上げる'],
-  [{ direction: 'down', amount: 1, look: 'manual' }, 'クリック', '1 クリック 減らす'],
-])('提案の動きの読み上げ: %j', (delta, unit, spoken) => {
+it.each<[Delta, string, string, string]>([
+  [{ look: 'pending', from: 19, to: 17 }, 'クリック', '−2', '17 クリック に下げる'],
+  [{ look: 'pending', from: 92.2, to: 92.5 }, '℃', '+0.3', '92.5 ℃ に上げる'],
+  [{ look: 'pending', from: null, to: 17 }, 'クリック', '17', '17 クリック にする'],
+  [{ look: 'manual', from: null, change: -2 }, 'クリック', '−2 クリック', '2 クリック 減らす'],
+  [{ look: 'manual', from: 20, change: 1 }, 'クリック', '+1', '1 クリック 増やす'],
+])('提案の差と読み上げ: %j', (delta, unit, text, spoken) => {
+  expect(deltaText(delta, unit)).toBe(text);
   expect(spokenDelta(delta, unit)).toBe(spoken);
 });

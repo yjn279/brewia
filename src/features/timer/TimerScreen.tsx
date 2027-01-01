@@ -177,11 +177,11 @@ function Confirmation({ state }: { state: FinishedState }) {
   );
 }
 
-// 下の帯の右に並べる「反映」の幅。用意で反映できる提案がなければ null。
+// 下の帯の右に並べる「提案を使う」の幅。用意で反映できる提案がなければ null。
 function useSideButton(state: ReadyState | RunningState | FinishedState) {
   const { size } = useTheme();
   const gear = useGear();
-  return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.finish : null;
+  return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.side : null;
 }
 
 // 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。
@@ -195,7 +195,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
   const last = state.status === 'ready' ? previousTaste(state.brews, state.bean?.id ?? null) : undefined;
   return (
     <>
-      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} points="down" at={{ right: size.finish / 2 }} last={last ? pastTaste(last) : undefined} />
+      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} points="down" at={{ right: size.side / 2 }} last={last ? pastTaste(last) : undefined} />
       <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} points="down" at={side === null ? undefined : left(side)} />
       <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} points="down" at={left(size.finish)} />
       <Tip id={tips.includes('finish') ? 'finish' : null} points="down" at={{ right: size.finish / 2 }} />
@@ -204,7 +204,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 }
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
-// 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
+// 用意は「開始」と、その右に「提案を使う」。「提案を使う」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
 // 計測中は投目のボタンと「落ち切り」（お湯が落ち切ったら押して終了する）。「落ち切り」は投目のボタンより幅が狭く、1 行に収まる倍率で文字の拡大を止める。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。
 // 用意と計測中のボタンの上で始めた指は、横のスワイプにしない。押した指が横へずれても、淹れ始めと注ぎの記録の押しが消えない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
@@ -220,7 +220,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
         </View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
-            {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
+            {!flying && <Button label="提案を使う" tone="accentSurface" maxScale={1.3} onPress={apply} />}
           </GlassFade>
         )}
       </NoSwipeBack>

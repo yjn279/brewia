@@ -604,11 +604,11 @@ final class BrewiaUITests: AppTestCase {
     /// 前回の味わいから次の一杯を提案し、反映できる。注ぎ方の提案を反映すると、予定に沿って淹れられる。
     func testSuggestion() throws {
         try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")
-        settled(button("提案を反映"))
+        settled(button("提案を使う"))
         XCTAssertEqual(value(element("次の一杯")), "挽き目を 17 クリック に下げる、前回は薄くて酸っぱかった")
         shot("suggestion")
-        tap(button("提案を反映"))
-        waitUntil("挽き目が提案の値になる") { value(button("挽き目")) == "17 クリック" && !button("提案を反映").exists }
+        tap(button("提案を使う"))
+        waitUntil("挽き目が提案の値になる") { value(button("挽き目")) == "17 クリック" && !button("提案を使う").exists }
 
 
         try launch(Sample.full)
@@ -616,14 +616,14 @@ final class BrewiaUITests: AppTestCase {
         app.terminate()
         try Sample.update(Sample.fivePoured + Sample.rated(strength: 0, bias: 1))
         app.launch()
-        settled(button("提案を反映"))
+        settled(button("提案を使う"))
         XCTAssertEqual(value(element("次の一杯")), "注ぎ終わりを 3 分 10 秒 に早めます、前回は苦かった")
         turn("湯量", by: -2)
         tap(x: app.frame.midX, y: app.frame.height * 0.2)
-        settled(button("提案を反映"))
+        settled(button("提案を使う"))
         shot("suggestion-pour")
-        tap(button("提案を反映"))
-        waitUntil("反映のボタンが消える") { !button("提案を反映").exists }
+        tap(button("提案を使う"))
+        waitUntil("「提案を使う」が消える") { !button("提案を使う").exists }
         XCTAssertEqual(value(button("湯量")), "240 グラム", "手で変えた湯量は残る")
         tap("開始")
         XCTAssertEqual(value(settledButton("1 投目の注ぎ終わり")), "20 秒、累計 48 グラムまで")

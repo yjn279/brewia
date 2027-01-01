@@ -158,7 +158,7 @@ function InputButtons({ clear, onDone, onTouchEnd }: { clear?: Clear; onDone: ()
   return (
     <NoSwipeBack onTouchEnd={onTouchEnd} style={{ flexDirection: 'row', gap: theme.space.gap }}>
       <Button label="完了" onPress={onDone} style={{ flex: 1 }} />
-      {clear && <Button label="消す" accessibilityLabel={clear.label} tone="surface" disabled={clear.empty} onPress={clear.onPress} style={{ width: theme.size.finish }} />}
+      {clear && <Button label="消す" accessibilityLabel={clear.label} tone="surface" disabled={clear.empty} onPress={clear.onPress} maxScale={1.3} style={{ width: theme.size.side }} />}
     </NoSwipeBack>
   );
 }

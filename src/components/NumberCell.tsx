@@ -3,12 +3,11 @@ import { Keyboard, StyleSheet, TextInput, View, type HostInstance, type TextInpu
 import * as Haptics from 'expo-haptics';
 import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, unsetText, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
-import { AppText, useTextScale } from './AppText';
+import { AppText } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
-import { spokenDelta, type Delta } from './conditions';
+import { deltaText, spokenDelta, type Delta } from './conditions';
 import { Fade } from './Fade';
 import { haptic } from './haptic';
-import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
 
 type NumberCellProps = {
@@ -35,24 +34,9 @@ type NumberCellProps = {
   muted?: boolean;
   // commitOnClose は、直接打つ数字を、打つたびではなくキーボードを閉じたときに値へ入れる。
   commitOnClose?: boolean;
-  // delta は、面の右上に出す提案の動き。
+  // delta は、数字の後ろに差を出す提案の動き。
   delta?: Delta;
 };
-
-// 提案の矢印と数字。反映できる変更は強調色、条件に入れられない変更は名前と同じ色で出す。
-function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: string; unit: string; selected: boolean }) {
-  const theme = useTheme();
-  const scale = useTextScale('button');
-  const pending = delta.look === 'pending';
-  const tone: TextTone = selected ? (pending ? 'onPrimary' : 'selectedMuted') : pending ? 'accent' : 'textMuted';
-  return (
-    <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit) }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.hair }}>
-      <Icon name={delta.direction} tone={tone} size="mark" scale={scale} />
-      <AppText variant="button" tone={tone}>{delta.amount}</AppText>
-    </View>
-  );
-}
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。欄にはいまの数字が入り、末尾から直せる。
@@ -125,6 +109,10 @@ export function NumberCell({
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
   const inTable = variant === 'number';
+  // 反映できる変更は強調色、条件に入れられない変更は名前と同じ色。
+  const pending = delta?.look === 'pending';
+  const deltaTone: TextTone = active ? (pending ? 'onPrimary' : 'selectedMuted') : pending ? 'accent' : 'textMuted';
+  const suggested = delta !== undefined;
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!active ? 'surface' : error ? 'danger' : 'primary'} />
@@ -145,6 +133,8 @@ export function NumberCell({
           alignItems: total ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
           paddingHorizontal: inTable ? theme.size.pourInset : theme.space.face,
+          // 差がある欄は右の余白を詰める。数字の位置は動かない。
+          ...(suggested && { paddingRight: theme.space.md }),
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
@@ -179,17 +169,26 @@ export function NumberCell({
               />
             </View>
           ) : (
-            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total}>
+            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total} style={suggested && { flexShrink: 0 }}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
-          {unit !== undefined && value !== null && <AppText variant="field" tone={mutedTone} style={{ flexShrink: 0 }}>{unit}</AppText>}
+          {/* 差と並べて入りきらないときは、単位だけを縮める。 */}
+          {unit !== undefined && value !== null && (
+            <AppText variant="field" tone={mutedTone} numberOfLines={1} adjustsFontSizeToFit={suggested} style={{ flexShrink: suggested ? 1 : 0 }}>{unit}</AppText>
+          )}
+          {suggested && (
+            <Fade appears>
+              <AppText variant="overline" tone={deltaTone} numberOfLines={1} maxScale={theme.maxFontScale.figure}>{deltaText(delta, unit ?? '')}</AppText>
+            </Fade>
+          )}
         </View>
       </SurfacePressable>
-      {/* 提案は、数字の上の名前の行に置く。 */}
-      <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.face }}>
-        {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
-      </Fade>
+      {/* 面の中の差は、面の読み上げにまとまって出ないので、提案の読み上げは面の外の要素にする。 */}
+      {suggested && (
+        <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={`${label}の提案`} accessibilityValue={{ text: spokenDelta(delta, unit ?? '') }}
+          pointerEvents="none" style={{ position: 'absolute', top: theme.space.sm, right: theme.space.face, width: theme.size.iconMark, height: theme.size.iconMark }} />
+      )}
     </View>
   );
 }

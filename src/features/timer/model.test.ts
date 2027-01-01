@@ -439,11 +439,18 @@ describe('提案の見せ方と反映', () => {
     expect(shown(applied)).toEqual({ deltas: {}, spoken: '' });
     expect(shown(editConditions(applied, { grind: 12 }))).toEqual({ deltas: {}, spoken: '' });
   });
+  it('提案を出したあとに消した欄は、提案の数字を入れられる。豆量が湯量以上になるなら出さない', () => {
+    const cleared = editConditions(ready(own(0, -1)), { grind: null });
+    expect(shown(cleared)).toEqual({ deltas: { grind: { look: 'pending', from: null, to: 8 } }, spoken: '挽き目を 8 クリック にする、前回は酸っぱかった' });
+    expect(applySuggestion(cleared, gear).conditions.grind).toBe(8);
+    const heavy = editConditions(beansOnly(-1, 1), { beanWeight: null, waterWeight: 15 });
+    expect(timerSuggestion(heavy, gear)).toBeNull();
+  });
   it('未入力なら手元で合わせる量だけ示す。反映の対象にはしない', () => {
     const manual = ready(own(0, -1), { beanWeight: null, waterWeight: null, grind: null, waterTemp: null });
-    const grind = { direction: 'down', amount: 2, look: 'manual' };
+    const grind = { look: 'manual', from: null, change: -2 };
     expect(shown(manual)).toEqual({ deltas: { grind }, spoken: '挽き目を 2 クリック細かくしてください、前回は酸っぱかった' });
-    expect(shown(editConditions(manual, { grind: 5 })).deltas).toMatchObject({ grind });
+    expect(shown(editConditions(manual, { grind: 5 })).deltas).toMatchObject({ grind: { ...grind, from: 5 } });
     expect(applySuggestion(manual, gear)).toBe(manual);
   });
 });

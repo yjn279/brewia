@@ -104,7 +104,7 @@ export function useTimer() {
     update(next);
     finishTip('apply');
     haptic(Haptics.selectionAsync());
-    AccessibilityInfo.announceForAccessibility('提案を反映しました');
+    AccessibilityInfo.announceForAccessibility('提案を使いました');
   };
   const start = () => {
     const value = current.current;

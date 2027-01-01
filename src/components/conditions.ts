@@ -23,13 +23,22 @@ export const weightText = (grams: number | null) => (grams === null ? '-' : `${g
 export const spokenWeights = ({ beanWeight, waterWeight }: Pick<BrewConditions, 'beanWeight' | 'waterWeight'>) =>
   [['豆', beanWeight], ['湯', waterWeight]].map(([name, grams]) => `${name} ${grams === null ? '未設定' : `${grams} g`}`).join('、');
 
-// 提案が示す、項目の数字の動き。amount は矢印に添える数字。
-// pending は反映できる変更で、いまの値から見た向きと、反映したあとの値を持つ。manual は条件に入らず手元で合わせる変更で、変える量を持つ。
-export type Delta = { direction: 'up' | 'down'; amount: number; look: 'pending' | 'manual' };
+// 提案が示す、項目の数字の動き。from はいまの値で、未入力なら null。
+// pending は反映できる変更で、反映したあとの値 to を持つ。manual は条件に入らず手元で合わせる変更で、変える量 change を持つ。
+export type Delta = { from: number | null } & ({ look: 'pending'; to: number } | { look: 'manual'; change: number });
 
-// 動きの読み上げ。「17 クリック に下げる」「1 クリック 減らす」。
-export function spokenDelta({ direction, amount, look }: Delta, unit: string): string {
-  const up = direction === 'up';
-  if (look === 'pending') return `${amount} ${unit} に${up ? '上げる' : '下げる'}`;
-  return `${amount} ${unit} ${up ? '増やす' : '減らす'}`;
+// 数字の後ろに出す差。「+2」「−10」。未入力の欄では、反映できる変更は反映したあとの値をそのまま出し、手元で合わせる変更は量に単位を添える。
+export function deltaText(delta: Delta, unit: string): string {
+  if (delta.look === 'pending' && delta.from === null) return String(delta.to);
+  const change = delta.look === 'pending' ? delta.to - delta.from! : delta.change;
+  // 小数どうしの引き算の端数を落とす。
+  const text = `${change < 0 ? '−' : '+'}${Math.round(Math.abs(change) * 100) / 100}`;
+  return delta.look === 'manual' && delta.from === null ? `${text} ${unit}` : text;
+}
+
+// 動きの読み上げ。「17 クリック に下げる」「17 クリック にする」「1 クリック 減らす」。
+export function spokenDelta(delta: Delta, unit: string): string {
+  if (delta.look === 'manual') return `${Math.abs(delta.change)} ${unit} ${delta.change > 0 ? '増やす' : '減らす'}`;
+  const { from, to } = delta;
+  return `${to} ${unit} ${from === null ? 'にする' : to > from ? 'に上げる' : 'に下げる'}`;
 }
