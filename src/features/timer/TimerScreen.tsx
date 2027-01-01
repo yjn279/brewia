@@ -55,6 +55,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
   return (
     <View style={{ gap: theme.space.gap }}>
       <View>
+        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="down" />
         <CellGroup shown={ready !== null || tasting !== null} pad={theme.space.none}>
           <BeanChooser bean={bean} beans={state.beans} brews={state.brews} previous={ready ? previousTaste(ready.brews, ready.bean?.id ?? null) : undefined}
             landing={{ ref: mark, waiting: flying }} locked={!ready && !tasting} disabled={busy || tasting?.busy} onChoose={chooseBean} onChange={(_, done) => timer.reloadBeans(done)} />
@@ -62,7 +63,6 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
             <PresetChooser preset={selectedPreset(presets)} presets={presets} busy={busy} onChoose={timer.selectPreset} onChange={timer.changePresets} />
           )}
         </CellGroup>
-        <Tip id={!flying && tips.includes('bean') ? 'bean' : null} points="up" />
         {(['follow', 'ownWay'] as const).map((id) => (
           <Tip key={id} id={!flying && tips.includes(id) ? id : null} points="up" />
         ))}
