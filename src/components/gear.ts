@@ -7,7 +7,7 @@ import { createSignal } from '@/logic/signal';
 // 持っている道具の答え。端末の中だけに JSON で置き、同期には入れない。
 const KEY = 'gear';
 
-// 条件の欄に使う答え。端末から読むまでは、どの欄も隠さない。
+// 画面に使う答え。欄、円の位置、目安、提案は、どれもこれを見る。端末から読むまでは、どの欄も隠さない。
 let gear: Readonly<Gear> = ALL_GEAR;
 // 端末に残っている答え。残せなかったときは、画面をここに戻す。
 let stored: Readonly<Gear> = ALL_GEAR;
@@ -39,44 +39,53 @@ async function write(next: Readonly<Gear>): Promise<void> {
   stored = next;
 }
 
-// 端末の答えを読み、画面の欄に及ぼす。答えがなければ、両方を持っているとして扱う。読めなければ例外で、何も変わらない。
-export async function loadGear(): Promise<Readonly<Gear>> {
-  stored = (await readGear()) ?? ALL_GEAR;
-  show(stored);
-  return stored;
+// 直前の読み書き。端末の読み書きは、呼んだ順に 1 つずつ行う。
+let last: Promise<unknown> = Promise.resolve();
+// 残し終えていない切り替えの数。
+let saving = 0;
+
+function inTurn(task: () => Promise<void>): Promise<void> {
+  const run = last.then(task);
+  last = run.catch(() => {});
+  return run;
 }
+
+// 読んだ答えを画面に及ぼす。残し終えていない切り替えがあれば、画面はそちらのままにする。
+function adopt(next: Readonly<Gear>) {
+  stored = next;
+  if (saving === 0) show(next);
+}
+
+// 端末の答えを読み、画面に及ぼす。答えがなければ、両方を持っているとして扱う。読めなければ例外で、何も変わらない。
+export const loadGear = () => inTurn(async () => adopt((await readGear()) ?? ALL_GEAR));
 
 // タイマーの読み込みで、答えを決める。答えがなく、used（豆か記録か計測中の状態がある）なら両方ありとして残し、そうでなければ最初のページで聞く。
 // 読めないか、残せなければ例外。
-export async function decideGear(used: boolean): Promise<Readonly<Gear>> {
+export const decideGear = (used: boolean) => inTurn(async () => {
   const saved = await readGear();
-  if (saved === null && used) await saveGear(ALL_GEAR);
-  else {
-    stored = saved ?? ALL_GEAR;
-    show(stored);
-  }
+  if (saved === null && used) await write(ALL_GEAR);
   asking = saved === null && !used;
+  adopt(saved ?? ALL_GEAR);
   changed.notify();
-  return gear;
-}
+});
 
-// 最初のページの答え。端末に残せたら、画面の欄に及ぼして聞き終える。残せなければ例外で、聞いたままにする。
-export async function answerGear(next: Readonly<Gear>): Promise<void> {
+// 最初のページの答え。端末に残せたら、画面に及ぼして聞き終える。残せなければ例外で、聞いたままにする。
+export const answerGear = (next: Readonly<Gear>) => inTurn(async () => {
   await write(next);
   asking = false;
   show(next);
-}
+});
 
-// 直前の保存。保存は順に行う。
-let saving: Promise<unknown> = Promise.resolve();
-
-// すぐに画面の欄に及ぼして、端末に残す。残すのは、自分の番が来たときの画面の答え。残せなければ例外で、端末に残っている答えに戻る。
+// すぐに画面に及ぼして、端末に残す。残すのは、自分の番が来たときの画面の答え。残せなければ例外で、端末に残っている答えに戻る。
 export function saveGear(next: Readonly<Gear>): Promise<void> {
+  saving += 1;
   show(next);
-  const save = saving.then(() => write(gear)).catch((cause: unknown) => {
-    show(stored);
-    throw cause;
+  return inTurn(async () => {
+    try { await write(gear); }
+    catch (cause) {
+      show(stored);
+      throw cause;
+    }
+    finally { saving -= 1; }
   });
-  saving = save.catch(() => {});
-  return save;
 }

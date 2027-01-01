@@ -8,9 +8,11 @@ const write = jest.mocked(GearStorage.setItemAsync);
 describe('道具の答え', () => {
   it('答えがなければ両方を持っているとし、あればそれを使う', async () => {
     stored.mockResolvedValueOnce(null);
-    expect(await loadGear()).toEqual({ grinder: true, thermometer: true });
+    await loadGear();
+    expect(currentGear()).toEqual({ grinder: true, thermometer: true });
     stored.mockResolvedValueOnce('{"grinder":true,"thermometer":false}');
-    expect(await loadGear()).toEqual({ grinder: true, thermometer: false });
+    await loadGear();
+    expect(currentGear()).toEqual({ grinder: true, thermometer: false });
   });
   it.each(['', '{}', '{"grinder":1,"thermometer":true}'])('読めない答え %j は例外にする', async (text) => {
     stored.mockResolvedValueOnce(text);
@@ -22,6 +24,21 @@ describe('道具の答え', () => {
     expect(currentGear()).toEqual({ grinder: false, thermometer: true });
     await saving;
     expect(write).toHaveBeenLastCalledWith('gear', '{"grinder":false,"thermometer":true}');
+  });
+  it('切り替えを残している途中の読み直しは、残し終わるのを待ち、画面を前の答えに戻さない', async () => {
+    let device = '{"grinder":true,"thermometer":true}';
+    stored.mockImplementation(async () => device);
+    write.mockImplementation(async (_, text) => { device = String(text); });
+    const before = loadGear();
+    const saving = saveGear({ grinder: false, thermometer: true });
+    await before;
+    expect(currentGear()).toEqual({ grinder: false, thermometer: true });
+    const after = decideGear(true);
+    await Promise.all([saving, after]);
+    expect(currentGear()).toEqual({ grinder: false, thermometer: true });
+    expect(device).toBe('{"grinder":false,"thermometer":true}');
+    stored.mockReset();
+    write.mockReset();
   });
   it('残せなければ例外にして、前の答えに戻す', async () => {
     stored.mockResolvedValueOnce('{"grinder":true,"thermometer":false}');
@@ -67,13 +84,15 @@ describe('最初のページで聞くかどうか', () => {
   });
   it('使ったあとがあれば、聞かずに両方ありを残す', async () => {
     stored.mockResolvedValue(null);
-    await expect(decideGear(true)).resolves.toEqual({ grinder: true, thermometer: true });
+    await decideGear(true);
+    expect(currentGear()).toEqual({ grinder: true, thermometer: true });
     expect(isAsking()).toBe(false);
     expect(write).toHaveBeenLastCalledWith('gear', '{"grinder":true,"thermometer":true}');
   });
   it('答えがあれば、それを使い、書き直さない', async () => {
     stored.mockResolvedValue('{"grinder":false,"thermometer":false}');
-    await expect(decideGear(false)).resolves.toEqual({ grinder: false, thermometer: false });
+    await decideGear(false);
+    expect(currentGear()).toEqual({ grinder: false, thermometer: false });
     expect(isAsking()).toBe(false);
     expect(write).not.toHaveBeenCalled();
   });

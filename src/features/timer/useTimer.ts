@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as db from '@/db';
@@ -6,7 +6,7 @@ import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
-import { useAsking } from '@/components/gear';
+import { currentGear } from '@/components/gear';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
@@ -54,13 +54,6 @@ export function useTimer() {
   }), [load]);
 
   usePageLoad(refresh);
-  // 最初のページで答えても画面は移らないので、聞き終えたら読み直して、答えを用意に及ぼす。
-  const asking = useAsking();
-  const asked = useRef(false);
-  useEffect(() => {
-    if (asked.current && !asking) refresh();
-    asked.current = asking;
-  }, [asking, refresh]);
   // 計測を始めてから味わいを書き終えるまでは、同期で届いた記録を取り込まない。読み込むまでは、計測の途中かどうかが分からないので待つ。
   useHoldImport(state.status !== 'ready');
 
@@ -105,8 +98,9 @@ export function useTimer() {
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const starter = firstCup(value);
-    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value);
+    const gear = currentGear();
+    const starter = firstCup(value, gear);
+    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value, gear);
     if (next === value) return;
     update(next);
     finishTip(starter ? 'number' : 'apply');

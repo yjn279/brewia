@@ -46,6 +46,12 @@ final class BrewiaUITests: AppTestCase {
         waitForKeyboard(false, file: file, line: line)
     }
 
+    /// マイページを上端まで戻してから、自分の名前を打つ。下まで送ると欄が画面の上の外に出て、reveal では戻れない。
+    func typeOwnName(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<3 { scroll(-screen.height * 0.4) }
+        type(text, into: "自分の名前", file: file, line: line)
+    }
+
     /// 人を決める面で、その人の名前を押す。後ろの画面の飲んだ人の並びにも同じ名前があるので、押せる方を選ぶ。
     func choosePerson(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         settled(field("新しい名前"), file: file, line: line)
@@ -1582,11 +1588,12 @@ final class BrewiaUITests: AppTestCase {
         let lead = "スケールとこのアプリがあれば、おいしいコーヒーを淹れられます"
         let names = ["ミル", "温度計か、温度を決められるケトル"]
         let start = button("はじめる")
-        try launch(Sample.empty, gear: nil)
+        try launch(Sample.empty, tips: true, gear: nil)
         let top = settled(element(lead))
         XCTAssertTrue(app.staticTexts["持っているもの"].exists)
         for name in names { XCTAssertEqual(value(app.switches[name]), "0", name) }
         XCTAssertFalse(button("開始").exists || button("マイページ").exists || element("使う豆").exists, "下のタイマーは読み上げに出ない")
+        waitForTip(nil)
         // 本文が枠に収まっていれば、上へ払っても動かない。
         app.swipeUp()
         assertSameFrame(settled(element(lead)), top, "送らずに全部見える")
@@ -1599,7 +1606,8 @@ final class BrewiaUITests: AppTestCase {
 
         tap(start)
         settled(button("開始"))
-        waitUntil("目安に湯温がない") { value(button("目安を使う")) == "豆量 12 g、湯量 192 g" }
+        waitForTip("number")
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
         app.terminate()
         app.launch()
@@ -1613,7 +1621,7 @@ final class BrewiaUITests: AppTestCase {
         }
         tap(start)
         settled(button("開始"))
-        waitUntil("目安に湯温が入る") { value(button("目安を使う")) == "豆量 12 g、湯量 192 g、湯温 90 ℃" }
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
         for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
     }
 
@@ -1877,7 +1885,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("遥香"))
         XCTAssertFalse(button("はるか").exists)
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
         settled(button("開始"))
         waitForKeyboard(false)
@@ -2130,7 +2138,7 @@ final class BrewiaUITests: AppTestCase {
         addPerson("みか", number: 1)
         reopen()
         waitUntil("開いているマイページに出る") { button("みか").exists }
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         addPerson("さき", number: 2)
         let synced = server.synced
         reopen()
@@ -3349,7 +3357,7 @@ final class BrewiaUITests: AppTestCase {
             tap("キャンセル")
             server.isUp = false
             tap("戻る")
-            type("けんと\n", into: "自分の名前")
+            typeOwnName("けんと\n")
             openAccount()
             waitUntil("未送信になる") { element("未送信 1 件").exists }
             capture("unsent", showing: element("未送信 1 件"))

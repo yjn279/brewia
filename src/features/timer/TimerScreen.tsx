@@ -49,8 +49,9 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
   const { timer, flight: { flying }, bean, chooseBean, tasting, mark } = useTimerParts();
   const { busy } = timer;
   const ready = state.status === 'ready' ? state : null;
+  const gear = useGear();
   const brew = state.status === 'ready' ? state.conditions : tasting?.draft ?? state.brew;
-  const tips = timerTips(state);
+  const tips = timerTips(state, gear);
   const presets = ready?.presets ?? [];
   const listed = presets.length > 0;
   const stacked = fontScale >= theme.layout.stackFontScale;
@@ -74,7 +75,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
         <Tip id={!flying && tips.includes('preset') ? 'preset' : null} points="up" at={beside ? { right: theme.size.touch } : undefined} />
       </View>
       <Fragment key={state.bean?.id ?? 'none'}>
-        <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
+        <ConditionCells conditions={brew} deltas={flying || !ready ? undefined : timerSuggestion(ready, gear)?.deltas} onChange={ready ? timer.edit : tasting?.setNumber}
           disabled={tasting !== null && (tasting.busy || busy)} />
       </Fragment>
     </View>
@@ -107,9 +108,9 @@ function Measure({ state, footerTip, bottom, tip }: {
   const water = running && plan && timerRing(running.session.pours, plan, 0).water;
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
-  const suggestion = ready && timerSuggestion(ready);
+  const suggestion = ready && timerSuggestion(ready, gear);
   const spoken = flying ? '' : suggestion?.spoken ?? '';
-  const starter = ready && firstCup(ready);
+  const starter = ready && firstCup(ready, gear);
   const untasted = ready !== null && previousTaste(ready.brews, ready.bean?.id ?? null) === null;
   const planText = flying ? '' : suggestion?.planText ?? '';
   return (
@@ -138,7 +139,7 @@ function Measure({ state, footerTip, bottom, tip }: {
             )}
           </View>
           <View {...belowArea}>
-            <Tip ref={tip} id={ready && !flying && timerTips(ready).includes('number') ? 'number' : null} points="up" />
+            <Tip ref={tip} id={ready && !flying && timerTips(ready, gear).includes('number') ? 'number' : null} points="up" />
             <Fold>
               {starter ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ paddingTop: theme.space.gap }}>
@@ -188,9 +189,10 @@ function Confirmation({ state }: { state: FinishedState }) {
 // 下の帯の右に並べるボタン。用意では「目安を使う」か「反映」で、なければ null。
 function useSideButton(state: ReadyState | RunningState | FinishedState) {
   const { size } = useTheme();
+  const gear = useGear();
   if (state.status !== 'ready') return null;
-  if (firstCup(state)) return size.guide;
-  return timerTips(state).includes('apply') ? size.finish : null;
+  if (firstCup(state, gear)) return size.guide;
+  return timerTips(state, gear).includes('apply') ? size.finish : null;
 }
 
 // 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように、閉じるまで待たせる。
@@ -200,7 +202,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
   const { flight: { flying } } = useTimerParts();
   const held = useScreenDial().selected !== null;
   const side = useSideButton(state);
-  const tips = timerTips(state);
+  const tips = timerTips(state, useGear());
   const left = (beside: number) => ({ left: (width - 2 * space.edge - space.gap - beside) / 2 });
   const last = state.status === 'ready' ? previousTaste(state.brews, state.bean?.id ?? null) : undefined;
   return (
@@ -223,11 +225,12 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
+  const gear = useGear();
   // 「目安を使う」は、決まった幅に全部の字（全角は 1 字が文字の大きさと同じ幅）が入るところで、拡大を止める。
   const guide = '目安を使う';
   const guideScale = (theme.size.guide - 2 * theme.space.lg) / (guide.length * theme.typography.button.fontSize);
   if (state.status === 'ready') {
-    const starter = firstCup(state);
+    const starter = firstCup(state, gear);
     return (
       <View style={{ flexDirection: 'row', gap: theme.space.gap }}>
         <View style={{ flex: 1 }}><Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" /></View>
