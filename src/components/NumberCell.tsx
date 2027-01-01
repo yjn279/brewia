@@ -89,11 +89,6 @@ export function NumberCell({
     };
   }, [active, reportFocus, dial, id]);
 
-  // 打った数字 next を値にする。null は範囲の外や数字でない入力。
-  const commit = (next: number | null) => {
-    if (next !== null && next !== value) onChange?.(next);
-  };
-
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
@@ -107,7 +102,8 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    if (commitOnClose && typed !== null) commit(parseDirect(spec, typed.text));
+    const next = commitOnClose && typed !== null ? parseDirect(spec, typed.text) : null;
+    if (next !== null && next !== value) onChange?.(next);
     setTyped(null);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
@@ -152,7 +148,8 @@ export function NumberCell({
               onChangeText={(raw) => {
                 const text = sanitizeDirect(spec, raw);
                 setTyped({ text, from: typed.from });
-                if (!commitOnClose) commit(parseDirect(spec, text) ?? typed.from);
+                // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
+                if (!commitOnClose) onChange(parseDirect(spec, text) ?? typed.from);
               }}
               onBlur={finishTyping}
               inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
