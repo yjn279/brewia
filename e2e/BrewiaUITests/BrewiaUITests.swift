@@ -1582,7 +1582,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(value(button("挽き目")), "18 クリック")
     }
 
-    /// 道具の答えも、豆も、記録もなければ、最初のページで聞く。「はじめる」で答えたとおりのタイマーになり、二度と出ない。
+    /// 道具の答えも、豆も、記録もなければ、最初のページで聞く。「はじめる」で、答えたとおりのタイマーと、選ばれた最初のプリセットになり、二度と出ない。
     /// 行の下の文は切り替えのヒントで XCUITest からは読めないので、画像 welcome-light と welcome-dark で確かめる。
     func testWelcome() throws {
         let lead = "スケールとこのアプリがあれば、おいしいコーヒーを淹れられます"
@@ -1605,8 +1605,8 @@ final class BrewiaUITests: AppTestCase {
         XCUIDevice.shared.appearance = .light
 
         tap(start)
-        settled(button("開始"))
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        waitUntil("最初のプリセットの条件になる") { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+        XCTAssertEqual(value(button("豆量")), "10 グラム")
         XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
         waitForTip("number")
         app.terminate()
@@ -1620,9 +1620,43 @@ final class BrewiaUITests: AppTestCase {
             waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
         }
         tap(start)
+        waitUntil("最初のプリセットの条件になる") { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+        XCTAssertEqual(conditionLabels.map { value(button($0)) }, ["10 グラム", "160 グラム", "未設定", "90 度"])
+    }
+
+    /// 最初のプリセットに沿って淹れられる。計測をやめて開き直しても残り、消すと戻らず、条件が未入力のまま始められる。
+    func testFirstPreset() throws {
+        try launch(Sample.empty, gear: nil)
+        tap("はじめる")
+        /// 選ばれた「はじめの一杯」の条件で、挽き目と湯温の欄がない。
+        func assertFirstPreset(line: UInt = #line) {
+            waitUntil("最初のプリセットの条件になる", line: line) { value(button("プリセット")) == "はじめの一杯" && value(button("湯量")) == "160 グラム" }
+            XCTAssertEqual(value(button("豆量")), "10 グラム", line: line)
+            XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない", line: line)
+        }
+        assertFirstPreset()
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        XCTAssertEqual(value(element("目安の累計湯量")), "30 グラム")
+        tap("計測をやめる")
+        tap("やめる")
         settled(button("開始"))
-        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
-        for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
+        app.terminate()
+        app.launch()
+        assertFirstPreset()
+
+        tap(button("プリセット"))
+        tap("はじめの一杯を編集")
+        tap("はじめの一杯を削除")
+        tap("削除する")
+        settled(button("開始"))
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+        XCTAssertFalse(element("プリセット").exists, "消すと戻らず、右側を出さない")
+        XCTAssertEqual(["豆量", "湯量"].map { value(button($0)) }, ["未設定", "未設定"])
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
     }
 
     /// 豆と記録がある端末は、答えがなくても最初のページを出さず、両方を持っているとする。

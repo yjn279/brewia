@@ -6,6 +6,7 @@ import {
   type Brew,
   type BrewConditions,
   type BrewEdit,
+  type Gear,
   type Invite,
   type InviteAnswer,
   type NewBrew,
@@ -20,6 +21,7 @@ import {
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
 import { assertPours } from '../logic/pours';
 import { inTransaction, type Db } from './db';
+import { UNTOUCHED } from './schema';
 
 type BeanRow = {
   id: number
@@ -63,6 +65,12 @@ type InviteRow = { id: string; brew_id: number; person_id: number; url: string; 
 // ロースターは任意で、空のロースターは表に NO_ROASTER（半角の空白 1 つ）で持ち、読むときに空文字に戻す。
 // 表のロースターの列は空文字を拒む（CHECK (length(roaster) > 0)）ため。書き込む値は前後の空白を除くので、入力と重ならない。
 const NO_ROASTER = ' ';
+
+// 最初のプリセット。湯温は、温度計がある人にだけ入れる。
+const firstPreset = (gear: Gear): PresetInput => ({
+  name: 'はじめの一杯', country: null, beanWeight: 10, waterWeight: 160, grind: null, waterTemp: gear.thermometer ? 90 : null,
+  pours: [{ start: 0, end: 10, water: 30 }, { start: 40, end: 50, water: 60 }, { start: 70, end: 100, water: 160 }],
+});
 
 function toBean(row: BeanRow): Bean {
   return {
@@ -229,6 +237,24 @@ export function createRepository(db: Db) {
     assertPours(input.pours, input.waterWeight);
     return [input.name.trim(), input.country, input.beanWeight, input.waterWeight, input.grind, input.waterTemp, JSON.stringify(input.pours)];
   };
+
+  async function insertPreset(input: PresetInput): Promise<number> {
+    const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
+    return lastInsertId;
+  }
+
+  async function deletePreset(id: number): Promise<void> {
+    const { changes } = await db.run('DELETE FROM presets WHERE id = ?', [id]);
+    assertChanged(changes, 'Preset', id);
+  }
+
+  // どれも選んでいない状態にしてから、id のプリセットを選ぶ。null なら、どれも選ばない。
+  async function changeSelected(id: number | null): Promise<void> {
+    await db.run('UPDATE presets SET selected = 0 WHERE selected = 1');
+    if (id === null) return;
+    const { changes } = await db.run('UPDATE presets SET selected = 1 WHERE id = ?', [id]);
+    assertChanged(changes, 'Preset', id);
+  }
 
   return {
     // 豆
@@ -451,8 +477,24 @@ export function createRepository(db: Db) {
 
     /** 選んでいないプリセットを足す。名前が空か、ほかのプリセットと同じなら例外。 */
     async createPreset(input: PresetInput): Promise<Preset> {
-      const { lastInsertId } = await db.run('INSERT INTO presets (name, country, bean_weight, water_weight, grind, water_temp, pours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...presetParams(input), Date.now()]);
-      return { ...input, name: input.name.trim(), id: lastInsertId, selected: false };
+      return { ...input, name: input.name.trim(), id: await insertPreset(input), selected: false };
+    },
+
+    /**
+     * 持っている道具に合う最初のプリセットを入れて選ぶ。直していない最初のプリセットがあれば、入れ直す。
+     * ほかのプリセットがあれば、何も入れず、選択も変えない。
+     */
+    async addFirstPreset(gear: Gear): Promise<void> {
+      await inTransaction(db, async () => {
+        const presets = await db.all<{ id: number; untouched: number }>(
+          `SELECT presets.id, ${UNTOUCHED} AS untouched FROM presets JOIN sync_records AS record ON record.kind = 'presets' AND record.row_id = presets.id`,
+        );
+        if (presets.some(({ untouched }) => untouched === 0)) return;
+        for (const { id } of presets) await deletePreset(id);
+        const id = await insertPreset(firstPreset(gear));
+        await db.run(`UPDATE sync_records SET edited_at = 0 WHERE kind = 'presets' AND row_id = ?`, [id]);
+        await changeSelected(id);
+      });
     },
 
     /** 名前が空か、ほかのプリセットと同じなら例外。選んでいるかどうかは変わらない。 */
@@ -461,19 +503,11 @@ export function createRepository(db: Db) {
       assertChanged(changes, 'Preset', id);
     },
 
-    async deletePreset(id: number): Promise<void> {
-      const { changes } = await db.run('DELETE FROM presets WHERE id = ?', [id]);
-      assertChanged(changes, 'Preset', id);
-    },
+    deletePreset,
 
     /** 選ぶプリセットを替える。null なら、どれも選ばない。 */
     async selectPreset(id: number | null): Promise<void> {
-      await inTransaction(db, async () => {
-        await db.run('UPDATE presets SET selected = 0 WHERE selected = 1');
-        if (id === null) return;
-        const { changes } = await db.run('UPDATE presets SET selected = 1 WHERE id = ?', [id]);
-        assertChanged(changes, 'Preset', id);
-      });
+      await inTransaction(db, () => changeSelected(id));
     },
 
     // 計測中の状態（常に 1 件）

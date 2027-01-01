@@ -45,6 +45,7 @@ export const createPreset = (...a: Parameters<Repository['createPreset']>) => ed
 export const updatePreset = (...a: Parameters<Repository['updatePreset']>) => edit((r) => r.updatePreset(...a));
 export const deletePreset = (id: number) => edit((r) => r.deletePreset(id));
 export const selectPreset = (id: number | null) => run((r) => r.selectPreset(id));
+export const addFirstPreset = (...a: Parameters<Repository['addFirstPreset']>) => run((r) => r.addFirstPreset(...a));
 
 export const saveTimerSession = (...a: Parameters<Repository['saveTimerSession']>) => run((r) => r.saveTimerSession(...a));
 export const loadTimerSession = () => run((r) => r.loadTimerSession());

@@ -561,6 +561,37 @@ describe('プリセット', () => {
     expect(await selected()).toEqual([]);
   });
 
+  it('最初のプリセットは、湯温を温度計の有無に合わせて入れ、選ぶ', async () => {
+    const first = {
+      name: 'はじめの一杯', country: null, beanWeight: 10, waterWeight: 160, grind: null, selected: true,
+      pours: [{ start: 0, end: 10, water: 30 }, { start: 40, end: 50, water: 60 }, { start: 70, end: 100, water: 160 }],
+    };
+    for (const [thermometer, waterTemp] of [[true, 90], [false, null]] as const) {
+      const target = createRepository(await createTestDb());
+      await target.addFirstPreset({ grinder: true, thermometer });
+      expect(await target.listPresets()).toEqual([{ ...first, waterTemp, id: 1 }]);
+    }
+  });
+
+  it('最初のプリセットを入れ直しても 1 つで、湯温は最後の答えに合う', async () => {
+    for (const thermometer of [true, true, false]) await repo.addFirstPreset({ grinder: false, thermometer });
+    expect(await repo.listPresets()).toMatchObject([{ name: 'はじめの一杯', waterTemp: null, selected: true }]);
+  });
+
+  it('直していない最初のプリセットのほかにプリセットがあれば、何も入れず、選択も変えない', async () => {
+    const own = await repo.createPreset(presetOf('いつもの'));
+    await repo.addFirstPreset({ grinder: true, thermometer: true });
+    expect(await repo.listPresets()).toEqual([own]);
+
+    await repo.deletePreset(own.id);
+    await repo.addFirstPreset({ grinder: true, thermometer: true });
+    const [first] = await repo.listPresets();
+    await repo.updatePreset(first.id, { ...first, waterWeight: 200 });
+    await repo.selectPreset(null);
+    await repo.addFirstPreset({ grinder: true, thermometer: false });
+    expect(await repo.listPresets()).toEqual([{ ...first, waterWeight: 200, selected: false }]);
+  });
+
   it('直しても消しても、抽出の記録は変わらない', async () => {
     const brew = await repo.createBrew(brewOf(null, 1));
     const { id } = await repo.createPreset(presetOf('いつもの'));

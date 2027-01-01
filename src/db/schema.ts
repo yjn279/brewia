@@ -110,6 +110,9 @@ export const SYNCED = {
 /** 自分の、同期で使う番号。どの端末でも同じ。 */
 export const SELF_UID = 'self';
 
+/** 最初のプリセットが、入れたまま直していないものかの条件（sync_records を record とする）。直した時刻が 0 で、直すとふつうのプリセットになる。直すまでは、この端末だけに置き、同期に出さない。 */
+export const UNTOUCHED = `record.kind = 'presets' AND record.edited_at = 0`;
+
 /** ログインしていない状態にする SQL。 */
 export const SIGN_OUT = 'UPDATE sync_state SET cursor = NULL, provider = NULL, synced_at = NULL';
 

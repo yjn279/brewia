@@ -68,13 +68,14 @@ export function suggestionOf({ brews, bean, presets, origin, applied }: ReadySta
   return computed.suggestion;
 }
 
-// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆なら、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。
+// 豆を選んだ用意。previous は読み直す前の用意で、同じ豆で、別のプリセットが選ばれていなければ、書き換えた条件を、その提案の出発点と一緒に引き継ぐ。書き換えていなければ、どちらも、もとになる抽出の値に合わせる。プリセットを直しても消しても、条件と、出発点の条件は変わらない。別のプリセットが選ばれていれば（最初のプリセットが入ったときなど）、条件はそのプリセットに合わせる。
 // 済んだ提案は、もとになる抽出の条件と自分の味わいが同じあいだだけ済んだままにし、反映した予定は、さらにプリセットを選ばず前回の注ぎ方が同じあいだだけ残す。
 export function prepareTimer(data: TimerData, bean: Bean | null, previous?: ReadyState): ReadyState {
   const { brews, presets } = data;
   const beanId = beanIdOf(bean);
   const preset = selectedPreset(presets);
-  const same = previous && beanIdOf(previous.bean) === beanId ? previous : null;
+  const picked = preset !== null && preset.id !== (previous && selectedPreset(previous.presets)?.id);
+  const same = previous && beanIdOf(previous.bean) === beanId && !picked ? previous : null;
   const unchanged = same !== null && isEqual(sourceOf(same.brews, beanId), sourceOf(brews, beanId));
   const kept = same && (unchanged || isEdited(same)) ? same : null;
   const ready = readyWith(data, bean, kept?.conditions ?? defaultConditions(brews, beanId, preset), kept?.origin);

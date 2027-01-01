@@ -258,6 +258,17 @@ describe('プリセット', () => {
     expect(chosen.suggestedPours).toBeUndefined();
     expect(plannedPours(chosen)).toEqual(pours);
   });
+  it('空の条件の用意から、選ばれたプリセット付きで読み直すと、条件と予定が入る。直しても消しても、条件は変わらない', () => {
+    const empty = ready({ brews: [], presets: [] });
+    const selected = preset(1, { selected: true });
+    const read = (state: ReadyState, list: Preset[]) => prepareTimer({ beans, brews: [], presets: list }, state.bean, state);
+    const first = read(empty, [selected]);
+    expect(first.conditions).toEqual({ beanWeight: 20, waterWeight: 250, grind: 30, waterTemp: 85 });
+    expect(plannedPours(first)).toEqual(pours);
+    expect(read(first, [{ ...selected, beanWeight: 18 }]).conditions).toEqual(first.conditions);
+    expect(read(first, []).conditions).toEqual(first.conditions);
+    expect(read(first, [preset(2, { selected: true, waterTemp: null })]).conditions.waterTemp).toBeNull();
+  });
   it('選ぶと、条件がプリセットの値になり、その値から提案し直す。未入力の数字はいまの値を残す', () => {
     const state = ready();
     expect(timerSuggestion(state, gear)?.spoken).toBe('湯量を 320 g に上げる、前回は濃くて酸っぱかった');
