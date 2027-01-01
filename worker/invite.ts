@@ -31,8 +31,11 @@ export function constantTimeEqual(a: string, b: string): boolean {
 
 export class Invite extends DurableObject {
   async create(keyHash: string, expiresAt: number): Promise<void> {
-    this.#save({ keyHash, expiresAt, answer: null });
-    await this.ctx.storage.setAlarm(expiresAt);
+    // 期限のアラームがない中身を残さないよう、まとめて書く。
+    await this.ctx.storage.transaction(async () => {
+      this.#save({ keyHash, expiresAt, answer: null });
+      await this.ctx.storage.setAlarm(expiresAt);
+    });
   }
 
   isOpen(): boolean {

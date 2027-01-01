@@ -32,6 +32,8 @@ type Slot = { values: Map<string, unknown>; alarmAt: number | null; invite: Invi
 // 名前ごとに 1 つの Invite を作る。置いた値は、本物と同じく写しで受け渡す。
 function fakeInvites() {
   const slots = new Map<string, Slot>();
+  // true にすると、アラームを置けない。
+  const faults = { setAlarm: false };
   const slotOf = (name: string): Slot => {
     const existing = slots.get(name);
     if (existing) return existing;
@@ -42,9 +44,24 @@ function fakeInvites() {
         get: (key: string) => structuredClone(values.get(key)),
         put: (key: string, value: unknown) => void values.set(key, structuredClone(value)),
       },
-      setAlarm: async (at: number) => void (slot.alarmAt = at),
+      setAlarm: async (at: number) => {
+        if (faults.setAlarm) throw new Error('アラームを置けない');
+        slot.alarmAt = at;
+      },
       deleteAlarm: async () => void (slot.alarmAt = null),
       deleteAll: async () => values.clear(),
+      // 本物と同じく、中の処理が失敗したら、値とアラームを始める前に戻して、同じ例外を投げる。
+      transaction: async <T>(closure: () => Promise<T>): Promise<T> => {
+        const before = { values: structuredClone(values), alarmAt: slot.alarmAt };
+        try {
+          return await closure();
+        } catch (error) {
+          values.clear();
+          for (const [key, value] of before.values) values.set(key, value);
+          slot.alarmAt = before.alarmAt;
+          throw error;
+        }
+      },
     };
     slot.invite = new Invite({ storage } as unknown as ConstructorParameters<typeof Invite>[0], undefined);
     slots.set(name, slot);
@@ -62,13 +79,13 @@ function fakeInvites() {
       };
     },
   };
-  return { env, slots };
+  return { env, slots, faults };
 }
 
 function fake() {
   const invites = fakeInvites();
   const env = fakeEnv({ INVITES: invites.env, ISSUE_LIMITER: fakeLimiter(10), ANSWER_LIMITER: fakeLimiter(20) });
-  return { env, slots: invites.slots };
+  return { env, slots: invites.slots, faults: invites.faults };
 }
 
 function call(env: Env, path: string, init?: RequestInit): Promise<Response> {
@@ -162,6 +179,16 @@ describe('招待を作る', () => {
     expect((await create(env, '192.0.2.1')).status).toBe(429);
     expect((await create(env, '192.0.2.2')).status).toBe(201);
     expect((await call(env, '/api/invitations', { method: 'POST' })).status).toBe(400);
+  });
+
+  it('期限のアラームを置けなければ 500 になり、中身もアラームも残らない', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { env, slots, faults } = fake();
+    faults.setAlarm = true;
+    const response = await create(env);
+    expect(response.status).toBe(500);
+    expectCommonHeaders(response);
+    expect([...slots.values()].map(({ values, alarmAt }) => ({ saved: values.size, alarmAt }))).toEqual([{ saved: 0, alarmAt: null }]);
   });
 });
 
@@ -263,14 +290,41 @@ describe('回答を書く', () => {
     expect((await send(env, answer(invite.token, { notes: 'あ'.repeat(500) }))).status).toBe(204);
   });
 
-  it('Content-Length が無い本文は読まずに 400', async () => {
+  it('Content-Length が無い・上限を超える・数でない本文は読まずに 400', async () => {
     const { env } = fake();
     const { token } = await issue(env);
-    const headers = { 'CF-Connecting-IP': anyIp() };
-    const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
-    const reader = jest.spyOn(request.body!, 'getReader');
+    for (const length of [undefined, '4097', 'abc']) {
+      const headers: Record<string, string> = { 'CF-Connecting-IP': anyIp() };
+      if (length !== undefined) headers['Content-Length'] = length;
+      const request = new Request('https://brewia.example/api/invitations/answer', { method: 'POST', headers, body: JSON.stringify(answer(token)) });
+      const reader = jest.spyOn(request.body!, 'getReader');
+      expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
+      expect(reader).not.toHaveBeenCalled();
+    }
+  });
+
+  it('Content-Length より長い本文は、上限を超えた時点で読むのをやめて 400', async () => {
+    const { env } = fake();
+    const invite = await issue(env);
+    const chunk = new TextEncoder().encode(' '.repeat(1024));
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request('https://brewia.example/api/invitations/answer', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': anyIp(), 'Content-Length': '10' },
+      body,
+      duplex: 'half',
+    } as RequestInit);
     expect((await worker.fetch(request, env, fakeCtx)).status).toBe(400);
-    expect(reader).not.toHaveBeenCalled();
+    // 1024 バイトずつ 5 回目で 4096 バイトを超え、そこで読むのをやめる。
+    expect(pulls).toBeGreaterThanOrEqual(5);
+    expect(pulls).toBeLessThanOrEqual(6);
+    expect(await answerOf(env, invite)).toBeNull();
   });
 
   it('同じ IP からの確認と回答は、合わせて 21 回目から 429', async () => {

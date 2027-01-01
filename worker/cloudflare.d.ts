@@ -13,6 +13,7 @@ declare module 'cloudflare:workers' {
         exec<Row>(query: string, ...bindings: (string | number)[]): { toArray(): Row[] };
       };
       transactionSync(callback: () => void): void;
+      transaction<T>(closure: () => Promise<T>): Promise<T>;
       setAlarm(at: number): Promise<void>;
       deleteAlarm(): Promise<void>;
       deleteAll(): Promise<void>;
