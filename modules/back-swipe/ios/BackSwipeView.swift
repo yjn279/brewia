@@ -2,7 +2,7 @@ import ExpoModulesCore
 import UIKit
 
 /// 横のスワイプを受け取る面。右へは戻る操作で、積み重ねた画面は指に付けて外し、そうでなければ、指を離したときに onBack を呼ぶ。
-/// 左へは、指に付けて動かすものがなく、指を離したときに onLeft を呼ぶ。右は enabled、左は left が立っているときだけ働く。
+/// 左へは、指に付けて動かすものがなく、指を離したときに onLeft を呼ぶ。右は enabled、左は forward が立っているときだけ働く。
 /// iOS の標準の戻るスワイプは、画面の幅の半分まで動かさずに離すと戻らないことが多く、積み重ねた画面でしか働かないので使わない。
 final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
   /// 縦の動きに対する横の動きの比。これより縦に寄った指は、本文を送る指とみなす。
@@ -14,7 +14,7 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
   let onBack = EventDispatcher()
   let onLeft = EventDispatcher()
   var enabled = false
-  var left = false
+  var forward = false
   /// 受け取った指の向き。右が 1、左が -1。
   private var direction: CGFloat = 1
   private let pan = UIPanGestureRecognizer()
@@ -30,7 +30,7 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
 
   /// 横に動かすもの（ダイヤル、味わいの丸）と、中に置いた別の BackSwipeView に触れた指は受け取らない。
   func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    guard enabled || left else { return false }
+    guard enabled || forward else { return false }
     return !sequence(first: touch.view, next: { $0?.superview }).prefix { $0 !== self }.contains { view in
       view is BackSwipeView || (view as? UIScrollView).map { $0.contentSize.width > $0.bounds.width } ?? false
     }
@@ -38,7 +38,7 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     let velocity = pan.velocity(in: self)
-    return abs(velocity.x) > abs(velocity.y) * Self.slope && (velocity.x > 0 ? enabled : left)
+    return abs(velocity.x) > abs(velocity.y) * Self.slope && (velocity.x > 0 ? enabled : forward)
   }
 
   /// 本文の縦のスクロールは、この指が横のスワイプではないと決まるまで待つ。
@@ -57,7 +57,7 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
       slide?.update(max(0, moved) / bounds.width)
     case .ended:
       // 引いている間に保存が始まったら（その向きが下りたら）、離しても働かない。
-      end(goes: (direction > 0 ? enabled : left) && (moved + pan.velocity(in: self).x * Self.carry) * direction > Self.distance)
+      end(goes: (direction > 0 ? enabled : forward) && (moved + pan.velocity(in: self).x * Self.carry) * direction > Self.distance)
     case .cancelled, .failed:
       end(goes: false)
     default:

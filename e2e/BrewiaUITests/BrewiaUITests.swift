@@ -84,7 +84,7 @@ final class BrewiaUITests: AppTestCase {
         return named.allElementsBoundByIndex.first { $0.isHittable }!
     }
 
-    /// 要素の高さで、画面の左から 4 割の所から右へ、seconds 秒で length だけ引く。
+    /// 要素の高さで、画面の左から 4 割の所から、seconds 秒で length だけ右へ引く（負なら左へ）。
     func swipeBack(from element: XCUIElement, length: CGFloat = 160, seconds: Double = 0.4) {
         reveal(element)
         let from = CGPoint(x: app.frame.width * 0.4, y: settled(element).midY)

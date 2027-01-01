@@ -44,13 +44,13 @@ export function useScreenFocus() {
   return report;
 }
 
-// modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、left は左向きを働かせる。
+// modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
 // 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
-const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; left?: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
+const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
 
 // 中で始めた指では、横のスワイプが働かない View。押した指が横へずれても、押したことが消えない。
 export function NoSwipeBack(props: ViewProps) {
-  return <BackSwipe {...props} enabled={false} />;
+  return <BackSwipe {...props} enabled={false} forward={false} />;
 }
 
 type Back = (() => void) | null;
@@ -96,7 +96,7 @@ export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   const setBack = useCallback((next: Back) => { back.current = next; setSwipes(next !== null); }, []);
   return (
     <BackContext value={setBack}>
-      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances !== undefined} left={entrances !== undefined}
+      <BackSwipe style={{ flex: 1 }} enabled={swipes || entrances !== undefined} forward={entrances !== undefined}
         onBack={() => (back.current ?? entrances?.right)?.()} onLeft={() => entrances?.left()}>
         <SafeAreaView edges={['top', 'right', 'left']} style={{ flex: 1, overflow: 'hidden', backgroundColor: theme.colors.background }} onTouchEnd={onTouchEnd}>
           <View style={{ zIndex: 1, paddingTop: lead }}>

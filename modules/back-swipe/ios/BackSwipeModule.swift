@@ -14,8 +14,8 @@ public class BackSwipeModule: Module {
         view.enabled = enabled
       }
 
-      Prop("left") { (view: BackSwipeView, left: Bool) in
-        view.left = left
+      Prop("forward") { (view: BackSwipeView, forward: Bool) in
+        view.forward = forward
       }
     }
   }
