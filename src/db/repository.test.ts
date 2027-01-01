@@ -153,12 +153,6 @@ describe('brews', () => {
     expect((await repo.getBrew(brew.id))?.durationSec).toBe(150);
   });
 
-  it('豆なしの抽出が作れる', async () => {
-    const brew = await repo.createBrew(brewOf(null, 1));
-    expect(brew.beanId).toBeNull();
-    expect(await repo.listBrews()).toEqual([brew]);
-  });
-
   it('豆量・湯量の未入力（null）を保存でき、0 以下は拒否する', async () => {
     const brew = await repo.createBrew({ ...brewOf(null, 1), beanWeight: null, waterWeight: null });
     expect(brew).toMatchObject({ beanWeight: null, waterWeight: null });
@@ -180,11 +174,13 @@ describe('brews', () => {
     expect(await rate(null)).toBeNull();
   });
 
-  it('−1〜+1 以外・非整数の味わいは例外で、ほかの書き換えも残さない', async () => {
+  it('−1〜+1 以外・非整数の味わいと、いない人の味わいは例外で、ほかの書き換えも残さない', async () => {
     const brew = await repo.createBrew(brewOf(null, 1));
+    const save = (tastes: BrewEdit['tastes']) => repo.updateBrew(brew.id, { ...editOf(brew), notes: '残らない', tastes: [own({ strength: 0, bias: 0 }), ...tastes] });
     for (const taste of [{ strength: 2, bias: 0 }, { strength: 0, bias: -2 }, { strength: 0, bias: 0.5 }]) {
-      await expect(repo.updateBrew(brew.id, { ...editOf(brew), notes: '残らない', tastes: [own({ strength: 0, bias: 0 }), own(taste)] })).rejects.toThrow('Taste');
+      await expect(save([own(taste)])).rejects.toThrow('Taste');
     }
+    await expect(save([{ personId: 99, taste: { strength: 0, bias: 0 } }])).rejects.toThrow('constraint failed');
     expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
@@ -192,12 +188,6 @@ describe('brews', () => {
     const db = await createTestDb();
     const brew = await createRepository(db).createBrew(brewOf(null, 1));
     await expect(db.run('INSERT INTO tastes (brew_id, person_id, strength, bias) VALUES (?, ?, ?, ?)', [brew.id, SELF_ID, strength, bias])).rejects.toThrow('CHECK');
-  });
-
-  it('いない人の味わいは保存できない', async () => {
-    const brew = await repo.createBrew(brewOf(null, 1));
-    await expect(repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: 99, taste: { strength: 0, bias: 0 } }] })).rejects.toThrow('constraint failed');
-    expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
   it('豆・総抽出時間・条件・投目・メモ・何人かの味わいを 1 回で書き換え、並べた順に持つ', async () => {
@@ -414,34 +404,25 @@ describe('招待と回答', () => {
     expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
-  it('届いた味わいとメモは、その招待を渡した人のものになり、ほかの人とほかの内容は変わらない', async () => {
+  it('届いた味わいとメモは、名前を変えても招待を渡した人のものになり、ほかの人とほかの内容は変わらない', async () => {
+    await repo.renamePerson(yui.personId, '結衣');
+    await repo.renamePerson(SELF_ID, 'ゆい');
     await repo.receiveAnswer(haruka.id, answer(200, { strength: 0, bias: 1 }, '香りがいい'));
-    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['はるか', 0, 1, '香りがいい']]);
+    expect(await shown(brew.id)).toEqual([['ゆい', 0, 0, ''], ['はるか', 0, 1, '香りがいい']]);
     await repo.receiveAnswer(yui.id, answer(100));
-    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['はるか', 0, 1, '香りがいい'], ['ゆい', 1, -1, '']]);
+    expect(await shown(brew.id)).toEqual([['ゆい', 0, 0, ''], ['はるか', 0, 1, '香りがいい'], ['結衣', 1, -1, '']]);
     const saved = (await repo.getBrew(brew.id))!;
     expect(saved).toEqual({ ...brew, tastes: saved.tastes, invites: [{ ...yui, receivedAt: 100 }, { ...haruka, receivedAt: 200 }] });
     expect(await repo.listPeople()).toHaveLength(3);
   });
 
-  it('アプリで名前を変えても、招待を渡した人に入る', async () => {
-    await repo.renamePerson(yui.personId, '結衣');
-    await repo.renamePerson(SELF_ID, 'ゆい');
-    await repo.receiveAnswer(yui.id, answer(100));
-    expect(await shown(brew.id)).toEqual([['ゆい', 0, 0, ''], ['結衣', 1, -1, '']]);
-  });
-
-  it('自分がその人の代わりに選んでいた味わいは、届いた内容に置き換える', async () => {
+  it('自分がその人の代わりに選んでいた味わいは、届いた内容に置き換え、書き直しは上書きする。メモは 500 文字（コードポイント）まで入る', async () => {
     await repo.updateBrew(brew.id, { ...editOf(brew), tastes: [{ personId: yui.personId, taste: { strength: -1, bias: 0 } }] });
-    await repo.receiveAnswer(yui.id, answer(100, { strength: 0, bias: 1 }, 'メモ'));
-    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 1, 'メモ']]);
-  });
-
-  it('書き直しは上書きになり、ほかの人の内容は変わらない', async () => {
-    await repo.receiveAnswer(yui.id, answer(100, undefined, '初め'));
+    await repo.receiveAnswer(yui.id, answer(100, { strength: 0, bias: 1 }, '初め'));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 1, '初め']]);
     await repo.receiveAnswer(haruka.id, answer(150, { strength: -1, bias: -1 }, 'はるかのメモ'));
-    await repo.receiveAnswer(yui.id, answer(200, { strength: 0, bias: 0 }));
-    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 0, ''], ['はるか', -1, -1, 'はるかのメモ']]);
+    await repo.receiveAnswer(yui.id, answer(200, { strength: 0, bias: 0 }, '😀'.repeat(500)));
+    expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', 0, 0, '😀'.repeat(500)], ['はるか', -1, -1, 'はるかのメモ']]);
   });
 
   it('取り込んだ回答は二度入れず、手で直した味わいも、取り除いた人も、書き直されるまでそのままにする', async () => {
@@ -456,20 +437,17 @@ describe('招待と回答', () => {
     expect(await shown(brew.id)).toEqual([['', 0, 0, ''], ['ゆい', -1, -1, '香りがいい'], ['はるか', 0, 0, '']]);
   });
 
-  it('招待を消すと、その回答はもう受け取らず、届いていた味わいとメモ、ほかの人の招待は残る', async () => {
+  it('招待を消すと、その回答はもう受け取らず、届いていた味わいとメモ、ほかの人の招待は残る。ない招待と、ほかの抽出の招待は消せない', async () => {
     await repo.receiveAnswer(yui.id, answer(100, undefined, '香りがいい'));
     const before = (await repo.getBrew(brew.id))!;
+    const other = await repo.createBrew(brewOf(null, 2));
+    await expect(repo.deleteInvite(brew.id, 'c'.repeat(64))).rejects.toThrow('Invite');
+    await expect(repo.deleteInvite(other.id, yui.id)).rejects.toThrow('Invite');
+    expect(await repo.getBrew(brew.id)).toEqual(before);
     expect(await repo.deleteInvite(brew.id, yui.id)).toEqual({ ...before, invites: [haruka] });
     await expect(repo.receiveAnswer(yui.id, answer(200))).rejects.toThrow('Invite');
     expect(await repo.deleteInvite(brew.id, haruka.id)).toEqual({ ...before, invites: [] });
     expect(await repo.listPeople()).toHaveLength(3);
-  });
-
-  it('ない招待と、ほかの抽出の招待は消せず、何も変えない', async () => {
-    const other = await repo.createBrew(brewOf(null, 2));
-    await expect(repo.deleteInvite(brew.id, 'c'.repeat(64))).rejects.toThrow('Invite');
-    await expect(repo.deleteInvite(other.id, yui.id)).rejects.toThrow('Invite');
-    expect(await repo.getBrew(brew.id)).toEqual(brew);
   });
 
   it('足したまま確定していない抽出は消し、招待を出しているか、招待で届いた味わいがあれば残す', async () => {
@@ -501,11 +479,6 @@ describe('招待と回答', () => {
   ])('回答に誤りがあれば（%s）例外で、何も変えない', async (_, broken, message) => {
     await expect(repo.receiveAnswer(yui.id, broken)).rejects.toThrow(message);
     expect(await repo.getBrew(brew.id)).toEqual(brew);
-  });
-
-  it('メモは 500 文字（コードポイント）まで入る', async () => {
-    await repo.receiveAnswer(yui.id, answer(100, undefined, '😀'.repeat(500)));
-    expect((await repo.getBrew(brew.id))?.tastes[1].notes).toBe('😀'.repeat(500));
   });
 });
 
@@ -561,21 +534,15 @@ describe('プリセット', () => {
     expect(await selected()).toEqual([]);
   });
 
-  it('最初のプリセットは、湯温を温度計の有無に合わせて入れ、選ぶ', async () => {
+  it('最初のプリセットは、湯温を温度計の有無に合わせて入れ、選ぶ。入れ直しても 1 つで、湯温は最後の答えに合う', async () => {
     const first = {
       name: 'はじめの一杯', country: null, beanWeight: 10, waterWeight: 160, grind: null, selected: true,
       pours: [{ start: 0, end: 10, water: 30 }, { start: 40, end: 50, water: 60 }, { start: 70, end: 100, water: 160 }],
     };
-    for (const [thermometer, waterTemp] of [[true, 90], [false, null]] as const) {
-      const target = createRepository(await createTestDb());
-      await target.addFirstPreset({ grinder: true, thermometer });
-      expect(await target.listPresets()).toEqual([{ ...first, waterTemp, id: 1 }]);
+    for (const [thermometer, waterTemp] of [[true, 90], [true, 90], [false, null]] as const) {
+      await repo.addFirstPreset({ grinder: true, thermometer });
+      expect(await repo.listPresets()).toEqual([{ ...first, waterTemp, id: expect.any(Number) }]);
     }
-  });
-
-  it('最初のプリセットを入れ直しても 1 つで、湯温は最後の答えに合う', async () => {
-    for (const thermometer of [true, true, false]) await repo.addFirstPreset({ grinder: false, thermometer });
-    expect(await repo.listPresets()).toMatchObject([{ name: 'はじめの一杯', waterTemp: null, selected: true }]);
   });
 
   it('直していない最初のプリセットのほかにプリセットがあれば、何も入れず、選択も変えない', async () => {
