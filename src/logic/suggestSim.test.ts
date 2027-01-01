@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { ALL_GEAR } from '@/domain/gear';
 import type { Brew, BrewConditions, Preset } from '@/domain/types';
 import page from '../../docs/suggest/next-cup.html';
@@ -6,7 +7,7 @@ import { suggestNext } from './suggest';
 import { recipeDifference } from './suggestModel';
 
 /*
- * 模擬の飲み手で、提案が好みへ近づく速さを測る。あわせて、説明ページ（docs/suggest/next-cup.html）の計算と数字が、アプリと同じことを確かめる。
+ * 模擬の飲み手で、提案が好みへ近づく速さを測る。乱数の評価の列で、湯温の決まりが守られることも確かめる。あわせて、説明ページ（docs/suggest/next-cup.html）の計算と数字が、アプリと同じことを確かめる。
  */
 
 /** 説明ページの淹れ方。p は投ごとの [注ぎ始め, 注ぎ終わり, 湯（g）]。 */
@@ -110,12 +111,67 @@ describe('模擬の飲み手', () => {
     expect(mean(averages.map((scores) => scores[cup - 1]))).toBeGreaterThanOrEqual(goal);
   });
 
+  it('届かない場面として docs/suggest.md に書いた点数は、計算した値と同じ', () => {
+    const doc = readFileSync(`${__dirname}/../../docs/suggest.md`, 'utf8');
+    const [x, y] = EXAMPLES[1].ot!;
+    expect(doc).toContain(`3 投に替える例の 5 杯目は ${Math.round(averages[3][4])} 点`);
+    expect(doc).toContain(`二人の例の 10 杯目は ${Math.round(averages[1][9])} 点`);
+    expect(doc).toContain(`${(100 - 50 * ((x / 2) ** 2 + (y / 2) ** 2)).toFixed(1)} 点が上限`);
+  });
+
   it('説明ページの点数は、計算した値と同じ', () => {
     expect(EXAMPLES.map(({ a }) => a)).toEqual(averages.map((scores) => scores.map(Math.round)));
     // ページの平均の行は、丸めた点数から計算する。
     for (const cup of [2, 4, 9]) {
       expect(Math.round(mean(EXAMPLES.map(({ a }) => a[cup])))).toBe(Math.round(mean(averages.map((scores) => scores[cup]))));
     }
+  });
+});
+
+describe('湯温', () => {
+  it('濃いか苦い一杯のあとは上げず、上げて行き過ぎた湯温は、ひとつ前の評価のある一杯まで戻す', () => {
+    const next = random(7);
+    const pick = <T,>(values: T[]) => values[Math.floor(next() * values.length)];
+    const count = { hot: 0, raised: 0, over: 0, kept: 0 };
+    for (let run = 0; run < 300; run++) {
+      const gear = { grinder: next() < 0.75, thermometer: next() < 0.9 };
+      const { pours } = presetOf(EXAMPLES[0].q[0].r);
+      let recipe: BrewConditions & { pours: KnownPour[] } = { beanWeight: 18, waterWeight: 300, grind: pick([1, 18, null]), waterTemp: pick([90, 98, null]), pours };
+      let preset: Pick<Preset, 'waterWeight' | 'pours'> | null = null;
+      const brews: Brew[] = [];
+      for (let cup = 0; cup < 10; cup++) {
+        // 評価は、なし、1 人、2 人のどれか。
+        const ratings = Array.from({ length: pick([0, 1, 1, 1, 2, 2]) }, () => [pick([-1, 0, 0, 1]), pick([-1, 0, 1])]);
+        brews.push(brewOf(cup, recipe, ratings));
+        // ときどき、湯温の高いか低いプリセットを選ぶ。
+        let origin: BrewConditions | undefined;
+        if (next() < 0.1) {
+          preset = { waterWeight: 300, pours };
+          const { beanWeight, waterWeight, grind } = recipe;
+          origin = { beanWeight, waterWeight, grind, waterTemp: pick([84, 96]) };
+        }
+        const suggestion = suggestNext(brews, 1, preset, gear, origin);
+        const start = origin ?? recipe;
+        const to = suggestion?.conditions ?? start;
+        const move = suggestion?.move?.field === 'waterTemp' ? suggestion.move.delta : 0;
+        if (suggestion && ratings.some((rating) => rating.some((v) => v > 0))) {
+          count.hot++;
+          const limit = Math.min(start.waterTemp ?? Infinity, recipe.waterTemp ?? Infinity);
+          if (move > 0 || (gear.thermometer && (to.waterTemp ?? 0) > limit)) count.raised++;
+          const before = brews.slice(0, -1).filter((b) => b.tastes.length > 0).at(-1)?.waterTemp;
+          if (gear.thermometer && before != null && recipe.waterTemp !== null && recipe.waterTemp > before) {
+            count.over++;
+            if (origin ? !(to.waterTemp! <= before) : to.waterTemp !== before) count.kept++;
+          }
+        }
+        recipe = { ...to, pours: (preset ? planPours(preset.pours, preset.waterWeight, to.waterWeight) : suggestion?.plan ?? recipe.pours) as KnownPour[] };
+        // ときどき、湯温を手で変えるか、入力しない。
+        if (next() < 0.3) recipe.waterTemp = next() < 0.1 ? null : Math.max(80, Math.min(99, (recipe.waterTemp ?? 90) + pick([-2, 1, 2, 3])));
+      }
+    }
+    expect(count.hot).toBeGreaterThan(0);
+    expect(count.over).toBeGreaterThan(0);
+    expect(count).toMatchObject({ raised: 0, kept: 0 });
   });
 });
 

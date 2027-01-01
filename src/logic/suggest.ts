@@ -95,11 +95,11 @@ function pourLevers(start: FullRecipe, pours: readonly KnownPour[]): Lever[] {
   ];
 }
 
-/** 提案する範囲の下と上へ、項目ごとにどれだけ外れているか。豆量は湯量より 1 目盛り以上少なく、投の間は 5 秒以上あける。 */
-function excess({ beanWeight, waterWeight, grind, waterTemp, pours }: FullRecipe): number[] {
+/** 提案する範囲の下と上へ、項目ごとにどれだけ外れているか。湯温の上は hottest まで。豆量は湯量より 1 目盛り以上少なく、投の間は 5 秒以上あける。 */
+function excess({ beanWeight, waterWeight, grind, waterTemp, pours }: FullRecipe, hottest: number): number[] {
   const ranges: [value: number, min: number, max: number][] = [
     [grind, 1, dialSpecs.grind.max],
-    [waterTemp, 80, 99],
+    [waterTemp, 80, Math.min(99, hottest)],
     [beanWeight, 8, Math.min(dialSpecs.beanWeight.max, waterWeight - dialSpecs.beanWeight.step)],
     [waterWeight, dialSpecs.waterWeight.min, dialSpecs.waterWeight.max],
     [pours?.at(-1)?.end ?? 0, 0, 360],
@@ -116,9 +116,9 @@ function excess({ beanWeight, waterWeight, grind, waterTemp, pours }: FullRecipe
  * 動かすところ a と、0 でない整数の目盛り s のすべての組から、価値 V(a, s) = −miss − λ_a s² がいちばん大きい淹れ方を選ぶ。
  * miss は、好みからの見込みのずれの 2 乗。出発点より範囲の外へ外れる淹れ方は選ばない。同じ条件を続ける（手間なし）より良い組がなければ null。
  */
-function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: FullRecipe) => number) {
+function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: FullRecipe) => number, hottest: number) {
   const stay = miss(start);
-  const limits = excess(start);
+  const limits = excess(start, hottest);
   let best: { lever: Lever; recipe: FullRecipe } | null = null;
   let gain = 0;
   for (const lever of candidates) {
@@ -128,7 +128,7 @@ function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: 
         const recipe = lever.turn(s);
         const next = stay - miss(recipe) - lever.effort * s ** 2;
         // 計算の丸め誤差ほどの差は同点とし、先の組を残す。
-        if (next > gain + 1e-9 && excess(recipe).every((v, i) => v <= limits[i])) {
+        if (next > gain + 1e-9 && excess(recipe, hottest).every((v, i) => v <= limits[i])) {
           best = { lever, recipe };
           gain = next;
         }
@@ -140,6 +140,8 @@ function choose(candidates: readonly Lever[], start: FullRecipe, miss: (recipe: 
 
 /**
  * 同じ豆の全員の評価から学び、前回の一杯を評価した人の真ん中の好みに近づける。本人の前回の評価がなければ null。
+ * 前回の一杯を誰かが濃いか苦いと評価していれば、湯温の上限は、出発点、前回、ひとつ前の評価のある一杯の湯温のうち、いちばん低いもの（前回の湯温が未入力なら出発点）。
+ * 出発点がこの上限より高ければ、式で選ばずに湯温を上限まで下げる。
  * gear は持っている道具で、持っていない道具の数字は変えない。
  * preset は選んでいるプリセット（なければ null）で、選んでいる間は注ぎ方を変えない。origin は、それを選んだ直後の条件。
  * 変える前の淹れ方は、origin があれば、その条件とプリセットの予定（プリセットが消えていれば、前回の注ぎ方）。なければ、前回の抽出の実績。
@@ -165,11 +167,21 @@ export function suggestNext(
     return strength ** 2 + bias ** 2;
   };
 
+  const basis = `前回は${pastTaste(taste)}`;
+  const thickOrBitter = latest.tastes.some(({ taste: { strength, bias } }) => strength > 0 || bias > 0);
+  const previous = latest.waterTemp === null ? null : history.at(-2)?.waterTemp;
+  const hottest = thickOrBitter ? Math.min(start.waterTemp, latest.waterTemp ?? start.waterTemp, previous ?? start.waterTemp) : Infinity;
+  if (gear.thermometer && start.waterTemp > hottest) {
+    const delta = hottest - start.waterTemp;
+    const move = { field: 'waterTemp' as const, delta };
+    return conditions.waterTemp === null
+      ? { basis, conditions, move, text: describe('waterTemp', delta) }
+      : { basis, conditions: { ...conditions, waterTemp: hottest }, move };
+  }
   const all = levers(start, preset === null).filter((lever) => 'pour' in lever || hasTool(gear, lever.field));
   const isApplied = (lever: Lever) => 'pour' in lever || conditions[lever.field] !== null;
   // 反映できる変更に良いものがなければ、未入力の数字の変更を、手元で変えることとして示す。
-  const best = choose(all.filter(isApplied), start, miss) ?? choose(all.filter((lever) => !isApplied(lever)), start, miss);
-  const basis = `前回は${pastTaste(taste)}`;
+  const best = choose(all.filter(isApplied), start, miss, hottest) ?? choose(all.filter((lever) => !isApplied(lever)), start, miss, hottest);
   if (!best) return { basis, conditions, text: 'この条件を続けます' };
   const { lever, recipe } = best;
   if ('pour' in lever) {

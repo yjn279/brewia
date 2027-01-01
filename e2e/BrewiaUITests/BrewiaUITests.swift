@@ -1619,14 +1619,17 @@ final class BrewiaUITests: AppTestCase {
 
     /// ミルがなければ、挽き目は値があるので欄に出るが、挽き目を変える提案は出ず、ほかの提案が出て、反映しても挽き目は変わらない。
     func testSuggestionWithoutGear() throws {
-        try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;", gear: Sample.Gear(grinder: false, thermometer: true))
+        // 「はるか」が濃いと評価していると湯温は上がらないので、ちょうどいいにする。
+        try launch(Sample.full + """
+        UPDATE brews SET taste_strength = -1, guests = '[{"name":"はるか","taste":{"strength":0,"bias":0}}]' WHERE id = 1;
+        """, gear: Sample.Gear(grinder: false, thermometer: true))
         settled(button("開始"))
         XCTAssertEqual(value(button("挽き目")), "18 クリック")
         XCTAssertFalse(element("挽き目の提案").exists)
-        XCTAssertEqual(value(element("湯温の提案")), "93 ℃ に上げる")
-        XCTAssertEqual(value(element("次の一杯")), "湯温を 93 ℃ に上げる、前回は薄くて酸っぱかった")
+        XCTAssertEqual(value(element("湯温の提案")), "94 ℃ に上げる")
+        XCTAssertEqual(value(element("次の一杯")), "湯温を 94 ℃ に上げる、前回は薄くて酸っぱかった")
         tap(button("提案を反映"))
-        waitUntil("湯温だけが提案の値になる") { value(button("湯温")) == "93 度" && !button("提案を反映").exists }
+        waitUntil("湯温だけが提案の値になる") { value(button("湯温")) == "94 度" && !button("提案を反映").exists }
         XCTAssertEqual(value(button("挽き目")), "18 クリック")
     }
 
