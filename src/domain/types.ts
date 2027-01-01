@@ -33,6 +33,9 @@ export type BrewConditions = {
   waterTemp: number | null
 }
 
+/** 持っている道具。ミルがあるかと、湯温を決められる（温度計か、温度を決められるケトルがある）か。 */
+export type Gear = { grinder: boolean; thermometer: boolean }
+
 /**
  * 投目 1 件。実際に注いだ記録。
  * start は注ぎ始め、end は注ぎ終わり（未記録は null）で、どちらも開始からの経過秒（0 以上の整数）。

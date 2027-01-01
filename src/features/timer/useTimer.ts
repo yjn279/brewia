@@ -6,6 +6,7 @@ import type { Bean } from '@/domain/types';
 import { durationSeconds } from '@/logic/timer';
 import type { ConditionField } from '@/components/conditions';
 import { failed } from '@/components/dialog';
+import { currentGear } from '@/components/gear';
 import { haptic } from '@/components/haptic';
 import { useHoldImport } from '@/components/imports';
 import { finishTip, loadTips } from '@/components/tips';
@@ -97,8 +98,9 @@ export function useTimer() {
   const apply = () => {
     const value = current.current;
     if (pending.current || value.status !== 'ready') return;
-    const starter = firstCup(value);
-    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value);
+    const gear = currentGear();
+    const starter = firstCup(value, gear);
+    const next = starter ? { ...value, conditions: { ...value.conditions, ...starter.values } } : applySuggestion(value, gear);
     if (next === value) return;
     update(next);
     finishTip(starter ? 'number' : 'apply');

@@ -1,11 +1,15 @@
 import { createRepository, type Repository } from '@/db/repository';
 import { createTestDb } from '@/db/testing';
+import { isAsking } from '@/components/gear';
+import { ALL_GEAR as gear } from '@/domain/gear';
 import { SELF_ID } from '@/domain/people';
 import type { TimerSession } from '@/domain/types';
 import { FIRST_POUR } from '@/logic/pours';
 import { advanceSession, applySuggestion, choosePreset, completedBrew, plannedPours, restoreTimer, sessionPlan, startSession, timerSuggestion, type FinishedState, type RunningState } from './model';
 import { checkRecord, recordDraft, withSaved } from '@/features/records/model';
 import { abandonTimer, finishTimer, nextTimer, readTimer, resumeTimer, saveTasting } from './storage';
+
+jest.mock('expo-sqlite/kv-store', () => ({ __esModule: true, default: { getItemAsync: async () => null, setItemAsync: async () => {} } }));
 
 let repository: Repository;
 let session: TimerSession;
@@ -16,6 +20,17 @@ beforeEach(async () => {
 });
 
 describe('計測の保存と復旧', () => {
+  it('答えがないとき、豆も記録も計測中の状態もなければ最初のページで聞き、どれかがあれば聞かない', async () => {
+    const asks = async () => { await readTimer(repository); return isAsking(); };
+    expect(await asks()).toBe(false);
+    repository = createRepository(await createTestDb());
+    expect(await asks()).toBe(true);
+    await repository.saveTimerSession({ ...session, beanId: null });
+    expect(await asks()).toBe(false);
+    await finishTimer(repository, { ...session, beanId: null }, 151600);
+    expect(await asks()).toBe(false);
+  });
+
   it('開始 → 投目 → 復元 → 注いでいる途中で終了 → 味わい → 提案がつながる', async () => {
     await repository.saveTimerSession(session);
     const one = advanceSession(session, 12000);
@@ -32,7 +47,7 @@ describe('計測の保存と復旧', () => {
     await repository.updateBrew(saved.id, { ...saved, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: -1 } }] });
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
-    expect(timerSuggestion(state)?.applicable).toBe(true);
+    expect(timerSuggestion(state, gear)?.applicable).toBe(true);
   });
   it('提案の予定は再開後も残り、実績には押した時刻と予定の累計湯量が入って、そのまま保存できる', async () => {
     const pours = [50, 100, 150, 200, 250].map((water, i) => ({ start: i * 45, end: i * 45 + 20, water }));
@@ -40,7 +55,7 @@ describe('計測の保存と復旧', () => {
     await repository.updateBrew(brew.id, { ...brew, tastes: [{ personId: SELF_ID, taste: { strength: 1, bias: 1 } }] });
     const state = restoreTimer(await readTimer(repository));
     if (state.status !== 'ready') throw new Error('計測前の表示ではありません');
-    const applied = applySuggestion(state);
+    const applied = applySuggestion(state, gear);
     const start = startSession(applied, 300_000);
     expect(start.preset).toBeNull();
     expect(sessionPlan(start).at(-1)?.end).toBe(170);
@@ -119,7 +134,7 @@ describe('計測の保存と復旧', () => {
     const ready = await nextTimer(repository, finished);
     if (ready.status !== 'ready') throw new Error('計測前の表示ではありません');
     expect(ready).toMatchObject({ bean: other, conditions: { waterTemp: 88 } });
-    expect(timerSuggestion(ready)?.applicable).toBe(true);
+    expect(timerSuggestion(ready, gear)?.applicable).toBe(true);
   });
   it('「確定」は、抽出が消されていれば保存せずに失敗する', async () => {
     await repository.saveTimerSession(session);
@@ -152,7 +167,7 @@ describe('計測の保存と復旧', () => {
     await repository.selectPreset(id);
     const chosen = choosePreset(restoreTimer(await readTimer(repository)), id);
     if (chosen.status !== 'ready') throw new Error('計測前の表示ではありません');
-    expect(timerSuggestion(chosen)?.conditions).toMatchObject({ beanWeight: 18, waterWeight: 300 });
+    expect(timerSuggestion(chosen, gear)?.conditions).toMatchObject({ beanWeight: 18, waterWeight: 300 });
     await repository.saveTimerSession(startSession(chosen, 200_000));
     const running = restoreTimer(await readTimer(repository));
     if (running.status !== 'running') throw new Error('計測中の表示ではありません');

@@ -46,6 +46,12 @@ final class BrewiaUITests: AppTestCase {
         waitForKeyboard(false, file: file, line: line)
     }
 
+    /// マイページを上端まで戻してから、自分の名前を打つ。下まで送ると欄が画面の上の外に出て、reveal では戻れない。
+    func typeOwnName(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<10 where !field("自分の名前").exists { scroll(-screen.height * 0.4) }
+        type(text, into: "自分の名前", file: file, line: line)
+    }
+
     /// 人を決める面で、その人の名前を押す。後ろの画面の飲んだ人の並びにも同じ名前があるので、押せる方を選ぶ。
     func choosePerson(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         settled(field("新しい名前"), file: file, line: line)
@@ -154,7 +160,7 @@ final class BrewiaUITests: AppTestCase {
         tap(element(containing: "経過時間"))
         waitUntil("ダイヤルが閉じる") { !dial("湯量").exists }
         for swipes in [false, true] {
-            for (entrance, shown) in [("抽出の記録", button("記録を追加")), ("マイページ", button("Google で続ける"))] {
+            for (entrance, shown) in [("抽出の記録", button("記録を追加")), ("マイページ", element("これまでの味わい"))] {
                 tap(button(entrance))
                 settled(shown)
                 if swipes { swipeBack(from: shown) } else { tap("戻る") }
@@ -1302,7 +1308,7 @@ final class BrewiaUITests: AppTestCase {
         tap("閉じる")
         settled(button("開始"))
         openMyPage()
-        swipe("マイページ", from: button("Google で続ける"), to: button("開始")) { openMyPage() }
+        swipe("マイページ", from: element("これまでの味わい"), to: button("開始")) { openMyPage() }
         openPerson("はるか")
         swipe("ゲスト", from: element("これまでの味わい"), to: button("はるか")) { openPerson("はるか") }
         tap("戻る")
@@ -1563,6 +1569,136 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("印の上を押しても、豆の一覧が開く") { button("なし").isHittable }
     }
 
+    /// ミルがなければ、挽き目は値があるので欄に出るが、挽き目を変える提案は出ず、ほかの提案が出て、反映しても挽き目は変わらない。
+    func testSuggestionWithoutGear() throws {
+        try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;", gear: Sample.Gear(grinder: false, thermometer: true))
+        settled(button("開始"))
+        XCTAssertEqual(value(button("挽き目")), "18 クリック")
+        XCTAssertFalse(element("挽き目の提案").exists)
+        XCTAssertEqual(value(element("湯温の提案")), "93 ℃ に上げる")
+        XCTAssertEqual(value(element("次の一杯")), "湯温を 93 ℃ に上げる、前回は薄くて酸っぱかった")
+        tap(button("提案を反映"))
+        waitUntil("湯温だけが提案の値になる") { value(button("湯温")) == "93 度" && !button("提案を反映").exists }
+        XCTAssertEqual(value(button("挽き目")), "18 クリック")
+    }
+
+    /// 道具の答えも、豆も、記録もなければ、最初のページで聞く。「はじめる」で答えたとおりのタイマーになり、二度と出ない。
+    /// 行の下の文は切り替えのヒントで XCUITest からは読めないので、画像 welcome-light と welcome-dark で確かめる。
+    func testWelcome() throws {
+        let lead = "スケールとこのアプリがあれば、おいしいコーヒーを淹れられます"
+        let names = ["ミル", "温度計か、温度を決められるケトル"]
+        let start = button("はじめる")
+        try launch(Sample.empty, tips: true, gear: nil)
+        let top = settled(element(lead))
+        XCTAssertTrue(app.staticTexts["持っているもの"].exists)
+        for name in names { XCTAssertEqual(value(app.switches[name]), "0", name) }
+        XCTAssertFalse(button("開始").exists || button("マイページ").exists || element("使う豆").exists, "下のタイマーは読み上げに出ない")
+        waitForTip(nil)
+        // 本文が枠に収まっていれば、上へ払っても動かない。
+        app.swipeUp()
+        assertSameFrame(settled(element(lead)), top, "送らずに全部見える")
+        XCTAssertLessThan(app.switches[names[1]].frame.maxY, settled(start).minY, "2 つ目の行が「はじめる」より上")
+        shot("welcome-light")
+        XCUIDevice.shared.appearance = .dark
+        Thread.sleep(forTimeInterval: 1)
+        shot("welcome-dark")
+        XCUIDevice.shared.appearance = .light
+
+        tap(start)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない")
+        waitForTip("number")
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+        XCTAssertFalse(start.exists, "開き直しても出ない")
+
+        try launch(Sample.empty, gear: nil)
+        for name in names {
+            tap(app.switches[name])
+            waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
+        }
+        tap(start)
+        settled(button("開始"))
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g、湯温 90 ℃")
+        for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
+    }
+
+    /// 豆と記録がある端末は、答えがなくても最初のページを出さず、両方を持っているとする。
+    func testNoWelcomeForExistingUser() throws {
+        try launch(Sample.full, gear: nil)
+        for relaunched in [false, true] {
+            if relaunched {
+                app.terminate()
+                app.launch()
+            }
+            settled(button("開始"))
+            XCTAssertFalse(button("はじめる").exists)
+            for label in conditionLabels { XCTAssertTrue(button(label).exists, label) }
+        }
+    }
+
+    /// ミルも温度計もなければ、条件は豆量と湯量の 1 段で、目安に湯温を含めない。開始から終了まで、円の時計と目安の累計湯量の面が、送らずに見えて重ならない。
+    /// 抽出の確定も同じ欄になる。文も吹き出しもない用意では、条件の面が「開始」の 14 pt 上にあり、その 14 pt 上に使う豆の行がある。
+    func testBrewWithoutGear() throws {
+        let none = Sample.Gear(grinder: false, thermometer: false)
+        /// 条件の欄が、豆量と湯量の 1 段だけ。
+        func assertWeightsOnly(line: UInt = #line) {
+            let bean = settled(button("豆量"), line: line), water = settled(button("湯量"), line: line)
+            XCTAssertEqual(bean.minY, water.minY, accuracy: 1, "豆量と湯量が 1 段に並ぶ", line: line)
+            XCTAssertFalse(button("挽き目").exists || button("湯温").exists, "挽き目と湯温の欄がない", line: line)
+        }
+        try launch(Sample.empty, tips: true, gear: none)
+        settled(button("開始"))
+        waitForTip("number")
+        assertWeightsOnly()
+        XCTAssertEqual(value(button("目安を使う")), "豆量 12 g、湯量 192 g")
+        assertShown([element(containing: "経過時間")], above: element("使う豆"))
+
+        // 累計湯量の面が出るように、投目の予定を持つプリセットを選んだデータにする。
+        app.terminate()
+        try Sample.update(Sample.manyPlanned)
+        app.launch()
+        settled(button("開始"))
+        assertWeightsOnly()
+        tap("開始")
+        /// 円の時計と累計湯量の面が、上端の行と、下の帯の吹き出しかボタン footer の間に、重ならずに並ぶ。
+        func assertRunning(above footer: XCUIElement, line: UInt = #line) {
+            let clock = element(containing: "経過時間"), amount = element("目安の累計湯量")
+            settled(amount, line: line)
+            assertShown([clock, amount], above: footer, line: line)
+            XCTAssertLessThanOrEqual(clock.frame.maxY, amount.frame.minY, "円の時計が、累計湯量の面に重ならない", line: line)
+        }
+        waitForTip("pourEnd")
+        assertRunning(above: tip("pourEnd"))
+        tap("1 投目の注ぎ終わり")
+        waitForTip("pourStart")
+        assertRunning(above: tip("pourStart"))
+        tap("2 投目の注ぎ始め")
+        waitForTip(nil)
+        assertRunning(above: button("2 投目の注ぎ終わり"))
+        tap("2 投目の注ぎ終わり")
+        waitForTip("finish")
+        assertRunning(above: tip("finish"))
+        finishBrew()
+        assertWeightsOnly()
+
+        try launch(Sample.empty, gear: none)
+        tap(button("目安を使う"))
+        tap("開始")
+        settled(button("1 投目の注ぎ終わり"))
+        finishBrew()
+        tap("確定")
+        settled(button("抽出に戻る"))
+        tap(button("どちらもちょうどいい"))
+        tap("確定")
+        let next = settled(button("開始"))
+        assertWeightsOnly()
+        XCTAssertEqual(next.minY - settled(button("湯量")).maxY, 26, accuracy: 1, "条件の面の内側の余白と、面とボタンの間")
+        XCTAssertEqual(next.minY - settled(element("使う豆")).minY, 172, accuracy: 1, "使う豆の行は、条件の面の上")
+    }
+
     /// 「反映」で変わるのは、矢印と値を出している項目だけ。手で書き換えた、矢印のない項目はそのまま残る。
     func testApplyKeepsOtherConditions() throws {
         try launch(Sample.full + "UPDATE brews SET taste_strength = -1 WHERE id = 1;")
@@ -1675,7 +1811,7 @@ final class BrewiaUITests: AppTestCase {
         func heading(_ title: String) -> XCUIElement { app.staticTexts[title].firstMatch }
         let rows = ["使い方", "お問い合わせ", "プライバシーポリシー", "ライセンス"].map { button($0) }
         let version = element(containing: "バージョン ")
-        let order = [heading("自分"), field("自分の名前"), heading("アカウント"), button("Google で続ける"), heading("サポート"), rows[0], rows[1], heading("このアプリについて"), rows[2], rows[3], version]
+        let order = [heading("自分"), field("自分の名前"), heading("道具"), app.switches["ミル"], app.switches["温度計か、温度を決められるケトル"], heading("アカウント"), button("Google で続ける"), heading("サポート"), rows[0], rows[1], heading("このアプリについて"), rows[2], rows[3], version]
         for (above, below) in zip(order, order.dropFirst()) {
             XCTAssertLessThanOrEqual(above.frame.maxY, below.frame.minY + 1, "\(above.label)、\(below.label) の順に並ぶ")
         }
@@ -1696,6 +1832,42 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
     }
 
+    /// マイページの「道具」の切り替えは、すぐにタイマーの欄に及び、アプリを開き直しても残る。欄が 3 つなら、下の段の 1 つが幅いっぱいになる。
+    func testGearInMyPage() throws {
+        func toggle(_ name: String, to on: Bool, line: UInt = #line) {
+            openMyPage(line: line)
+            let item = app.switches[name]
+            tap(item, line: line)
+            waitUntil("「\(name)」が切り替わる", line: line) { value(item) == (on ? "1" : "0") }
+            openTimer(line: line)
+            settled(button("開始"), line: line)
+        }
+        func assertFields(_ labels: [String], line: UInt = #line) {
+            waitUntil("欄が\(labels.joined(separator: "、"))", line: line) { conditionLabels.filter { button($0).exists } == labels }
+        }
+        try launch(Sample.empty)
+        settled(button("開始"))
+        assertFields(conditionLabels)
+
+        toggle("ミル", to: false)
+        assertFields(["豆量", "湯量", "湯温"])
+        let bean = settled(button("豆量")), water = settled(button("湯量")), temperature = settled(button("湯温"))
+        XCTAssertGreaterThanOrEqual(temperature.minY, bean.maxY - 1, "湯温は下の段")
+        XCTAssertEqual(temperature.minX, bean.minX, accuracy: 1, "下の段の左端")
+        XCTAssertEqual(temperature.maxX, water.maxX, accuracy: 1, "下の段の右端")
+
+        toggle("温度計か、温度を決められるケトル", to: false)
+        assertFields(["豆量", "湯量"])
+        app.terminate()
+        app.launch()
+        settled(button("開始"))
+        assertFields(["豆量", "湯量"])
+
+        toggle("ミル", to: true)
+        toggle("温度計か、温度を決められるケトル", to: true)
+        assertFields(conditionLabels)
+    }
+
     /// 名前は、キーボードを閉じると保存され、一覧とすべての記録に及ぶ。山形でもスワイプでも、キーボードを出したまま戻っても同じ。同じ名前と空の名前は、保存せずに元の名前に戻る。
     func testRenamePeople() throws {
         try launch(Sample.full)
@@ -1713,7 +1885,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("遥香"))
         XCTAssertFalse(button("はるか").exists)
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         swipeBack(from: element("これまでの味わい"), start: 0.2, length: 240)
         settled(button("開始"))
         waitForKeyboard(false)
@@ -1827,6 +1999,13 @@ final class BrewiaUITests: AppTestCase {
     /// ログインしていないときの、マイページのログインのボタン。
     var signedOut: XCUIElement { button("Google で続ける") }
 
+    /// ログインのボタンが出るのを待ち、押せる所まで送る。
+    func revealSignedOut(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(signedOut.waitForExistence(timeout: 15), "ログインのボタンが出る", file: file, line: line)
+        reveal(signedOut)
+        settled(signedOut, file: file, line: line)
+    }
+
     /// マイページの「アカウント」の行を押して、アカウントの画面へ移る。
     func openAccount(file: StaticString = #filePath, line: UInt = #line) {
         reveal(account)
@@ -1884,7 +2063,7 @@ final class BrewiaUITests: AppTestCase {
         try startServer()
         try launch(Sample.full)
         openMyPage()
-        settled(signedOut)
+        revealSignedOut()
         XCTAssertFalse(account.exists)
         XCTAssertEqual(server.synced, 0)
         logIn()
@@ -1892,7 +2071,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(server.stored, stored)
         openAccount()
         tap("ログアウト")
-        settled(signedOut)
+        revealSignedOut()
         waitUntil("サーバーでも鍵が無効になる") { server.logins == 0 }
         XCTAssertEqual(server.stored, stored)
         // アプリを入れ直した端末には、記録がない
@@ -1959,7 +2138,7 @@ final class BrewiaUITests: AppTestCase {
         addPerson("みか", number: 1)
         reopen()
         waitUntil("開いているマイページに出る") { button("みか").exists }
-        type("けんと", into: "自分の名前")
+        typeOwnName("けんと")
         addPerson("さき", number: 2)
         let synced = server.synced
         reopen()
@@ -1997,7 +2176,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertEqual(server.stored["tastes"], 11)
         server.isUp = false
         tap("ログアウト")
-        settled(signedOut)
+        revealSignedOut()
         XCTAssertTrue(button("はるか").exists)
     }
 
@@ -2021,7 +2200,7 @@ final class BrewiaUITests: AppTestCase {
         server.isUp = true
         tap("アカウントを削除")
         tap("削除する")
-        settled(signedOut)
+        revealSignedOut()
         XCTAssertEqual(server.stored, [:])
         XCTAssertTrue(button("はるか").exists)
         logIn()
@@ -2031,7 +2210,7 @@ final class BrewiaUITests: AppTestCase {
         let deleted = app.alerts["ログアウトしました"]
         XCTAssertTrue(deleted.waitForExistence(timeout: 15))
         deleted.buttons["閉じる"].tap()
-        settled(signedOut)
+        revealSignedOut()
         openRecords()
         XCTAssertEqual(records.count, 8)
     }
@@ -2042,10 +2221,10 @@ final class BrewiaUITests: AppTestCase {
         try launch(Sample.full)
         openMyPage()
         openGoogle(cancel: true)
-        settled(signedOut)
+        revealSignedOut()
         openGoogle()
         answerGoogle("許可しない")
-        settled(signedOut)
+        revealSignedOut()
         XCTAssertFalse(app.alerts.firstMatch.exists)
         openGoogle()
         XCTAssertTrue(app.webViews.links["許可する"].waitForExistence(timeout: 20))
@@ -2054,7 +2233,7 @@ final class BrewiaUITests: AppTestCase {
         let notice = app.alerts["ログインできませんでした"]
         XCTAssertTrue(notice.waitForExistence(timeout: 15))
         notice.buttons["閉じる"].tap()
-        settled(signedOut)
+        revealSignedOut()
         XCTAssertFalse(account.exists)
         XCTAssertEqual(server.synced, 0)
     }
@@ -3178,7 +3357,7 @@ final class BrewiaUITests: AppTestCase {
             tap("キャンセル")
             server.isUp = false
             tap("戻る")
-            type("けんと\n", into: "自分の名前")
+            typeOwnName("けんと\n")
             openAccount()
             waitUntil("未送信になる") { element("未送信 1 件").exists }
             capture("unsent", showing: element("未送信 1 件"))

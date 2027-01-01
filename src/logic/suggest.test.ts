@@ -1,5 +1,6 @@
+import { ALL_GEAR } from '@/domain/gear';
 import { SELF_ID } from '@/domain/people';
-import type { Brew, BrewConditions, Pour, Preset, Taste } from '@/domain/types';
+import type { Brew, BrewConditions, Gear, Pour, Preset, Taste } from '@/domain/types';
 import { defaultConditions, latestBrew, withPreset } from './defaults';
 import { dialSpecs, dialText, spokenDial } from './dial';
 import { knownPours, planPours } from './plan';
@@ -33,8 +34,8 @@ function brew(startedAt: number, tastes: Taste | (Taste | null)[] | null, over: 
 type PresetPlan = BrewConditions & Pick<Preset, 'pours'>;
 
 /** 前回の抽出か、preset を選んだ直後から始める提案。 */
-function suggest(brews: Brew[], preset: PresetPlan | null = null, beanId: number | null = 1): Suggestion | null {
-  return suggestNext(brews, beanId, preset, preset ? withPreset(defaultConditions(brews, beanId), preset) : undefined);
+function suggest(brews: Brew[], preset: PresetPlan | null = null, beanId: number | null = 1, gear: Gear = ALL_GEAR): Suggestion | null {
+  return suggestNext(brews, beanId, preset, gear, preset ? withPreset(defaultConditions(brews, beanId), preset) : undefined);
 }
 /** 提案の変えるところ。条件なら { 項目: 動かす量 }、注ぎ方なら pour、続けるなら {}。 */
 function changeOf(brews: Brew[], preset?: PresetPlan) {
@@ -133,7 +134,7 @@ describe('続けて淹れる', () => {
         level(bias + 0.35 * finer + 0.15 * hotter - 0.05 * less),
       );
       brews.push(brew(cup, taste, recipe));
-      const { text, conditions, plan } = suggestNext(brews, 1, preset)!;
+      const { text, conditions, plan } = suggestNext(brews, 1, preset, ALL_GEAR)!;
       recipe = { ...conditions, pours: preset ? planPours(preset.pours, preset.waterWeight, conditions.waterWeight) : plan ?? pours };
       return { taste, text };
     });
@@ -234,7 +235,7 @@ describe('プリセットを選んだとき', () => {
     ['最後の投だけ 20 秒遅い', [...quickPours.slice(0, 4), pour(135, 150, 300)]],
     ['最後の投が 3:00 で終わる', [...quickPours.slice(0, 4), pour(115, 180, 300)]],
   ])('選んだまま次の一杯に進めば、前回の実績から始める。予定より遅れても（%s）、ちょうどよければ続ける', (_, pours) => {
-    expect(suggestNext([brew(1, t(0, 0), { pours })], 1, { ...fiveCups, pours: quickPours })).toEqual({
+    expect(suggestNext([brew(1, t(0, 0), { pours })], 1, { ...fiveCups, pours: quickPours }, ALL_GEAR)).toEqual({
       text: 'この条件を続けます', basis: '前回はちょうどよかった', conditions: { beanWeight: 18, waterWeight: 300, grind: 18, waterTemp: 90 },
     });
   });
@@ -256,11 +257,32 @@ describe('プリセットを選んだとき', () => {
     const cup = brew(1, t(0, -1), { ...empty, waterWeight: 300 });
     const preset = { ...empty, waterWeight: 300, pours: fivePours };
     expect(suggest([cup])?.pour).toBeDefined();
-    for (const s of [suggest([cup], preset), suggestNext([cup], 1, preset)]) {
+    for (const s of [suggest([cup], preset), suggestNext([cup], 1, preset, ALL_GEAR)]) {
       expect(s?.pour).toBeUndefined();
       expect(s?.plan).toBeUndefined();
       expect(s?.conditions).toEqual({ ...empty, waterWeight: 300 });
     }
+  });
+});
+
+describe('持っていない道具', () => {
+  const without = { grinder: false, thermometer: false };
+  it('挽き目と湯温を変える案は出さず、次に良いところを変える', () => {
+    const cup = [brew(1, t(0, -1))];
+    expect(changeOf(cup)).toEqual({ grind: -2 });
+    const s = suggest(cup, null, 1, without)!;
+    expect(s.move?.field).not.toBe('grind');
+    expect(s.move?.field).not.toBe('waterTemp');
+    expect(s.move ?? s.pour).toBeDefined();
+    expect(s.conditions).toMatchObject({ grind: 18, waterTemp: 90 });
+  });
+  it('手で変える案にも、挽き目と湯温を出さない', () => {
+    const cup = [brew(1, t(0, -1), { ...empty, waterWeight: 300 })];
+    const preset = { ...empty, waterWeight: 300, pours: fivePours };
+    expect(suggest(cup, preset)?.move?.field).toBe('grind');
+    const s = suggest(cup, preset, 1, without)!;
+    expect(s.move).toBeUndefined();
+    expect(s.text).toBe('この条件を続けます');
   });
 });
 
@@ -373,7 +395,7 @@ describe('提案する範囲', () => {
       for (const taste of allTastes) {
         const brews = [brew(1, t(1, 1), { pours: [pour(0, 30, 300)] }), brew(2, [taste, t(1, -1), t(0, -1)], recipe)];
         const before = JSON.stringify(brews);
-        const kept = { start: recipe, suggestion: suggestNext(brews, 1, fiveCups)! };
+        const kept = { start: recipe, suggestion: suggestNext(brews, 1, fiveCups, ALL_GEAR)! };
         const chosen = [null, fiveCups, { ...recipe, grind: 25 }].map((preset) => ({ start: preset ?? recipe, suggestion: suggest(brews, preset)! }));
         for (const { start: from, suggestion } of [kept, ...chosen]) {
           const start = withPreset(recipe, from);

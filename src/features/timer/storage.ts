@@ -1,3 +1,4 @@
+import { decideGear } from '@/components/gear';
 import type { Bean, Brew, BrewEdit, NewBrew, Person, Preset, TimerSession } from '@/domain/types';
 import { checkRecord, withSaved, type RecordDraft } from '@/features/records/model';
 import { abandonedTimer, completedBrew, findBean, restoreTimer, savedSessionBrew, type FinishedState, type ReadyState, type RunningState, type TimerSnapshot, type TimerState } from './model';
@@ -26,6 +27,8 @@ export async function readTimer(storage: TimerStorage): Promise<TimerSnapshot> {
     await storage.clearTimerSession();
     session = null;
   }
+  const used = beans.length > 0 || brews.length > 0 || session !== null;
+  await decideGear(used);
   return { beans, brews, people, presets, session };
 }
 

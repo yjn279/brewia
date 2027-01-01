@@ -1,6 +1,7 @@
-import { createContext, useContext, useRef, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
 import { Keyboard, View, type HostInstance } from 'react-native';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { failed } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
 import * as db from '@/db';
@@ -46,6 +47,9 @@ const NO_PEOPLE: Person[] = [];
 // 「確定」で保存するのはタイマーで書き換えた項目だけで、記録の画面で先に確定した内容は残す。保存した抽出は、以後の比べの基準にする。
 export default function TimerLayout() {
   const timer = useTimer();
+  // 起動の画像は、最初の読み込みが済むか失敗するまで出しておく。最初のページを出すかどうかは、その読み込みで決まる。
+  const loaded = timer.state.status !== 'loading' || timer.loadFailed;
+  useEffect(() => { if (loaded) SplashScreen.hide(); }, [loaded]);
   const screen = useRef<HostInstance>(null);
   const bead = useRef<HostInstance>(null);
   const mark = useRef<HostInstance>(null);
