@@ -77,6 +77,13 @@ export const FIRST_POUR: Readonly<Pour> = { start: 0, end: null, water: null };
 export const POUR_STEP_SEC = 5;
 
 /**
+ * 保存済みの並び saved から、next で時刻を書き換えたか。足した投目の時刻は書き換えに数え、末尾の投目を減らしただけなら数えない。
+ * 時刻の規則を検査するかは、画面と保存の両方がこれで決める。
+ */
+export const pourTimesChanged = (saved: readonly Pour[], next: readonly Pour[]) =>
+  next.some(({ start, end }, index) => start !== saved[index]?.start || end !== saved[index]?.end);
+
+/**
  * 開始時刻から時刻 at までを、最も近い POUR_STEP_SEC の倍数の秒にする（ちょうど中間は切り上げ）。
  * 時刻が進めば値は減らないので、押した順に記録すれば投目の並びの規則を満たす。
  */

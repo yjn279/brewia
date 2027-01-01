@@ -255,13 +255,15 @@ describe('brews', () => {
     const db = await createTestDb();
     const direct = createRepository(db);
     const brew = await direct.createBrew(brewOf(null, 1));
-    const reversed = [{ start: 0, end: 40, water: 50 }, { start: 30, end: 45, water: 200 }];
+    const reversed = [{ start: 0, end: 40, water: 50 }, { start: 30, end: 45, water: 200 }, { start: 60, end: 70, water: 250 }];
     await db.run('UPDATE brews SET pours = ? WHERE id = ?', [JSON.stringify(reversed), brew.id]);
     const stored = await direct.getBrew(brew.id);
     if (!stored) throw new Error('抽出がありません');
-    const watered = [reversed[0], { ...reversed[1], water: 240 }];
+    const watered = [reversed[0], { ...reversed[1], water: 240 }, reversed[2]];
     expect(await direct.updateBrew(brew.id, { ...editOf(stored), waterWeight: 260, pours: watered })).toMatchObject({ waterWeight: 260, pours: watered });
-    await expect(direct.updateBrew(brew.id, { ...editOf(stored), pours: [reversed[0], { ...reversed[1], end: 50 }] })).rejects.toThrow();
+    await expect(direct.updateBrew(brew.id, { ...editOf(stored), pours: [reversed[0], { ...reversed[1], end: 50 }, reversed[2]] })).rejects.toThrow();
+    // 末尾の投目を減らしただけでは、時刻を変えたことにしない。
+    expect((await direct.updateBrew(brew.id, { ...editOf(stored), pours: reversed.slice(0, 2) })).pours).toEqual(reversed.slice(0, 2));
   });
 
   it('一覧は新しい順で、それぞれの味わいを持つ。削除すると、その味わいも消える', async () => {

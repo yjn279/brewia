@@ -19,7 +19,7 @@ import {
   type TimerSession,
 } from '../domain/types';
 import { isNameTaken, personLabel, SELF_ID } from '../domain/people';
-import { assertPours } from '../logic/pours';
+import { assertPours, pourTimesChanged } from '../logic/pours';
 import { inTransaction, type Db } from './db';
 import { UNTOUCHED } from './schema';
 
@@ -380,9 +380,7 @@ export function createRepository(db: Db) {
       assertConditions(edit);
       const current = await requireBrew(id);
       if (JSON.stringify(current.pours) !== JSON.stringify(edit.pours) || current.waterWeight !== edit.waterWeight) {
-        const times = current.pours.length !== edit.pours.length
-          || edit.pours.some((pour, index) => pour.start !== current.pours[index].start || pour.end !== current.pours[index].end);
-        assertPours(edit.pours, edit.waterWeight, times);
+        assertPours(edit.pours, edit.waterWeight, pourTimesChanged(current.pours, edit.pours));
       }
       await inTransaction(db, async () => {
         await db.run(
