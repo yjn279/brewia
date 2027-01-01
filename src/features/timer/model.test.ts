@@ -149,6 +149,7 @@ describe('タイマー画面の状態', () => {
     expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [chosen] }, null), gear)).toEqual(['start', 'follow', 'ownWay']);
     expect(timerTips(prepareTimer({ beans: [], brews: [], presets: [{ ...chosen, selected: false }] }, null), gear)).toEqual(['number', 'start']);
     expect(timerTips(prepareTimer({ beans, brews: [brew(1, 1)], presets: [chosen] }, beans[0]), gear)).toEqual(['start']);
+    expect(timerTips(prepareTimer({ beans, brews: [brew(1, 1)], presets: [{ ...chosen, selected: false }] }, beans[0]), gear)).toEqual(['number', 'start', 'preset']);
   });
   it('終了したあとのプリセットの登録の吹き出しは、プリセットを選ばずに始めた一杯でだけ当てはまる', () => {
     const snapshot = { beans, brews: [brew(5, 2)], presets: [], people, session: null };
