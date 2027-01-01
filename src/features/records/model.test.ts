@@ -109,6 +109,7 @@ describe('記録の画面の検査', () => {
     ['注ぎ終わりが注ぎ始めより前', { pours: pourAt(0, { end: 0, start: 10 }) }, 0, 'end'],
     ['注ぎ始めが前の投目の注ぎ始めより前', { pours: pourAt(1, { start: 0, end: 10 }) }, 1, 'start'],
     ['注ぎ始めが前の投目の注ぎ終わりより前', { pours: pourAt(1, { start: 15 }) }, 1, 'start'],
+    ['足した投目の注ぎ始めが前の投目の注ぎ終わりより前', { pours: [...draft.pours, { start: 40, end: null, water: null }] }, 2, 'start'],
   ])('投目の時刻の誤り（%s）を、その投目のその数字で返し、保存しない', (_, change, index, field) => {
     expect(check(change)).toMatchObject({ changed: true, edit: null, issue: { index, field } });
   });
