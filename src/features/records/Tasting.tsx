@@ -268,14 +268,17 @@ function TastingPeople({ tasting, bean, bead }: { tasting: Tasting; bean: Bean |
           {drinkers.map((drinker) => {
             const selected = drinker.personId === personId;
             const waiting = drinker.taste === null && invites.some((invite) => invite.personId === drinker.personId && isWaiting(invite));
+            // ボタンは枠に入れて並べる。枠がないと、2 行に折り返したときに、1 行目のボタンが並びの高さまで伸び、2 行目が下の図に隠れる。
             return (
-              <Button key={drinker.personId} size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
-                mark={waiting && <WaitingDots selected={selected} />} accessibilityValue={`${describeTaste(drinker.taste)}${waiting ? '、招待中' : ''}`}
-                busy={busy} style={{ maxWidth: '100%' }} onPress={() => {
-                  if (selected) return;
-                  setPersonId(drinker.personId);
-                  haptic(Haptics.selectionAsync());
-                }} />
+              <View key={drinker.personId} style={{ maxWidth: '100%' }}>
+                <Button size="small" label={drinker.name} selected={selected} tone={selected ? 'primary' : 'surface'}
+                  mark={waiting && <WaitingDots selected={selected} />} accessibilityValue={`${describeTaste(drinker.taste)}${waiting ? '、招待中' : ''}`}
+                  busy={busy} onPress={() => {
+                    if (selected) return;
+                    setPersonId(drinker.personId);
+                    haptic(Haptics.selectionAsync());
+                  }} />
+              </View>
             );
           })}
           <View ref={measure} collapsable={false}>

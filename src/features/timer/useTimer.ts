@@ -111,7 +111,7 @@ export function useTimer() {
     const session = startSession(value, Date.now());
     enqueue(async () => {
       await db.saveTimerSession(session);
-      update({ status: 'running', presets: value.presets, bean: value.bean, session, endedAt: null, saveFailed: false });
+      update({ status: 'running', bean: value.bean, session, endedAt: null, saveFailed: false });
       finishTip('start');
       haptic(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
     }, (cause) => failed('計測の開始を保存できませんでした', 'もう一度開始してください。', cause));

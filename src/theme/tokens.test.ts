@@ -59,6 +59,10 @@ describe.each(['light', 'dark'] as const)('%s の読みやすさ', (scheme) => {
     for (const other of [colors.accentFaint, colors.faint]) expect(contrast(colors.accent, other)).toBeGreaterThanOrEqual(3);
   });
 
+  it('注ぐ間の輪の線を、輪の空きから識別できる', () => {
+    expect(contrast(colors.primary, colors.ringTrack)).toBeGreaterThanOrEqual(3);
+  });
+
   it('選んだ面を、面の色との差で見分けられる', () => {
     expect(contrast(colors.primary, colors.surface)).toBeGreaterThanOrEqual(3);
   });

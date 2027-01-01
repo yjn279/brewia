@@ -24,8 +24,9 @@ type HeaderProps = {
 
 // 画面と、下から出る面の上端の行。Screen の header に置き、本文を送っても残る。
 // 左に戻るの山形（か leading）、画面の中央に見出し、右に操作のアイコンを置く。左右の端のボタンは、円の外側を本文の左右の端にそろえる。
+// 見出しの拡大は、行の高さが上端の行より少し低いところで止める（超えると、iOS は字だけを読めない大きさまで縮める）。
 export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabled, busy, leading = false, children }: HeaderProps) {
-  const { size, space } = useTheme();
+  const { size, space, typography } = useTheme();
   // 見出しの左右に空ける幅。中央に置くので、右に並ぶボタンの幅を、両側に同じだけ空ける。
   const aside = space.edge + Math.max(1, Children.toArray(children).length) * (size.touch + space.sm);
   useSwipeBack(onBack === undefined || backDisabled || busy ? null : onBack);
@@ -33,7 +34,7 @@ export function Header({ title, spoken, onBack, backLabel = '戻る', backDisabl
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', height: size.touch, marginTop: space.headerTop, marginBottom: space.sm, paddingHorizontal: space.edge }}>
       <GlassFade>{onBack !== undefined ? <IconButton icon="back" label={backLabel} disabled={backDisabled} busy={busy} onPress={onBack} /> : leading}</GlassFade>
       <Fade style={{ position: 'absolute', left: aside, right: aside, height: size.touch, justifyContent: 'center' }}>
-        {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} adjustsFontSizeToFit style={{ textAlign: 'center' }}>{title}</AppText>}
+        {title !== undefined && <AppText variant="button" accessibilityRole="header" accessibilityLabel={spoken} numberOfLines={1} adjustsFontSizeToFit maxScale={(size.touch - space.hair) / typography.button.lineHeight} style={{ textAlign: 'center' }}>{title}</AppText>}
       </Fade>
       <View style={{ flexDirection: 'row', gap: space.sm }}><GlassContext value={true}>{children}</GlassContext></View>
     </View>

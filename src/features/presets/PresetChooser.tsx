@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { AppText, CountryMark, Fade, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
+import { AppText, CountryMark, Header, IconButton, OptionList, ChooserSide, RowFacts, ChooserMark, Sheet, SheetPages } from '@/components';
 import { spokenWeights, weightText } from '@/components/conditions';
 import { confirm } from '@/components/dialog';
 import { succeeded } from '@/components/haptic';
@@ -22,25 +22,25 @@ type ChoosePreset = {
 
 const poursText = (count: number) => (count === 0 ? '-' : `${count} 投`);
 
-// 使う豆の行の、プリセットの側。しおりと、選んでいるプリセット preset の投目の数（選んでいなければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。locked は選び直せない間。
+// 使う豆の行の、プリセットの側。しおりと、選んでいるプリセット preset の投目の数（選んでいなければ「-」）を出し、押すとプリセットを選ぶ面が下から出る。
 // beside は豆の右に並べるときで、左端に区切りの線を引き、幅の狭い画面ではしおりを省く。
-export function PresetChooser({ preset, locked, beside, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country' | 'pours'> | null; locked: boolean; beside: boolean }) {
+export function PresetChooser({ preset, beside, ...choice }: ChoosePreset & { preset: Pick<Preset, 'name' | 'country' | 'pours'> | null; beside: boolean }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const row = theme.chooserRow;
   return (
     <ChooserSide label="プリセット" spoken={preset ? [preset.name, preset.country && countryOf(preset.country).label].filter(Boolean).join('、') : 'なし'}
-      disabled={choice.busy} locked={locked} start={beside ? row.after : row.edge} end={row.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
+      disabled={choice.busy} start={beside ? row.after : row.edge} end={row.edge} sheet={(state) => <PresetSheet {...state} {...choice} />}>
       {beside && (
-        <Fade style={{ position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' }}>
-          {!locked && <View style={{ width: theme.borderWidth.regular, height: row.rule, backgroundColor: theme.colors.tick }} />}
-        </Fade>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, justifyContent: 'center' }}>
+          <View style={{ width: theme.borderWidth.regular, height: row.rule, backgroundColor: theme.colors.tick }} />
+        </View>
       )}
-      {!(beside && width < theme.layout.narrowWidth) && <ChooserMark name="preset" tone="text" shown={!locked} style={{ marginRight: theme.space.inset }} />}
+      {!(beside && width < theme.layout.narrowWidth) && <ChooserMark name="preset" tone="text" style={{ marginRight: theme.space.inset }} />}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <AppText variant="label">{preset ? poursText(preset.pours.length) : '-'}</AppText>
       </View>
-      <ChooserMark name="choose" shown={!locked} style={{ marginLeft: beside ? theme.space.none : 'auto', paddingLeft: theme.space.xs }} />
+      <ChooserMark name="choose" style={{ marginLeft: beside ? theme.space.none : 'auto', paddingLeft: theme.space.xs }} />
     </ChooserSide>
   );
 }
