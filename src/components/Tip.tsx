@@ -17,7 +17,7 @@ const texts: Record<TipId, string> = {
   start: '注ぎ始めるときにタップします',
   pourEnd: '注ぎ終えたらタップします',
   pourStart: '次を注ぎ始めたらタップします',
-  finish: '落ちきったらタップします',
+  finish: '落ち切ったらタップします',
   review: '違うところはタップして直せます',
   taste: '飲んだ味の所へ丸を動かします',
   apply: 'ので試します',

@@ -23,7 +23,8 @@ import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
 import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
-import { pourCount, timerRing } from './progress';
+import { PourDots } from './PourDots';
+import { pourCount, pourDots, timerRing } from './progress';
 import { Ring } from './Ring';
 import { useTimerParts } from './TimerLayout';
 
@@ -201,12 +202,11 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
 // 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
-// 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 計測中は投目のボタンと「落ち切り」（お湯が落ち切ったら押して終了する）。「落ち切り」は投目のボタンより幅が狭く、1 行に収まる倍率で文字の拡大を止める。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。
 // 用意と計測中のボタンの上で始めた指は、横のスワイプにしない。押した指が横へずれても、淹れ始めと注ぎの記録の押しが消えない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
   if (state.status === 'ready') {
@@ -233,16 +233,16 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   return (
     <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.gap }}>
       <View style={{ flex: 1 }}><PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} /></View>
-      <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
-        icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
+      <Button label="落ち切り" accessibilityLabel="落ち切り。終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
+        tone="surface" maxScale={1.2} busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
     </NoSwipeBack>
   );
 }
 
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
-// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
-// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
+// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「落ち切り」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
+// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数と、計測中は投目の印を重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
@@ -276,6 +276,7 @@ export default function TimerScreen() {
     : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const count = ready && !loadFailed ? pourCount([], plannedPours(ready)) : running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
+  const dots = running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -289,7 +290,14 @@ export default function TimerScreen() {
           <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
         </Header>
         <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
-          <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>
+          <Fade key={round} appears={appears}>
+            {count && (
+              <View style={{ gap: theme.space.xs }}>
+                <HeaderTitle below={dots.length > 0 ? theme.size.dot + theme.space.xs : undefined} accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>
+                {dots.length > 0 && <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />}
+              </View>
+            )}
+          </Fade>
         </View>
       </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />

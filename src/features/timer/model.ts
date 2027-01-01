@@ -17,17 +17,17 @@ export type ReadyState = TimerData & {
   status: 'ready'; bean: Bean | null; conditions: BrewConditions;
   origin?: BrewConditions; applied: boolean; suggestedPours?: Pour[];
 };
-// endedAt は「終了」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
+// endedAt は「落ち切り」を押した時刻で、saveFailed はその保存に失敗したこと。どちらも端末には残さない。
 // listed はプリセットが 1 つ以上あることで、用意のプリセットの行の分だけ小さい円を、計測中もそのままにする。
 export type RunningState = { status: 'running'; bean: Bean | null; session: TimerSession; endedAt: number | null; saveFailed: boolean; listed: boolean };
-// 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「終了」を押す直前の計測。
+// 終了して抽出を保存したあと、抽出の確定で抽出の内容を直し、次の味わいの画面で味わいを書いている状態。brew は保存した抽出、session は「落ち切り」を押す直前の計測。
 // bean は brew の豆で、beans と brews は豆を選び直すための一覧。presets はプリセットの登録で名前の重なりを調べる一覧。people は自分とゲスト。端末には残さず、開き直すと用意に戻る。
 export type FinishedState = TimerData & { status: 'finished'; bean: Bean | null; brew: Brew; people: Person[]; session: TimerSession };
 export type TimerState = { status: 'loading' } | ReadyState | RunningState | FinishedState;
 
 const beanIdOf = (bean: Bean | null) => bean?.id ?? null;
 
-// 抽出を保存して終了した状態。data は保存したあとに読んだもの、bean と session は「終了」を押す直前の計測のもの。
+// 抽出を保存して終了した状態。data は保存したあとに読んだもの、bean と session は「落ち切り」を押す直前の計測のもの。
 export function finishedTimer({ beans, brews, presets, people }: TimerSnapshot, bean: Bean | null, brew: Brew, session: TimerSession): FinishedState {
   return { status: 'finished', beans, brews, presets, people, bean, brew, session };
 }

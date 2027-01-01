@@ -91,9 +91,9 @@ final class BrewiaUITests: AppTestCase {
         drag(from: from, to: CGPoint(x: from.x + length, y: from.y), seconds: seconds)
     }
 
-    /// 計測中の画面で「終了」し、抽出の確定の画面が止まるのを待つ。
+    /// 計測中の画面で「落ち切り」を押し、抽出の確定の画面が止まるのを待つ。
     func finishBrew() {
-        tap("終了して保存")
+        tap("落ち切り。終了して保存")
         settled(button("確定"))
         settled(button("総抽出時間"))
     }
@@ -212,7 +212,7 @@ final class BrewiaUITests: AppTestCase {
     /// 吹き出しの印と文。
     let tips = [
         "number": "タップして量を決めます", "dial": "左右に回すと数字が変わります", "start": "注ぎ始めるときにタップします", "pourEnd": "注ぎ終えたらタップします", "pourStart": "次を注ぎ始めたらタップします",
-        "finish": "落ちきったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "savePreset": "この淹れ方をプリセットに残せます",
+        "finish": "落ち切ったらタップします", "review": "違うところはタップして直せます", "taste": "飲んだ味の所へ丸を動かします", "savePreset": "この淹れ方をプリセットに残せます",
     ]
 
     func tip(_ id: String) -> XCUIElement { button(tips[id]!) }
@@ -409,13 +409,13 @@ final class BrewiaUITests: AppTestCase {
         waitUntil("記録は増えない") { records.count == 9 }
     }
 
-    /// 「終了」の保存に失敗しても、再試行するか計測に戻って、記録を残せる。読み込めないときは伝えて、読み込み直せる。
+    /// 「落ち切り」の保存に失敗しても、再試行するか計測に戻って、記録を残せる。読み込めないときは伝えて、読み込み直せる。
     func testFailures() throws {
         try launch(Sample.full)
         tap("開始")
-        settled(button("終了して保存"))
+        settled(button("落ち切り。終了して保存"))
         try Sample.locked {
-            tap("終了して保存")
+            tap("落ち切り。終了して保存")
             waitUntil("失敗を知らせる", timeout: 30) { button("閉じる").exists }
             tap("閉じる")
             settled(button("保存を再試行"))
@@ -434,7 +434,7 @@ final class BrewiaUITests: AppTestCase {
         tap("開始")
         settled(button("1 投目の注ぎ終わり"))
         try Sample.locked {
-            tap("終了して保存")
+            tap("落ち切り。終了して保存")
             waitUntil("失敗を知らせる", timeout: 30) { button("閉じる").exists }
             tap("閉じる")
             settled(button("保存を再試行"))
@@ -633,7 +633,7 @@ final class BrewiaUITests: AppTestCase {
         tap("2 投目の注ぎ始め")
         tap("2 投目の注ぎ終わり")
         tap("3 投目の注ぎ始め")
-        tap("終了して保存")
+        tap("落ち切り。終了して保存")
         settled(button("確定"))
         XCTAssertEqual((1...3).map { value(button("\($0) 投目の累計湯量")) }, ["50 グラム", "120 グラム", "200 グラム"])
         tap("確定")
@@ -780,7 +780,7 @@ final class BrewiaUITests: AppTestCase {
         waitForTip(nil)
         tap("2 投目の注ぎ終わり")
         waitForTip("finish")
-        tap("終了して保存")
+        tap("落ち切り。終了して保存")
         waitForTip("review")
         // 数字を直している間は出ない。
         select("湯温")
@@ -954,7 +954,7 @@ final class BrewiaUITests: AppTestCase {
         button("完了").doubleTap()
         waitUntil("ダイヤルが閉じて「開始」に戻る") { !dial("湯量").exists && button("開始").exists && !button("完了").exists }
         Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertFalse(button("終了して保存").exists, "「完了」を続けて押しても、計測は始まらない")
+        XCTAssertFalse(button("落ち切り。終了して保存").exists, "「完了」を続けて押しても、計測は始まらない")
     }
 
     // MARK: 人と招待
@@ -1168,7 +1168,7 @@ final class BrewiaUITests: AppTestCase {
     /// 版 1 のデータが、いまの版へ欠けずに移る。飲んだ人は 1 人ずつの人になり、味わいの届いていない人も人としては残る。
     func testMigration() throws {
         try launch(Sample.full + Sample.asked + Sample.running)
-        settled(button("終了して保存"))
+        settled(button("落ち切り。終了して保存"))
         XCTAssertGreaterThan(try Sample.version(), 1)
         // 計測をやめた用意には、計測中の豆が残る。ほかの画面への入口も、用意にある。
         tap("計測をやめる")

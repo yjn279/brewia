@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { arcShape, pourCount, timerRing } from './progress';
+import { arcShape, dotSizes, pourCount, pourDots, timerRing } from './progress';
 
 const pour = (start: number, end: number | null, water: number | null = null): Pour => ({ start, end, water });
 const plan = [pour(0, 15, 60), pour(45, 60, 120), pour(90, 105, 180), pour(130, 145, 240), pour(165, 180, 300)];
@@ -72,6 +72,36 @@ describe('投の数', () => {
 
   it('予定がなければ、いまの投だけを出す', () => {
     expect(pourCount([pour(0, 15), pour(45, null)], [])).toEqual({ text: '2 投目', spoken: '2 投目' });
+  });
+});
+
+describe('投目の印', () => {
+  it('予定がなければ、印はない', () => {
+    expect(pourDots([pour(0, 15), pour(45, null)], [])).toEqual([]);
+  });
+
+  it('いまの投は、注いでいる間も待っている間も、最後に注ぎ始めた投', () => {
+    const third = ['done', 'done', 'current', 'upcoming', 'upcoming'];
+    expect(pourDots([plan[0], plan[1], pour(90, null)], plan)).toEqual(third);
+    expect(pourDots(plan.slice(0, 3), plan)).toEqual(third);
+  });
+
+  it('予定の投をすべて注ぎ終えたら、全部が済み', () => {
+    expect(pourDots(plan, plan)).toEqual(Array(5).fill('done'));
+  });
+
+  it('予定より多く注いだら印を足し、注いでいる間はその投がいまの投、注ぎ終えたら全部が済み', () => {
+    expect(pourDots([...plan, pour(200, null)], plan)).toEqual([...Array(5).fill('done'), 'current']);
+    expect(pourDots([...plan, pour(200, 210)], plan)).toEqual(Array(6).fill('done'));
+  });
+
+  it('30 投でも幅に収まり、丸と間が見える大きさを保つ', () => {
+    const full = { dot: 8, current: 24, gap: 8 };
+    expect(dotSizes(5, 247, full)).toEqual(full);
+    const { dot, current, gap } = dotSizes(30, 247, full);
+    expect(29 * dot + current + 29 * gap).toBeLessThanOrEqual(247.001);
+    expect(dot).toBeGreaterThanOrEqual(3);
+    expect(gap).toBeGreaterThanOrEqual(2);
   });
 });
 

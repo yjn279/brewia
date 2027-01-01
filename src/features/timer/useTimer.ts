@@ -155,7 +155,7 @@ export function useTimer() {
     update(await abandonTimer(db, value));
     AccessibilityInfo.announceForAccessibility('計測をやめました');
   }, (cause) => failed('計測をやめられませんでした', 'もう一度押してください。', cause));
-  // 終了を取り消して、「終了」を押す直前の計測中に戻す。
+  // 終了を取り消して、「落ち切り」を押す直前の計測中に戻す。
   const resume = () => enqueue(async () => {
     const value = current.current;
     if (value.status !== 'running' && value.status !== 'finished') return;

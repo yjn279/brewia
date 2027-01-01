@@ -43,6 +43,31 @@ export function pourCount(pours: readonly Pour[], plan: readonly Pour[]): PourCo
   return { text: `${current} / ${total} 投目`, spoken: `${total} 投のうち ${current} 投目` };
 }
 
+/** 投目の印 1 つ。done は注いだ投、current はいまの投（横に長い丸）、upcoming はこれからの投。 */
+export type PourDot = 'done' | 'current' | 'upcoming';
+
+/**
+ * 投目の印の並び。予定がなければ空。数は、予定と注いだ数の多いほう。いまの投は、最後に注ぎ始めた投で、待っている間も変わらない。
+ * 予定の投をすべて注ぎ終えたら、いまの投はない。
+ */
+export function pourDots(pours: readonly Pour[], plan: readonly Pour[]): PourDot[] {
+  if (plan.length === 0) return [];
+  const finished = pours.length >= plan.length && pours.at(-1)?.end !== null;
+  return Array.from({ length: Math.max(pours.length, plan.length) }, (_, index) => {
+    if (!finished && index === pours.length - 1) return 'current';
+    return index < pours.length ? 'done' : 'upcoming';
+  });
+}
+
+/** 印の寸法（pt）。dot は丸の直径、current はいまの投の丸の幅、gap は間。 */
+export type DotSizes = { dot: number; current: number; gap: number };
+
+/** count 個の印の並びが width に収まる寸法。収まらなければ、full の比のまま縮める。 */
+export function dotSizes(count: number, width: number, full: DotSizes): DotSizes {
+  const scale = Math.min(1, width / ((count - 1) * (full.dot + full.gap) + full.current));
+  return { dot: full.dot * scale, current: full.current * scale, gap: full.gap * scale };
+}
+
 /**
  * 長さ arc の線を、View で描くための角度。どれも度で、真上から時計回り。
  * first は半周まで、second は半周を超えた分の角度。
