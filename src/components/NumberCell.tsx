@@ -14,14 +14,6 @@ import { useScreenDial, useScreenFocus } from './Screen';
 // キーボードを閉じたあと、ダイヤルに戻すまでの待ち。
 const RETURN_DELAY_MS = 100;
 
-// 打っている欄が預ける、数字を確定する処理。
-let commitTyping: (() => void) | null = null;
-
-// 打っている途中の数字を、欄を離れる前に値へ入れる。範囲の外なら値は変わらない。打っていなければ何もしない。
-export function commitTypedNumber() {
-  commitTyping?.();
-}
-
 type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
   kind: DialKind;
@@ -65,7 +57,7 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 選んでいる間は、右端の印で未入力に戻せる。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
-// キーボードを閉じると、打った値が範囲の中なら確定し、外なら元の値のまま、選んだ状態のダイヤルに戻る。
+// 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。キーボードを閉じると、選んだ状態のダイヤルに戻る。
 export function NumberCell({
   kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, delta,
 }: NumberCellProps) {
@@ -77,9 +69,8 @@ export function NumberCell({
   const reportFocus = useScreenFocus();
   const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
   const spec = dialSpecs[kind];
-  const [typed, setTyped] = useState<string | null>(null);
-  // 打った文字のうち、まだ確定していないもの。確定は 1 回だけにする。
-  const uncommitted = useRef<string | null>(null);
+  // 打っている文字 text と、打つ前の値 from。
+  const [typed, setTyped] = useState<{ text: string; from: number } | null>(null);
   const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(returning.current), []);
   const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
@@ -95,22 +86,10 @@ export function NumberCell({
     };
   }, [active, reportFocus, dial, id]);
 
-  const commit = () => {
-    const next = uncommitted.current === null ? null : parseDirect(spec, uncommitted.current);
-    uncommitted.current = null;
-    if (next !== null && next !== value) onChange?.(next);
-  };
-  useLayoutEffect(() => {
-    if (!typing) return;
-    commitTyping = commit;
-    return () => { if (commitTyping === commit) commitTyping = null; };
-  });
-
   const press = () => {
     if (selected && spec.direct !== null && value !== null) {
       dial.leave(id);
-      uncommitted.current = null;
-      setTyped('');
+      setTyped({ text: '', from: value });
       return;
     }
     if (selected) { dial.leave(id); return; }
@@ -120,7 +99,6 @@ export function NumberCell({
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    commit();
     setTyped(null);
     // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
     returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
@@ -159,13 +137,13 @@ export function NumberCell({
             <TextInput
               autoFocus
               ref={input}
-              placeholder={dialText(spec, value)}
+              placeholder={dialText(spec, typed.from)}
               placeholderTextColor={theme.colors[mutedTone]}
-              value={typed}
-              onChangeText={(text) => {
-                const next = sanitizeDirect(spec, text);
-                uncommitted.current = next;
-                setTyped(next);
+              value={typed.text}
+              onChangeText={(input) => {
+                const text = sanitizeDirect(spec, input);
+                setTyped({ text, from: typed.from });
+                onChange(parseDirect(spec, text) ?? typed.from);
               }}
               onBlur={finishTyping}
               inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
