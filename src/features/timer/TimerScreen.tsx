@@ -111,9 +111,8 @@ function Measure({ state, footerTip, bottom, tip }: {
   // 下の面の目安。湯量も行き先の秒も、経過時間によらない。
   const aim = running && plan ? timerRing(running.session.pours, plan, 0) : null;
   const amount = running && aim && (aim.water !== null || aim.target !== null) ? { ...aim, startedAt: running.session.startedAt, endedAt: running.endedAt } : null;
-  // 下の面がなければ、下の帯の吹き出しが出入りしても円は動かさない。
   const bare = running !== null && amount === null;
-  const going = running && runningLayout(screen, kept ?? standby, large || bare ? 0 : footerTip);
+  const going = running && runningLayout(screen, kept ?? standby, large ? 0 : footerTip, !bare);
   const layout = going ?? standby;
   const centered = useProgress(bare);
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;

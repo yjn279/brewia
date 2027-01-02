@@ -66,9 +66,14 @@ describe('計測中の並び', () => {
     expect(running.top + running.diameter + space.md).toBeLessThanOrEqual(running.card);
   });
 
+  it.each(PLACES)('$name のあとに下の面がなければ、下の帯の吹き出しが出ても本文は収まり、円の大きさは変わらない', ({ screen, ready, button }) => {
+    const running = runningLayout(screen, ready, bubble, false);
+    expect(running.card + running.slot).toBe(button - space.gap - bubble);
+    expect(running.diameter).toBe(ready.diameter);
+  });
+
   it('下の面がないときの円は、上端の行と下の帯のボタンの中央', () => {
-    const ready = readyLayout(large);
-    const { middle, diameter } = runningLayout(large, ready, 0);
+    const { middle, diameter } = runningLayout(large, readyLayout(large), 0, false);
     expect(middle - 112).toBe(784 - middle - diameter);
   });
 });
