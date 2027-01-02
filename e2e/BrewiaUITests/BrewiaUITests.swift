@@ -621,7 +621,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("提案を使う"))
         XCTAssertEqual(value(element("次の一杯")), "注ぎ終わりを 3 分 10 秒 に早めます、前回は苦かった")
         turn("湯量", by: -2)
-        tap(x: app.frame.midX, y: app.frame.height * 0.2)
+        done()
         settled(button("提案を使う"))
         shot("suggestion-pour")
         tap(button("提案を使う"))
@@ -895,9 +895,12 @@ final class BrewiaUITests: AppTestCase {
         select("湯量")
         tap(button("湯量"))
         waitForKeyboard(true)
-        swipeBack(from: element("経過時間 0:00"))
+        // 本文を送るとキーボードが閉じるので、送らずに円を引く。
+        let typed = element(containing: "経過時間").frame
+        drag(from: CGPoint(x: typed.midX - 80, y: typed.midY), to: CGPoint(x: typed.midX + 80, y: typed.midY), seconds: 0.4)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(field("自分の名前").exists, "打っている間は開かない")
+        XCTAssertTrue(app.keyboards.count > 0, "打ったままになる")
         done()
         // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
         for length: CGFloat in [160, -160] {
