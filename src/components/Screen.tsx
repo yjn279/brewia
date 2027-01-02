@@ -56,6 +56,13 @@ export function useScreenReveal() {
   return reveal;
 }
 
+// 本文の中の、押すと操作が始まる部品が、代わりに行う押し。入力中は入力を終わらせ、終わった直後は何もしない。null なら、そのまま押せる。
+const PressGuardContext = createContext<(() => void) | null>(null);
+
+export const useScreenPressGuard = () => useContext(PressGuardContext);
+
+const ignore = () => {};
+
 // modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
 // 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。
 const BackSwipe = requireNativeView<ViewProps & { enabled: boolean; forward: boolean; onBack?: () => void; onLeft?: () => void }>('BackSwipe');
@@ -149,7 +156,7 @@ function useFolds() {
   return [report, excess] as const;
 }
 
-// 「完了」で元の帯が戻った直後に、帯が押しを受けない時間。続けて押した指が「開始」や「確定」を押さないようにする。
+// 「完了」で元の帯が戻った直後に、帯と用意の円が押しを受けない時間。続けて押した指が「開始」や「確定」を押さないようにする。
 const GUARD_MS = 300;
 
 // 入力中の下の帯。「完了」と、数字を未入力に戻す「消す」。
@@ -158,7 +165,7 @@ function InputButtons({ clear, onDone, onTouchEnd }: { clear?: Clear; onDone: ()
   return (
     <NoSwipeBack onTouchEnd={onTouchEnd} style={{ flexDirection: 'row', gap: theme.space.gap }}>
       <Button label="完了" onPress={onDone} style={{ flex: 1 }} />
-      {clear && <Button label="消す" accessibilityLabel={clear.label} tone="surface" disabled={clear.empty} onPress={clear.onPress} style={{ width: theme.size.finish }} />}
+      {clear && <Button label="消す" accessibilityLabel={clear.label} tone="surface" disabled={clear.empty} onPress={clear.onPress} maxScale={1.3} style={{ width: theme.size.side }} />}
     </NoSwipeBack>
   );
 }
@@ -299,11 +306,12 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
     const timer = setTimeout(() => setGuarded(false), GUARD_MS);
     return () => clearTimeout(timer);
   }, [guarded]);
-  const done = () => {
+  // 本文の部品に渡すので、描き直しで替えない。替わると、受け取る部品と、その中の数字の面が、描き直しを繰り返す。
+  const done = useCallback(() => {
     Keyboard.dismiss();
     setSelected(null);
     setGuarded(true);
-  };
+  }, []);
   // 帯の入れ物が指を受けるか。box-none は、中のボタンだけが受ける。
   const footerTouches = footerThrough ? 'box-none' : 'auto';
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
@@ -354,7 +362,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
             >
               {/* 上端の行と帯の後ろに続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
               <View style={{ height: MAX_TEXT_HEIGHT }} />
-              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></View>
+              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><PressGuardContext value={input ? done : guarded ? ignore : null}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></PressGuardContext></View>
             </ScrollView>
             {turning && (
               // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。

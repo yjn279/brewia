@@ -1,5 +1,5 @@
 import type { Pour } from '@/domain/types';
-import { arcShape, pourCount, timerRing } from './progress';
+import { arcShape, dotSizes, pourCount, pourDots, remainingSeconds, timerRing } from './progress';
 
 const pour = (start: number, end: number | null, water: number | null = null): Pour => ({ start, end, water });
 const plan = [pour(0, 15, 60), pour(45, 60, 120), pour(90, 105, 180), pour(130, 145, 240), pour(165, 180, 300)];
@@ -7,13 +7,13 @@ const at = (seconds: number) => seconds * 1000;
 
 describe('輪', () => {
   it('注いでいる間は、記録の注ぎ始めから予定の注ぎ終わりへ満ち、その投の累計を目安にする', () => {
-    expect(timerRing([pour(0, null)], plan, at(0))).toEqual({ phase: 'pour', arc: 0, water: 60 });
-    expect(timerRing([pour(0, 15, 60), pour(45, null)], plan, at(48))).toEqual({ phase: 'pour', arc: 0.2, water: 120 });
+    expect(timerRing([pour(0, null)], plan, at(0))).toEqual({ phase: 'pour', arc: 0, water: 60, target: 15 });
+    expect(timerRing([pour(0, 15, 60), pour(45, null)], plan, at(48))).toEqual({ phase: 'pour', arc: 0.2, water: 120, target: 60 });
   });
 
   it('待っている間は、記録の注ぎ終わりから次の予定の注ぎ始めへ満ち、次の投の累計を目安にする', () => {
-    expect(timerRing([pour(0, 15, 60)], plan, at(15))).toEqual({ phase: 'wait', arc: 0, water: 120 });
-    expect(timerRing([pour(0, 15, 60)], plan, at(30))).toEqual({ phase: 'wait', arc: 0.5, water: 120 });
+    expect(timerRing([pour(0, 15, 60)], plan, at(15))).toEqual({ phase: 'wait', arc: 0, water: 120, target: 45 });
+    expect(timerRing([pour(0, 15, 60)], plan, at(30))).toEqual({ phase: 'wait', arc: 0.5, water: 120, target: 45 });
   });
 
   it('予定を過ぎたら、注ぐ間も待つ間も満ちたままにする', () => {
@@ -24,33 +24,28 @@ describe('輪', () => {
   it('丸めた記録が経過時間より先でも、記録の時点の線にする', () => {
     expect(timerRing([pour(0, 15, 60), pour(50, null)], plan, at(48)).arc).toBe(0);
     expect(timerRing([pour(0, 15, 60)], plan, at(13)).arc).toBe(0);
-    expect(timerRing([pour(5, null)], [], at(3)).arc).toBe(0);
   });
 
-  it('予定がなければ、注ぎ始めと注ぎ終わりから 60 秒で 1 周し、目安はない', () => {
-    expect(timerRing([pour(0, null)], [], at(18))).toEqual({ phase: 'pour', arc: 0.3, water: null });
-    expect(timerRing([pour(0, null)], [], at(60)).arc).toBe(0);
-    expect(timerRing([pour(0, null)], [], at(78)).arc).toBe(0.3);
-    expect(timerRing([pour(0, 20)], [], at(35))).toEqual({ phase: 'wait', arc: 0.25, water: null });
+  it('注ぎ終わりの予定がなければ、次の注ぎ始めを行き先にする', () => {
+    expect(timerRing([pour(0, null)], [pour(0, null, 60), pour(40, null)], at(10))).toMatchObject({ arc: 0.25, target: 40 });
   });
 
-  it('注ぎ終わりの予定がなければ次の注ぎ始めへ向け、どちらもなければ 60 秒で 1 周する', () => {
-    const open = [pour(0, null, 60), pour(40, null, null)];
-    expect(timerRing([pour(0, null)], open, at(10)).arc).toBe(0.25);
-    expect(timerRing([pour(0, 15), pour(40, null)], open, at(55))).toEqual({ phase: 'pour', arc: 0.25, water: null });
-  });
-
-  it('次の注ぎ始めの予定がなければ、待つ間の線を出さない', () => {
-    expect(timerRing(plan, plan, at(200))).toEqual({ phase: 'wait', arc: null, water: null });
-  });
-
-  it('予定より多く注いだ投は、注ぐ間は 60 秒で 1 周し、待つ間は線と目安を出さない', () => {
-    expect(timerRing([...plan, pour(200, null)], plan, at(215))).toEqual({ phase: 'pour', arc: 0.25, water: null });
-    expect(timerRing([...plan, pour(200, 210)], plan, at(215))).toEqual({ phase: 'wait', arc: null, water: null });
+  it('行き先がなければ、線を出さない', () => {
+    expect(timerRing([pour(0, null)], [], at(18))).toEqual({ phase: 'pour', arc: null, water: null, target: null });
+    expect(timerRing([pour(0, 20)], [], at(35))).toEqual({ phase: 'wait', arc: null, water: null, target: null });
+    expect(timerRing(plan, plan, at(200))).toEqual({ phase: 'wait', arc: null, water: null, target: null });
+    expect(timerRing([...plan, pour(200, null)], plan, at(215))).toEqual({ phase: 'pour', arc: null, water: null, target: null });
   });
 
   it('投目がなければ例外にする', () => {
     expect(() => timerRing([], plan, 0)).toThrow(RangeError);
+  });
+});
+
+describe('残り時間', () => {
+  it('時計の秒との和が行き先の秒になり、過ぎたら 0 で止まる', () => {
+    for (const seconds of [0, 8, 15]) expect(seconds + remainingSeconds(15, seconds)).toBe(15);
+    expect(remainingSeconds(15, 20)).toBe(0);
   });
 });
 
@@ -72,6 +67,36 @@ describe('投の数', () => {
 
   it('予定がなければ、いまの投だけを出す', () => {
     expect(pourCount([pour(0, 15), pour(45, null)], [])).toEqual({ text: '2 投目', spoken: '2 投目' });
+  });
+});
+
+describe('投目の印', () => {
+  it('予定がなければ、印はない', () => {
+    expect(pourDots([pour(0, 15), pour(45, null)], [])).toEqual([]);
+  });
+
+  it('いまの投は、注いでいる間も待っている間も、最後に注ぎ始めた投', () => {
+    const third = ['done', 'done', 'current', 'upcoming', 'upcoming'];
+    expect(pourDots([plan[0], plan[1], pour(90, null)], plan)).toEqual(third);
+    expect(pourDots(plan.slice(0, 3), plan)).toEqual(third);
+  });
+
+  it('予定の投をすべて注ぎ終えたら、全部が済み', () => {
+    expect(pourDots(plan, plan)).toEqual(Array(5).fill('done'));
+  });
+
+  it('予定より多く注いだら印を足し、注いでいる間はその投がいまの投、注ぎ終えたら全部が済み', () => {
+    expect(pourDots([...plan, pour(200, null)], plan)).toEqual([...Array(5).fill('done'), 'current']);
+    expect(pourDots([...plan, pour(200, 210)], plan)).toEqual(Array(6).fill('done'));
+  });
+
+  it('30 投でも幅に収まり、丸と間が見える大きさを保つ', () => {
+    const full = { dot: 8, current: 24, gap: 8 };
+    expect(dotSizes(5, 247, full)).toEqual(full);
+    const { dot, current, gap } = dotSizes(30, 247, full);
+    expect(29 * dot + current + 29 * gap).toBeLessThanOrEqual(247.001);
+    expect(dot).toBeGreaterThanOrEqual(3);
+    expect(gap).toBeGreaterThanOrEqual(2);
   });
 });
 

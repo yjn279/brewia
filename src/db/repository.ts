@@ -416,7 +416,7 @@ export function createRepository(db: Db) {
     },
 
     /**
-     * 終了を取り消す。抽出を消し、「終了」を押す直前の計測中の状態を入れる。1 つのトランザクションで行う。
+     * 終了を取り消す。抽出を消し、「落ち切り」を押す直前の計測中の状態を入れる。1 つのトランザクションで行う。
      * 豆は抽出のいまの豆（消されていれば豆なし）にそろえる。返すのは、入れた計測中の状態。
      */
     async reopenBrew(id: number, session: TimerSession): Promise<TimerSession> {

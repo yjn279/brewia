@@ -7,6 +7,7 @@ import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
 import { GlassFade } from '@/components/Glass';
+import { useScreenPressGuard } from '@/components/Screen';
 import { FrontContext } from '@/components/Sheet';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
@@ -23,8 +24,10 @@ import { cardsHeight, timerLayout, timerSpace } from './layout';
 import { LiveRing } from './LiveRing';
 import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
-import { pourCount, timerRing } from './progress';
+import { PourDots } from './PourDots';
+import { pourCount, pourDots, timerRing } from './progress';
 import { Ring } from './Ring';
+import { StartCircle } from './StartCircle';
 import { useTimerParts } from './TimerLayout';
 
 const overlaidTop = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
@@ -73,9 +76,10 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
   );
 }
 
-// 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量の面を出し、ほかは薄れて入れ替わる。
+// 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量と残り時間の面を出し、ほかは薄れて入れ替わる。
 // 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
 // 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
+// 用意の円は、押すと「開始」と同じく計り始める。入力中は入力を終わらせるだけにし、終わった直後は何もしない。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
 function Measure({ state, footerTip, bottom, tip }: {
   state: Exclude<TimerState, FinishedState>; footerTip: number; bottom: RefObject<HostInstance | null>; tip: RefObject<HostInstance | null>;
@@ -83,7 +87,8 @@ function Measure({ state, footerTip, bottom, tip }: {
   const theme = useTheme();
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { timer: { loadFailed }, flight: { flying } } = useTimerParts();
+  const { timer: { busy, start, loadFailed }, flight: { flying } } = useTimerParts();
+  const guard = useScreenPressGuard();
   const [cardsArea, cards] = useHeight();
   const [belowArea, below] = useHeight();
   const ready = state.status === 'ready' && !loadFailed ? state : null;
@@ -97,7 +102,8 @@ function Measure({ state, footerTip, bottom, tip }: {
   const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, listed, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
-  const water = running && plan && timerRing(running.session.pours, plan, 0).water;
+  // 下の面の目安。湯量も行き先の秒も、経過時間によらない。
+  const aim = running && plan ? timerRing(running.session.pours, plan, 0) : null;
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
@@ -110,7 +116,11 @@ function Measure({ state, footerTip, bottom, tip }: {
       <View style={{ alignSelf: 'center' }}>
         {running && plan
           ? <LiveRing diameter={layout.diameter} pours={running.session.pours} plan={plan} startedAt={running.session.startedAt} endedAt={running.endedAt}>{clock}</LiveRing>
-          : <Ring diameter={layout.diameter}>{clock}</Ring>}
+          : (
+            <StartCircle diameter={layout.diameter} disabled={!ready} busy={busy} onPress={guard ?? start}>
+              <Ring diameter={layout.diameter}>{clock}</Ring>
+            </StartCircle>
+          )}
       </View>
       <View style={{ flexGrow: 1, minHeight: theme.space.md }} />
       {loadFailed || state.status === 'loading' ? (
@@ -122,7 +132,9 @@ function Measure({ state, footerTip, bottom, tip }: {
             <FrontContext value={ready !== null}>
               <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
             </FrontContext>
-            <Fade style={ready && overlaidBottom}>{running && water != null && <Amount water={water} pouring={phase === 'pour'} />}</Fade>
+            <Fade style={ready && overlaidBottom}>
+              {running && aim && (aim.water !== null || aim.target !== null) && <Amount {...aim} startedAt={running.session.startedAt} endedAt={running.endedAt} />}
+            </Fade>
             {/* 次の一杯の読み上げは、条件の面の下の余白に置く。条件の下は、文も吹き出しもなければ高さがなく、高さのない親に置いた要素は読み上げに出ない。 */}
             {spoken !== '' && (
               <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
@@ -173,11 +185,11 @@ function Confirmation({ state }: { state: FinishedState }) {
   );
 }
 
-// 下の帯の右に並べる「反映」の幅。用意で反映できる提案がなければ null。
+// 下の帯の右に並べる「提案を使う」の幅。用意で反映できる提案がなければ null。
 function useSideButton(state: ReadyState | RunningState | FinishedState) {
   const { size } = useTheme();
   const gear = useGear();
-  return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.finish : null;
+  return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.side : null;
 }
 
 // 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。
@@ -191,7 +203,7 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
   const last = state.status === 'ready' ? previousTaste(state.brews, state.bean?.id ?? null) : undefined;
   return (
     <>
-      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} points="down" at={{ right: size.finish / 2 }} last={last ? pastTaste(last) : undefined} />
+      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} points="down" at={{ right: size.side / 2 }} last={last ? pastTaste(last) : undefined} />
       <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} points="down" at={side === null ? undefined : left(side)} />
       <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} points="down" at={left(size.finish)} />
       <Tip id={tips.includes('finish') ? 'finish' : null} points="down" at={{ right: size.finish / 2 }} />
@@ -200,13 +212,12 @@ function TimerControlsTips({ state }: { state: ReadyState | RunningState | Finis
 }
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
-// 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
-// 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
+// 用意は「開始」と、その右に「提案を使う」。「提案を使う」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
+// 計測中は投目のボタンと「落ち切り」（お湯が落ち切ったら押して終了する）。「落ち切り」は投目のボタンより幅が狭く、1 行に収まる倍率で文字の拡大を止める。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。
 // 用意と計測中のボタンの上で始めた指は、横のスワイプにしない。押した指が横へずれても、淹れ始めと注ぎの記録の押しが消えない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
 function TimerControls({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
   if (state.status === 'ready') {
@@ -217,7 +228,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
         </View>
         {side !== null && (
           <GlassFade style={{ width: side }}>
-            {!flying && <Button label="反映" accessibilityLabel="提案を反映" tone="accentSurface" onPress={apply} />}
+            {!flying && <Button label="提案を使う" tone="accentSurface" maxScale={1.3} onPress={apply} />}
           </GlassFade>
         )}
       </NoSwipeBack>
@@ -233,16 +244,16 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   return (
     <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.gap }}>
       <View style={{ flex: 1 }}><PourButton pours={state.session.pours} plan={sessionPlan(state.session)} busy={busy} onPress={pour} /></View>
-      <Button label="終了" accessibilityLabel="終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
-        icon={fontScale >= theme.layout.stackFontScale ? undefined : 'finish'} tone="surface" busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
+      <Button label="落ち切り" accessibilityLabel="落ち切り。終了して保存" accessibilityHint="計測を終了し、抽出を記録します"
+        tone="surface" maxScale={1.2} busy={busy} onPress={finish} style={{ width: theme.size.finish }} />
     </NoSwipeBack>
   );
 }
 
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
-// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「終了」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
-// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数を重ねる。
+// 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「落ち切り」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
+// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数と、計測中は投目の印を重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
@@ -276,6 +287,7 @@ export default function TimerScreen() {
     : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
   const count = ready && !loadFailed ? pourCount([], plannedPours(ready)) : running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
+  const dots = running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
@@ -289,7 +301,14 @@ export default function TimerScreen() {
           <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
         </Header>
         <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
-          <Fade key={round} appears={appears}>{count && <HeaderTitle accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>}</Fade>
+          <Fade key={round} appears={appears}>
+            {count && (
+              <View style={{ gap: theme.space.xs }}>
+                <HeaderTitle below={dots.length > 0 ? theme.size.dot + theme.space.xs : undefined} accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>
+                {dots.length > 0 && <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />}
+              </View>
+            )}
+          </Fade>
         </View>
       </View>}
       footer={loadFailed ? <Button label="もう一度読み込む" busy={busy} onPress={timer.refresh} />
