@@ -871,6 +871,10 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         tap(button("マイページ"))
         settled(field("自分の名前"))
+        let strip = drawerEdge!.frame
+        drag(from: CGPoint(x: strip.midX, y: strip.midY), to: CGPoint(x: strip.midX, y: strip.midY + 120), seconds: 0.4)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(field("自分の名前").isHittable, "残った帯を縦に払っても閉じない")
         tap(drawerEdge!)
         settled(button("開始"))
         swipeBack(from: element("使う豆"), length: -160)
@@ -887,6 +891,14 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
         }
         if button("完了").exists { done() }
+        // 数字を打っている間も開かない。
+        select("湯量")
+        tap(button("湯量"))
+        waitForKeyboard(true)
+        swipeBack(from: element("経過時間 0:00"))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(field("自分の名前").exists, "打っている間は開かない")
+        done()
         // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
         for length: CGFloat in [160, -160] {
             let start = settled(button("開始"))
@@ -905,7 +917,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(button("開始").exists && circle.exists, "選んでいる間に円を続けて押しても、始まらない")
         swipeBack(from: circle)
         settled(field("自分の名前"))
-        swipeBack(from: element("道具"))
+        tap(drawerEdge!)
         settled(button("開始"))
         swipeBack(from: circle, length: -160)
         settled(button("記録を追加"))

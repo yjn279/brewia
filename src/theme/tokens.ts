@@ -78,8 +78,8 @@ const darkColors: ThemeColors = {
   onGoogle: '#1F1F1F',
 };
 
-// 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示には影がなく、ふちの光で面を見分ける。
-// float は主ボタンの下に落ちる影で、ふちをシステムが描くガラスでは、これだけを足す。drawer は引き出しの右に落ちる影。
+// 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示の面とボタンには影がなく、ふちの光で面を見分ける。
+// float は主ボタンの下に落ちる影で、ふちをシステムが描くガラスでは、これだけを足す。drawer は引き出しの右に落ちる影で、明暗の両方にある。
 const rim = (color: string, end = color) => `inset 1px 1px 0 0 ${color}, inset -1px -1px 0 0 ${end}`;
 const float = '0 6px 16px rgba(90,52,29,0.2)';
 const lightShadows = {
@@ -139,7 +139,7 @@ export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
 // 本文は端末の設定に従い、時計・数字・名前は面に収まる範囲で止める。ボタンと上端の見出し（button）は、高さを変えずに 1 行で収まるところで止める。
-// ログインのボタン（google）は、高さも同じ倍率で変え、画面の幅に 1 行で収まるところで止める。
+// ログインのボタン（google）は、高さも同じ倍率で変え、幅 375 の画面の引き出しに 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
   amount: 1,
@@ -148,7 +148,7 @@ const maxFontScale: Record<TypographyName, number> = {
   body: 0,
   label: 0,
   button: 2,
-  google: 1.5,
+  google: 1.2,
   number: 2,
   caption: 2,
   field: 2,

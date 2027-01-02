@@ -23,7 +23,7 @@ type ScreenProps = {
   // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
   footerThrough?: boolean;
   focus?: ScreenFocus;
-  // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。drag はその指の動き。数字を選んでいる間は働かない。
+  // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。drag はその指の動き。数字を選んでいる間は働かず、right のあるものは、数字や文字を打っている間も働かない（引き出しを閉じる操作は、名前を打っていても働く）。
   entrances?: Entrances;
   // bodyEnd は本文の終わりの余白で、省くと space.lg。
   bodyEnd?: number;
@@ -49,6 +49,9 @@ export function useScreenFocus() {
   if (!report) throw new Error('入力欄は Screen の中に置いてください。');
   return report;
 }
+
+// この画面が、引き出しの後ろや、閉じた引き出しの中にあること。画面の上端の時刻を押して先頭へ戻る操作は、送れる本文が 1 つのときだけ働くので、前にある本文だけが受ける。
+export const BehindContext = createContext(false);
 
 // 本文の中の部品が、自分で高さや位置を変えるときに、置かれた Screen に、隠れないようにする範囲を伝える。focus の位置は手放し、範囲が隠れていれば見えるまで送る。
 const RevealContext = createContext<((view: HostInstance) => void) | null>(null);
@@ -205,6 +208,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
+  const behind = useContext(BehindContext);
   const [overflowing, setOverflowing] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -339,10 +343,11 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   return (
     <FocusContext value={reportFocus}>
       <DialContext value={dial}>
-        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} entrances={selected === null ? entrances : undefined} onTouchEnd={release}>
+        <Frame header={<FoldContext value={reportAbove}>{header}</FoldContext>} entrances={selected === null && (input === null || entrances?.right === undefined) ? entrances : undefined} onTouchEnd={release}>
           <View ref={root} style={{ flex: 1 }}>
             <ScrollView
               ref={scroll}
+              scrollsToTop={!behind}
               innerViewRef={inner}
               style={{ overflow: 'visible' }}
               contentContainerStyle={{

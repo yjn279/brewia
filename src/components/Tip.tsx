@@ -50,7 +50,7 @@ type TipProps = {
 };
 
 // 矢印の付いた吹き出し。指すものの隣に、幅いっぱいの枠で場所を取って置く。何にも重ならず、下のものを押し下げる（down では、上のものを押し上げる）。
-// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだ（下から出る面に隠れていないあいだ）だけ出し、画面全体で 1 度に 1 つだけにする。
+// 閉じるか、指した操作をすると、薄れて消えながら場所が詰まる。画面が前にあるあいだ（下から出る面や引き出しに隠れていないあいだ）だけ出し、画面全体で 1 度に 1 つだけにする。
 export function Tip({ id, points, at, last, style, ref }: TipProps) {
   const focused = useIsFocused();
   const wanted = useContext(FrontContext) && focused ? id : null;
