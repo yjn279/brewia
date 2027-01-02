@@ -243,7 +243,7 @@ const shared = {
   // drawerPeek は、引き出しを開いたときに右に残る、後ろの画面の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
-  // tapSlop は、用意の円で、押した所から離した所までがこれを超えたら押したことにしない長さ。
+  // tapSlop は、用意の円と引き出しの右の帯で、押した所から離した所までがこれを超えたら押したことにしない長さ。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, drawerPeek: 60, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
