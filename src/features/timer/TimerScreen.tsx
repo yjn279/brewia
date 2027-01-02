@@ -309,7 +309,7 @@ export default function TimerScreen() {
   const { body } = readyLayout({ width, height, top: insets.top, bottom: insets.bottom });
   return (
     <Drawer drawer={myPage} panel={<MyPageScreen drawer={myPage} />}>
-      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords, drag: myPage.drag } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
+      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords, drag: myPage.drag } : undefined}
         header={<View>
           <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
             leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>

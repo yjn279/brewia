@@ -60,7 +60,7 @@ export function PersonScreen({ id }: { id: number }) {
         </Header>
       }>
       {state.status !== 'ready' ? <Blank message={broken ? 'ゲストを読み込めませんでした。' : undefined} /> : (
-        <View style={{ gap: theme.space.xl }}>
+        <View style={{ gap: theme.space.gap }}>
           <PersonName id={id} people={state.people} disabled={busy} reload={load} />
           <PersonTastes counts={personOf(state.people, id).counts} />
         </View>
