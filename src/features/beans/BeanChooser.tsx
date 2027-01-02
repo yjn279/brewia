@@ -7,7 +7,7 @@ import { countryOf } from '@/domain/choices';
 import type { Bean, Brew, Taste } from '@/domain/types';
 import { ALL_BEANS, beanChoices, filterBeans, keepBeanFilter } from '@/logic/filter';
 import { useTheme } from '@/theme';
-import { BeanForm, countryOptions, roastOptions, useBeanForm } from './BeanForm';
+import { BeanForm, confirmDeleteBean, countryOptions, roastOptions, useBeanForm } from './BeanForm';
 import { PhotoButton } from './PhotoButton';
 
 const orderOptions = [{ value: 'name', title: '名前順' }, { value: 'roast', title: '焙煎度の浅い順' }] as const;
@@ -57,6 +57,7 @@ export function BeanChooser({ previous, landing, disabled, locked = false, used 
 // 「追加」か行の鉛筆を押すと、面はそのままで中身が豆の欄に替わる。登録を確定するとその豆を選んで閉じ、編集を確定するか豆を消すと、選んでいる豆は変えずに一覧へ戻る。
 // 欄から戻るときも閉じるときも、書きかけがあれば確かめ、処理中は動かない。
 // used で豆が 1 つもないときに開くと、登録の欄だけを出す。戻る一覧がないので、山形はなく、× で閉じる。
+// 上端の行の右には、写真のボタンを置き、編集ではその右に削除のごみ箱を置く。
 function BeanSheet({ open, onClose, bean, beans, brews, used, onChoose, onChange }: ChooseBean & { open: boolean; onClose: () => void; used: boolean }) {
   const maxScale = useTheme().maxFontScale.button;
   const form = useBeanForm();
@@ -91,9 +92,10 @@ function BeanSheet({ open, onClose, bean, beans, brews, used, onChoose, onChange
     <>
       <Header title={editing ? '豆' : '新しい豆'} backLabel="豆の一覧に戻る" busy={form.busy} onBack={page === 'only' ? undefined : () => leave(showList)}>
         <PhotoButton form={form} />
-        <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />
+        {editing && <IconButton icon="delete" label="この豆を削除" busy={form.busy} onPress={() => confirmDeleteBean(form, editing, () => removed(editing))} />}
+        {page === 'only' && <IconButton icon="close" label="閉じる" busy={form.busy} onPress={close} />}
       </Header>
-      <HeaderTip id={editing ? null : 'photo'} />
+      <HeaderTip id={editing ? null : 'photo'} icons={page === 'only' ? 2 : 1} />
     </>
   );
   const footer = (
@@ -116,7 +118,7 @@ function BeanSheet({ open, onClose, bean, beans, brews, used, onChoose, onChange
   return (
     <Sheet open={open} onClose={close} onClosed={() => { showList(); reset(); }}>
       {/* 欄は開くたびに作り直し、先頭から見せる。 */}
-      <SheetPages next={page !== 'list' && <BeanForm key={form.turn} form={form} header={header} onSaved={save} onDeleted={removed} />}>
+      <SheetPages next={page !== 'list' && <BeanForm key={form.turn} form={form} header={header} onSaved={save} />}>
         <OptionList title="豆" value={bean && String(bean.id)} emptyLabel="なし" focus={focus} footer={footer}
           options={shown.map((candidate) => ({
             value: String(candidate.id), ...beanRow(candidate, brews),

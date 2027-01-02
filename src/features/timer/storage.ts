@@ -53,7 +53,7 @@ export async function abandonTimer(storage: TimerStorage, running: RunningState)
   return ready;
 }
 
-// 終了を取り消して、「終了」を押す直前の計測中に戻す。保存した抽出は消える。
+// 終了を取り消して、「落ち切り」を押す直前の計測中に戻す。保存した抽出は消える。
 // 終了の保存に失敗したときは、抽出が保存されていなければ、計測中の状態がそのまま残っている。終了したあとに抽出が消されていれば、戻る計測もないので用意にする。
 export async function resumeTimer(storage: TimerStorage, state: RunningState | FinishedState): Promise<TimerState> {
   const listed = (await storage.listPresets()).length > 0;

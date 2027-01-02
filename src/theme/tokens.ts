@@ -6,10 +6,10 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
-  // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
+  // surfacePressed は押しているあいだの面と、投数の足し引きの面と、味わいの小さな印の地。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
-  // glass は、面の色のボタン（上端の行、「終了」、絞り込み）をガラスで描くときに付ける色。
+  // glass は、面の色のボタン（上端の行、「落ち切り」、絞り込み）をガラスで描くときに付ける色。
   glass: '#FFFFFF80',
   text: '#22150D',
   // textMuted は名前と単位。
@@ -113,16 +113,16 @@ const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, 
 // surface は面、fill は面の中の塗り、full はボタンと印、drawer は引き出しの右の角。
 const radius = { fill: 14, surface: 20, drawer: 28, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 96・80・32・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
-// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は、目安の累計湯量と総抽出時間の数字、amountUnit はその単位。
-// clock と amount の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
+// iOS の標準書体を使う。大きさは 96・80・44・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
+// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は総抽出時間の数字、readout は計測中の下の面の累計湯量と残り時間。
+// clock と amount と readout の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
 // 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
 // flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、6 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 96, lineHeight: 116, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2.4 },
   amount: { fontSize: 80, lineHeight: 96, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2 },
-  amountUnit: { fontSize: 32, lineHeight: 40, fontWeight: '500' },
+  readout: { fontSize: 44, lineHeight: 54, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -1 },
   figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
@@ -143,7 +143,7 @@ export type TypographyName = keyof typeof typography;
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
   amount: 1,
-  amountUnit: 1,
+  readout: 1,
   figure: 1.4,
   body: 0,
   label: 0,
@@ -162,15 +162,12 @@ const icons = {
   beans: 'coffeeBean',
   pourStart: 'play.fill',
   pourEnd: 'pause.fill',
-  finish: 'stop.fill',
   addPerson: 'person.badge.plus',
   share: 'square.and.arrow.up',
   delete: 'trash',
   selected: 'checkmark',
   close: 'xmark',
   clear: 'xmark.circle.fill',
-  up: 'arrow.up',
-  down: 'arrow.down',
   decrease: 'minus',
   increase: 'plus',
   back: 'chevron.left',
@@ -242,16 +239,17 @@ const shared = {
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
   // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
   // fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
-  // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「終了」と「反映」の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「落ち切り」の幅、side は「提案を使う」と「消す」の幅、dot は投目の印の丸の直径、dotCurrent はいまの投の丸の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // drawerPeek は、引き出しを開いたときに右に残る、後ろの画面の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
+  // tapSlop は、用意の円で、押した所から離した所までがこれを超えたら押したことにしない長さ。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
     touch: 44, drawerPeek: 60, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
-    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, leading: 44, date: 76, fact: 46,
+    pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, side: 144, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
-    roastSwatch: 14, roastSwatchLarge: 24,
+    roastSwatch: 14, roastSwatchLarge: 24, tapSlop: 10,
   },
   borderWidth: { regular: 1 },
   // appleButtonFill は、標準の Apple のボタンが、枠の高さのうち面を描く割合。残りは、上下に同じだけ空く。割合は大きいボタンほど小さい（0.94〜0.955）ので、文字が標準でも最大でも、見える面と Google のボタンの高さの差が 0.5pt に収まる値にする。

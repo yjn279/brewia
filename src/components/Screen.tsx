@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
-import { Keyboard, ScrollView, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type ViewProps } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, useWindowDimensions, View, type HostInstance, type ScrollViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { requireNativeView } from 'expo';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from '../theme';
+import { Button } from './Button';
 import { Stand } from './Cell';
 import { Dial } from './Dial';
 import { FoldContext } from './Fade';
@@ -17,7 +18,7 @@ type ScreenProps = {
   // header は本文の上に固定する部分（上端の行 Header と、タイマーの投の数）、footer は下の帯（主ボタンと、一覧の絞り込み）。本文を送ると、どちらの後ろも通る。
   header: ReactNode;
   footer?: ReactNode;
-  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。帯を中のボタンごと消し、本文を下端まで広げる。
+  // footerIdle は、下の帯にいま用がないこと（書き換えのない記録の「確定」）。入力中でなければ帯を中のボタンごと消し、本文を下端まで広げる。
   footerIdle?: boolean;
   // footerThrough は、下の帯のすき間（ボタンのない所）を押した指を、後ろに見える本文に渡すこと。帯が右端の小さなボタンだけの一覧で、左に見える行を押し、引けるようにする。
   footerThrough?: boolean;
@@ -37,8 +38,8 @@ type Entrances = { right?: () => void; left: () => void; drag?: Drag };
 // 横のスワイプの指の動き。moved は始めた位置からの横の長さ（右が正）で、指が離れるか取り消されると null。
 export type Drag = (moved: number | null) => void;
 
-// 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲。
-type ReportFocus = (focused: boolean, view: HostInstance) => void;
+// 入力の始まり（true）と終わり（false）。view は入力中に見せる範囲、id は数字の面の印で、文字の欄は添えない。
+type ReportFocus = (focused: boolean, view: HostInstance, id?: string) => void;
 
 const FocusContext = createContext<ReportFocus | null>(null);
 
@@ -57,6 +58,13 @@ export function useScreenReveal() {
   if (!reveal) throw new Error('投目の表は Screen の中に置いてください。');
   return reveal;
 }
+
+// 本文の中の、押すと操作が始まる部品が、代わりに行う押し。入力中は入力を終わらせ、終わった直後は何もしない。null なら、そのまま押せる。
+const PressGuardContext = createContext<(() => void) | null>(null);
+
+export const useScreenPressGuard = () => useContext(PressGuardContext);
+
+const ignore = () => {};
 
 // modules/back-swipe の、中のどこから始めた横のスワイプでも受け取る面。enabled は右向き、forward は左向きを働かせる。
 // 右へは、積み重ねた画面を指に付けて外し、そうでなければ onBack を呼ぶ。左へは onLeft を呼ぶ。画面を外さないスワイプの指の動きは、onDrag と onDrop で届く。
@@ -137,11 +145,13 @@ export function Frame({ children, header, entrances, onTouchEnd }: FrameProps) {
   );
 }
 
-// ダイヤルで決めている数字。id は数字の面ごとの印。
-type DialNumber = { id: string } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'onChange'>;
-// 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ばれている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
-// keep は、指を離したのが数字の面の上なので、画面が選択を外さないようにする。
-type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void; keep: () => void };
+// 下の帯の「消す」。label は読み上げの名前、empty は消すものがないこと。
+type Clear = { label: string; empty: boolean; onPress: () => void };
+// ダイヤルか数字のキーボードで決めている数字。id は数字の面ごとの印。未入力に戻せない数字には clear がない。
+type DialNumber = { id: string; clear?: Clear } & Pick<ComponentProps<typeof Dial>, 'kind' | 'label' | 'value' | 'start' | 'onChange'>;
+// 選んでいる数字は画面に 1 つだけで、Screen が持つ。数字の面は select で選び、選ぶか打っている間は描くたびに show で値と変えたときの処理を渡し、leave で選択を外す。
+// keep は、指を離したのが入力の部品の上なので、画面が選択を外さないようにする。close は、どの数字の選択も外す。
+type ScreenDial = { selected: string | null; select: (id: string) => void; show: (number: DialNumber) => void; leave: (id: string) => void; keep: () => void; close: () => void };
 
 const DialContext = createContext<ScreenDial | null>(null);
 
@@ -162,15 +172,32 @@ function useFolds() {
   return [report, excess] as const;
 }
 
+// 「完了」で元の帯が戻った直後に、帯と用意の円が押しを受けない時間。続けて押した指が「開始」や「確定」を押さないようにする。
+const GUARD_MS = 300;
+
+// 入力中の下の帯。「完了」と、数字を未入力に戻す「消す」。
+function InputButtons({ clear, onDone, onTouchEnd }: { clear?: Clear; onDone: () => void } & Pick<ViewProps, 'onTouchEnd'>) {
+  const theme = useTheme();
+  return (
+    <NoSwipeBack onTouchEnd={onTouchEnd} style={{ flexDirection: 'row', gap: theme.space.gap }}>
+      <Button label="完了" onPress={onDone} style={{ flex: 1 }} />
+      {clear && <Button label="消す" accessibilityLabel={clear.label} tone="surface" disabled={clear.empty} onPress={clear.onPress} maxScale={1.3} style={{ width: theme.size.side }} />}
+    </NoSwipeBack>
+  );
+}
+
 // 本文の中の 1 つの文や欄に見込む、いちばん大きい高さ。5,000 字のメモを最大の文字で出すと、約 7 万になる。
 const MAX_TEXT_HEIGHT = 100_000;
 
 // 本文はスクロールし、header は本文の上に、footer は画面の下に固定する。本文は footer の上で、なければ画面の下端で終わるので、隠れずに最後まで読める。続きがあるときは、スクロールの目印を一度見せる。
 // 主ボタンは、どの画面でも、端末の下端から、下の安全な範囲の高さ（space.gap より低ければ space.gap）だけ上に出す。用のない footer（footerIdle）は、中のボタンが同じ位置で消え、用ができると現れる。ボタンの後ろに地はなく、本文が続いて見える。帯のすき間を押した指は、footerThrough でなければ、本文に渡さない。
 // 中身が枠に収まる本文は、指で引いても動かない。キーボードが出ている間は、引き下げて閉じられるように、収まる本文も引けて跳ね返る。
-// 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す（位置を保つために、用のない footer も出す）。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
+// 数字の面が選ばれている間は、主ボタンの上にダイヤルを出す。数字の面とダイヤルの外を押すか、画面を移ると選択を外す。
+// 数字を選ぶか、数字や文字を打っている間は、footer の有無と footerIdle によらず帯を出し、中身を「完了」と「消す」にする。「完了」は、キーボードを閉じて選択を外す。
+// その間の footer は、外さずに画面の外へ置く。高さ（タイマーの円の位置）と、吹き出しの順番を保つため。
+// キーボードが出ている間は、帯をキーボードの高さだけ持ち上げ、本文はその上で終わる。
 // キーボードは、本文を指で動かす（引き下げる）か、欄の外の押せない所を押すと閉じる。指がキーボードに届かない短い引き下げでも閉じる。
-// 入力中の欄か選んでいる数字（または欄が指定した範囲）が、キーボードか、ダイヤルと footer に隠れるなら、見えるまで本文を送る。キーボードが出ている間は、本文の下にキーボードが重なる高さぶんの余白を足す。
+// 入力中の欄か選んでいる数字（または欄が指定した範囲）が、ダイヤルと帯に隠れるなら、見えるまで本文を送る。
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
@@ -181,7 +208,6 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   const [overflowing, setOverflowing] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const keyboardHeightNow = useRef(0);
   const root = useRef<HostInstance>(null);
   // 本文の枠と中身の高さ。枠の下端は、下の帯があればその上端、なければ画面の下端で、送れる最大の位置は中身と枠の差。
   const sizes = useRef({ viewport: 0, content: 0 });
@@ -213,17 +239,16 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
     focusing.current = { key, focus: focus ?? null };
     align();
   });
-  // 見せる範囲がキーボードか footer に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
+  // 見せる範囲が帯に隠れるなら、範囲の下に余白を残して、見えるまで本文を送る（本文の終わりより先へは送らない）。
   // いまの送り位置と枠の高さは、範囲と同じ時点の配置から読む。onScroll や onLayout で届く値は、枠が変わったときなどに、配置より遅れる。
-  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。どの画面とシートも端末の下端まであるので、キーボードの上端は、この画面の下端から求める。
+  // シートの中では位置がシートの上端からの値になるので、この画面の枠の上端から数える。
   const show = useCallback((view: HostInstance | null = target.current) => {
     const range = view?.getBoundingClientRect();
     const frame = root.current?.getBoundingClientRect();
     const content = inner.current?.getBoundingClientRect();
     const viewport = inner.current?.parentElement?.getBoundingClientRect().height;
     if (!range || !frame || !content || viewport === undefined) return;
-    const visible = Math.min(viewport, frame.height - keyboardHeightNow.current);
-    const hidden = range.bottom - frame.top + theme.space.sm - visible;
+    const hidden = range.bottom - frame.top + theme.space.sm - viewport;
     if (hidden <= 0) return;
     offset.current = Math.max(0, Math.min(frame.top - content.top + hidden, content.height - viewport));
     scroll.current?.scrollTo({ y: offset.current, animated: false });
@@ -239,9 +264,8 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   const reveal = useCallback(() => { if (typing.current) show(); }, [show]);
   useEffect(() => {
     const change = Keyboard.addListener('keyboardWillChangeFrame', ({ endCoordinates }) => {
-      const height = Math.max(0, windowHeight - endCoordinates.screenY);
-      keyboardHeightNow.current = height;
-      setKeyboardHeight(height);
+      // どの画面とシートも端末の下端まであるので、画面の下端からキーボードの上端までが、この画面に重なる高さになる。
+      setKeyboardHeight(Math.max(0, windowHeight - endCoordinates.screenY));
     });
     // 閉じきったときは見せるだけで、手放さない。本文のドラッグで閉じたとき、ドラッグの始まりは閉じきった知らせより後に届くことがあり、欄はそのあと指と一緒に動くため、ドラッグで本文が止まったときにもう一度見せる。
     // 本文が動いている間は送らない（動いている本文を送ると、指の動きや慣性とぶつかる）。
@@ -251,7 +275,19 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
     });
     return () => { change.remove(); hide.remove(); };
   }, [windowHeight, show]);
-  const reportFocus = useCallback<ReportFocus>((focused, view) => {
+  // いま入力している欄。
+  const [input, setInput] = useState<{ view: HostInstance; id?: string } | null>(null);
+  // 知らせが届いた時点の欄。
+  const reported = useRef<{ view: HostInstance; id?: string } | null>(null);
+  const reportFocus = useCallback<ReportFocus>((focused, view, id) => {
+    // 欄から欄へ移ると、前の終わりと次の始まりが別々に届く。間で元の帯が出ないように、終わりは次のコマで反映する。
+    if (focused) {
+      reported.current = { view, id };
+      setInput(reported.current);
+    } else if (reported.current?.view === view) {
+      reported.current = null;
+      requestAnimationFrame(() => setInput(reported.current));
+    }
     // 文字の欄から数字へ移ったときなどに、前の入力の終わりが、次の入力の始まりより後に届くことがある。
     if (!focused) { if (target.current === view) typing.current = false; return; }
     typing.current = true;
@@ -270,7 +306,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   // 伝わるのを途中で止めると、外側のスクロールが触れられたままだと思い込み、次に押した面の指を取ってしまう。
   const kept = useRef(false);
   const dial = useMemo<ScreenDial>(() => ({
-    selected, select: setSelected, show: setNumber, leave: (id) => setSelected((current) => (current === id ? null : current)), keep: () => { kept.current = true; },
+    selected, select: setSelected, show: setNumber, leave: (id) => setSelected((current) => (current === id ? null : current)), keep: () => { kept.current = true; }, close: () => setSelected(null),
   }), [selected]);
   const release = () => {
     if (!kept.current) setSelected(null);
@@ -278,7 +314,20 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
   };
   useFocusEffect(useCallback(() => () => setSelected(null), []));
   const turning = number !== null && number.id === selected ? number : null;
-  const banded = Boolean(footer) && (!footerIdle || turning !== null);
+  const banded = input !== null || (Boolean(footer) && !footerIdle);
+  const clear = input !== null && input.id === number?.id ? number?.clear : undefined;
+  const [guarded, setGuarded] = useState(false);
+  useEffect(() => {
+    if (!guarded) return;
+    const timer = setTimeout(() => setGuarded(false), GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [guarded]);
+  // 本文の部品に渡すので、描き直しで替えない。替わると、受け取る部品と、その中の数字の面が、描き直しを繰り返す。
+  const done = useCallback(() => {
+    Keyboard.dismiss();
+    setSelected(null);
+    setGuarded(true);
+  }, []);
   // 帯の入れ物が指を受けるか。box-none は、中のボタンだけが受ける。
   const footerTouches = footerThrough ? 'box-none' : 'auto';
   useEffect(() => { if (overflowing) scroll.current?.flashScrollIndicators(); }, [overflowing]);
@@ -298,7 +347,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
               style={{ overflow: 'visible' }}
               contentContainerStyle={{
                 flexGrow: 1, paddingHorizontal: theme.space.edge,
-                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom) + keyboardHeight,
+                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom),
               }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
@@ -329,7 +378,7 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
             >
               {/* 上端の行と帯の後ろに続きを見せる overflow: 'visible' では、本文の中の文や欄が、枠に入る高さまでしか数えられず、枠より長い文があると終わりまで送れない。空きを先に置き、本文を同じだけ上へ戻すと、その高さまで数えられる。 */}
               <View style={{ height: MAX_TEXT_HEIGHT }} />
-              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></View>
+              <View style={{ flexGrow: 1, marginTop: -MAX_TEXT_HEIGHT }}><PressGuardContext value={input ? done : guarded ? ignore : null}><RevealContext value={keepShown}><GlassContext value={null}>{children}</GlassContext></RevealContext></PressGuardContext></View>
             </ScrollView>
             {turning && (
               // collapsable を切るのは、ダイヤルの周りを押した指を、後ろの本文に渡さずにここで受け取るため。
@@ -338,22 +387,26 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
                 <Tip id="dial" points="down" style={{ zIndex: 1 }} />
                 <Stand>
                   <View onTouchEnd={dial.keep}>
-                    <Dial kind={turning.kind} label={turning.label} value={turning.value} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
+                    <Dial kind={turning.kind} label={turning.label} value={turning.value} start={turning.start} onChange={(value) => { turning.onChange(value); finishTip('dial'); }} />
                   </View>
                 </Stand>
               </View>
             )}
-            {footer && (
-              <View pointerEvents={banded ? footerTouches : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-                <GlassFade through={footerThrough}>
-                  {banded && (
-                    <View pointerEvents={footerTouches} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: Math.max(insets.bottom, theme.space.gap) }}>
+            <View pointerEvents={banded ? footerTouches : 'none'} style={!banded && { position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+              <GlassFade through={footerThrough}>
+                {banded && (
+                  <View pointerEvents={footerTouches} style={{ paddingHorizontal: theme.space.edge, paddingTop: theme.space.md, paddingBottom: input && keyboardHeight > 0 ? keyboardHeight + theme.space.gap : Math.max(insets.bottom, theme.space.gap) }}>
+                    {input && <InputButtons clear={clear} onDone={done} onTouchEnd={dial.keep} />}
+                    <View pointerEvents={input ? 'none' : 'box-none'} accessibilityElementsHidden={input !== null}
+                      style={input && { position: 'absolute', top: 0, left: theme.space.edge, right: theme.space.edge, transform: [{ translateY: windowHeight }] }}>
                       {footer}
                     </View>
-                  )}
-                </GlassFade>
-              </View>
-            )}
+                    {/* collapsable を切るのは、後ろのボタンの代わりに指を受け取るため。 */}
+                    {guarded && <View collapsable={false} style={StyleSheet.absoluteFill} />}
+                  </View>
+                )}
+              </GlassFade>
+            </View>
           </View>
         </Frame>
       </DialContext>

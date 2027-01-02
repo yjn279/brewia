@@ -22,10 +22,11 @@ type HeaderProps = {
   children?: ReactNode;
 };
 
-// 上端の行の中央の 1 行。拡大は、行の高さが上端の行より少し低いところで止める（超えると、iOS は字だけを読めない大きさまで縮める）。
-export function HeaderTitle(props: Pick<ComponentProps<typeof AppText>, 'children' | 'accessibilityRole' | 'accessibilityLabel'>) {
+// 上端の行の中央の 1 行。below は、行の下に置くもの（投目の印）が上端の行の中で使う高さ。
+// 拡大は、行の高さが残りの高さより少し低いところで止める（超えると、iOS は字だけを読めない大きさまで縮める）。
+export function HeaderTitle({ below, ...props }: Pick<ComponentProps<typeof AppText>, 'children' | 'accessibilityRole' | 'accessibilityLabel'> & { below?: number }) {
   const { size, space, typography } = useTheme();
-  return <AppText {...props} variant="button" numberOfLines={1} adjustsFontSizeToFit maxScale={(size.touch - space.hair) / typography.button.lineHeight} style={{ textAlign: 'center' }} />;
+  return <AppText {...props} variant="button" numberOfLines={1} adjustsFontSizeToFit maxScale={(size.touch - (below ?? space.hair)) / typography.button.lineHeight} style={{ textAlign: 'center' }} />;
 }
 
 // 画面と、下から出る面の上端の行。Screen の header に置き、本文を送っても残る。
