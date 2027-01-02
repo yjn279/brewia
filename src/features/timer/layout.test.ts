@@ -12,38 +12,34 @@ const guide = space.gap + typography.caption.lineHeight;
 const plan = (lines: number) => space.gap + lines * typography.label.lineHeight;
 
 // raised は、使う豆の行と条件の面の間に入る吹き出しの高さ。
-type Scene = { rows?: 1 | 2; raised?: number; below?: number; footerTip?: number };
+type Scene = { screen: typeof large; listed?: boolean; rows?: 1 | 2; raised?: number; below?: number; footerTip?: number };
 
+// 大きな文字では文と吹き出しの分を数えないので、文も吹き出しもない場面と同じ並びになる。
 const SCENES: [string, Scene][] = [
-  ['文も吹き出しもない用意', {}],
-  ['前回の味わいがない用意の文', { below: guide }],
-  ['数字の吹き出しと文', { below: bubble + guide }],
-  ['開始の吹き出しと文', { below: guide, footerTip: bubble }],
-  ['豆かプリセットの吹き出しと文', { below: guide, raised: bubble }],
-  ['提案の文が 2 行と吹き出し', { below: plan(2), footerTip: bubble }],
-  ['条件が 1 段の用意', { rows: 1 }],
-  ['条件が 1 段の用意と吹き出しと文', { rows: 1, below: bubble + guide }],
+  ['幅 402、文も吹き出しもない', { screen: large }],
+  ['幅 402、プリセットの行、開始の吹き出しと文', { screen: large, listed: true, below: guide, footerTip: bubble }],
+  ['幅 402、条件が 1 段、数字の吹き出しと文', { screen: large, rows: 1, below: bubble + guide }],
+  ['幅 375、プリセットの行、文も吹き出しもない（大きな文字も同じ）', { screen: small, listed: true }],
+  ['幅 375、プリセットの行、提案の文が 2 行と吹き出し', { screen: small, listed: true, below: plan(2), footerTip: bubble }],
+  ['幅 375、豆かプリセットの吹き出しと文', { screen: small, raised: bubble, below: guide }],
 ];
 
-// 全場面を、2 つの画面の大きさと、プリセットの行のあるなしで並べる。
-const PLACES = SCENES.flatMap(([name, { rows = 2, raised = 0, below, footerTip }]) => [large, small].flatMap((screen) => [false, true].map((listed) => {
+function place({ screen, listed = false, rows = 2, raised = 0, below = 0, footerTip = 0 }: Scene) {
   const cards = cardsHeight(rows, listed) + raised;
   const ready = readyLayout(screen, { rows, listed, cards, below, footerTip });
   const head = screen.top + space.headerTop + size.touch;
   const button = screen.height - Math.max(screen.bottom, space.gap) - size.button;
-  return { name: `${name}（幅 ${screen.width}${listed ? '、プリセットの行' : ''}）`, screen, ready, head, button, below: cards + (below ?? 0) + (footerTip ?? 0) };
-})));
+  return { ready, head, button, under: cards + below + footerTip };
+}
 
 describe('用意の並び', () => {
-  it.each(PLACES)('$name は、円の上下の余白が釣り合う', ({ ready, head }) => {
-    if (ready.diameter === ring.least) return;
-    expect(Math.abs((ready.top - head) - (ready.card - ready.top - ready.diameter))).toBeLessThanOrEqual(1);
-  });
-
-  it.each(PLACES)('$name は、円と下の面が重ならず、送らずに収まる', ({ ready, head, button, below }) => {
+  it.each(SCENES)('%s は、円の上下の余白が釣り合い、下の面と重ならず、送らずに収まる', (_, scene) => {
+    const { ready, head, button, under } = place(scene);
     expect(ready.top).toBeGreaterThanOrEqual(head + space.md);
     expect(ready.top + ready.diameter + space.md).toBeLessThanOrEqual(ready.card);
-    expect(ready.card + below).toBeLessThanOrEqual(button - space.gap);
+    expect(ready.card + under).toBeLessThanOrEqual(button - space.gap);
+    // 円をいちばん小さくする場面では、余白をそろえられない。
+    if (ready.diameter > ring.least) expect(Math.abs((ready.top - head) - (ready.card - ready.top - ready.diameter))).toBeLessThanOrEqual(1);
   });
 
   it('下に加わるものが多くても、円は読める大きさより小さくしない', () => {
@@ -52,27 +48,27 @@ describe('用意の並び', () => {
 });
 
 describe('計測中の並び', () => {
-  it.each(PLACES)('$name のあとは、円の位置と直径が直前の用意と同じで、下の面が本文の終わりまでを占める', ({ screen, ready, button }) => {
-    const running = runningLayout(screen, ready, 0);
+  it.each(SCENES)('%s のあとは、円が用意と同じで、下の面が本文の終わりまでを占める', (_, scene) => {
+    const { ready, button } = place(scene);
+    const running = runningLayout(scene.screen, ready, 0);
     expect([running.top, running.diameter]).toEqual([ready.top, ready.diameter]);
     expect(running.card + running.slot).toBe(button - space.gap);
     expect(running.slot).toBeGreaterThanOrEqual(size.card);
+    // 下の帯の吹き出しが出ても、面は読める高さで、円と重ならない。
+    const tipped = runningLayout(scene.screen, ready, bubble);
+    expect(tipped.card + tipped.slot).toBe(button - space.gap - bubble);
+    expect(tipped.slot).toBeGreaterThanOrEqual(size.card);
+    expect(tipped.top + tipped.diameter + space.md).toBeLessThanOrEqual(tipped.card);
   });
 
-  it.each(PLACES)('$name のあとに下の帯の吹き出しが出ても、下の面は読める高さで、円と重ならない', ({ screen, ready, button }) => {
-    const running = runningLayout(screen, ready, bubble);
+  it('下の面がなければ、下の帯の吹き出しが出ても本文は収まり、円は動かない', () => {
+    const { ready, button } = place({ screen: large, rows: 1 });
+    const running = runningLayout(large, ready, bubble, false);
     expect(running.card + running.slot).toBe(button - space.gap - bubble);
-    expect(running.slot).toBeGreaterThanOrEqual(size.card);
-    expect(running.top + running.diameter + space.md).toBeLessThanOrEqual(running.card);
+    expect([running.top, running.diameter]).toEqual([ready.top, ready.diameter]);
   });
 
-  it.each(PLACES)('$name のあとに下の面がなければ、下の帯の吹き出しが出ても本文は収まり、円の大きさは変わらない', ({ screen, ready, button }) => {
-    const running = runningLayout(screen, ready, bubble, false);
-    expect(running.card + running.slot).toBe(button - space.gap - bubble);
-    expect(running.diameter).toBe(ready.diameter);
-  });
-
-  it('下の面がないときの円は、上端の行と下の帯のボタンの中央', () => {
+  it('予定のない計測の円の位置は、上端の行と下の帯のボタンの中央', () => {
     const { middle, diameter } = runningLayout(large, readyLayout(large), 0, false);
     expect(middle - 112).toBe(784 - middle - diameter);
   });

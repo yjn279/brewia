@@ -27,13 +27,13 @@ export function readyLayout(screen: Screen, { rows, listed, cards = 0, below = 0
 /**
  * 計測中の並び。ready は直前の用意の並びで、円の位置と直径、下の面の上端を引き継ぐ。footerTip は下の帯の吹き出しの高さ。
  * 下の面は本文の終わりまでを占め、高さは size.card を下限にする。足りないときだけ面の上端を上げ、円が面にかかるなら上げるか縮める。
- * planned は下の面があること。なければ下限を持たず、本文は下の帯の吹き出しの分も含めて送らずに収まる。
- * slot は下の面の高さ、middle は下の面がないときの円の上端で、上端の行と下の帯のボタンの中央。
+ * shown は下の面が出ていること。出ていなければ下限を持たず、本文は下の帯の吹き出しの分も含めて送らずに収まる。
+ * slot は下の面の高さ、middle は投目の予定がない計測の円の上端で、上端の行と下の帯のボタンの中央。
  */
-export function runningLayout(screen: Screen, ready: ReturnType<typeof readyLayout>, footerTip: number, planned = true) {
+export function runningLayout(screen: Screen, ready: ReturnType<typeof readyLayout>, footerTip: number, shown = true) {
   const { head, button } = edges(screen);
   const end = button - space.gap - footerTip;
-  const card = Math.min(ready.card, end - (planned ? size.card : 0));
+  const card = Math.min(ready.card, end - (shown ? size.card : 0));
   const diameter = Math.max(ring.least, Math.min(ready.diameter, card - head - ring.clearance));
   const top = Math.max(head + space.md, Math.min(ready.top, card - space.md - diameter));
   return { diameter, top, card, slot: end - card, middle: head + (button - head - diameter) / 2 };

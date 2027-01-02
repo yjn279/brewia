@@ -79,7 +79,7 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
 
 // 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量と残り時間の面を出し、ほかは薄れて入れ替わる。
 // 円の大きさと位置と下の面の位置は、readyLayout と runningLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、下の面が上がり、円はその上の中央に置き直す。
-// 計測中は直前の用意の並びを引き継ぐ。下の面がないときは、円を画面の中央へ滑らかに移す。大きな文字では文と吹き出しの分を数えず、本文を送る。
+// 計測中は直前の用意の並びを引き継ぐ。投目の予定がない計測では、円を画面の中央へ滑らかに移し、用意に戻るときも滑らかに戻す。大きな文字では文と吹き出しの分を数えず、本文を送る。
 // 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
 // 用意の円は、押すと「開始」と同じく計り始める。入力中は入力を終わらせるだけにし、終わった直後は何もしない。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
@@ -111,10 +111,14 @@ function Measure({ state, footerTip, bottom, tip }: {
   // 下の面の目安。湯量も行き先の秒も、経過時間によらない。
   const aim = running && plan ? timerRing(running.session.pours, plan, 0) : null;
   const amount = running && aim && (aim.water !== null || aim.target !== null) ? { ...aim, startedAt: running.session.startedAt, endedAt: running.endedAt } : null;
-  const bare = running !== null && amount === null;
-  const going = running && runningLayout(screen, kept ?? standby, large ? 0 : footerTip, !bare);
+  const going = running && runningLayout(screen, kept ?? standby, large ? 0 : footerTip, amount !== null);
   const layout = going ?? standby;
-  const centered = useProgress(bare);
+  // 予定のある計測では、最後の投のあとに下の面が消えても、円は動かさない。
+  const unplanned = plan?.length === 0;
+  const centered = useProgress(unplanned);
+  // 中央の位置は、用意に戻る動きの間も使う。
+  const [middle, setMiddle] = useState(0);
+  if (going && unplanned && middle !== going.middle) setMiddle(going.middle);
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
@@ -124,7 +128,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   return (
     <View style={{ flexGrow: 1 }}>
       <View style={{ height: layout.top - head }} />
-      <Animated.View style={{ alignSelf: 'center', transform: [{ translateY: centered.interpolate({ inputRange: [0, 1], outputRange: [0, going ? going.middle - going.top : 0] }) }] }}>
+      <Animated.View style={{ alignSelf: 'center', transform: [{ translateY: centered.interpolate({ inputRange: [0, 1], outputRange: [0, middle - layout.top] }) }] }}>
         {running && plan
           ? <LiveRing diameter={layout.diameter} pours={running.session.pours} plan={plan} startedAt={running.session.startedAt} endedAt={running.endedAt}>{clock}</LiveRing>
           : (
