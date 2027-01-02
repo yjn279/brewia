@@ -71,10 +71,17 @@ final class BrewiaUITests: AppTestCase {
     /// 開いている豆を選ぶ面で、鉛筆から豆を消し、一覧に戻って、その豆がなくなるのを待つ。
     func deleteBean(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         editBean(name, file: file, line: line)
-        reveal(button("この豆を削除"))
         tap("この豆を削除", file: file, line: line)
         tap("削除する", file: file, line: line)
         waitUntil("面の中の一覧に戻り、「\(name)」が消える", file: file, line: line) { button("豆を追加").isHittable && !button("\(name)を編集").exists }
+    }
+
+    /// キーボードの上の「完了」。文字の欄では、キーボードの確定のキーも「完了」なので、キーボードの外のものを選ぶ。
+    func doneAboveKeyboard(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let named = app.buttons.matching(NSPredicate(format: "label == %@", "完了"))
+        func found() -> XCUIElement? { named.allElementsBoundByIndex.first { $0.frame.maxY <= app.keyboards.firstMatch.frame.minY } }
+        waitUntil("キーボードの上に「完了」が出る", file: file, line: line) { found() != nil }
+        return found()!
     }
 
     /// いちばん手前の面にあるボタン。後ろの面にも同じ名前のボタンがあるとき、押せる方を選ぶ。
@@ -292,6 +299,9 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         // 計った時間は毎回違うので、未計測に戻し、始まりの値（3:00）から動かす。
         clear("総抽出時間")
+        XCTAssertTrue(button("総抽出時間").isSelected && dial("総抽出時間").exists, "「消す」のあとも選んだまま")
+        XCTAssertFalse(button("総抽出時間を未計測に戻す").isEnabled, "未入力では「消す」を押せない")
+        shot("number-unset")
         turn("総抽出時間", by: 1)
         turn("1 投目の注ぎ始めの時刻", by: 2)
         // 注ぎ終わりの始まりの値は、注ぎ始めの 30 秒後。
@@ -305,8 +315,10 @@ final class BrewiaUITests: AppTestCase {
         // 投目を末尾に足して消す。足した投目は、注ぎ始めだけが前の注ぎ終わりで入る。
         reveal(button("投目を追加"))
         XCTAssertFalse(button("最後の投目を削除").isEnabled, "1 投は消せない")
+        XCTAssertEqual(value(element("投数")), "1 投")
         tap(button("投目を追加"))
         settled(button("2 投目の注ぎ始めの時刻"))
+        XCTAssertEqual(value(element("投数")), "2 投")
         XCTAssertEqual(value(button("2 投目の注ぎ始めの時刻")), "35 秒")
         XCTAssertEqual(value(button("2 投目の注ぎ終わりの時刻")), "未設定")
         XCTAssertEqual(value(button("2 投目の累計湯量")), "未設定")
@@ -348,6 +360,7 @@ final class BrewiaUITests: AppTestCase {
         finishBrew()
         let finished = Int(value(button("総抽出時間")).filter(\.isNumber))!
         turn("湯温", by: -3)
+        done()
         tap("確定")
         settled(button("抽出に戻る"))
         tap(button("濃い"))
@@ -373,6 +386,7 @@ final class BrewiaUITests: AppTestCase {
 
         finishBrew()
         turn("湯温", by: -3)
+        done()
         tap("確定")
         settled(button("抽出に戻る"))
         app.terminate()
@@ -467,8 +481,10 @@ final class BrewiaUITests: AppTestCase {
         let confirm = button("確定")
         // 1 投目の注ぎ始めを、注ぎ終わり（0:15）より後にする。
         turn("1 投目の注ぎ始めの時刻", by: 4)
+        done()
         waitUntil("「確定」を押せない") { confirm.exists && !confirm.isEnabled }
         turn("1 投目の注ぎ終わりの時刻", by: 3)
+        done()
         waitUntil("「確定」を押せる") { confirm.isEnabled }
         for (label, steps) in [("総抽出時間", -1), ("湯温", -2), ("2 投目の累計湯量", 3)] { turn(label, by: steps) }
         let expected = ["総抽出時間": "3 分 0 秒", "湯温": "90 度", "1 投目の注ぎ始めの時刻": "20 秒", "1 投目の注ぎ終わりの時刻": "30 秒", "2 投目の累計湯量": "153 グラム"]
@@ -476,6 +492,7 @@ final class BrewiaUITests: AppTestCase {
         shot("record-edit")
         reveal(button("投目を追加"))
         tap(button("投目を追加"))
+        waitUntil("投数が 3 投になる") { value(element("投数")) == "3 投" }
         // 足した行と、足し引きのボタンは、送らずに「確定」の上で押せる。
         for label in ["3 投目の注ぎ始めの時刻", "投目を追加", "最後の投目を削除"] {
             XCTAssertLessThanOrEqual(settled(button(label)).maxY, confirm.frame.minY, label)
@@ -544,6 +561,7 @@ final class BrewiaUITests: AppTestCase {
         openBeans()
         shot("beans")
         editBean("新しい豆")
+        shot("bean-edit")
         type("2", into: "名前")
         type("テスト焙煎所", into: "ロースター")
         closeKeyboard(besides: "ロースター")
@@ -558,8 +576,9 @@ final class BrewiaUITests: AppTestCase {
 
     /// 豆の写真から焙煎度を見積もり、袋の写真から欄が埋まる。自分で書いた内容は残る。
     func testPhoto() throws {
-        try launch(Sample.empty)
+        try launch(Sample.empty, tips: true)
         openNewBean()
+        shot("photo-tip")
         type("行きつけの店", into: "ロースター")
         closeKeyboard(besides: "ロースター")
         readPhoto(2002)
@@ -668,7 +687,6 @@ final class BrewiaUITests: AppTestCase {
         settled(button("開始"))
         tap(button("プリセット"))
         tap("アイスを編集")
-        reveal(button("このプリセットを削除"))
         tap("このプリセットを削除")
         tap("削除する")
         settled(button("開始"))
@@ -703,6 +721,7 @@ final class BrewiaUITests: AppTestCase {
         // 共有の画面の外を押すと閉じる。
         tap(x: app.frame.midX, y: app.frame.height * 0.1)
         waitUntil("共有の画面が閉じる") { !sheet.exists }
+        tap("プリセットの一覧に戻る")
         tap("閉じる")
         settled(button("開始"))
 
@@ -789,6 +808,11 @@ final class BrewiaUITests: AppTestCase {
         dragBall(from: "どちらもちょうどいい", to: "酸味", seconds: 0.4)
         waitForTip("savePreset")
         shot("tips-taste")
+        // 豆が 1 つもなければ登録の面だけが出て、吹き出しは写真のボタンを指す。
+        tap("使った豆")
+        settled(field("名前"))
+        shot("bean-only")
+        tap("閉じる")
         app.terminate()
         app.launch()
         settled(button("開始"))
@@ -842,7 +866,7 @@ final class BrewiaUITests: AppTestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
         }
-        if button("完了").exists { tap("完了") }
+        if button("完了").exists { done() }
         // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
         for length: CGFloat in [160, -160] {
             let start = settled(button("開始"))
@@ -903,23 +927,54 @@ final class BrewiaUITests: AppTestCase {
     func testNumberInput() throws {
         try launch(Sample.full)
         openRecord("イルガチェフェ")
-        func startTyping(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        func openInput(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
             if !button(label).isSelected { select(label, file: file, line: line) }
             tap(button(label), file: file, line: line)
             waitForKeyboard(true, file: file, line: line)
             waitUntil("「\(label)」の入力欄に替わる", file: file, line: line) { field(label).exists }
-            field(label).typeText(text)
+        }
+        /// 入っている数字を消してから打つ。
+        func startTyping(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+            openInput(label, file: file, line: line)
+            field(label).typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value(field(label)).count) + text)
         }
         func typeNumber(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
             startTyping(label, text, file: file, line: line)
             closeKeyboard(besides: label, file: file, line: line)
-            waitUntil("「\(label)」のダイヤルに戻る", file: file, line: line) { dial(label).exists && button(label).isSelected }
+            waitUntil("「\(label)」の入力が終わる", file: file, line: line) { !dial(label).exists && !button(label).isSelected }
         }
         typeNumber("豆量", "12.3")
         typeNumber("湯量", "192")
         typeNumber("豆量", "150")
         XCTAssertEqual(value(button("豆量")), "12.3 グラム", "範囲の外の値は確定しない")
         shot("number-typed")
+
+        // 打ち直しは、いまの数字が入り、末尾から 1 字ずつ直せる。「完了」はキーボードの上にある。
+        openInput("豆量")
+        XCTAssertEqual(value(field("豆量")), "12.3")
+        settled(doneAboveKeyboard())
+        field("豆量").typeText(XCUIKeyboardKey.delete.rawValue + "4")
+        XCTAssertEqual(value(field("豆量")), "12.4")
+        shot("number-retype")
+        // 打っている途中の「消す」は欄を空にし、キーボードは出たままで、続けて打てる。
+        tap(button("豆量を未設定に戻す"))
+        waitUntil("欄が空になる") { value(field("豆量")) == "" }
+        XCTAssertTrue(app.keyboards.count > 0, "キーボードは出たまま")
+        field("豆量").typeText("12.3")
+        XCTAssertEqual(value(field("豆量")), "12.3")
+        tap(doneAboveKeyboard())
+        waitForKeyboard(false)
+        waitUntil("「完了」で入力が終わる") { !dial("豆量").exists && !button("豆量").isSelected }
+        // 打たずに閉じると変わらず、全部消して閉じると未入力。
+        func closeUntouchedThenEmpty(_ shown: String, file: StaticString = #filePath, line: UInt = #line) {
+            openInput("湯量", file: file, line: line)
+            closeKeyboard(besides: "湯量", file: file, line: line)
+            waitUntil("打たずに閉じると変わらない", file: file, line: line) { value(button("湯量")) == "\(shown) グラム" }
+            typeNumber("湯量", "", file: file, line: line)
+            XCTAssertEqual(value(button("湯量")), "未設定", file: file, line: line)
+            typeNumber("湯量", shown, file: file, line: line)
+        }
+        closeUntouchedThenEmpty("192")
         tap("確定")
         settled(button("記録を追加"))
         openRecord("イルガチェフェ")
@@ -939,6 +994,10 @@ final class BrewiaUITests: AppTestCase {
         openTimer()
         typeNumber("湯量", "200")
         XCTAssertEqual(value(button("湯量")), "200 グラム", "閉じると値になる")
+        closeUntouchedThenEmpty("200")
+        openInput("湯量")
+        shot("number-timer")
+        closeKeyboard(besides: "湯量")
         turn("湯量", by: 1)
         XCTAssertEqual(value(button("湯量")), "205 グラム", "湯量は 5 g ごとに動く")
         let frame = settled(dial("湯量"))
@@ -947,9 +1006,10 @@ final class BrewiaUITests: AppTestCase {
         settled(dial("湯量"))
         XCTAssertGreaterThan(Int(value(button("湯量")).prefix { $0.isNumber }) ?? 0, 205, "左へ払うと増える")
         waitUntil("選んでいる間は「開始」の代わりに「完了」が出る") { button("完了").exists && !button("開始").exists }
-        tap("完了")
+        button("完了").doubleTap()
         waitUntil("ダイヤルが閉じて「開始」に戻る") { !dial("湯量").exists && button("開始").exists && !button("完了").exists }
-        XCTAssertFalse(button("終了して保存").exists, "計測は始まらない")
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertFalse(button("終了して保存").exists, "「完了」を続けて押しても、計測は始まらない")
     }
 
     // MARK: 人と招待
@@ -1018,6 +1078,13 @@ final class BrewiaUITests: AppTestCase {
         openMyPage()
         openPerson("はるか")
         shot("person")
+        // 下の帯のない画面でも、打っている間は、キーボードの上に「完了」が出る。
+        tap(field("名前"))
+        waitForKeyboard(true)
+        settled(doneAboveKeyboard())
+        shot("person-typing")
+        tap(doneAboveKeyboard())
+        waitForKeyboard(false)
         rename(to: "遥")
         settled(button("遥を削除"))
         tap("戻る")

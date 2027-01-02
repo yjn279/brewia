@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, TextInput, View, type HostInstance, type TextInputInstance, type TextStyle } from 'react-native';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Keyboard, StyleSheet, TextInput, View, type HostInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, type DialKind } from '@/logic/dial';
+import { dialSpecs, dialText, parseDirect, directDecimals, sanitizeDirect, spokenDial, unsetText, type DialKind } from '@/logic/dial';
 import { useTheme, type TextTone } from '../theme';
 import { AppText, useTextScale } from './AppText';
 import { CellSurface, SurfacePressable } from './Cell';
@@ -11,9 +11,6 @@ import { haptic } from './haptic';
 import { Icon } from './Icon';
 import { useScreenDial, useScreenFocus } from './Screen';
 
-// キーボードを閉じたあと、ダイヤルに戻すまでの待ち。
-const RETURN_DELAY_MS = 100;
-
 type NumberCellProps = {
   // kind は数字の種類で、ダイヤルの範囲と刻みを決める。label は読み上げの名前。
   kind: DialKind;
@@ -21,7 +18,7 @@ type NumberCellProps = {
   // name は数字の上に出す名前、unit は数字の右に小さく出す単位。
   name?: string;
   unit?: string;
-  // 未入力は null で、「-」と出す。start は、未入力の数字を選んだときに入れる始まりの値。
+  // 未入力は null で、「-」と出す。start は、未入力の数字のダイヤルが目盛りを置く始まりの値。
   value: number | null;
   start: number;
   // onChange がなければ読むだけの数字になり、面が消える。数字の位置は変わらない。disabled は、保存中などに面を残したまま押せなくする。
@@ -58,72 +55,75 @@ function DeltaMark({ delta, label, unit, selected }: { delta: Delta; label: stri
 }
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
-// 選んでいる間は、右端の「消す」で未入力に戻せる。「消す」は数字の行に下端をそろえ、右端は提案にそろえる。入りきらない数字は縮める。
-// 総抽出時間は数字が中央なので、「消す」を右上に置く。直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。
-// 打つたびに、範囲の中の数字はそのまま値になり、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに範囲の中の数字だけを値にする。
-// キーボードを閉じると、選んだ状態のダイヤルに戻る。
+// 直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。欄にはいまの数字が入り、末尾から直せる。
+// 選ぶか打っている間は、下の帯の「消す」で未入力に戻せる（required を除く）。総抽出時間の大きな数字は、入りきらなければ縮める。
+// 未入力の数字は、選んでも値が入らず、打つ欄は空で始まる。
+// 打つたびに、範囲の中の数字はそのまま値になり、空なら未入力、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに同じ決まりで値にする。打たずに閉じると値は変わらない。
+// キーボードを閉じると、入力は終わる。
 export function NumberCell({
   kind, label, name, unit, value, start, onChange, disabled = false, required = false, error, hint, variant = 'figure', muted = false, commitOnClose = false, delta,
 }: NumberCellProps) {
   const theme = useTheme();
   const id = useId();
   const cell = useRef<HostInstance>(null);
-  const input = useRef<TextInputInstance>(null);
   const dial = useScreenDial();
   const reportFocus = useScreenFocus();
-  // 「消す」を押しているあいだ。
-  const [clearing, setClearing] = useState(false);
-  const selected = dial.selected === id && value !== null && onChange !== undefined && !disabled;
+  const selected = dial.selected === id && onChange !== undefined && !disabled;
   const spec = dialSpecs[kind];
   // 打っている文字 text と、打つ前の値 from。
-  const [typed, setTyped] = useState<{ text: string; from: number } | null>(null);
-  // 打った最新の文字。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
-  const latest = useRef('');
-  const returning = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(returning.current), []);
-  const typing = typed !== null && value !== null && onChange !== undefined && !disabled;
+  const [typed, setTyped] = useState<{ text: string; from: number | null } | null>(null);
+  // 打った最新の文字で、打っていなければ null。閉じた知らせは描き直しの前に来ることがあり、そのとき typed は 1 文字前のまま。
+  const latest = useRef<string | null>(null);
+  const typing = typed !== null && onChange !== undefined && !disabled;
   const active = selected || typing;
-  useLayoutEffect(() => { if (selected) dial.show({ id, kind, label, value, onChange }); });
+  const unset = unsetText(kind);
+  useLayoutEffect(() => {
+    // 打ち終える前に別の数字が選ばれたら、その数字に譲る。
+    if (!selected && !(typing && dial.selected === null)) return;
+    const clear = () => {
+      if (typing) {
+        latest.current = '';
+        setTyped({ text: '', from: null });
+      }
+      onChange(null);
+    };
+    dial.show({ id, kind, label, value, start, onChange, clear: required ? undefined : { label: `${label}を${unset}に戻す`, empty: value === null && !(typing && typed.text !== ''), onPress: clear } });
+  });
   useLayoutEffect(() => {
     const view = cell.current;
     if (!active || !view) return;
-    reportFocus(true, view);
-    return () => {
-      reportFocus(false, view);
-      dial.leave(id);
-    };
-  }, [active, reportFocus, dial, id]);
+    reportFocus(true, view, id);
+    return () => reportFocus(false, view);
+  }, [active, reportFocus, id]);
+  useLayoutEffect(() => {
+    if (!active) return;
+    return () => dial.leave(id);
+  }, [active, dial, id]);
 
   const press = () => {
-    if (selected && spec.direct !== null && value !== null) {
+    if (selected && spec.direct !== null) {
       dial.leave(id);
-      latest.current = '';
-      setTyped({ text: '', from: value });
+      latest.current = null;
+      setTyped({ text: value === null ? '' : dialText(spec, value), from: value });
       return;
     }
     if (selected) { dial.leave(id); return; }
     Keyboard.dismiss();
-    if (value === null) onChange?.(start);
     dial.select(id);
     haptic(Haptics.selectionAsync());
   };
   const finishTyping = () => {
-    const next = commitOnClose ? parseDirect(spec, latest.current) : null;
-    if (next !== null && next !== value) onChange?.(next);
+    const text = latest.current;
+    if (commitOnClose && text !== null) {
+      const next = text === '' ? null : parseDirect(spec, text) ?? value;
+      if (next !== value) onChange?.(next);
+    }
     setTyped(null);
-    // 欄の外を押した指の離した知らせが、Screen の選択を外す。それより後にダイヤルへ戻す。
-    returning.current = setTimeout(() => dial.select(id), RETURN_DELAY_MS);
   };
   const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : muted ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
   const total = variant === 'total';
   const inTable = variant === 'number';
-  const clearable = selected && !required;
-  // 「消す」の文字。押せる範囲は、この上に重ねる。押せる範囲に収まるよう、端末の文字の大きさでは変えない。
-  const clearText = (style: TextStyle) => (
-    <AppText variant="overline" tone={mutedTone} maxScale={1} style={[style, { opacity: clearing ? theme.opacity.pressed : theme.opacity.resting }]}>消す</AppText>
-  );
-  const unset = kind === 'duration' ? '未計測' : '未設定';
   return (
     <View ref={cell} style={{ flexGrow: 1 }} onTouchEnd={onChange && dial.keep}>
       <CellSurface shown={onChange !== undefined} tone={!active ? 'surface' : error ? 'danger' : 'primary'} />
@@ -143,68 +143,51 @@ export function NumberCell({
           flexGrow: 1, justifyContent: 'center', paddingVertical: total ? theme.space.none : inTable ? theme.space.xs : theme.space.inset,
           alignItems: total ? 'center' : 'flex-start',
           minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
-          paddingLeft: inTable ? theme.size.pourInset : theme.space.face,
-          // 投目の表の狭い欄では、「消す」を塗りの内側に収めたまま、右の余白を詰める。
-          paddingRight: inTable ? (clearable ? theme.space.md : theme.size.pourInset) : theme.space.face,
+          paddingHorizontal: inTable ? theme.size.pourInset : theme.space.face,
         }}
       >
         {name !== undefined && <AppText variant="field" tone={mutedTone}>{name}</AppText>}
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', alignSelf: clearable && !total ? 'stretch' : undefined, gap: theme.space.xs }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
           {typed !== null && typing ? (
-            <TextInput
-              autoFocus
-              ref={input}
-              placeholder={dialText(spec, commitOnClose ? value : typed.from)}
-              placeholderTextColor={theme.colors[mutedTone]}
-              value={typed.text}
-              onChangeText={(raw) => {
-                const text = sanitizeDirect(spec, raw);
-                latest.current = text;
-                setTyped({ text, from: typed.from });
-                // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
-                if (!commitOnClose) onChange(parseDirect(spec, text) ?? typed.from);
-              }}
-              onBlur={finishTyping}
-              inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
-              maxLength={7}
-              accessibilityLanguage="ja-JP"
-              accessibilityLabel={label}
-              allowFontScaling
-              maxFontSizeMultiplier={theme.maxFontScale.figure}
-              selectionColor={theme.colors[tone]}
-              keyboardAppearance={theme.scheme}
-              style={[theme.typography.figure, { color: theme.colors[tone], minWidth: theme.space.lg, padding: 0 }]}
-            />
+            // 入力欄の幅は、見えない同じ文字で決める。欄の幅が打つ速さに遅れると、先頭の字が隠れる。
+            <View style={{ minWidth: theme.space.lg }}>
+              <AppText variant="figure" numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ opacity: theme.opacity.hidden, paddingRight: theme.space.xs }}>
+                {typed.text || ' '}
+              </AppText>
+              <TextInput
+                autoFocus
+                value={typed.text}
+                onChangeText={(raw) => {
+                  const text = sanitizeDirect(spec, raw);
+                  latest.current = text;
+                  setTyped({ text, from: typed.from });
+                  // 描き直しの前に次の文字の知らせが来ると value は古いので、比べずに毎回知らせる。
+                  if (!commitOnClose) onChange(text === '' ? null : parseDirect(spec, text) ?? typed.from);
+                }}
+                onBlur={finishTyping}
+                inputMode={spec.direct !== null && directDecimals(spec.direct) > 0 ? 'decimal' : 'numeric'}
+                maxLength={7}
+                accessibilityLanguage="ja-JP"
+                accessibilityLabel={label}
+                allowFontScaling
+                maxFontSizeMultiplier={theme.maxFontScale.figure}
+                selectionColor={theme.colors[tone]}
+                keyboardAppearance={theme.scheme}
+                style={[theme.typography.figure, StyleSheet.absoluteFill, { color: theme.colors[tone], padding: 0 }]}
+              />
+            </View>
           ) : (
-            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total || clearable}>
+            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total}>
               {value === null ? '-' : dialText(spec, value)}
             </AppText>
           )}
           {unit !== undefined && value !== null && <AppText variant="field" tone={mutedTone} style={{ flexShrink: 0 }}>{unit}</AppText>}
-          {clearable && !total && clearText({ marginLeft: 'auto', flexShrink: 0 })}
         </View>
       </SurfacePressable>
       {/* 提案は、数字の上の名前の行に置く。 */}
       <Fade style={{ position: 'absolute', top: theme.space.sm, right: theme.space.face }}>
         {delta !== undefined && <DeltaMark delta={delta} label={label} unit={unit ?? ''} selected={selected} />}
       </Fade>
-      {clearable && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLanguage="ja-JP"
-          accessibilityLabel={`${label}を${unset}に戻す`}
-          onPress={() => { setClearing(false); dial.leave(id); onChange(null); }}
-          onPressIn={() => setClearing(true)}
-          onPressOut={() => setClearing(false)}
-          // 表の外の幅は、右の余白の内側に置く文字の全体が入る長さ。
-          style={{
-            position: 'absolute', right: 0, top: total ? 0 : undefined, bottom: total ? undefined : 0,
-            width: inTable ? theme.size.touch : theme.size.touch + theme.space.xs, height: inTable ? theme.size.touch : theme.size.button, justifyContent: 'center',
-          }}
-        >
-          {total && clearText({ position: 'absolute', right: theme.space.face })}
-        </Pressable>
-      )}
     </View>
   );
 }

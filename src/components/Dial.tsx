@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type HostInstance, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { dialCycle, dialPosition, dialSpan, dialSpecs, dialText, dialTick, dialValue, nearestMajor, spokenDial, turnDial, type DialKind, type DialSpec } from '@/logic/dial';
+import { dialCycle, dialPosition, dialSpan, dialSpecs, dialText, dialTick, dialValue, nearestMajor, spokenDial, turnDial, unsetText, type DialKind, type DialSpec } from '@/logic/dial';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { useReduceMotion } from './Fade';
@@ -14,15 +14,16 @@ type DialProps = {
   // label は数字の名前（「湯量」「1 投目の注ぎ始めの時刻」）で、読み上げにも使う。kind か label が変わると、別の数字に替わったとみなす。
   label: string;
   // onChange で伝わった値は、そのまま value に返す。それ以外の値に変わると、ダイヤルがその位置へ移る。
-  // 未入力の数字は、始まりの値（dialStarts、pourEndStart、pourWaterStart）を入れてから渡す。
-  value: number;
+  // 未入力は null で、目盛りを始まりの値 start（dialStarts、pourEndStart、pourWaterStart）に置く。目盛りを押して離すか動かすまで、値は伝えない。
+  value: number | null;
+  start: number;
   onChange: (value: number) => void;
   disabled?: boolean;
 };
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 // ダイヤルの外から渡すもの。gap は 1 目盛りの間隔と左右の遊び、hold は上下の遊び。
-type ReelInput = { spec: DialSpec; gap: number; hold: number; disabled: boolean; onChange: (value: number) => void };
+type ReelInput = { spec: DialSpec; start: number; gap: number; hold: number; disabled: boolean; onChange: (value: number) => void };
 
 // 1 つの数字の目盛りの動き。スクロールの位置から値を決めて伝え、値から位置を決めて置く。
 // 値を伝えるのは、指で引いている間（dragging）と、離したあと慣性で動いている間（coasting）と、1 目盛りの増減だけ。
@@ -33,8 +34,13 @@ class Reel {
   // 引き始めてから止まるまでの間に、値が外から決まったか、別の数字に替わったか、使えなくなった。残りの動きでは値を伝えない。
   private muted = false;
 
-  constructor(private input: ReelInput, private value: number) {
-    this.initial = { x: this.offsetOf(value), y: input.hold };
+  constructor(private input: ReelInput, private value: number | null) {
+    this.initial = { x: this.offsetOf(this.shown), y: input.hold };
+  }
+
+  // 目盛りを置く値。
+  private get shown() {
+    return this.value ?? this.input.start;
   }
 
   update(input: ReelInput, scroll: ScrollViewInstance | null) {
@@ -43,8 +49,9 @@ class Reel {
   }
 
   // 外から決まった値に合わせる。自分が伝えた値なら、動いている途中の位置を保つ。
-  place(value: number) {
-    if (value === this.value) return;
+  place(value: number | null) {
+    // 未入力の間は、始まりの値が変わっても置き直す。
+    if (value !== null && value === this.value) return;
     this.value = value;
     this.halt();
   }
@@ -81,13 +88,18 @@ class Reel {
   readonly settle = ({ nativeEvent: { contentOffset } }: ScrollEvent) => {
     if (this.motion !== 'coasting') return;
     this.motion = 'resting';
-    if (Math.abs(contentOffset.x - this.offsetOf(this.value)) >= 0.5 || contentOffset.y !== this.input.hold) this.rest(true);
+    if (Math.abs(contentOffset.x - this.offsetOf(this.shown)) >= 0.5 || contentOffset.y !== this.input.hold) this.rest(true);
   };
 
   turn(direction: 1 | -1) {
     if (this.input.disabled) return;
-    this.report(turnDial(this.input.spec, this.value, direction));
+    this.report(turnDial(this.input.spec, this.shown, direction));
     this.halt();
+  }
+
+  // 目盛りを押して離した。未入力なら、置いている始まりの値を伝える。
+  touch() {
+    if (!this.input.disabled && this.value === null) this.report(this.input.start);
   }
 
   private report(value: number) {
@@ -102,7 +114,7 @@ class Reel {
   }
 
   private rest(animated: boolean) {
-    this.scroll?.scrollTo({ x: this.offsetOf(this.value), y: this.input.hold, animated });
+    this.scroll?.scrollTo({ x: this.offsetOf(this.shown), y: this.input.hold, animated });
   }
 }
 
@@ -158,17 +170,17 @@ export function Dial(props: DialProps) {
   return <DialReel key={`${props.kind} ${props.label}`} {...props} />;
 }
 
-function DialReel({ kind, label, value, onChange, disabled = false }: DialProps) {
+function DialReel({ kind, label, value, start, onChange, disabled = false }: DialProps) {
   const theme = useTheme();
   const still = useReduceMotion();
   const spec = dialSpecs[kind];
   const { height, gap, side, axis, mark, hold } = theme.dial;
   const frame = useRef<HostInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
-  const input = { spec, gap, hold, disabled, onChange };
+  const input = { spec, start, gap, hold, disabled, onChange };
   const [reel] = useState(() => new Reel(input, value));
   useLayoutEffect(() => { reel.update(input, scroll.current); });
-  useLayoutEffect(() => { reel.place(value); }, [reel, value]);
+  useLayoutEffect(() => { reel.place(value); }, [reel, value, start]);
   useLayoutEffect(() => { if (disabled) reel.halt(); }, [reel, disabled]);
   useEffect(() => () => reel.mute(), [reel]);
   // 押しているボタンの向き。0 はどちらでもない。
@@ -180,7 +192,8 @@ function DialReel({ kind, label, value, onChange, disabled = false }: DialProps)
   };
   const press = (pageX: number) => {
     const direction = directionAt(pageX);
-    if (direction !== 0) reel.turn(direction);
+    if (direction === 0) reel.touch();
+    else reel.turn(direction);
   };
   // 左右のボタンは見た目だけを目盛りに重ね、押す操作は下のスクロールの中で受ける。ボタンの上から引き始めても、ダイヤルが回る。
   const button = (direction: 1 | -1) => (
@@ -201,7 +214,7 @@ function DialReel({ kind, label, value, onChange, disabled = false }: DialProps)
       accessibilityRole="adjustable"
       accessibilityLanguage="ja-JP"
       accessibilityLabel={label}
-      accessibilityValue={{ text: spokenDial(spec, value) }}
+      accessibilityValue={{ text: value === null ? unsetText(kind) : spokenDial(spec, value) }}
       accessibilityState={{ disabled }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={({ nativeEvent: { actionName } }) => reel.turn(actionName === 'increment' ? 1 : -1)}
@@ -229,7 +242,7 @@ function DialReel({ kind, label, value, onChange, disabled = false }: DialProps)
         onMomentumScrollEnd={reel.settle}
       >
         <View style={{ width: (dialSpan(spec) + 2) * gap, height, marginTop: hold }}>
-          <Scale spec={spec} center={nearestMajor(spec, value)} />
+          <Scale spec={spec} center={nearestMajor(spec, value ?? start)} />
         </View>
         <Pressable
           accessible={false}

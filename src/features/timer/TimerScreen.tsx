@@ -7,7 +7,6 @@ import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useGear } from '@/components/gear';
 import { GlassFade } from '@/components/Glass';
-import { useScreenDial } from '@/components/Screen';
 import { FrontContext } from '@/components/Sheet';
 import { finishTip, useTip } from '@/components/tips';
 import { BeanChooser } from '@/features/beans/BeanChooser';
@@ -181,28 +180,27 @@ function useSideButton(state: ReadyState | RunningState | FinishedState) {
   return state.status === 'ready' && timerTips(state, gear).includes('apply') ? size.finish : null;
 }
 
-// 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。ダイヤルを出している間は、ダイヤルが動かないように、閉じるまで待たせる。
+// 下の帯の吹き出し。指すボタンのすぐ上に置き、帯が上へ伸びるので、ボタンは動かない。
 function TimerControlsTips({ state }: { state: ReadyState | RunningState | FinishedState }) {
   const { size, space } = useTheme();
   const { width } = useWindowDimensions();
   const { flight: { flying } } = useTimerParts();
-  const held = useScreenDial().selected !== null;
   const side = useSideButton(state);
   const tips = timerTips(state, useGear());
   const left = (beside: number) => ({ left: (width - 2 * space.edge - space.gap - beside) / 2 });
   const last = state.status === 'ready' ? previousTaste(state.brews, state.bean?.id ?? null) : undefined;
   return (
     <>
-      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} held={held} points="down" at={{ right: size.finish / 2 }} last={last ? pastTaste(last) : undefined} />
-      <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} held={held} points="down" at={side === null ? undefined : left(side)} />
-      <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} held={held} points="down" at={left(size.finish)} />
-      <Tip id={tips.includes('finish') ? 'finish' : null} held={held} points="down" at={{ right: size.finish / 2 }} />
+      <Tip id={!flying && tips.includes('apply') ? 'apply' : null} points="down" at={{ right: size.finish / 2 }} last={last ? pastTaste(last) : undefined} />
+      <Tip id={tips.find((id) => id === 'start' || id === 'review') ?? null} points="down" at={side === null ? undefined : left(side)} />
+      <Tip id={tips.find((id) => id === 'pourEnd' || id === 'pourStart') ?? null} points="down" at={left(size.finish)} />
+      <Tip id={tips.includes('finish') ? 'finish' : null} points="down" at={{ right: size.finish / 2 }} />
     </>
   );
 }
 
 // 下の帯のボタン。どの状態も同じ高さと左右の端で、主ボタンが残りの幅を使う。
-// 用意は「開始」と、その右に「反映」。数字を選んでいる間は、「開始」の場所に、選択を外す「完了」を出す。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
+// 用意は「開始」と、その右に「反映」。「反映」の場所は、味わいの丸が飛んでいるあいだは空けておき、着いてから現す。
 // 計測中は投目のボタンと「終了」。「終了」は投目のボタンより幅が狭い。押し間違えて終了しても、抽出の確定の山形で計測に戻れる。文字が大きいときは、1 行に収まるよう「終了」の印を省く。
 // 用意と計測中のボタンの上で始めた指は、横のスワイプにしない。押した指が横へずれても、淹れ始めと注ぎの記録の押しが消えない。
 // 終了の保存に失敗したあとは、投目を足せないので「保存を再試行」だけを全幅で出す。
@@ -211,16 +209,11 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
   const { fontScale } = useWindowDimensions();
   const { timer: { busy, start, pour, finish, apply }, flight: { flying }, tasting, confirm } = useTimerParts();
   const side = useSideButton(state);
-  const dial = useScreenDial();
   if (state.status === 'ready') {
-    const { selected } = dial;
     return (
       <NoSwipeBack style={{ flexDirection: 'row', gap: theme.space.gap }}>
         <View style={{ flex: 1 }}>
-          {/* 別のボタンに替える。同じボタンの中身を替えると、「完了」に触れた指が「開始」を押すことがある。 */}
-          {selected !== null
-            ? <Button key="done" label="完了" tone="surface" onPress={() => dial.leave(selected)} />
-            : <Button key="start" label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />}
+          <Button label="開始" busy={busy} onPress={start} accessibilityHint="計測を始め、1 投目の注ぎ始めを記録します" />
         </View>
         {side !== null && (
           <GlassFade style={{ width: side }}>

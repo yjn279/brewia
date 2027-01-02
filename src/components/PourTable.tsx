@@ -5,8 +5,8 @@ import { addedPour, pourEndStart, pourWaterStart } from '@/logic/dial';
 import { POURS_MAX, spokenPour, type PourField, type PourIssue } from '@/logic/pours';
 import { useTheme } from '../theme';
 import { AppText } from './AppText';
-import { Button } from './Button';
 import { CellGroup } from './Cell';
+import { IconButton } from './Icon';
 import { NumberCell } from './NumberCell';
 import { useScreenReveal } from './Screen';
 
@@ -30,7 +30,7 @@ const names: Record<PourField, string> = { start: '注ぎ始め', end: '注ぎ�
 const NO_PLAN: readonly Pour[] = [];
 
 // 投目の並び。1 枚のまとまりの面に、列の名前と、番号・注ぎ始め・注ぎ終わり・累計湯量の数字を 1 行ずつ並べる。
-// 書き換えられる表は、最後の行の下の 2 つのボタンで、投目を末尾に足し、末尾から消す（1 投から POURS_MAX 投まで）。
+// 書き換えられる表は、いちばん下の「投数」の行の − と ＋ で、投目を末尾から消し、末尾に足す（1 投から POURS_MAX 投まで）。
 // 大きな文字では、投目ごとに 3 つの数字を縦に積み、数字の 1 つずつに名前を出す。
 export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, waterWeight }: PourTableProps) {
   const theme = useTheme();
@@ -38,7 +38,7 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
   const stacked = fontScale >= theme.layout.stackFontScale;
   const editable = onChange !== undefined;
   const reveal = useScreenReveal();
-  // 足し引きのボタンの行と、その行が動くのを待っているか。
+  // 「投数」の行と、その行が動くのを待っているか。
   const actions = useRef<HostInstance>(null);
   const moving = useRef(false);
   const show = () => { if (actions.current) reveal(actions.current); };
@@ -87,11 +87,17 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
         {/* 行が動いたときには、下の帯が現れた分も含めて配置が決まっているので、そこで一度だけ見える所まで送る。 */}
         {onChange && (
           <View ref={actions} onLayout={() => { if (moving.current) { moving.current = false; show(); } }}
-            style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: theme.space.face - theme.space.lg }}>
-            <Button tone="plain" size="small" icon="increase" label="投目を追加" busy={disabled} disabled={pours.length >= POURS_MAX}
-              onPress={() => resize((current) => [...current, addedPour(current[current.length - 1])])} />
-            <Button tone="plain" size="small" icon="decrease" label="削除" accessibilityLabel="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
-              onPress={() => resize((current) => current.slice(0, -1))} />
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.space.sm, marginRight: theme.space.inset, paddingLeft: theme.space.face }}>
+            <AppText variant="label" numberOfLines={1} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityValue={{ text: `${pours.length} 投` }}>投数</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: theme.radius.full, backgroundColor: theme.colors.surfacePressed }}>
+              <IconButton icon="decrease" label="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
+                onPress={() => resize((current) => current.slice(0, -1))} />
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ minWidth: theme.space.xl, alignItems: 'center' }}>
+                <AppText variant="label" numberOfLines={1}>{pours.length}</AppText>
+              </View>
+              <IconButton icon="increase" label="投目を追加" busy={disabled} disabled={pours.length >= POURS_MAX}
+                onPress={() => resize((current) => [...current, addedPour(current[current.length - 1])])} />
+            </View>
           </View>
         )}
       </View>
