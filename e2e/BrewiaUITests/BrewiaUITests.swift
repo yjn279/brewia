@@ -619,7 +619,7 @@ final class BrewiaUITests: AppTestCase {
         settled(button("提案を使う"))
         XCTAssertEqual(value(element("次の一杯")), "注ぎ終わりを 3 分 10 秒 に早めます、前回は苦かった")
         turn("湯量", by: -2)
-        tap(x: app.frame.midX, y: app.frame.height * 0.2)
+        done()
         settled(button("提案を使う"))
         shot("suggestion-pour")
         tap(button("提案を使う"))
