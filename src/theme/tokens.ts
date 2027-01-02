@@ -6,7 +6,7 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
-  // surfacePressed は押しているあいだの面と、投数の足し引きの面と、味わいの小さな印の地。
+  // surfacePressed は押しているあいだの面と、味わいの小さな印の地。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
   // glass は、面の色のボタン（上端の行、「落ち切り」、絞り込み）をガラスで描くときに付ける色。
@@ -113,15 +113,14 @@ const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, 
 // surface は面、fill は面の中の塗り、full はボタンと印、drawer は引き出しの右の角。
 const radius = { fill: 14, surface: 20, drawer: 28, full: 999 } as const;
 
-// iOS の標準書体を使う。大きさは 96・80・44・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
-// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は総抽出時間の数字、readout は計測中の下の面の累計湯量と残り時間。
-// clock と amount と readout の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
+// iOS の標準書体を使う。大きさは 96・44・28・17・13 の 5 段階、太さは 400・500・600 の 3 段階。
+// clock はタイマーの円の中の時刻で、円の直径に比例して縮める。readout は計測中の下の面の累計湯量と残り時間。
+// clock と readout の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
 // 数字は等幅にする。figure は条件の数字と下の面の「注ぐ」「待つ」、label は下の面の名前を含む見出し、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
-// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、6 段階に含めず、文字が大きくても大きさを変えない。
+// flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、5 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
   clock: { fontSize: 96, lineHeight: 116, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2.4 },
-  amount: { fontSize: 80, lineHeight: 96, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -2 },
   readout: { fontSize: 44, lineHeight: 54, fontWeight: '500', fontVariant: ['tabular-nums'], letterSpacing: -1 },
   figure: { fontSize: 28, lineHeight: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   body: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
@@ -142,7 +141,6 @@ export type TypographyName = keyof typeof typography;
 // ログインのボタン（google）は、高さも同じ倍率で変え、幅 375 の画面の引き出しに 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
-  amount: 1,
   readout: 1,
   figure: 1.4,
   body: 0,
