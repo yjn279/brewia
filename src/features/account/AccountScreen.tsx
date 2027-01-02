@@ -82,7 +82,7 @@ function Tile({ label, value, hint, busy, onPress, children }: {
 function ActionRow({ label, danger = false, busy, waiting, onPress }: { label: string; danger?: boolean; busy: boolean; waiting: boolean; onPress: () => void }) {
   return (
     <Tile label={label} busy={busy} onPress={onPress}>
-      <View style={{ flex: 1 }}><AppText variant="overline" tone={danger ? 'danger' : 'text'}>{label}</AppText></View>
+      <View style={{ flex: 1 }}><AppText variant="label" tone={danger ? 'danger' : 'text'}>{label}</AppText></View>
       {waiting && <Spinner tone="textMuted" />}
     </Tile>
   );
@@ -108,7 +108,7 @@ function ProviderRow({ provider, account, busy, waiting, run }: { provider: Prov
     <Tile label={name} value={linked ? '紐付いています' : '紐付いていません'} hint={press && (linked ? '押すと外します' : '押すと紐付けます')} busy={busy} onPress={press}>
       {provider === 'apple' ? <Icon name="apple" tone="text" scale={scale} /> : <GoogleMark scale={scale} />}
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <AppText maxScale={maxScale}>{name}</AppText>
+        <AppText variant="label" maxScale={maxScale}>{name}</AppText>
         {linked && <Icon name="selected" tone="text" size="small" scale={scale} />}
       </View>
       {waiting ? <Spinner tone="textMuted">{word}</Spinner> : word}

@@ -50,7 +50,7 @@ export function TextField({ label, value, onChangeText, memo = false, unit, requ
   const nameScale = useTextScale('field');
   const variant = required ? 'label' : 'body';
   const { fontSize, fontWeight, lineHeight } = theme.typography[variant];
-  const inset = theme.size.fieldInset;
+  const inset = theme.space.md;
   const nameHeight = theme.typography.field.lineHeight * nameScale + theme.space.hair;
   const missing = required && value.trim() === '';
   // 右の余白。右端にボタンがあれば、その分を空ける。

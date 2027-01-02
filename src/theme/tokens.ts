@@ -192,9 +192,9 @@ const shared = {
   // 左右の余白は、標準の文字で、幅 375 の画面でもよくある長さの豆の名前（「イルガチェフェ G1」）が 1 行に収まる大きさ。
   chooserRow: { height: 56, inset: 4, edge: 16, name: 8, mark: 8 },
   // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
-  // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分で、below は、残りのうち円の下に置く割合。
+  // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分の合計。
   // phase は、円の中心から、上の「注ぐ」「待つ」と下の「経過」の行の中心までの長さ。
-  ring: { diameter: 330, least: 93, width: 12, inset: 9.5, clearance: 24, below: 0.28, phase: 62 },
+  ring: { diameter: 330, least: 93, width: 12, inset: 9.5, clearance: 24, phase: 62 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -237,8 +237,7 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
-  // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
-  // fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
+  // condition・field・card は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面の高さ。chooserRow は使う豆の行の高さ。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「落ち切り」の幅、side は「提案を使う」と「消す」の幅、dot は投目の印の丸の直径、dotCurrent はいまの投の丸の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // drawerPeek は、引き出しを開いたときに右に残る、後ろの画面の幅。
   // googleMark は「Google で続ける」の、Google の印。
@@ -246,7 +245,7 @@ const shared = {
   // tapSlop は、用意の円と引き出しの右の帯で、押した所から離した所までがこれを超えたら押したことにしない長さ。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, drawerPeek: 60, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
+    touch: 44, drawerPeek: 60, button: 56, condition: 76, field: 68, card: 152, chooserRow: 56, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, side: 144, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24, tapSlop: 10,

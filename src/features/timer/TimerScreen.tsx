@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
-import { Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { Animated, Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useIsFocused } from 'expo-router';
 import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip, useDrawer } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
+import { useProgress } from '@/components/Fade';
 import { useGear } from '@/components/gear';
 import { GlassFade } from '@/components/Glass';
 import { useScreenPressGuard } from '@/components/Screen';
@@ -21,7 +22,7 @@ import { useTheme } from '@/theme';
 import { Amount } from './Amount';
 import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
-import { cardsHeight, timerLayout, timerSpace } from './layout';
+import { cardsHeight, readyLayout, runningLayout } from './layout';
 import { LiveRing } from './LiveRing';
 import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
@@ -32,7 +33,6 @@ import { StartCircle } from './StartCircle';
 import { useTimerParts } from './TimerLayout';
 
 const overlaidTop = { position: 'absolute', top: 0, left: 0, right: 0 } as const;
-const overlaidBottom = { position: 'absolute', bottom: 0, left: 0, right: 0 } as const;
 
 // 置いた View の高さ。置いたときは描く前に測り、そのあとは変わるたびに受け取る。
 function useHeight() {
@@ -78,7 +78,8 @@ function Cards({ state }: { state: ReadyState | FinishedState }) {
 }
 
 // 用意と計測中の本文。上から、円の時計、使う豆の行と条件の面。計測中は、条件の面の位置に目安の累計湯量と残り時間の面を出し、ほかは薄れて入れ替わる。
-// 円の大きさと位置は timerLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、円が上へ動くか縮む。計測中は、下の帯の吹き出しが出入りしても円は動かない。大きな文字では縮めず、本文を送る。
+// 円の大きさと位置と下の面の位置は、readyLayout と runningLayout が決める。用意では条件の下の文と吹き出し（下の帯の高さ footerTip を含む）の分だけ、下の面が上がり、円はその上の中央に置き直す。
+// 計測中は直前の用意の並びを引き継ぐ。投目の予定がない計測では、円を画面の中央へ滑らかに移し、用意に戻るときも滑らかに戻す。大きな文字では文と吹き出しの分を数えず、本文を送る。
 // 前回の抽出に自分の味わいがなければ、条件の下の文の場所で、入力すれば提案することを伝える。
 // 用意の円は、押すと「開始」と同じく計り始める。入力中は入力を終わらせるだけにし、終わった直後は何もしない。
 // bottom は円より下の範囲、tip は用意の吹き出しで、どちらも見える位置まで送るために渡す。state は、薄れて消えるあいだも描けるように受け取る。
@@ -99,12 +100,25 @@ function Measure({ state, footerTip, bottom, tip }: {
   const conditions = ready?.conditions ?? running?.session;
   const rows = conditions ? conditionRows(gear, conditions) : 2;
   const listed = ready ? ready.presets.length > 0 : running?.listed ?? false;
-  const { slot, extra } = timerSpace({ running: running !== null, rows, listed, cards, below, footerTip });
-  const layout = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, rows, listed, extra: fontScale >= theme.layout.stackFontScale ? 0 : extra });
+  const screen = { width, height, top: insets.top, bottom: insets.bottom };
+  const large = fontScale >= theme.layout.stackFontScale;
+  const standby = readyLayout(screen, { rows, listed, ...(ready && !large && { cards, below, footerTip }) });
+  // 直前の用意の並び。起動してすぐ計測中なら、文も吹き出しもない用意と同じ。
+  const [kept, setKept] = useState<typeof standby>();
+  if (ready && (kept?.card !== standby.card || kept.diameter !== standby.diameter || kept.top !== standby.top)) setKept(standby);
   const head = insets.top + theme.space.headerTop + theme.size.touch + theme.space.sm;
   const plan = running && sessionPlan(running.session);
   // 下の面の目安。湯量も行き先の秒も、経過時間によらない。
   const aim = running && plan ? timerRing(running.session.pours, plan, 0) : null;
+  const amount = running && aim && (aim.water !== null || aim.target !== null) ? { ...aim, startedAt: running.session.startedAt, endedAt: running.endedAt } : null;
+  const going = running && runningLayout(screen, kept ?? standby, large ? 0 : footerTip, amount !== null);
+  const layout = going ?? standby;
+  // 予定のある計測では、最後の投のあとに下の面が消えても、円は動かさない。
+  const unplanned = plan?.length === 0;
+  const centered = useProgress(unplanned);
+  // 中央の位置は、用意に戻る動きの間も使う。
+  const [middle, setMiddle] = useState(0);
+  if (going && unplanned && middle !== going.middle) setMiddle(going.middle);
   const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
   const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
@@ -114,7 +128,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   return (
     <View style={{ flexGrow: 1 }}>
       <View style={{ height: layout.top - head }} />
-      <View style={{ alignSelf: 'center' }}>
+      <Animated.View style={{ alignSelf: 'center', transform: [{ translateY: centered.interpolate({ inputRange: [0, 1], outputRange: [0, middle - layout.top] }) }] }}>
         {running && plan
           ? <LiveRing diameter={layout.diameter} pours={running.session.pours} plan={plan} startedAt={running.session.startedAt} endedAt={running.endedAt}>{clock}</LiveRing>
           : (
@@ -122,27 +136,28 @@ function Measure({ state, footerTip, bottom, tip }: {
               <Ring diameter={layout.diameter}>{clock}</Ring>
             </StartCircle>
           )}
-      </View>
+      </Animated.View>
       <View style={{ flexGrow: 1, minHeight: theme.space.md }} />
       {loadFailed || state.status === 'loading' ? (
         <View style={{ minHeight: cardsHeight(rows) }}><Blank message={loadFailed ? 'タイマーを読み込めませんでした。' : undefined} /></View>
       ) : (
         <View ref={bottom} collapsable={false}>
-          <View {...cardsArea} style={{ minHeight: slot, justifyContent: 'flex-end' }}>
-            {/* 薄れて消えるほうの吹き出しは出さない。 */}
-            <FrontContext value={ready !== null}>
-              <Fade style={!ready && overlaidBottom}>{ready && <Cards state={ready} />}</Fade>
-            </FrontContext>
-            <Fade style={ready && overlaidBottom}>
-              {running && aim && (aim.water !== null || aim.target !== null) && <Amount {...aim} startedAt={running.session.startedAt} endedAt={running.endedAt} />}
-            </Fade>
+          <View style={going ? { height: going.slot } : { minHeight: cardsHeight(rows, listed), justifyContent: 'flex-end' }}>
+            {/* 薄れて消えるほうは、用意と計測中の同じ上端に重ねる。薄れて消える吹き出しは出さない。 */}
+            <View {...cardsArea} style={!ready && overlaidTop}>
+              <FrontContext value={ready !== null}>
+                <Fade>{ready && <Cards state={ready} />}</Fade>
+              </FrontContext>
+            </View>
+            <Fade style={ready && overlaidTop}>{going && amount && <Amount {...amount} height={going.slot} />}</Fade>
             {/* 次の一杯の読み上げは、条件の面の下の余白に置く。条件の下は、文も吹き出しもなければ高さがなく、高さのない親に置いた要素は読み上げに出ない。 */}
             {spoken !== '' && (
               <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="次の一杯" accessibilityValue={{ text: spoken }} pointerEvents="none"
                 style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: theme.space.md }} />
             )}
           </View>
-          <View {...belowArea}>
+          {/* 計測中は場所を取らず、用意で出ていた所で消える。 */}
+          <View {...belowArea} style={running && [overlaidTop, { top: Math.max(cards, cardsHeight(rows, listed)) }]}>
             <Tip ref={tip} id={ready && !flying && timerTips(ready, gear).includes('number') ? 'number' : null} points="up" />
             <Fold>
               {planText !== '' ? (
@@ -252,7 +267,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 }
 
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
-// 用意と計測中では円の時計が同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
+// 予定のある計測では円の時計が用意と同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「落ち切り」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
 // 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数と、計測中は投目の印を重ねる。
 // マイページは、この画面の上に左から引き出しで重ねる。
@@ -294,10 +309,10 @@ export default function TimerScreen() {
   const round = leaving ? 'leaving' : tasted ?? 'first';
   const appears = tasted !== null;
   // 抽出の確定に重ねて薄れて消えるときも、用意と計測中の本文の高さを保つ。
-  const { body } = timerLayout({ width, height, top: insets.top, bottom: insets.bottom, extra: 0 });
+  const { body } = readyLayout({ width, height, top: insets.top, bottom: insets.bottom });
   return (
     <Drawer drawer={myPage} panel={<MyPageScreen drawer={myPage} />}>
-      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords, drag: myPage.drag } : undefined} bodyEnd={finished ? undefined : theme.space.gap - theme.space.md}
+      <Screen focus={focus} entrances={entrance && !busy && focused ? { right: openMyPage, left: openRecords, drag: myPage.drag } : undefined}
         header={<View>
           <Header {...back} backDisabled={loadFailed} busy={busy || tasting?.busy}
             leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>
@@ -306,9 +321,14 @@ export default function TimerScreen() {
           <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
             <Fade key={round} appears={appears}>
               {count && (
-                <View style={{ gap: theme.space.xs }}>
+                <View>
                   <HeaderTitle below={dots.length > 0 ? theme.size.dot + theme.space.xs : undefined} accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>
-                  {dots.length > 0 && <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />}
+                  {/* 印は見出しの位置を動かさず、下に続ける。 */}
+                  {dots.length > 0 && (
+                    <View style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: theme.space.hair }}>
+                      <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />
+                    </View>
+                  )}
                 </View>
               )}
             </Fade>

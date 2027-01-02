@@ -25,8 +25,6 @@ type ScreenProps = {
   focus?: ScreenFocus;
   // entrances は、戻る先のない画面の、左へのスワイプと右へのスワイプで行う操作。右は、なくてもよい。drag はその指の動き。数字を選んでいる間は働かず、right のあるものは、数字や文字を打っている間も働かない（引き出しを閉じる操作は、名前を打っていても働く）。
   entrances?: Entrances;
-  // bodyEnd は本文の終わりの余白で、省くと space.lg。
-  bodyEnd?: number;
 };
 
 // 本文を送る位置。key が変わるたびに決め直し、focus がなくなると送らずに手放す。latest がなければ本文の上端。
@@ -204,7 +202,7 @@ const MAX_TEXT_HEIGHT = 100_000;
 // キーボードが閉じきったときと、そのあと本文が最初に止まったときも、直前まで入力していた欄が footer に隠れていれば、同じように送る。
 // 投目の表が伝える範囲も、隠れるなら見えるまで送る。
 // focus の位置へは、key が変わったときに動きを付けずに送る。そのあとも、本文を指で動かすか入力を始めるまでは、本文か枠の大きさが変わるたびに合わせ直す。
-export function Screen({ children, header, footer, footerIdle = false, footerThrough = false, focus, entrances, bodyEnd }: ScreenProps) {
+export function Screen({ children, header, footer, footerIdle = false, footerThrough = false, focus, entrances }: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -352,7 +350,8 @@ export function Screen({ children, header, footer, footerIdle = false, footerThr
               style={{ overflow: 'visible' }}
               contentContainerStyle={{
                 flexGrow: 1, paddingHorizontal: theme.space.edge,
-                paddingBottom: (bodyEnd ?? theme.space.lg) + (banded ? 0 : insets.bottom),
+                // 下の帯があれば、帯の中の上の余白と合わせて space.gap。
+                paddingBottom: banded ? theme.space.gap - theme.space.md : theme.space.gap + insets.bottom,
               }}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"

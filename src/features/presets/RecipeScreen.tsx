@@ -49,7 +49,7 @@ function ReceivedRecipe({ recipe }: { recipe: Recipe }) {
       footer={<Button label="追加" accessibilityLabel="プリセットに追加" busy={busy} onPress={() => { void add(); }} />}>
       <View style={{ gap: space.gap }}>
         <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel="名前" accessibilityValue={{ text: recipe.name }}
-          style={{ minHeight: size.field, paddingHorizontal: space.face, paddingVertical: size.fieldInset, gap: space.hair }}>
+          style={{ minHeight: size.field, paddingHorizontal: space.face, paddingVertical: space.md, gap: space.hair }}>
           <CellSurface />
           <FieldName label="名前" />
           <AppText variant="label" name>{recipe.name}</AppText>

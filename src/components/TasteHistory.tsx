@@ -32,7 +32,7 @@ export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
   const across = (side - line) / 2;
   return (
     <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="味わいの傾向" accessibilityValue={{ text: describeHistory(counts) }}
-      style={{ alignItems: 'center', gap: space.md, paddingTop: space.sm, paddingBottom: space.lg }}>
+      style={{ alignItems: 'center', gap: space.md, paddingTop: space.sm, paddingBottom: space.md }}>
       {word('濃い')}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         {word('酸味')}

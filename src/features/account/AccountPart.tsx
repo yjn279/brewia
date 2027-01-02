@@ -56,7 +56,7 @@ function SignInButtons({ busy, onSignIn }: { busy: boolean; onSignIn: (provider:
   // 見える面の高さをそろえるために、枠は大きくし、はみ出す分を負の余白で消す。
   const appleHeight = height / appleButtonFill;
   return (
-    <View style={{ gap: space.md }}>
+    <View style={{ gap: space.gap }}>
       <AppText variant="caption" tone="textMuted" style={{ paddingHorizontal: space.face }}>この iPhone の豆・記録・プリセットと、自分とゲストの名前を、Brewia のサーバーに置きます。メールアドレスは受け取りません。</AppText>
       <AppleAuthenticationButton buttonType={AppleAuthenticationButtonType.CONTINUE} buttonStyle={AppleAuthenticationButtonStyle[scheme === 'dark' ? 'WHITE' : 'WHITE_OUTLINE']}
         cornerRadius={height / 2} style={{ height: appleHeight, marginVertical: (height - appleHeight) / 2 }} pointerEvents={busy ? 'none' : 'auto'} onPress={() => { if (!busy) onSignIn('apple'); }} />

@@ -7,12 +7,12 @@ import { useTheme, type TextTone } from '@/theme';
 import { remainingSeconds, type TimerRing } from './progress';
 import { useElapsed } from './useElapsed';
 
-type AmountProps = Pick<TimerRing, 'phase' | 'water' | 'target'> & { startedAt: number; endedAt: number | null };
+type AmountProps = Pick<TimerRing, 'phase' | 'water' | 'target'> & { startedAt: number; endedAt: number | null; height: number };
 
 // 計測中の下の面。上の段にいま目安にする累計の湯量 water、下の段に行き先の秒 target までの時間を、同じ高さで重ねる。片方だけならその 1 段を面の中央に置く。
-// 注いでいる間は本文の色、待っている間は控えめな色。現在時刻が開始より前なら時間を出さない（理由は時計が出す）。毎秒の描き直しはここに閉じる。
-export function Amount({ phase, water, target, startedAt, endedAt }: AmountProps) {
-  const { borderWidth, colors, size, space } = useTheme();
+// 注いでいる間は本文の色、待っている間は控えめな色。現在時刻が開始より前なら時間を出さない（理由は時計が出す）。height は面の高さ。毎秒の描き直しはここに閉じる。
+export function Amount({ phase, water, target, startedAt, endedAt, height }: AmountProps) {
+  const { borderWidth, colors, space } = useTheme();
   const { seconds } = useElapsed(startedAt, endedAt);
   const pouring = phase === 'pour';
   const tone = pouring ? 'text' : 'textMuted';
@@ -24,7 +24,7 @@ export function Amount({ phase, water, target, startedAt, endedAt }: AmountProps
   const spoken = water === null ? [time] : [`${pouring ? '' : '次は '}${water} グラム`, time && `${until} ${time}`];
   return (
     <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={label} accessibilityValue={{ text: spoken.filter(Boolean).join('、') }}
-      style={{ height: size.card, paddingVertical: space.sm }}>
+      style={{ height, paddingVertical: space.sm }}>
       <CellSurface />
       {water !== null && <Reading name={pouring ? '累計湯量' : '次の累計湯量'} value={String(water)} unit="g" tone={tone} />}
       {water !== null && left !== null && <View style={{ height: borderWidth.regular, marginHorizontal: space.face, backgroundColor: colors.faint }} />}
