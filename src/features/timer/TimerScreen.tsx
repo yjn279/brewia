@@ -16,7 +16,6 @@ import { MyPageScreen } from '@/features/people/MyPageScreen';
 import { PresetChooser } from '@/features/presets/PresetChooser';
 import { previousTaste, selectedPreset } from '@/logic/defaults';
 import { dialStarts } from '@/logic/dial';
-import { nextPourStep } from '@/logic/pours';
 import { pastTaste } from '@/logic/suggest';
 import { useTheme } from '@/theme';
 import { Amount } from './Amount';
@@ -119,8 +118,7 @@ function Measure({ state, footerTip, bottom, tip }: {
   // 中央の位置は、用意に戻る動きの間も使う。
   const [middle, setMiddle] = useState(0);
   if (going && unplanned && middle !== going.middle) setMiddle(going.middle);
-  const phase = running ? (nextPourStep(running.session.pours).phase === 'end' ? 'pour' : 'wait') : undefined;
-  const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} phase={phase} failed={running?.saveFailed} />;
+  const clock = <Clock diameter={layout.diameter} startedAt={running?.session.startedAt ?? null} endedAt={running?.endedAt ?? null} failed={running?.saveFailed} />;
   const suggestion = ready && timerSuggestion(ready, gear);
   const spoken = flying ? '' : suggestion?.spoken ?? '';
   const untasted = ready !== null && previousTaste(ready.brews, ready.bean?.id ?? null) === null;

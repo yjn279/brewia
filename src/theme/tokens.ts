@@ -116,7 +116,7 @@ const radius = { fill: 14, surface: 20, drawer: 28, full: 999 } as const;
 // iOS の標準書体を使う。大きさは 96・80・44・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
 // clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は総抽出時間の数字、readout は計測中の下の面の累計湯量と残り時間。
 // clock と amount と readout の行の高さは、書体の標準の行の高さ（大きさの約 1.2 倍）より低くしない。低いと、iOS は数字を行の上へ寄せて描き、面や円の中心からずれる。
-// 数字は等幅にする。figure は条件の数字、field は値の上の名前と、列の名前と、単位。
+// 数字は等幅にする。figure は条件の数字と下の面の「注ぐ」「待つ」、label は下の面の名前を含む見出し、field は値の上の名前と、列の名前と、単位。
 // google は「Google で続ける」の文字で、上に並ぶ標準の Apple のボタンの文字と、大きさと太さをそろえる。
 // flag は一覧の行と使う豆の行の左に置く国旗の絵文字で、幅が size.flag になる大きさ。文字ではなく印なので、6 段階に含めず、文字が大きくても大きさを変えない。
 const typography = {
@@ -193,8 +193,8 @@ const shared = {
   chooserRow: { height: 56, inset: 4, edge: 16, name: 8, mark: 8 },
   // タイマーの円の大きさ（pt）。diameter は円のいちばん大きい直径、width は輪の線の太さ、inset は円のふちから線の外側まで。小さい円では、同じ比で縮める。
   // least は円のいちばん小さい直径。clearance は、上端の行から使う豆の行までの高さのうち、円の上下に残す分の合計。
-  // phase は、円の中心から、上の「注ぐ」「待つ」と下の「経過」の行の中心までの長さ。
-  ring: { diameter: 330, least: 93, width: 12, inset: 9.5, clearance: 24, phase: 62 },
+  // label は、円の中心から、上の「経過時間」の行の中心までの長さ。
+  ring: { diameter: 330, least: 93, width: 12, inset: 9.5, clearance: 24, label: 62 },
   // コーヒー豆のアイコンの形。値はアイコンの一辺に対する比で、tilt だけは傾き（度、負は左回り）。
   // 傾けた楕円の輪郭（width・height）と、中央の S 字の溝（長さ crease、片側のふくらみ bulge）を、線の太さ stroke で描く。stroke は SF Symbols の medium にそろえる。
   // beads は溝を形づくる丸の間の数（丸は 1 つ多い）で、比ではない。
@@ -237,7 +237,7 @@ const shared = {
   typography,
   maxFontScale,
   // button は主ボタンと提案を反映するボタン、touch は押せる大きさの下限で、上端の行・投目の行・人の名前の高さも同じ。
-  // condition・field・card は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面の高さ。chooserRow は使う豆の行の高さ。
+  // condition・field・card は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面の高さ。目安の面の 1 段も condition まで。chooserRow は使う豆の行の高さ。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「落ち切り」の幅、side は「提案を使う」と「消す」の幅、dot は投目の印の丸の直径、dotCurrent はいまの投の丸の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
   // drawerPeek は、引き出しを開いたときに右に残る、後ろの画面の幅。
   // googleMark は「Google で続ける」の、Google の印。
