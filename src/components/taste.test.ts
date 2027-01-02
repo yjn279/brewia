@@ -105,7 +105,7 @@ describe('丸の中の名前', () => {
   });
 });
 
-describe('これまでの味わい', () => {
+describe('味わいの傾向', () => {
   const at = (strength: number, bias: number, count: number) => ({ taste: { strength, bias }, count });
   const counts = [at(0, 0, 3), at(1, -1, 5), at(-1, 0, 1)];
 

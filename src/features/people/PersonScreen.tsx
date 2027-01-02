@@ -12,7 +12,7 @@ import { PersonName, PersonTastes } from './PersonPart';
 
 type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Person[] };
 
-// ゲスト 1 人の画面。名前と、これまでの味わいを出す。上端の行に、削除のごみ箱を置く。
+// ゲスト 1 人の画面。名前と、味わいの傾向を出す。上端の行に、削除のごみ箱を置く。
 export function PersonScreen({ id }: { id: number }) {
   const theme = useTheme();
   const [state, setState] = useState<LoadState>({ status: 'loading' });

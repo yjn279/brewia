@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { Keyboard, View } from 'react-native';
+import { Keyboard } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { AppText, CellGroup, TasteHistory, TextField } from '@/components';
 import { failed } from '@/components/dialog';
@@ -50,18 +50,14 @@ export function PersonName({ id, people, disabled = false, reload }: { id: numbe
   );
 }
 
-// マイページと、ゲストの画面に共通の、これまでの味わい。1 度も選んでいなければ出さない。
+// マイページと、ゲストの画面に共通の、味わいの傾向。1 度も選んでいなければ出さない。
 export function PersonTastes({ counts }: Pick<Person, 'counts'>) {
   const { space } = useTheme();
   if (counts.length === 0) return null;
   return (
-    <View style={{ gap: space.sm }}>
-      <AppText variant="field" tone="textMuted" accessibilityElementsHidden style={{ paddingLeft: space.face }}>これまでの味わい</AppText>
-      <CellGroup pad={space.none}>
-        <View style={{ paddingTop: space.md, paddingBottom: space.lg }}>
-          <TasteHistory counts={counts} />
-        </View>
-      </CellGroup>
-    </View>
+    <CellGroup pad={space.none}>
+      <AppText variant="field" tone="textMuted" accessibilityElementsHidden style={{ paddingTop: space.md, paddingHorizontal: space.face }}>味わいの傾向</AppText>
+      <TasteHistory counts={counts} />
+    </CellGroup>
   );
 }

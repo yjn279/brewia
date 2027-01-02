@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import TipStorage from 'expo-sqlite/kv-store';
 
 // 初めての操作を教える吹き出し（Tip）の名前。並びは優先の順で、いまの画面に当てはまるもののうち、まだできていない最初の 1 つだけを出す。
-// 下から出る面が開いている間は、その面より後ろの吹き出しは当てはまらないことにする。
+// 下から出る面や引き出しが開いている間は、それより後ろの吹き出しは当てはまらないことにする。
 const TIPS = [
   'photo', 'invite', 'addBean',
   'dial', 'follow', 'ownWay', 'apply', 'number', 'start', 'pourEnd', 'pourStart', 'finish', 'review', 'taste', 'savePreset', 'people', 'bean', 'record', 'addRecord', 'filter',
@@ -18,9 +18,9 @@ const KEY = 'doneTips';
 
 // もう出さない吹き出し。端末から読むまでは null で、1 つも出ない。
 let done: readonly TipId[] | null = null;
-// いまの画面に当てはまる吹き出し。depth は置いてある面の深さ（画面は 0、下から出る面は 1、その上の面は 2）。
+// いまの画面に当てはまる吹き出し。depth は置いてある面の深さ（画面は 0、下から出る面と引き出しは 1、その上の面は 2）。
 const wanted: { id: TipId; depth: number }[] = [];
-// 開いている下から出る面の深さ。
+// 開いている面の深さ。
 const covers: number[] = [];
 const listeners = new Set<() => void>();
 
@@ -65,7 +65,7 @@ function currentTip(): TipId | null {
   return TIPS.find((id) => isTipLeft(id) && wanted.some((tip) => tip.id === id && tip.depth >= front)) ?? null;
 }
 
-// 深さ depth の下から出る面が開いていることを伝える。返す関数で取り消す。
+// 深さ depth の面（下から出る面か引き出し）が開いていることを伝える。返す関数で取り消す。
 export function coverTips(depth: number): () => void {
   covers.push(depth);
   notify();

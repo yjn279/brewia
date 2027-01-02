@@ -6,7 +6,7 @@ import type { RoastId } from '../domain/choices';
 // 蛍光ペンの黄（tip）は、初めての操作を教える吹き出しだけに使い、ほかのどの色とも紛れないようにする。
 const lightColors = {
   background: '#F8F4EF',
-  // surfacePressed は押しているあいだの面と、投数の足し引きの面と、味わいの小さな印の地と、これまでの味わいの、選んだことのないます。
+  // surfacePressed は押しているあいだの面と、投数の足し引きの面と、味わいの小さな印の地。
   surface: '#FCFAF7',
   surfacePressed: '#F0E9E1',
   // glass は、面の色のボタン（上端の行、「落ち切り」、絞り込み）をガラスで描くときに付ける色。
@@ -20,12 +20,12 @@ const lightColors = {
   selectedMuted: '#DCC9BB',
   accent: '#5A341D',
   onAccent: '#FFFFFF',
-  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、これまでの味わいの、いちばんうすいます。
+  // accentSurface は提案を反映するボタンの面。accentFaint は、味わいの図のほかの人の丸と、味わいの傾向の、いちばんうすい丸。
   accentSurface: '#F2E6DA',
   accentFaint: '#D3B9A4',
   disabledSurface: '#EEE7DF',
   disabledText: '#716156',
-  // tick はダイヤルの目盛りと、未記録の味わいの印の線、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
+  // tick はダイヤルの目盛りと、未記録の味わいの印の線と、味わいの傾向の、選んだことのない所の点、tickMajor は数字を添える太い目盛り、味わいの図と印の線。
   tick: '#D5C8BC',
   tickMajor: '#8D7B6D',
   // faint は、味わいの図の未記録の丸。
@@ -33,6 +33,8 @@ const lightColors = {
   // ringTrack はタイマーの輪の空き、ringWait は待つ間の輪の線。
   ringTrack: '#EDE1D7',
   ringWait: '#C9AE98',
+  // shade は、引き出しの後ろに残る画面を暗くする色。
+  shade: 'rgba(34,21,13,0.32)',
   danger: '#A3352B',
   // onDanger は危険色の面の上の文字と印。
   onDanger: '#FFFFFF',
@@ -67,6 +69,7 @@ const darkColors: ThemeColors = {
   faint: '#453830',
   ringTrack: '#2D211A',
   ringWait: '#685041',
+  shade: 'rgba(0,0,0,0.5)',
   danger: '#F0A08F',
   onDanger: '#24130A',
   tip: '#EFC964',
@@ -75,19 +78,21 @@ const darkColors: ThemeColors = {
   onGoogle: '#1F1F1F',
 };
 
-// 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示には影がなく、ふちの光で面を見分ける。
-// float は主ボタンの下に落ちる影で、ふちをシステムが描くガラスでは、これだけを足す。
+// 面と主ボタンのふちと影（boxShadow）。左上と右下の内側の 1px はふちの光。明るい表示の面は、内側のにじみと外側の 1px の線と淡い影を持つ。暗い表示の面とボタンには影がなく、ふちの光で面を見分ける。
+// float は主ボタンの下に落ちる影で、ふちをシステムが描くガラスでは、これだけを足す。drawer は引き出しの右に落ちる影で、明暗の両方にある。
 const rim = (color: string, end = color) => `inset 1px 1px 0 0 ${color}, inset -1px -1px 0 0 ${end}`;
 const float = '0 6px 16px rgba(90,52,29,0.2)';
 const lightShadows = {
   surface: `inset 0 0 8px 1px rgba(255,255,255,0.95), ${rim('#FFFFFF')}, 0 0 0 1px rgba(80,45,20,0.07), 0 10px 28px rgba(90,55,25,0.05)`,
   primary: `${rim('rgba(255,226,198,0.5)')}, ${float}`,
   float,
+  drawer: '4px 0 24px rgba(34,21,13,0.16)',
 };
 const darkShadows: typeof lightShadows = {
   surface: rim('rgba(255,232,212,0.22)', 'rgba(255,232,212,0.14)'),
   primary: rim('rgba(255,232,212,0.4)', 'rgba(255,232,212,0.25)'),
   float: '',
+  drawer: '4px 0 24px rgba(0,0,0,0.5)',
 };
 
 // 焙煎度の色の見本。CIELAB の L* をライト 62 からイタリアン 20 まで 6 ずつ等間隔に下げ、浅いほど黄みの強い茶、深いほど黒に近い（docs/app.md の「焙煎度の色」）。
@@ -105,8 +110,8 @@ const roastColors = {
 
 // headerTop は、上の安全な範囲と、上端の行の間。sm は見出し語と中身の間、gap は面どうしとボタンどうし、face は面の内側の左右、edge は画面の左右、xl は話が変わる所。inset は、まとまりの面の中で、選択と押下の塗りが内側に空ける幅。
 const space = { none: 0, hair: 2, xs: 4, inset: 6, headerTop: 6, sm: 8, md: 12, gap: 14, lg: 16, face: 20, edge: 20, xl: 24 } as const;
-// surface は面、fill は面の中の塗り、full はボタンと印。
-const radius = { fill: 14, surface: 20, full: 999 } as const;
+// surface は面、fill は面の中の塗り、full はボタンと印、drawer は引き出しの右の角。
+const radius = { fill: 14, surface: 20, drawer: 28, full: 999 } as const;
 
 // iOS の標準書体を使う。大きさは 96・80・44・28・17・13 の 6 段階、太さは 400・500・600 の 3 段階。
 // clock はタイマーの円の中の時刻で、円の直径に比例して縮める。amount は総抽出時間の数字、readout は計測中の下の面の累計湯量と残り時間。
@@ -134,7 +139,7 @@ export type TypographyName = keyof typeof typography;
 
 // 文字の拡大の上限（端末の設定に対する倍率）。0 は上限なし。
 // 本文は端末の設定に従い、時計・数字・名前は面に収まる範囲で止める。ボタンと上端の見出し（button）は、高さを変えずに 1 行で収まるところで止める。
-// ログインのボタン（google）は、高さも同じ倍率で変え、画面の幅に 1 行で収まるところで止める。
+// ログインのボタン（google）は、高さも同じ倍率で変え、幅 375 の画面の引き出しに 1 行で収まるところで止める。
 const maxFontScale: Record<TypographyName, number> = {
   clock: 1,
   amount: 1,
@@ -143,7 +148,7 @@ const maxFontScale: Record<TypographyName, number> = {
   body: 0,
   label: 0,
   button: 2,
-  google: 1.5,
+  google: 1.2,
   number: 2,
   caption: 2,
   field: 2,
@@ -209,8 +214,13 @@ const shared = {
     inset: 16, aside: 12, clear: 2, apart: 3, arrow: { line: 2, head: 6 }, point: 8, near: 18, hold: 8, reach: 10, play: 10000, behind: 0.4,
     names: { most: 3, least: 3, margin: 3, scale: 1.23 },
   },
-  // これまでの味わいの大きさ（pt）。tile はますの一辺、gap はますの間、radius はますの角丸。mark は一覧の小さな印の、ますの間と角丸。
-  tasteHistory: { tile: 72, gap: 4, radius: 4, mark: { gap: 2, radius: 2 } },
+  // 味わいの傾向の大きさ（pt）。figure は図、mark は一覧の小さな印で、side は一辺、centers は 3 つの行（か列）の中心、disc は丸の直径、point は選んだことのない所の点の直径。
+  // line は図の軸の線の太さで、線は図の一辺の長さを持ち、端の丸の外まで伸びる。wordScale は軸の言葉の拡大の上限で、幅 375 の画面の引き出しに収まる値。
+  tasteHistory: {
+    figure: { side: 176, centers: [33, 88, 143], disc: 44, point: 8 },
+    mark: { side: 36, centers: [6, 18, 30], disc: 10, point: 3 },
+    line: 1.5, wordScale: 1.4,
+  },
   // 味わいの小さな印の大きさ（pt）。side は一辺、radius は地の角丸、half と line は線の半分の長さと太さで、線は端の丸の外まで伸びる。centers は 3 つの行（か列）の中心、disc は丸の直径。
   tasteMark: { side: 28, radius: 7, half: 12, line: 1.5, centers: [8, 14, 20], disc: 8 },
   // 招待の回答を待っている人の名前に添える 3 つの点。size は直径、gap は間、low は薄いときの不透明度、
@@ -230,12 +240,13 @@ const shared = {
   // condition・field・card・total は、条件の数字 1 つ・文字と選択の欄・タイマーの条件と目安の面・総抽出時間の面の高さ。chooserRow は使う豆の行の高さ。
   // fieldInset は、標準の文字で欄の名前と 1 行の値が上下の中央に収まる余白。大きな文字では中身に合わせて伸びる。
   // pourHead は投目の列の名前の行の高さ、pourNumber は投目の番号の列の幅、pourInset は投目の数字の左の余白、finish は「落ち切り」の幅、side は「提案を使う」と「消す」の幅、dot は投目の印の丸の直径、dotCurrent はいまの投の丸の幅、leading は一覧の行の左の目印の列の幅（名前までのすき間を含む）、date と fact は一覧の行の 2 行目の、日付と数字の列の幅。
+  // drawerPeek は、引き出しを開いたときに右に残る、後ろの画面の幅。
   // googleMark は「Google で続ける」の、Google の印。
   // iconMark は文字に添える印、iconSmall は面と行の中の印、iconEdit は一覧の行の右端の、直す印、icon は操作のアイコン、iconLarge は空の画面の印。
-  // tapSlop は、用意の円で、押した所から離した所までがこれを超えたら押したことにしない長さ。
+  // tapSlop は、用意の円と引き出しの右の帯で、押した所から離した所までがこれを超えたら押したことにしない長さ。
   // roastSwatch は選択欄の、roastSwatchLarge は一覧の、焙煎度の色の見本の丸の直径。
   size: {
-    touch: 44, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
+    touch: 44, drawerPeek: 60, button: 56, condition: 76, field: 64, fieldInset: 10, card: 152, total: 128, chooserRow: 56, row: 66,
     pourHead: 28, pourNumber: 50, pourInset: 14, finish: 116, side: 144, dot: 8, dotCurrent: 24, leading: 44, date: 76, fact: 46,
     flag: 28, googleMark: 22, iconMark: 14, iconSmall: 18, iconEdit: 20, icon: 22, iconLarge: 56,
     roastSwatch: 14, roastSwatchLarge: 24, tapSlop: 10,

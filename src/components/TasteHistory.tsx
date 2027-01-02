@@ -4,39 +4,43 @@ import { useTheme } from '../theme';
 import { AppText } from './AppText';
 import { describeHistory, historyLevel, HISTORY_LEVELS, tasteFromCell, TASTE_INDICES } from './taste';
 
-// 味わいの図と同じ向き（上が濃い、左が酸味）の、3×3 のます。選んだ回数を色の濃さで示し、選んだことのないますは、うすい地の色にする。
-// side は一辺で、入らなければ縮む。gap はますの間、radius はますの四隅の丸み。
-function Tiles({ counts, side, gap, radius }: { counts: readonly TasteCount[]; side: number; gap: number; radius: number }) {
+type DotsProps = { counts: readonly TasteCount[]; centers: readonly number[]; disc: number; point: number };
+
+// 9 か所の丸。味わいの図と同じ向き（上が濃い、左が酸味）で、選んだ回数を色の濃さで示し、選んだことのない所は、うすい小さな点にする。
+// centers は 3 つの行（か列）の中心、disc は丸の直径、point は点の直径。
+function Dots({ counts, centers, disc, point }: DotsProps) {
   const { colors } = useTheme();
-  return (
-    <View style={{ width: side, aspectRatio: 1, flexShrink: 1, gap }}>
-      {TASTE_INDICES.map((row) => (
-        <View key={row} style={{ flex: 1, flexDirection: 'row', gap }}>
-          {TASTE_INDICES.map((column) => {
-            const level = historyLevel(counts, tasteFromCell(row, column));
-            return (
-              <View key={column} style={{ flex: 1, overflow: 'hidden', borderRadius: radius, backgroundColor: level === 0 ? colors.surfacePressed : colors.accentFaint }}>
-                {level > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.accent, opacity: (level - 1) / (HISTORY_LEVELS - 1) }]} />}
-              </View>
-            );
-          })}
-        </View>
-      ))}
-    </View>
-  );
+  return TASTE_INDICES.flatMap((row) => TASTE_INDICES.map((column) => {
+    const level = historyLevel(counts, tasteFromCell(row, column));
+    const size = level === 0 ? point : disc;
+    return (
+      <View key={`${row}-${column}`} style={{
+        position: 'absolute', left: centers[column] - size / 2, top: centers[row] - size / 2, width: size, height: size,
+        borderRadius: size / 2, overflow: 'hidden', backgroundColor: level === 0 ? colors.tick : colors.accentFaint,
+      }}>
+        {level > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.accent, opacity: (level - 1) / (HISTORY_LEVELS - 1) }]} />}
+      </View>
+    );
+  }));
 }
 
-// これまでの味わい。ますの外側に、軸の言葉を置く。読むだけで、全体を 1 つの要素として読み上げる。
+// 味わいの傾向。味わいの図と同じ向きの 2 本の線の上に丸を置き、線の先の外に軸の言葉を置く。読むだけで、全体を 1 つの要素として読み上げる。
 export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
-  const { space, tasteHistory: { tile, gap, radius }, tasteMap } = useTheme();
-  const word = (text: string) => <AppText variant="overline" tone="textMuted" maxScale={tasteMap.word.scale} style={{ flexShrink: 0 }}>{text}</AppText>;
+  const { colors, space, tasteHistory: { figure: { side, ...dots }, line, wordScale } } = useTheme();
+  const word = (name: string) => <AppText variant="overline" tone="textMuted" maxScale={wordScale}>{name}</AppText>;
+  const axis = { position: 'absolute', backgroundColor: colors.tick } as const;
+  const across = (side - line) / 2;
   return (
-    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="これまでの味わい" accessibilityValue={{ text: describeHistory(counts) }}
-      style={{ alignItems: 'center', gap: space.xs }}>
+    <View accessible accessibilityRole="image" accessibilityLanguage="ja-JP" accessibilityLabel="味わいの傾向" accessibilityValue={{ text: describeHistory(counts) }}
+      style={{ alignItems: 'center', gap: space.md, paddingTop: space.sm, paddingBottom: space.lg }}>
       {word('濃い')}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         {word('酸味')}
-        <Tiles counts={counts} side={3 * tile + 2 * gap} gap={gap} radius={radius} />
+        <View style={{ width: side, height: side }}>
+          <View style={[axis, { left: across, top: 0, width: line, height: side }]} />
+          <View style={[axis, { top: across, left: 0, height: line, width: side }]} />
+          <Dots counts={counts} {...dots} />
+        </View>
         {word('苦味')}
       </View>
       {word('薄い')}
@@ -44,8 +48,12 @@ export function TasteHistory({ counts }: { counts: readonly TasteCount[] }) {
   );
 }
 
-// 一覧に添える、これまでの味わいの小さな印。同じますを縮めたもの。読み上げは置かれた場所の値が担う。
+// 一覧に添える、味わいの傾向の小さな印。丸だけを置く。読み上げは置かれた場所の値が担う。
 export function TasteHistoryMark({ counts }: { counts: readonly TasteCount[] }) {
-  const { tasteHistory: { mark }, tasteMark: { side } } = useTheme();
-  return <View accessibilityElementsHidden><Tiles counts={counts} side={side} {...mark} /></View>;
+  const { tasteHistory: { mark: { side, ...dots } } } = useTheme();
+  return (
+    <View accessibilityElementsHidden style={{ width: side, height: side }}>
+      <Dots counts={counts} {...dots} />
+    </View>
+  );
 }

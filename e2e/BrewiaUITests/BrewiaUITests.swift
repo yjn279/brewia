@@ -262,6 +262,8 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(link.waitForExistence(timeout: 20), "Google の画面に「許可する」がある", file: file, line: line)
         link.tap()
         waitUntil("ログインの状態になる", file: file, line: line) { value(account) == "Google" }
+        // 同期で届いた味わいとゲストが上に入り、行が画面の下へ出る。
+        reveal(account)
         settled(account, file: file, line: line)
     }
 
@@ -762,7 +764,7 @@ final class BrewiaUITests: AppTestCase {
         try Sample.install(Sample.empty, tips: false, gear: false)
         openRecipe(recipeCode(["name": "はじめの一杯"]))
         settled(button("はじめる"))
-        for name in ["ミル", "温度計か、温度を決められるケトル"] {
+        for name in ["ミル", "温度計"] {
             tap(app.switches[name])
             waitUntil("「\(name)」がオンになる") { value(app.switches[name]) == "1" }
         }
@@ -846,12 +848,34 @@ final class BrewiaUITests: AppTestCase {
     }
 
     /// 右へのスワイプは、記録、面、味わいの画面で「戻る」と同じに働く。丸やダイヤルを引いた指と、投目のボタンの上でずれた指では戻らない。
-    /// 用意の画面では、右でマイページ、左で記録が開く。「開始」の上から引いても開かない。
+    /// 用意の画面では、右でマイページの引き出し、左で記録が開く。引き出しは、左へのスワイプと残ったタイマーで閉じる。「開始」の上から引いても開かない。
     func testSwipeBack() throws {
         try launch(Sample.full)
         swipeBack(from: element("使う豆"))
         settled(field("自分の名前"))
-        swipeBack(from: element("道具"))
+        XCTAssertFalse(button("開始").exists, "開いている間、後ろのタイマーは読み上げない")
+        // 右へのスワイプでは閉じず、左へのスワイプと、残ったタイマーで閉じる。
+        swipeBack(from: element("利用するツール"))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(field("自分の名前").isHittable, "右へのスワイプでは閉じない")
+        swipeBack(from: element("利用するツール"), length: -30, seconds: 0.6)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(field("自分の名前").isHittable, "短いスワイプでは元に戻る")
+        swipeBack(from: element("利用するツール"), length: -160)
+        settled(button("開始"))
+        XCTAssertFalse(field("自分の名前").exists, "閉じている間、引き出しは読み上げない")
+        tap(button("マイページ"))
+        settled(field("自分の名前"))
+        let edge = drawerEdge!.frame
+        drag(from: CGPoint(x: edge.maxX - 6, y: edge.midY), to: CGPoint(x: edge.maxX - 166, y: edge.midY), seconds: 0.4)
+        settled(button("開始"))
+        tap(button("マイページ"))
+        settled(field("自分の名前"))
+        let strip = drawerEdge!.frame
+        drag(from: CGPoint(x: strip.midX, y: strip.midY), to: CGPoint(x: strip.midX, y: strip.midY + 120), seconds: 0.4)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(field("自分の名前").isHittable, "残った帯を縦に払っても閉じない")
+        tap(drawerEdge!)
         settled(button("開始"))
         swipeBack(from: element("使う豆"), length: -160)
         settled(button("記録を追加"))
@@ -867,6 +891,17 @@ final class BrewiaUITests: AppTestCase {
             XCTAssertFalse(field("自分の名前").exists || button("記録を追加").exists, "ダイヤルを出している間は開かない")
         }
         if button("完了").exists { done() }
+        // 数字を打っている間も開かない。
+        select("湯量")
+        tap(button("湯量"))
+        waitForKeyboard(true)
+        // 本文を送るとキーボードが閉じるので、送らずに円を引く。
+        let typed = element(containing: "経過時間").frame
+        drag(from: CGPoint(x: typed.midX - 80, y: typed.midY), to: CGPoint(x: typed.midX + 80, y: typed.midY), seconds: 0.4)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(field("自分の名前").exists, "打っている間は開かない")
+        XCTAssertTrue(app.keyboards.count > 0, "打ったままになる")
+        done()
         // ボタンの中で離すと押したことになるので、横より小さく上へもずらして、外で離す。
         for length: CGFloat in [160, -160] {
             let start = settled(button("開始"))
@@ -885,7 +920,7 @@ final class BrewiaUITests: AppTestCase {
         XCTAssertTrue(button("開始").exists && circle.exists, "選んでいる間に円を続けて押しても、始まらない")
         swipeBack(from: circle)
         settled(field("自分の名前"))
-        swipeBack(from: element("道具"))
+        tap(drawerEdge!)
         settled(button("開始"))
         swipeBack(from: circle, length: -160)
         settled(button("記録を追加"))
@@ -1109,7 +1144,7 @@ final class BrewiaUITests: AppTestCase {
         tap("戻る")
         settled(button("遥"))
         typeOwnName("けんと")
-        tap("戻る")
+        tap("閉じる")
         settled(button("開始"))
         openRecord("イルガチェフェ")
         XCTAssertEqual(value(button("けんと")), "酸味")
@@ -1143,14 +1178,14 @@ final class BrewiaUITests: AppTestCase {
             waitUntil("欄が\(labels.joined(separator: "、"))", line: line) { conditionLabels.filter { button($0).exists } == labels }
         }
         toggle("ミル", to: false)
-        toggle("温度計か、温度を決められるケトル", to: false)
+        toggle("温度計", to: false)
         assertFields(["豆量", "湯量"])
         app.terminate()
         app.launch()
         settled(button("開始"))
         assertFields(["豆量", "湯量"])
         toggle("ミル", to: true)
-        toggle("温度計か、温度を決められるケトル", to: true)
+        toggle("温度計", to: true)
         assertFields(conditionLabels)
 
         openMyPage()
@@ -1168,6 +1203,8 @@ final class BrewiaUITests: AppTestCase {
         settled(element("@babel/runtime"))
         shot("licenses")
         tap("戻る")
+        settled(button("ライセンス"))
+        XCTAssertFalse(button("開始").exists, "戻ると、引き出しは開いたまま")
         reveal(button("使い方"))
         tap("使い方")
         settled(button("開始"))

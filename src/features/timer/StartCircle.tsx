@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
-import { Pressable, type GestureResponderEvent, type HostInstance, type NativeTouchEvent } from 'react-native';
+import { Pressable, type GestureResponderEvent, type HostInstance } from 'react-native';
+import { useTapOnly } from '@/components';
 import { formatClock } from '@/logic/timer';
 import { useTheme } from '@/theme';
 
@@ -9,20 +10,21 @@ import { useTheme } from '@/theme';
 export function StartCircle({ diameter, disabled, busy, onPress, children }: {
   diameter: number; disabled: boolean; busy: boolean; onPress: () => void; children: ReactNode;
 }) {
-  const { opacity, size } = useTheme();
+  const { opacity } = useTheme();
   const circle = useRef<HostInstance>(null);
-  const from = useRef<Pick<NativeTouchEvent, 'pageX' | 'pageY'>>(null);
-  const press = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+  const tapOnly = useTapOnly();
+  const press = (event: GestureResponderEvent) => {
+    const { pageX, pageY } = event.nativeEvent;
     const { left, top } = circle.current!.getBoundingClientRect();
     const radius = diameter / 2;
     if (Math.hypot(pageX - left - radius, pageY - top - radius) > radius) return;
-    if (from.current && Math.hypot(pageX - from.current.pageX, pageY - from.current.pageY) > size.tapSlop) return;
+    if (tapOnly.moved(event)) return;
     onPress();
   };
   return (
     <Pressable ref={circle} accessible={!disabled} accessibilityRole="button" accessibilityLanguage="ja-JP" accessibilityLabel={`経過時間 ${formatClock(0)}`}
       accessibilityHint="開始。計測を始め、1 投目の注ぎ始めを記録します" accessibilityState={{ busy }} disabled={disabled || busy}
-      onPressIn={({ nativeEvent }) => { from.current = nativeEvent; }} onPress={press}
+      onPressIn={tapOnly.onPressIn} onPress={press}
       style={({ pressed }) => ({ opacity: pressed ? opacity.pressed : opacity.resting })}>
       {children}
     </Pressable>

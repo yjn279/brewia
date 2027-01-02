@@ -26,7 +26,7 @@ export default function AccountScreen() {
   const [account, setAccount] = useState(current);
   if (operation === null && current && current !== account) setAccount(current);
   const signedOut = operation === null && !current;
-  useFocusEffect(useCallback(() => { if (signedOut) router.dismissTo('/my-page'); }, [signedOut]));
+  useFocusEffect(useCallback(() => { if (signedOut) router.dismissTo('/'); }, [signedOut]));
   const busy = operation !== null || !current;
 
   const run: Run = async (next, work, done, failure) => {

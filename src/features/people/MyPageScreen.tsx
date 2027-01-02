@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, Section, TasteHistoryMark, usePageLoad } from '@/components';
+import { AppText, Blank, Button, CellGroup, Header, GearSwitches, ListRow, Screen, Section, TasteHistoryMark, useDrawer, usePageLoad } from '@/components';
 import { failed } from '@/components/dialog';
 import { loadGear, saveGear, useGear } from '@/components/gear';
 import { describeHistory } from '@/components/taste';
@@ -20,39 +20,41 @@ type LoadState = { status: 'loading' | 'error' } | { status: 'ready'; people: Pe
 // 版の番号。リリースの手順（scripts/release.sh）が、ビルドのときに app.json へ書く。
 const version = Constants.expoConfig?.version;
 
-// マイページ。自分、道具、アカウント、ゲスト、サポート、このアプリについてを、見出しで分けた一覧にする。
-export default function MyPageScreen() {
+// マイページ。自分、利用するツール、ゲスト、アカウント、サポート、このアプリについてを、見出しで分けた一覧にする。
+// タイマーの画面の引き出し（drawer）の中身。左へのスワイプ（指に付く）と「使い方」で閉じる。
+export function MyPageScreen({ drawer: { open, show, drag } }: { drawer: ReturnType<typeof useDrawer> }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   // 読み直しのあいだは、前の内容を出したままにする。
-  const load = useCallback(async () => {
-    try {
-      const [people] = await Promise.all([listPeople(), loadGear()]);
-      setState({ status: 'ready', people });
-    } catch (cause) {
+  const load = useCallback(() => Promise.all([listPeople(), loadGear()]).then(
+    ([people]) => setState({ status: 'ready', people }),
+    (cause: unknown) => {
       console.error('マイページを読み込めませんでした。', cause);
       setState({ status: 'error' });
-    }
-  }, []);
+    },
+  ), []);
   usePageLoad(useCallback(() => { void load(); }, [load]));
+  // 引き出しを開くたびにも読み直す。淹れたあとの味わいが反映される。
+  useEffect(() => { if (open) void load(); }, [open, load]);
 
   const broken = state.status === 'error';
+  const close = () => show(false);
   return (
-    <Screen header={<Header title="マイページ" onBack={() => router.back()} />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
-      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} reload={load} />}
+    <Screen entrances={{ left: close, drag }} header={<Header title="マイページ" />} footer={broken && <Button label="もう一度読み込む" onPress={() => { void load(); }} />}>
+      {state.status !== 'ready' ? <Blank message={broken ? 'マイページを読み込めませんでした。' : undefined} /> : <MyPage people={state.people} reload={load} close={close} />}
     </Screen>
   );
 }
 
-function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<void> }) {
+function MyPage({ people, reload, close }: { people: Person[]; reload: () => Promise<void>; close: () => void }) {
   const theme = useTheme();
   const guests = people.filter(({ id }) => id !== SELF_ID);
   const gear = useGear();
-  const changeGear = (next: Gear) => { saveGear(next).catch((cause: unknown) => failed('道具を保存できませんでした', 'もう一度切り替えてください。', cause)); };
-  // 吹き出しをもう一度すべて出し、タイマーへ戻る。味わいを書いている途中なら、抽出の確定へ移る。
+  const changeGear = (next: Gear) => { saveGear(next).catch((cause: unknown) => failed('ツールを保存できませんでした', 'もう一度切り替えてください。', cause)); };
+  // 吹き出しをもう一度すべて出し、引き出しを閉じてタイマーを見せる。
   const showTips = () => {
     resetTips();
-    router.dismissTo('/');
+    close();
   };
 
   return (
@@ -63,8 +65,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
           <PersonTastes counts={personOf(people, SELF_ID).counts} />
         </View>
       </Section>
-      <Section title="道具"><GearSwitches gear={gear} onChange={changeGear} /></Section>
-      <Section title="アカウント"><AccountPart /></Section>
+      <Section title="利用するツール"><GearSwitches gear={gear} onChange={changeGear} /></Section>
       {guests.length > 0 && (
         <Section title="ゲスト">
           <CellGroup>
@@ -75,6 +76,7 @@ function MyPage({ people, reload }: { people: Person[]; reload: () => Promise<vo
           </CellGroup>
         </Section>
       )}
+      <Section title="アカウント"><AccountPart /></Section>
       <Section title="サポート">
         <CellGroup>
           <ListRow title="使い方" accessibilityHint="操作を教える吹き出しを、もう一度出します" onPress={showTips} />

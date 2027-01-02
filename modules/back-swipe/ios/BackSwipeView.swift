@@ -2,7 +2,8 @@ import ExpoModulesCore
 import UIKit
 
 /// 横のスワイプを受け取る面。右へは戻る操作で、積み重ねた画面は指に付けて外し、そうでなければ、指を離したときに onBack を呼ぶ。
-/// 左へは、指に付けて動かすものがなく、指を離したときに onLeft を呼ぶ。右は enabled、左は forward が立っているときだけ働く。
+/// 左へは、指を離したときに onLeft を呼ぶ。右は enabled、左は forward が立っているときだけ働く。
+/// 画面を指で外さないスワイプは、指に付けて動かすものを持つ側のために、動いた長さと指が離れたことを知らせる。
 /// iOS の標準の戻るスワイプは、画面の幅の半分まで動かさずに離すと戻らないことが多く、積み重ねた画面でしか働かないので使わない。
 final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
   /// 縦の動きに対する横の動きの比。これより縦に寄った指は、本文を送る指とみなす。
@@ -13,6 +14,8 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
 
   let onBack = EventDispatcher()
   let onLeft = EventDispatcher()
+  let onDrag = EventDispatcher()
+  let onDrop = EventDispatcher()
   var enabled = false
   var forward = false
   /// 受け取った指の向き。右が 1、左が -1。
@@ -54,7 +57,12 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
       cancelTouches()
       slide = direction > 0 ? SlideBack(from: self) : nil
     case .changed:
-      slide?.update(max(0, moved) / bounds.width)
+      if let slide {
+        slide.update(max(0, moved) / bounds.width)
+      } else {
+        // 受け取った向きに進んだ長さだけを知らせる。始めた位置より後ろへ戻した指は 0。
+        onDrag(["moved": max(0, moved * direction) * direction])
+      }
     case .ended:
       // 引いている間に保存が始まったら（その向きが下りたら）、離しても働かない。
       end(goes: (direction > 0 ? enabled : forward) && (moved + pan.velocity(in: self).x * Self.carry) * direction > Self.distance)
@@ -69,8 +77,12 @@ final class BackSwipeView: ExpoView, UIGestureRecognizerDelegate {
     if let slide {
       slide.end(goes: goes)
       self.slide = nil
-    } else if goes {
-      if direction > 0 { onBack() } else { onLeft() }
+    } else {
+      // 操作を先に知らせ、受け取る側が行き先を決めてから、指が離れたことを知らせる。
+      if goes {
+        if direction > 0 { onBack() } else { onLeft() }
+      }
+      onDrop()
     }
   }
 

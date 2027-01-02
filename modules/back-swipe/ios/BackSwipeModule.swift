@@ -8,7 +8,8 @@ public class BackSwipeModule: Module {
     View(BackSwipeView.self) {
       // 画面を指で外せないとき（確認の要る画面、下から出る面の中など）に、戻る操作を呼ぶ。指で外した画面は、React Native Screens が JavaScript に知らせる。
       // onLeft は、左へのスワイプで指を離したときに呼ぶ。
-      Events("onBack", "onLeft")
+      // 画面を指で外していないスワイプは、動いている間の横の長さを onDrag で、指が離れるか取り消されたことを onDrop で知らせる。
+      Events("onBack", "onLeft", "onDrag", "onDrop")
 
       Prop("enabled") { (view: BackSwipeView, enabled: Bool) in
         view.enabled = enabled
