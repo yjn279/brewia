@@ -127,10 +127,13 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         // 上下の余白は、描いた文字が行の高さの合計を端数だけ超えても、面が minHeight のままになる幅。条件の数字は塗りの内側への幅と同じにして、大きな文字で中身が伸びても塗りに収める。
+        // 総抽出時間は、名前の上だけを空ける。数字の行の下の空きで、見える上下の余白が釣り合う。
         style={{
-          flexGrow: 1, justifyContent: 'center', paddingVertical: total ? theme.space.none : inTable ? theme.space.xs : theme.space.inset,
+          flexGrow: 1, justifyContent: 'center',
+          paddingTop: total ? theme.space.md : inTable ? theme.space.xs : theme.space.inset,
+          paddingBottom: total ? theme.space.none : inTable ? theme.space.xs : theme.space.inset,
           alignItems: total ? 'center' : 'flex-start',
-          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? theme.size.total : theme.size.condition,
+          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? undefined : theme.size.condition,
           paddingHorizontal: inTable ? theme.size.pourInset : theme.space.face,
           // 差がある欄は右の余白を詰める。数字の位置は動かない。
           ...(suggested && { paddingRight: theme.space.md }),

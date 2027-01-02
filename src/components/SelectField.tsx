@@ -130,7 +130,7 @@ export function SelectField<Value extends string>({ label, value, options, empty
         disabled={disabled} locked={barren} plain={clear} style={{ flexGrow: 1 }}
         contentStyle={{
           flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space.xs,
-          minHeight: theme.size.field, paddingVertical: theme.size.fieldInset, paddingHorizontal: theme.space.face,
+          minHeight: theme.size.field, paddingVertical: theme.space.md, paddingHorizontal: theme.space.face,
         }}
         sheet={({ open, onClose }) => (
           <Sheet open={open} onClose={onClose}>

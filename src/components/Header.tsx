@@ -22,7 +22,7 @@ type HeaderProps = {
   children?: ReactNode;
 };
 
-// 上端の行の中央の 1 行。below は、行の下に置くもの（投目の印）が上端の行の中で使う高さ。
+// 上端の行の中央の 1 行。below は、行の下に置くもの（投目の印）のために空ける高さ。
 // 拡大は、行の高さが残りの高さより少し低いところで止める（超えると、iOS は字だけを読めない大きさまで縮める）。
 export function HeaderTitle({ below, ...props }: Pick<ComponentProps<typeof AppText>, 'children' | 'accessibilityRole' | 'accessibilityLabel'> & { below?: number }) {
   const { size, space, typography } = useTheme();

@@ -20,7 +20,7 @@ export default function LicensesScreen() {
         stickySectionHeadersEnabled={false}
         style={{ marginTop: -header }}
         scrollIndicatorInsets={{ top: header }}
-        contentContainerStyle={{ paddingHorizontal: space.edge, paddingTop: header, paddingBottom: space.lg + bottom }}
+        contentContainerStyle={{ paddingHorizontal: space.edge, paddingTop: header, paddingBottom: space.gap + bottom }}
         renderSectionHeader={({ section }) => (
           <AppText variant="label" maxScale={maxFontScale.caption} accessibilityRole="header" accessibilityLanguage="en-US" style={{ marginTop: section === __LICENSES__[0] ? space.none : space.xl }}>
             {section.names.join('、')}

@@ -318,9 +318,14 @@ export default function TimerScreen() {
           <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
             <Fade key={round} appears={appears}>
               {count && (
-                <View style={{ gap: theme.space.xs }}>
+                <View>
                   <HeaderTitle below={dots.length > 0 ? theme.size.dot + theme.space.xs : undefined} accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>
-                  {dots.length > 0 && <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />}
+                  {/* 印は見出しの位置を動かさず、下に続ける。 */}
+                  {dots.length > 0 && (
+                    <View style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: theme.space.hair }}>
+                      <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />
+                    </View>
+                  )}
                 </View>
               )}
             </Fade>
