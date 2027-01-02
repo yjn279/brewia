@@ -50,23 +50,17 @@ describe('残り時間', () => {
 });
 
 describe('投の数', () => {
-  it('用意では、予定があれば投の数を出し、なければ出さない', () => {
-    expect(pourCount([], plan)).toEqual({ text: '5 投', spoken: '5 投' });
-    expect(pourCount([], [])).toBeNull();
-  });
-
-  it('計測中は、最後に注ぎ始めた投と全部の数を出し、待つ間も変わらない', () => {
-    const third = { text: '3 / 5 投目', spoken: '5 投のうち 3 投目' };
-    expect(pourCount([plan[0], plan[1], pour(90, null)], plan)).toEqual(third);
-    expect(pourCount(plan.slice(0, 3), plan)).toEqual(third);
+  it('計測中は、最後に注ぎ始めた投と全部の数を告げ、待つ間も変わらない', () => {
+    expect(pourCount([plan[0], plan[1], pour(90, null)], plan)).toBe('5 投のうち 3 投目');
+    expect(pourCount(plan.slice(0, 3), plan)).toBe('5 投のうち 3 投目');
   });
 
   it('予定より多く注いだら、全部の数も増える', () => {
-    expect(pourCount([...plan, pour(200, null)], plan)?.text).toBe('6 / 6 投目');
+    expect(pourCount([...plan, pour(200, null)], plan)).toBe('6 投のうち 6 投目');
   });
 
-  it('予定がなければ、いまの投だけを出す', () => {
-    expect(pourCount([pour(0, 15), pour(45, null)], [])).toEqual({ text: '2 投目', spoken: '2 投目' });
+  it('予定がなければ、いまの投だけを告げる', () => {
+    expect(pourCount([pour(0, 15), pour(45, null)], [])).toBe('2 投目');
   });
 });
 

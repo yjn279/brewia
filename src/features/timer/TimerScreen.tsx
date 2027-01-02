@@ -2,7 +2,7 @@ import { Fragment, useCallback, useRef, useState, type RefObject } from 'react';
 import { Animated, Keyboard, View, useWindowDimensions, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useIsFocused } from 'expo-router';
-import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, HeaderTitle, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip, useDrawer } from '@/components';
+import { AppText, Blank, Button, CellGroup, ConditionCells, Drawer, Fade, Fold, Header, IconButton, NoSwipeBack, NumberCell, PourTable, Screen, Tip, useDrawer } from '@/components';
 import { conditionRows } from '@/components/conditions';
 import { confirm as ask } from '@/components/dialog';
 import { useProgress } from '@/components/Fade';
@@ -24,7 +24,7 @@ import { Clock } from './Clock';
 import { KeepAwake } from './KeepAwake';
 import { cardsHeight, readyLayout, runningLayout } from './layout';
 import { LiveRing } from './LiveRing';
-import { plannedPours, sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
+import { sessionPlan, timerSuggestion, timerTips, type FinishedState, type ReadyState, type RunningState, type TimerState } from './model';
 import { PourButton } from './PourButton';
 import { PourDots } from './PourDots';
 import { pourCount, pourDots, timerRing } from './progress';
@@ -269,7 +269,7 @@ function TimerControls({ state }: { state: ReadyState | RunningState | FinishedS
 // タイマーの画面。用意・計測中・抽出の確定が、その場で入れ替わる。
 // 予定のある計測では円の時計が用意と同じ位置に留まり、抽出の確定では総抽出時間の面から始まる本文に薄れて入れ替わる。
 // 計測中の山形は計測をやめて用意へ、抽出の確定の山形は「落ち切り」を押す直前の計測中へ戻す。どちらも、上端の行の同じ位置に出す。
-// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。中央には投の数と、計測中は投目の印を重ねる。
+// 上端の行の左右には、用意のあいだだけ、マイページと抽出の記録の入口を置く。右へのスワイプはマイページ、左へのスワイプは記録の入口と同じ。タイマーを読み込めなくても、ほかの画面は開ける。計測中は、中央に投目の印を重ねる。
 // マイページは、この画面の上に左から引き出しで重ねる。
 export default function TimerScreen() {
   const theme = useTheme();
@@ -303,7 +303,7 @@ export default function TimerScreen() {
   const focus = running && !loadFailed ? { key: 'running', latest: bottom }
     : currentTip === 'bean' || currentTip === 'follow' || currentTip === 'ownWay' ? { key: currentTip } : ready ? { key: state.status, latest: tip } : { key: state.status };
   const [footer, footerTip] = useHeight();
-  const count = ready && !loadFailed ? pourCount([], plannedPours(ready)) : running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
+  const count = running ? pourCount(running.session.pours, sessionPlan(running.session)) : null;
   const dots = running ? pourDots(running.session.pours, sessionPlan(running.session)) : [];
   // 味わいの「確定」を終えると作り直し、次の一杯の用意が薄く現れる。
   const round = leaving ? 'leaving' : tasted ?? 'first';
@@ -318,17 +318,12 @@ export default function TimerScreen() {
             leading={entrance && <IconButton icon="myPage" label="マイページ" busy={busy} onPress={openMyPage} />}>
             <GlassFade>{entrance && <IconButton icon="records" label="抽出の記録" busy={busy} onPress={openRecords} />}</GlassFade>
           </Header>
-          <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, height: theme.size.touch, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch, justifyContent: 'center' }}>
+          <View pointerEvents="none" style={{ position: 'absolute', top: theme.space.headerTop, left: theme.space.edge + theme.size.touch, right: theme.space.edge + theme.size.touch }}>
             <Fade key={round} appears={appears}>
-              {count && (
-                <View>
-                  <HeaderTitle below={dots.length > 0 ? theme.size.dot + theme.space.xs : undefined} accessibilityLabel={count.spoken}>{count.text}</HeaderTitle>
-                  {/* 印は見出しの位置を動かさず、下に続ける。 */}
-                  {dots.length > 0 && (
-                    <View style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: theme.space.hair }}>
-                      <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />
-                    </View>
-                  )}
+              {/* 何投目かは、印ではなくこの要素の読み上げで告げる。印がなくても要素が残るように、高さを持たせる。 */}
+              {count !== null && (
+                <View accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityLabel={count} style={{ height: theme.size.touch, justifyContent: 'center' }}>
+                  {dots.length > 0 && <PourDots dots={dots} width={width - 2 * (theme.space.edge + theme.size.touch)} />}
                 </View>
               )}
             </Fade>
