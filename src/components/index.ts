@@ -1,6 +1,6 @@
 export { AppText, useTextScale } from './AppText';
 export { Frame, NoSwipeBack, Screen } from './Screen';
-export { Header, HeaderTitle } from './Header';
+export { Header } from './Header';
 export { Blank } from './Blank';
 export { Drawer, useDrawer } from './Drawer';
 export { Button, GoogleMark } from './Button';

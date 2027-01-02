@@ -88,12 +88,12 @@ export function PourTable({ pours, plan = NO_PLAN, onChange, disabled, issue, wa
         {onChange && (
           <View ref={actions} onLayout={() => { if (moving.current) { moving.current = false; show(); } }}
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.space.sm, marginRight: theme.space.inset, paddingLeft: theme.space.face }}>
-            <AppText variant="label" numberOfLines={1} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityValue={{ text: `${pours.length} 投` }}>投数</AppText>
-            <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: theme.radius.full, backgroundColor: theme.colors.surfacePressed }}>
+            <AppText variant="field" tone="textMuted" numberOfLines={1} accessible accessibilityRole="text" accessibilityLanguage="ja-JP" accessibilityValue={{ text: `${pours.length} 投` }}>投数</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <IconButton icon="decrease" label="最後の投目を削除" busy={disabled} disabled={pours.length <= 1}
                 onPress={() => resize((current) => current.slice(0, -1))} />
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ minWidth: theme.space.xl, alignItems: 'center' }}>
-                <AppText variant="label" numberOfLines={1}>{pours.length}</AppText>
+                <AppText variant="number" numberOfLines={1}>{pours.length}</AppText>
               </View>
               <IconButton icon="increase" label="投目を追加" busy={disabled} disabled={pours.length >= POURS_MAX}
                 onPress={() => resize((current) => [...current, addedPour(current[current.length - 1])])} />

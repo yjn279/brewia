@@ -27,19 +27,12 @@ export function remainingSeconds(target: number, seconds: number): number {
   return Math.max(target - seconds, 0);
 }
 
-/** 上端の行に出す投の数。text は見える文字、spoken は読み上げ。 */
-export type PourCount = { text: string; spoken: string };
-
 /**
- * 記録 pours が空（用意）なら、予定の投の数。予定がなければ null。
- * 計測中は、いまの投（最後に注ぎ始めた投）と、全部の数（予定と注いだ数の多いほう）。予定がなければ、いまの投だけ。
+ * 計測中の投目の読み上げ。いまの投（最後に注ぎ始めた投）と、全部の数（予定と注いだ数の多いほう）。予定がなければ、いまの投だけ。
  */
-export function pourCount(pours: readonly Pour[], plan: readonly Pour[]): PourCount | null {
+export function pourCount(pours: readonly Pour[], plan: readonly Pour[]): string {
   const current = pours.length;
-  if (current === 0) return plan.length === 0 ? null : { text: `${plan.length} 投`, spoken: `${plan.length} 投` };
-  if (plan.length === 0) return { text: `${current} 投目`, spoken: `${current} 投目` };
-  const total = Math.max(current, plan.length);
-  return { text: `${current} / ${total} 投目`, spoken: `${total} 投のうち ${current} 投目` };
+  return plan.length === 0 ? `${current} 投目` : `${Math.max(current, plan.length)} 投のうち ${current} 投目`;
 }
 
 /** 投目の印 1 つ。done は注いだ投、current はいまの投（横に長い丸）、upcoming はこれからの投。 */

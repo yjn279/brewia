@@ -28,8 +28,8 @@ type NumberCellProps = {
   // error は誤りの理由。数字か、選んでいれば面を危険色にし、理由は読み上げで告げる。
   error?: string;
   hint?: string;
-  // number は投目の表の数字。total は総抽出時間の大きな数字。
-  variant?: 'figure' | 'number' | 'total';
+  // number は投目の表の数字。
+  variant?: 'figure' | 'number';
   // muted はまだ注いでいない投目の予定の数字で、控えめな色にする。
   muted?: boolean;
   // commitOnClose は、直接打つ数字を、打つたびではなくキーボードを閉じたときに値へ入れる。
@@ -40,7 +40,7 @@ type NumberCellProps = {
 
 // 1 つの数字の面。押すと選ばれて茶色の面になり、画面の下にダイヤルが出る。もう一度押すと閉じる。
 // 直接打てる数字（dialSpecs の direct）は、もう一度押すとその場で数字のキーボードの入力欄になり、ダイヤルを隠す。欄にはいまの数字が入り、末尾から直せる。
-// 選ぶか打っている間は、下の帯の「消す」で未入力に戻せる（required を除く）。総抽出時間の大きな数字は、入りきらなければ縮める。
+// 選ぶか打っている間は、下の帯の「消す」で未入力に戻せる（required を除く）。
 // 未入力の数字は、選んでも値が入らず、打つ欄は空で始まる。
 // 打つたびに、範囲の中の数字はそのまま値になり、空なら未入力、範囲の外や数字でない間は打つ前の値になる。commitOnClose なら、打っている間は値を変えず、キーボードを閉じたときに同じ決まりで値にする。打たずに閉じると値は変わらない。
 // キーボードを閉じると、入力は終わる。
@@ -106,7 +106,6 @@ export function NumberCell({
   };
   const tone: TextTone = active ? (error ? 'onDanger' : 'onPrimary') : error ? 'danger' : muted ? 'textMuted' : 'text';
   const mutedTone: TextTone = !active ? 'textMuted' : error ? 'onDanger' : 'selectedMuted';
-  const total = variant === 'total';
   const inTable = variant === 'number';
   // 反映できる変更は強調色、条件に入れられない変更は名前と同じ色。
   const pending = delta?.look === 'pending';
@@ -127,13 +126,11 @@ export function NumberCell({
         disabled={onChange && disabled}
         onPress={onChange && press}
         // 上下の余白は、描いた文字が行の高さの合計を端数だけ超えても、面が minHeight のままになる幅。条件の数字は塗りの内側への幅と同じにして、大きな文字で中身が伸びても塗りに収める。
-        // 総抽出時間は、名前の上だけを空ける。数字の行の下の空きで、見える上下の余白が釣り合う。
         style={{
           flexGrow: 1, justifyContent: 'center',
-          paddingTop: total ? theme.space.md : inTable ? theme.space.xs : theme.space.inset,
-          paddingBottom: total ? theme.space.none : inTable ? theme.space.xs : theme.space.inset,
-          alignItems: total ? 'center' : 'flex-start',
-          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : total ? undefined : theme.size.condition,
+          paddingVertical: inTable ? theme.space.xs : theme.space.inset,
+          alignItems: 'flex-start',
+          minHeight: inTable ? (name === undefined ? theme.size.touch : theme.size.field) : theme.size.condition,
           paddingHorizontal: inTable ? theme.size.pourInset : theme.space.face,
           // 差がある欄は右の余白を詰める。数字の位置は動かない。
           ...(suggested && { paddingRight: theme.space.md }),
@@ -170,7 +167,7 @@ export function NumberCell({
               />
             </View>
           ) : (
-            <AppText variant={total ? 'amount' : variant} tone={tone} numberOfLines={1} adjustsFontSizeToFit={total} style={suggested && { flexShrink: 0 }}>
+            <AppText variant={variant} tone={tone} numberOfLines={1} style={suggested && { flexShrink: 0 }}>
               {/* 提案があるときの未入力は、幅のない文字で行の高さだけを保つ。 */}
               {value === null ? (suggested ? '\u200B' : '-') : dialText(spec, value)}
             </AppText>
